@@ -1,0 +1,21 @@
+# Dart / Flutter
+.dart_tool/
+.packages
+build/
+pubspec_overrides.yaml
+*.iml
+.idea/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Release artifacts
+dist/
+*.zip
+
+# Agent-local state (shared agent skills/commands ARE committed)
+.claude/settings.local.json
+.omp/*.local.*
+
+# OS
+.DS_Store
+Thumbs.db
