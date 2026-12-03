@@ -19,3 +19,33 @@ dist/
 # OS
 .DS_Store
 Thumbs.db
+
+# Local credentials and environment (keep sanitized examples trackable)
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Libraries, databases, and logs (a library holds catalog.sqlite, artwork/,
+# staging/, locks/, run/, and logs/; the Dart tests create them)
+/artwork/
+/staging/
+/captures/
+/locks/
+/run/
+/logs/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.log
+
+# Machine-local agent and editor state
+.codex/
+.vscode/

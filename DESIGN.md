@@ -383,6 +383,9 @@ alternative, and the cost of reversing it.
     4. A capture operation holds `locks/capture-<operationId>.lock`
        exclusively from its start until it commits or fails. "In progress" is
        decided by trying to take that lock.
+    5. An export holds `locks/export-<slotId>.lock` exclusively while it
+       checks, writes, and records the slot's files (§20.3), so two
+       processes never export the same slot at once.
   - The locks are `RandomAccessFile.lock`, which maps to `LockFileEx` on
     Windows and `fcntl` on POSIX. The kernel releases them when the process
     dies, so nothing goes stale.
@@ -782,17 +785,26 @@ alternative, and the cost of reversing it.
 - **Why.**
   - In the prototype, any write invalidated every outstanding cursor, so an
     agent capturing while you page through the app broke every list.
-  - Keyset paging stays correct across writes: no row already returned
-    comes back, and no row after the position is skipped.
+  - Keyset paging keeps working across writes. On lists ordered by fields
+    that never change (`placed_at`, `captured_at`, `recorded_at`, `id`,
+    `revision`), no row already returned comes back and no row after the
+    position is skipped. Lists ordered by an editable `name` are weaker
+    (§11.4).
   - Signing buys nothing in a local, single-user library. A cursor only
     names a position in a query the caller may already run.
 - **Rejected.**
   - Invalidating cursors only on writes to the same collection.
   - The prototype's rules: HMAC-signed, bound to the watermark, and
     invalidated by any write (Q-2, Q-4, SEC-13).
-- **Consequences.** UI-10 drops the stale-pages message. The error envelope
-  drops `cursorWatermark`. A row inserted before the last loaded row shows
-  only after a refresh.
+- **Consequences.**
+  - UI-10 drops the stale-pages message, and the error envelope drops
+    `cursorWatermark`.
+  - A row inserted before the last loaded row shows only after a refresh. A
+    row inserted after it can show on a later page.
+  - On lists ordered by `name, id` (projects, assets, slots, clips), a record
+    renamed between two pages can be skipped (renamed from after the
+    position to before it) or returned twice (renamed from before to after),
+    until the list is refreshed. The M1 cursor tests pin this down.
 - **Reversal cost.** Low. The cursor carries a version (`v`), so a signed
   format could be added as `v3`.
 
@@ -950,7 +962,12 @@ ported.
   a live process is never broken, which cannot happen anyway because the
   kernel owns it.
 
-The MCP exe takes no lock other than per-capture locks and the migration lock.
+- **`export-<slotId>.lock`.** Taken with `blockingExclusive` and a 30 s
+  deadline by whichever process exports the slot (§20.3). On timeout the
+  export records nothing and stays pending.
+
+The MCP exe takes no lock other than per-capture locks, per-slot export
+locks, and the migration lock.
 
 ### 9.7 Change watcher (RT-8)
 
@@ -1285,8 +1302,15 @@ String length limits count UTF-16 code units, as JS `.length` and Dart
   - **Malformed:** `INVALID_REQUEST` "Invalid continuation cursor."
   - **Different limit or query:** `INVALID_REQUEST`.
   - **Writes since the last page:** no error. The next page starts after
-    the keyset, so rows already returned are not repeated and rows after the
-    keyset are not skipped.
+    the keyset.
+    - On lists ordered by fields that never change (`placed_at`,
+      `captured_at`, `recorded_at`, `id`, `revision`), rows already returned
+      are not repeated and rows after the keyset are not skipped.
+    - A row inserted before the keyset shows only after a refresh; a row
+      inserted after it can show on a later page.
+    - On lists ordered by `name, id`, a rename between pages can skip the
+      record or return it twice, until the list is refreshed. Callers that
+      need an exact set re-query from the first page.
 
 Keyset orderings are kept per list:
 
@@ -1762,26 +1786,56 @@ listed file in one click.
 ### 20.3 Algorithm (EXP-4..8)
 
 ```
-exportSlot(slot):
+exportSlot(slotId):
+  take locks/export-<slotId>.lock (blockingExclusive, 30 s); timeout → return pending
+  # everything below runs under the lock
+  slot = re-read slot and its current selection
+  prev = re-read latest exports row for slot (files + hashes + slot_revision)
+  if prev.status in (written, kept, removed) and prev.slot_revision >= slot.revision:
+    release; return up-to-date   # another process already exported this selection
   gp = game project for slot.asset.project; none → return not-connected
-  prev = latest exports row for slot (files + hashes)
-  plan = files for current selection (or empty if cleared)
+  plan = files for the selection just re-read (or empty if cleared)
+  delete leftover <path>.aw-tmp for each path in plan ∪ prev.files
   for each target path in plan ∪ prev.files:
     current = hash(file) if exists
     if current != null and current != prev.hash(path) and current != plan.hash(path):
       → blocked-modified (unless overwriteModified)
   if blocked: record exports{status: blocked-modified, detail: paths}; return
   write each plan file: <path>.aw-tmp (exclusive) → fsync → rename over <path>
+  if not cleared: delete each path in prev.files − plan (only if hash == prev)   # no stale frames
   if cleared: on_clear == remove-unmodified ? delete prev files (only if hash == prev) : keep
-  record exports{status: written|kept|removed, files}
+  record exports{status: written|kept|removed, files, slot_revision: slot.revision}
   any I/O error → record exports{status: failed, detail} (decision stays committed)
+  release the lock
 ```
 
 - **Where it runs.** The export runs in the process that committed the
-  decision, right after the commit.
+  decision, right after the commit. Retries (at start and through
+  `export_retry`) call the same function.
+- **Ordering.** The per-slot lock (ADR-004, §9.6) covers the hash check, the
+  writes, and the `exports` row, so two processes never interleave on one
+  slot. Under the lock the export re-reads the selection and the latest
+  `exports` row, and writes the selection it just read, not the one that
+  started it. If the latest row already covers the current slot revision,
+  another process has exported it and this one skips. An older selection
+  can therefore never overwrite a newer one, and the hash check never sees
+  another process's half-written files.
+- **Shrinking.** Files in `prev.files` that are not in `plan` are deleted
+  when unmodified, so reselecting a 4-frame sequence over a 6-frame one
+  removes `0004.png` and `0005.png`. A modified leftover blocks the export
+  through the check above.
+- **Crash while holding the lock.** The lock is an OS lock, so the kernel
+  releases it when the process dies; nothing goes stale. The slot is left
+  with no `exports` row for its current selection, and possibly some
+  `.aw-tmp` files or a partial set of renamed files. Recovery treats it like
+  any mismatch: the export is **pending**, and the next export of the slot
+  deletes the leftover `.aw-tmp` files. Files already renamed match
+  `plan`'s hashes and files not yet replaced match `prev`'s, so neither
+  blocks the retry.
 - **Recovery.** At start, the app compares each connected slot's selection
   with its latest export. A mismatch is shown as **pending**, and the app
-  retries pending exports automatically once, when it starts.
+  retries pending exports automatically once, when it starts. `export_retry`
+  retries one slot on request.
 - **Godot.** Godot reimports when its window regains focus. AssetWeave never
   writes or deletes `.import` files. The temp-file extension `.aw-tmp` is not
   an extension Godot imports.
