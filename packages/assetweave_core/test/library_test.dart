@@ -2,7 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:assetweave_core/assetweave_core.dart';
-import 'package:assetweave_core/src/library.dart' show Library;
+import 'package:assetweave_core/src/library.dart'
+    show Library, xdgPlatformPaths;
 import 'package:assetweave_core/src/store/migration.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
@@ -32,6 +33,49 @@ void main() {
     'code',
     AssetWeaveErrorCode.serviceUnavailable,
   );
+
+  test('uses the home defaults for empty XDG paths', () {
+    final paths = xdgPlatformPaths({
+      'HOME': '/home/test',
+      'XDG_CONFIG_HOME': '',
+      'XDG_DATA_HOME': '',
+    });
+    expect(
+      paths.bootstrapPointer,
+      '/home/test/.config/AssetWeave/library.json',
+    );
+    expect(paths.defaultLibrary, '/home/test/.local/share/AssetWeave');
+  });
+
+  test('refuses a library whose parent is missing', () async {
+    final missingParent = p.join(root.path, 'missing');
+    final nested = p.join(missingParent, 'library');
+    await expectLater(Library.open(nested), throwsA(unavailable));
+    expect(Directory(missingParent).existsSync(), isFalse);
+  });
+
+  test('refuses an unsupported SQLite build before creating files', () async {
+    for (final missing in ['ENABLE_FTS5', 'DQS=0']) {
+      await expectLater(
+        () async {
+          final library = await Library.open(
+            libraryPath,
+            loadSqlite: () => _WithoutCompileOption(missing),
+          );
+          library.close();
+        },
+        throwsA(
+          unavailable.having(
+            (error) => error.message,
+            'message',
+            'This SQLite build does not meet the library requirements.',
+          ),
+        ),
+      );
+      expect(Directory(libraryPath).existsSync(), isFalse);
+      expect(catalog.existsSync(), isFalse);
+    }
+  });
 
   test('resolves explicit, environment, pointer and default in order', () {
     pointer.parent.createSync(recursive: true);
@@ -306,4 +350,29 @@ void main() {
       },
     });
   });
+}
+
+final class _WithoutCompileOption implements Sqlite3 {
+  const _WithoutCompileOption(this.missing);
+
+  final String missing;
+
+  @override
+  Version get version => sqlite3.version;
+
+  @override
+  Iterable<String> get compileOptions =>
+      sqlite3.compileOptions.where((option) => option != missing);
+
+  @override
+  Database open(
+    String filename, {
+    String? vfs,
+    OpenMode mode = OpenMode.readWriteCreate,
+    bool uri = false,
+    bool? mutex,
+  }) => sqlite3.open(filename, vfs: vfs, mode: mode, uri: uri, mutex: mutex);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

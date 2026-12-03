@@ -25,12 +25,7 @@ final class PlatformPaths {
       config = _under(environment['HOME'], 'Library', 'Application Support');
       data = config;
     } else {
-      config =
-          environment['XDG_CONFIG_HOME'] ??
-          _under(environment['HOME'], '.config');
-      data =
-          environment['XDG_DATA_HOME'] ??
-          _under(environment['HOME'], '.local', 'share');
+      return xdgPlatformPaths(environment);
     }
     return PlatformPaths(
       bootstrapPointer: _under(config, 'AssetWeave', 'library.json'),
@@ -40,6 +35,24 @@ final class PlatformPaths {
 
   final String? bootstrapPointer;
   final String? defaultLibrary;
+}
+
+PlatformPaths xdgPlatformPaths(Map<String, String> environment) {
+  final home = environment['HOME'];
+  String? base(String key, String fallback) {
+    final value = environment[key];
+    if (value != null && value.isNotEmpty) return value;
+    return home == null || home.isEmpty ? null : p.posix.join(home, fallback);
+  }
+
+  final config = base('XDG_CONFIG_HOME', '.config');
+  final data = base('XDG_DATA_HOME', '.local/share');
+  return PlatformPaths(
+    bootstrapPointer: config == null
+        ? null
+        : p.posix.join(config, 'AssetWeave', 'library.json'),
+    defaultLibrary: data == null ? null : p.posix.join(data, 'AssetWeave'),
+  );
 }
 
 String? _under(String? base, String child, [String? leaf]) =>
@@ -119,6 +132,7 @@ final class Library {
       final directory = Directory(LibraryRef(path).path);
       final engine = loadSqlite == null ? sqlite3 : loadSqlite();
       if (engine.version.versionNumber < 3051003) throw _unsupportedEngine;
+      _checkCompileOptions(engine);
       await directory.create();
       final catalog = File(p.join(directory.path, 'catalog.sqlite'));
       var exists = await catalog.exists();
@@ -148,7 +162,6 @@ final class Library {
       );
       try {
         _configureProbe(db);
-        _checkCompileOptions(db);
         migrateCatalog(db, () => _checkSchema(db, directory.path), _migrations);
         return Library._(db);
       } catch (_) {
@@ -192,18 +205,19 @@ const _unsupportedCatalog = AssetWeaveError.unavailable(
 void _configureProbe(Database db) =>
     db.execute('PRAGMA busy_timeout=5000; PRAGMA trusted_schema=OFF;');
 
-void _checkCompileOptions(Database db) {
+void _checkCompileOptions(Sqlite3 engine) {
   var fts5 = false;
   var dqsDisabled = false;
-  for (final row in db.select('PRAGMA compile_options')) {
-    switch (row['compile_options']) {
+  for (final option in engine.compileOptions) {
+    switch (option) {
       case 'ENABLE_FTS5':
         fts5 = true;
       case 'DQS=0':
         dqsDisabled = true;
     }
+    if (fts5 && dqsDisabled) return;
   }
-  if (!fts5 || !dqsDisabled) throw _unsupportedEngine;
+  throw _unsupportedEngine;
 }
 
 int _checkSchema(Database db, String path) {
