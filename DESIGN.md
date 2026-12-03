@@ -808,6 +808,34 @@ alternative, and the cost of reversing it.
 - **Reversal cost.** Low. The cursor carries a version (`v`), so a signed
   format could be added as `v3`.
 
+### ADR-025 — Migrations are numbered SQL strings in Dart source
+
+- **Decision.** Keep each handwritten migration in one raw SQL string in a
+  numbered Dart file. Both executables compile the same migration. This
+  replaces only the `.sql` asset format in ADR-003 and the migration file
+  name in ADR-012. The SQLite schema and `PRAGMA user_version` are unchanged.
+- **Why.** Each executable can open a library without finding a separate SQL
+  file. The migration cannot get out of step with the executable.
+- **Rejected.** Ship SQL beside each executable or generate a second source
+  from SQL files. Either adds a copy that must match the executable.
+- **Reversal cost.** Low. Moving the SQL out of Dart would not change the
+  catalog format.
+
+### ADR-026 — Keep shipped schema versions upgradable
+
+- **Decision.** Starting with the first M1 zip that can open a user library,
+  leave every shipped migration unchanged and add a numbered migration for
+  each schema change. A later baseline for new catalogs must preserve an
+  upgrade path from every shipped `user_version` to the current schema.
+- **Supersedes.** Only ADR-012's requirement to squash development
+  migrations into migration 1 before 1.0. ADR-025 still governs packaging.
+- **Why.** M1 can create user libraries before 1.0. Rewriting migration 1
+  would give old and new catalogs the same version but different tables.
+- **Rejected.** Squash into migration 1 and require users to start over.
+  That would strand catalogs that already contain project history.
+- **Reversal cost.** High after shipping. Every supported starting version
+  needs an upgrade path.
+
 ---
 
 # Part II — Detailed design
@@ -820,7 +848,7 @@ assetweave/
   packages/assetweave_core/    # pure Dart; no Flutter imports
     lib/src/{library,store,mutation,catalog,decisions,content,capture,media,
              playback,history,search,context,export,agent_config,ops}/
-    lib/src/store/migrations/0001_v1.sql …
+    lib/src/store/migrations/0001_v1.dart …
     test/
   apps/assetweave_app/         # Flutter (windows/ first; macos/ linux/ later)
   apps/assetweave_mcp/         # console; bin/assetweave_mcp.dart
@@ -881,6 +909,11 @@ The library location comes from the first of these that is set:
 3. the bootstrap pointer;
 4. the default, `%LOCALAPPDATA%\AssetWeave`.
 
+The selected value must be an absolute path. A relative argument or
+environment value returns `SERVICE_UNAVAILABLE` and creates nothing. An
+invalid or unreadable bootstrap pointer also fails instead of falling back
+to the default.
+
 The MCP exe started with `--project <uuid>` reports that binding through
 `workspace_info` and uses it to find the game project for exports. Every other
 tool still takes explicit ids, which keeps tool parity.
@@ -926,34 +959,28 @@ ported.
 
 ### 9.5 Opening the database (SEC-2, RT-4)
 
-1. Validate the location (§9.3).
-2. Check the library root (§9.4).
-3. If `catalog.sqlite` exists, open it read-only and read `user_version`.
-   The core refuses:
-   - a version newer than it supports;
-   - version 0 with any non-SQLite-internal table present.
-
-   If it does not exist, the next step depends on the folder:
-   - **New library** (the folder is empty, or the wizard created it in this
-     run): skip this probe, because a read-only open of a missing file
-     fails. Steps 5 and 6 create the database and migrate it under
-     `migrate.lock`.
-   - **Existing library** (`artwork/` or `staging/` is present): the
-     database has gone missing, so fail closed with `SERVICE_UNAVAILABLE`
-     and the library-unavailable screen (RT-6). Never create an empty
-     catalog over an existing content store.
-4. Verify again.
-5. Open read-write with these pragmas:
-   - `foreign_keys=ON`;
-   - `journal_mode=WAL`;
-   - `synchronous=FULL` (stricter than the ecosystem default, as in the
-     prototype);
-   - `busy_timeout=5000`;
-   - `trusted_schema=OFF`;
-   - no extension loading.
-6. If a migration is needed, run it (§9.6).
-7. Check `sqlite_version() >= 3.51.3` and that FTS5 is present (`pragma
-   compile_options`).
+1. Validate the location (§9.3) and check the library root (§9.4) once those
+   checks land. M1 resolves the path without this location policy.
+2. If `catalog.sqlite` exists, open it read-only and read `user_version`.
+   Refuse an unreadable catalog, a version newer than supported, or version
+   zero with any non-SQLite-internal schema object. An empty version-zero
+   catalog can be migrated after an interrupted first open, but not beside
+   `artwork/` or `staging/`.
+3. If there is no catalog, skip the read-only probe for an absent or empty
+   directory. Refuse any non-empty directory with `SERVICE_UNAVAILABLE`.
+   This includes a library whose catalog is missing next to `artwork/` or
+   `staging/`, as well as a directory containing unrelated files. Do not
+   write metadata or create lock or log directories inside a new library
+   before the catalog exists.
+4. Require SQLite 3.51.3 or later, FTS5, and `DQS=0`. Open the catalog
+   read-write and allow SQLite to create it only for a new library. Verify
+   the schema version again. Enable foreign keys and set
+   `synchronous=FULL`, `busy_timeout=5000`, and `trusted_schema=OFF`. Do not
+   load extensions.
+5. Set and verify `journal_mode=WAL` before applying any migration. A later
+   read-only probe can ignore uncommitted WAL frames after a crash. Run
+   migrations under `BEGIN EXCLUSIVE`, verify the version inside the
+   transaction, and commit the schema and version together. M2 adds migration coordination (§9.6).
 
 ### 9.6 Locks and second instance (PROF-10, 11)
 
@@ -1029,7 +1056,7 @@ CREATE TABLE audit_events (id INTEGER PRIMARY KEY CHECK (id > 0),
   authority_id TEXT REFERENCES authorities(id),
   rationale TEXT) STRICT;
 CREATE INDEX audit_target ON audit_events(target_type, target_id, id DESC);
--- triggers: audit_events, authorities: no UPDATE, no DELETE (unconditional)
+-- audit_events, authorities: no UPDATE, no DELETE, no REPLACE
 
 -- Catalog -----------------------------------------------------------------------
 CREATE TABLE projects (id TEXT PRIMARY KEY,
@@ -1084,7 +1111,7 @@ CREATE UNIQUE INDEX candidate_clip_once ON candidates(slot_id, clip_id) WHERE cl
 CREATE INDEX candidates_slot_order ON candidates(slot_id, placed_at, id);
 CREATE INDEX candidates_artifact ON candidates(artifact_id, slot_id);
 CREATE INDEX candidates_review ON candidates(review_state, slot_id);
--- guard: UPDATE may change only review_state and revision; no DELETE
+-- guard: UPDATE may change only review_state and revision; no DELETE or REPLACE
 
 -- Decisions ---------------------------------------------------------------------
 CREATE TABLE candidate_reviews (id TEXT PRIMARY KEY, candidate_id TEXT NOT NULL,
@@ -1128,7 +1155,7 @@ CREATE TABLE requests (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, asset_id T
   FOREIGN KEY (asset_id, project_id) REFERENCES assets(id, project_id),
   FOREIGN KEY (slot_id, asset_id) REFERENCES slots(id, asset_id)) STRICT;
 CREATE INDEX requests_asset_date ON requests(asset_id, recorded_at DESC, id);
--- guard: only outcome_revision may change; no DELETE
+-- guard: only outcome_revision may change; no DELETE or REPLACE
 CREATE TABLE request_outcomes (id TEXT PRIMARY KEY, request_id TEXT NOT NULL REFERENCES requests(id),
   revision INTEGER NOT NULL CHECK (revision > 0),
   status TEXT NOT NULL CHECK (status IN ('succeeded','failed','cancelled')),
@@ -1164,7 +1191,7 @@ CREATE TABLE content_members (artifact_id TEXT NOT NULL REFERENCES artifacts(id)
 CREATE TABLE capture_receipts (operation_id TEXT PRIMARY KEY, artifact_id TEXT NOT NULL UNIQUE,
   fingerprint TEXT NOT NULL CHECK (length(fingerprint) = 64), recorded_at TEXT NOT NULL,
   FOREIGN KEY (operation_id, artifact_id) REFERENCES artifacts(operation_id, id)) STRICT;
--- artifacts, content_members, capture_receipts, proposed_inputs: no UPDATE, no DELETE
+-- artifacts, content_members, capture_receipts, proposed_inputs: no UPDATE, no DELETE, no REPLACE
 
 -- Clips & playback ---------------------------------------------------------------
 CREATE TABLE clips (id TEXT PRIMARY KEY, artifact_id TEXT NOT NULL REFERENCES artifacts(id),
@@ -1236,9 +1263,12 @@ Notes:
   written outside `mutate()`. It holds no
   history, and it carries file labels, sizes, hashes, and media types, never
   paths.
-- **Migrations before 1.0.** Each milestone may add `000N_*.sql`. They are
-  squashed into `0001_v1.sql` at M9, and from then on migrations are
-  append-only.
+- **Shipped migrations.** Add each schema change in a new `000N_*.dart`
+  file. Keep an upgrade path from every shipped `user_version`, including
+  the M1 zip, if a later release adds a baseline for new catalogs (ADR-026).
+- **Immutable records.** Reject conflicting inserts for each protected key.
+  With recursive triggers off, SQLite `REPLACE` can delete an existing row
+  without firing its delete trigger.
 
 ## 11. Mutation, errors, revisions, pagination
 
