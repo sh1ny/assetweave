@@ -1,0 +1,253 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:sqlite3/sqlite3.dart';
+
+import 'errors.dart';
+import 'store/migrations/0001_v1.dart';
+import 'store/transaction.dart';
+
+final class PlatformPaths {
+  const PlatformPaths({
+    required this.bootstrapPointer,
+    required this.defaultLibrary,
+  });
+
+  factory PlatformPaths.current(Map<String, String> environment) {
+    final String? config;
+    final String? data;
+    if (Platform.isWindows) {
+      config = environment['APPDATA'];
+      data = environment['LOCALAPPDATA'];
+    } else if (Platform.isMacOS) {
+      config = _under(environment['HOME'], 'Library', 'Application Support');
+      data = config;
+    } else {
+      config =
+          environment['XDG_CONFIG_HOME'] ??
+          _under(environment['HOME'], '.config');
+      data =
+          environment['XDG_DATA_HOME'] ??
+          _under(environment['HOME'], '.local', 'share');
+    }
+    return PlatformPaths(
+      bootstrapPointer: _under(config, 'AssetWeave', 'library.json'),
+      defaultLibrary: _under(data, 'AssetWeave'),
+    );
+  }
+
+  final String? bootstrapPointer;
+  final String? defaultLibrary;
+}
+
+String? _under(String? base, String child, [String? leaf]) =>
+    base == null || base.isEmpty ? null : p.join(base, child, leaf);
+
+bool _isAbsolute(String path) =>
+    !path.contains('\u0000') && p.isAbsolute(path) && !p.isRootRelative(path);
+
+final class LibraryRef {
+  factory LibraryRef(String path) {
+    if (!_isAbsolute(path)) {
+      throw const AssetWeaveError.unavailable(
+        'The library path must be absolute.',
+      );
+    }
+    return LibraryRef._(path);
+  }
+
+  const LibraryRef._(this.path);
+
+  /// A configured but invalid source is an error, not a reason to fall back.
+  factory LibraryRef.resolve({
+    String? explicitPath,
+    Map<String, String>? environment,
+    PlatformPaths? paths,
+  }) {
+    if (explicitPath != null) return LibraryRef(explicitPath);
+    final env = environment ?? Platform.environment;
+    if (env['ASSETWEAVE_DATA_DIR'] case final override?)
+      return LibraryRef(override);
+    final platformPaths = paths ?? PlatformPaths.current(env);
+    if (platformPaths.bootstrapPointer case final pointer?) {
+      if (!_isAbsolute(pointer)) throw _invalidPointer;
+      try {
+        if (FileSystemEntity.typeSync(pointer, followLinks: false) !=
+            FileSystemEntityType.notFound) {
+          final data = jsonDecode(File(pointer).readAsStringSync());
+          if (data case {'library': final String path} when _isAbsolute(path)) {
+            return LibraryRef._(path);
+          }
+          throw _invalidPointer;
+        }
+      } on FormatException {
+        throw _invalidPointer;
+      } on FileSystemException {
+        throw _invalidPointer;
+      }
+    }
+    if (platformPaths.defaultLibrary case final path?) return LibraryRef(path);
+    throw const AssetWeaveError.unavailable(
+      'The default library folder is unavailable.',
+    );
+  }
+
+  final String path;
+}
+
+const _invalidPointer = AssetWeaveError.unavailable(
+  'The library settings file is unreadable or has an invalid library path.',
+);
+const _migrations = [schemaV1];
+
+final class Library {
+  Library._(this.database);
+
+  final Database database;
+
+  /// Opens a catalog without M2 location policy or OS file-lock checks.
+  /// Flutter callers must keep this connection and its synchronous SQLite
+  /// operations on a background isolate.
+  static Future<Library> open(String path) async {
+    final directory = Directory(LibraryRef(path).path);
+    try {
+      if (sqlite3.version.versionNumber < 3051003) throw _unsupportedEngine;
+      await directory.create();
+      final catalog = File(p.join(directory.path, 'catalog.sqlite'));
+      var exists = await catalog.exists();
+      if (!exists && !await directory.list(followLinks: false).isEmpty) {
+        // Another opener may have created the catalog during the scan.
+        exists = await catalog.exists();
+        if (!exists) {
+          throw const AssetWeaveError.unavailable(
+            'The library folder is non-empty and has no catalog.sqlite.',
+          );
+        }
+      }
+
+      if (exists) {
+        final probe = sqlite3.open(catalog.path, mode: OpenMode.readOnly);
+        try {
+          _configureProbe(probe);
+          _checkSchema(probe, directory.path);
+        } finally {
+          probe.close();
+        }
+      }
+
+      final db = sqlite3.open(
+        catalog.path,
+        mode: exists ? OpenMode.readWrite : OpenMode.readWriteCreate,
+      );
+      try {
+        _configureProbe(db);
+        final version = _checkSchema(db, directory.path);
+        _checkCompileOptions(db);
+        db.execute('PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;');
+        if (version < _migrations.length) {
+          inTransaction(db, 'BEGIN EXCLUSIVE', () {
+            final current = _checkSchema(db, directory.path);
+            for (var index = current; index < _migrations.length; index++) {
+              db.execute(_migrations[index]);
+              db.userVersion = index + 1;
+            }
+          });
+        }
+        if (db.select('PRAGMA journal_mode=WAL').single['journal_mode'] !=
+            'wal') {
+          throw const AssetWeaveError.unavailable(
+            'The library cannot use SQLite WAL mode.',
+          );
+        }
+        return Library._(db);
+      } catch (_) {
+        db.close();
+        rethrow;
+      }
+    } on FileSystemException {
+      throw const AssetWeaveError.unavailable(
+        'The library folder could not be opened.',
+      );
+    } on SqliteException catch (error) {
+      if (isSqliteBusy(error)) throw busyStorageError;
+      if (error.resultCode == SqlError.SQLITE_NOTADB ||
+          error.resultCode == SqlError.SQLITE_CORRUPT) {
+        throw _unsupportedCatalog;
+      }
+      throw internalStorageError;
+    }
+  }
+
+  int get watermark =>
+      database
+              .select('SELECT watermark FROM mutation_clock WHERE id = 1')
+              .single['watermark']
+          as int;
+
+  void close() => database.close();
+}
+
+const _unsupportedEngine = AssetWeaveError.unavailable(
+  'This SQLite build does not meet the library requirements.',
+);
+const _unsupportedCatalog = AssetWeaveError.unavailable(
+  'The catalog is not a supported AssetWeave database.',
+);
+
+void _configureProbe(Database db) =>
+    db.execute('PRAGMA busy_timeout=5000; PRAGMA trusted_schema=OFF;');
+
+void _checkCompileOptions(Database db) {
+  var fts5 = false;
+  var dqsDisabled = false;
+  for (final row in db.select('PRAGMA compile_options')) {
+    switch (row['compile_options']) {
+      case 'ENABLE_FTS5':
+        fts5 = true;
+      case 'DQS=0':
+        dqsDisabled = true;
+    }
+  }
+  if (!fts5 || !dqsDisabled) throw _unsupportedEngine;
+}
+
+int _checkSchema(Database db, String path) {
+  final version = db.userVersion;
+  if (version > _migrations.length) {
+    throw const AssetWeaveError.unavailable(
+      'This library was created by a newer AssetWeave.',
+    );
+  }
+  if (version < 0) throw _unsupportedCatalog;
+  if (version == 0) {
+    if (db
+        .select(
+          "SELECT 1 FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' LIMIT 1",
+        )
+        .isNotEmpty) {
+      throw _unsupportedCatalog;
+    }
+    for (final folder in ['artwork', 'staging']) {
+      final entry = FileSystemEntity.typeSync(
+        p.join(path, folder),
+        followLinks: false,
+      );
+      if (entry != FileSystemEntityType.notFound) {
+        throw const AssetWeaveError.unavailable(
+          'The library has existing content but no initialized catalog.',
+        );
+      }
+    }
+  } else {
+    // user_version is not exclusive to AssetWeave. Do not configure a
+    // writable database until its expected tables exist.
+    final tables = db.select('''
+      SELECT count(*) AS present FROM sqlite_schema WHERE type = 'table' AND name IN (
+        'mutation_clock', 'authorities', 'audit_events', 'projects', 'project_revisions'
+      )
+    ''').single['present'];
+    if (tables != 5) throw _unsupportedCatalog;
+  }
+  return version;
+}

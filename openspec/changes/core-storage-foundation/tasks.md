@@ -4,18 +4,18 @@
 
 | Requirement | Scenario | Test file under `packages/assetweave_core/test/` | Test name | State |
 |---|---|---|---|---|
-| Resolve the library path | Overrides and fallback | `library_test.dart` | `resolves explicit, environment, pointer and default in order` | red |
-| Resolve the library path | Unreadable or invalid pointer | `library_test.dart` | `rejects invalid or unreadable pointers without opening the default` | red |
-| Resolve the library path | Explicit or environment path is relative | `library_test.dart` | `rejects relative explicit and environment paths` | red |
-| Open a compatible catalog | Bootstrap and reopen | `library_test.dart` | `bootstraps and reopens a WAL catalog` | red |
-| Open a compatible catalog | Recover an interrupted first open | `library_test.dart` | `migrates an empty version-zero catalog` | red |
-| Open a compatible catalog | Empty catalog beside existing content | `library_test.dart` | `refuses an empty catalog beside existing content` | red |
-| Open a compatible catalog | Catalog missing beside existing files | `library_test.dart` | `refuses occupied directories without creating a catalog` | red |
-| Open a compatible catalog | Existing catalog cannot be used | `library_test.dart` | `rejects unsupported catalogs without writing to them` | red |
+| Resolve the library path | Overrides and fallback | `library_test.dart` | `resolves explicit, environment, pointer and default in order` | green |
+| Resolve the library path | Unreadable or invalid pointer | `library_test.dart` | `rejects invalid or unreadable pointers without opening the default` | green |
+| Resolve the library path | Explicit or environment path is relative | `library_test.dart` | `rejects relative explicit and environment paths` | green |
+| Open a compatible catalog | Bootstrap and reopen | `library_test.dart` | `bootstraps and reopens a WAL catalog` | green |
+| Open a compatible catalog | Recover an interrupted first open | `library_test.dart` | `migrates an empty version-zero catalog` | green |
+| Open a compatible catalog | Empty catalog beside existing content | `library_test.dart` | `refuses an empty catalog beside existing content` | green |
+| Open a compatible catalog | Catalog missing beside existing files | `library_test.dart` | `refuses occupied directories without creating a catalog` | green |
+| Open a compatible catalog | Existing catalog cannot be used | `library_test.dart` | `rejects unsupported catalogs without writing to them` | green |
 | Commit an audited mutation | Audit and revision commit together | `mutation_test.dart` | `commits each project revision with its audit event and watermark` | red |
 | Commit an audited mutation | Failure rolls back the transaction | `mutation_test.dart` | `rolls back a project write when audit insertion fails` | red |
 | Commit an audited mutation | Records and history cannot be purged | `mutation_test.dart` | `SQLite refuses deletion or rewrite of saved history` | red |
-| Return a bounded error envelope | Encode a validation error | `library_test.dart` | `serializes only the validation error fields` | red |
+| Return a bounded error envelope | Encode a validation error | `library_test.dart` | `serializes only the validation error fields` | green |
 | Return a bounded error envelope | Hide internal error details | `mutation_test.dart` | `rolls back a project write when audit insertion fails` | red |
 | Return a bounded error envelope | Write lock is unavailable | `mutation_test.dart` | `reports contention without consuming an audit ID` | red |
 | Create and read projects | Create and get by ID | `mutation_test.dart` | `creates distinct projects with the same trimmed name` | red |
@@ -34,9 +34,9 @@
 
 ## 1. Library open and migration
 
-- [ ] 1.1 Record ADR-025 and the opening rules in DESIGN. Check that the migration source path, absolute-path rule, non-empty-folder refusal, and existing-content exception match the reviewed design.
-- [ ] 1.2 Write `library_test.dart` first and run it to confirm that the new core interface is missing.
-- [ ] 1.3 Add library resolution, migration and the error envelope (C1, C4, C5, C6, C8). Run `dart test test/library_test.dart` from `packages/assetweave_core` and mark its test map rows green.
+- [x] 1.1 Record ADR-025 and the opening rules in DESIGN. Check that the migration source path, absolute-path rule, non-empty-folder refusal, and existing-content exception match the reviewed design.
+- [x] 1.2 Write `library_test.dart` first and run it to confirm that the new core interface is missing.
+- [x] 1.3 Add library resolution, migration and the error envelope (C1, C4, C5, C6, C8). Run `dart test test/library_test.dart` from `packages/assetweave_core` and mark its test map rows green.
 
 ## 2. Audited project writes
 
