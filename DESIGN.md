@@ -172,7 +172,7 @@ flowchart LR
 | **Media** | Format inference, GIF grammar, budgets, strict decode, previews and thumbnails | decode cache (in memory) | Decode pool, Content store |
 | **Playback** | Clips, immutable playback revisions, geometry validation, timing derivation | clip tables | Media, Mutation engine |
 | **Production history** | Requests and outcomes, provenance claims, input edges, gaps | history tables | Mutation engine |
-| **Search & projection** | Search documents and FTS5, artifact filters, text corpus, revision detail, lineage traversal | `search_documents`, `search_fts`, `query_cursor_secrets` | Store, Mutation engine (projection hook) |
+| **Search & projection** | Search documents and FTS5, artifact filters, text corpus, revision detail, lineage traversal | `search_documents`, `search_fts` | Store, Mutation engine (projection hook) |
 | **Context** | Fresh-agent context reconstruction | none (read-only) | Catalog, Decisions, History, Search |
 | **Export writer** | Writes selected originals into game projects; hash ledger; conflict detection | `game_projects`, `slot_export_targets`, `exports` | File system, Mutation engine |
 | **Agent config writer** | Merge-writes MCP configs and agent notes; detects a stale exe path | none (writes into game projects) | File system |
@@ -182,7 +182,7 @@ flowchart LR
 
 | State | Owner (single writer of its rules) | Storage | Readers | Mutable? |
 |---|---|---|---|---|
-| Mutation clock / watermark | Mutation engine | `mutation_clock` | all queries, cursors, change watcher | +1 per commit only |
+| Mutation clock / watermark | Mutation engine | `mutation_clock` | all queries, change watcher | +1 per commit only |
 | Audit events, authorities | Mutation engine | tables | history views, search | immutable |
 | Projects, assets, slots (current) | Catalog (stage: Decisions; selection: Decisions) | tables + `*_revisions` | everyone | current row mutable, revisions immutable |
 | Candidates | Catalog (placement), Decisions (review state) | `candidates` | everyone | `review_state`, `revision` only |
@@ -195,7 +195,6 @@ flowchart LR
 | Clips + playback revisions | Playback | tables | Media, Decisions, Lineage | pointer mutable, revisions immutable |
 | Requests, outcomes, claims, edges, gaps | Production history | tables | Search, Context, UI | pointer or outcome mutable, revisions immutable |
 | Search documents | Search projection (written inside each mutation) | `search_documents`, `search_fts` | Search | append + `current` flag flip |
-| Cursor key (only if cursors stay signed; ROADMAP Appendix D, open question 1) | Search | `query_cursor_secrets` | pagination | created once |
 | Game projects, export targets | Export writer (via mutations) | tables | Export, MCP `workspace_info`, wizard | mutable, audited |
 | Export ledger | Export writer | `exports` | UI status, MCP `export_status` | append-only |
 | Files in game projects | **the user** (we write derived copies) | the project folder | Godot | we only overwrite what we wrote and what is unchanged |
@@ -310,7 +309,7 @@ prototype returned `browserLink` (ADR-007).
 | Library missing or in a forbidden location | Library at open | Library-unavailable screen with a plain reason and "Check again"; navigation state kept | `SERVICE_UNAVAILABLE` (no path) on every tool | stderr (MCP) / app log, no paths at info level |
 | Newer or unversioned schema | Store at open | same screen, "This library was created by a newer AssetWeave" | `SERVICE_UNAVAILABLE` | yes |
 | Stale revision | Mutation engine | Draft kept, conflict banner with "Use latest" / "Adopt revision N" | `CONFLICT` + `current` | no |
-| Stale cursor (when this happens depends on ROADMAP Appendix D, open question 1) | Pagination | "Records changed while pages were loading…" and the pages are discarded | `CONFLICT` + `watermark`, `cursorWatermark` | no |
+| Malformed cursor, or a cursor from another query or limit | Pagination | The list reloads from the first page | `INVALID_REQUEST` "Invalid continuation cursor." | no |
 | Capture interrupted | Capture | The receipt state on the capture form; capturing the same files again is safe (CAP-10, ADR-023) | receipt `in-progress` / `orphan` / `absent` | stderr / log |
 | Orphans, incomplete staging, unavailable content | Reconcile at start and on demand | Notice with counts plus the recovery view | `capture_recovery` | counts only |
 | Content verification failure on read | Content store | "Preserved content is unavailable" in place of the viewer; original download disabled | `CONTENT_UNAVAILABLE` | yes |
@@ -530,11 +529,8 @@ alternative, and the cost of reversing it.
 ### ADR-011 — New wire formats with the same semantics
 
 - **Decision.**
-  - **Cursors.** `v2`: base64url of canonical JSON
-    `{v, q, l, w, k}` (query hash, limit, watermark, keyset), followed by an
-    HMAC-SHA256 tag, using the 32-byte key from `query_cursor_secrets`.
-    Whether cursors keep the tag and the watermark binding is open (ROADMAP
-    Appendix D, open question 1).
+  - **Cursors.** `v2`: base64url of canonical JSON `{v, q, l, k}` (query
+    hash, limit, keyset), unsigned (ADR-024).
   - **Capture fingerprints.** SHA-256 of the RFC 8785 (JCS) canonical JSON of
     the descriptor without `artifactId` and `fingerprint`.
   - **Revision detail records.** camelCase typed records.
@@ -772,6 +768,34 @@ alternative, and the cost of reversing it.
   stays in the backlog (M6) in case a real loss shows up.
 - **Reversal cost.** Low. The table and panel are additive.
 
+### ADR-024 — Plain keyset cursors that survive writes
+
+- **Decision.**
+  - A cursor is base64url of canonical JSON `{v:2, q, l, k}`: a SHA-256 hash
+    of the query identity, the limit, and the keyset position (§11.4).
+  - No HMAC signing and no cursor secret: the `query_cursor_secrets` table
+    is gone.
+  - Writes do not invalidate cursors. "Load more" continues from the keyset
+    after any write.
+  - A malformed cursor, or one used with another query or limit, returns
+    `INVALID_REQUEST`.
+- **Why.**
+  - In the prototype, any write invalidated every outstanding cursor, so an
+    agent capturing while you page through the app broke every list.
+  - Keyset paging stays correct across writes: no row already returned
+    comes back, and no row after the position is skipped.
+  - Signing buys nothing in a local, single-user library. A cursor only
+    names a position in a query the caller may already run.
+- **Rejected.**
+  - Invalidating cursors only on writes to the same collection.
+  - The prototype's rules: HMAC-signed, bound to the watermark, and
+    invalidated by any write (Q-2, Q-4, SEC-13).
+- **Consequences.** UI-10 drops the stale-pages message. The error envelope
+  drops `cursorWatermark`. A row inserted before the last loaded row shows
+  only after a refresh.
+- **Reversal cost.** Low. The cursor carries a version (`v`), so a signed
+  format could be added as `v3`.
+
 ---
 
 # Part II — Detailed design
@@ -938,8 +962,9 @@ connection, and keeps no read transaction open while doing so.
 - **How the UI responds:**
   - it re-runs the queries behind the visible views;
   - it keeps drafts;
-  - paged lists whose watermark is stale show the stale-pages message instead
-    of merging (UI-10).
+  - paged lists keep their loaded pages, and "Load more" continues from the
+    keyset, so a write never breaks paging (UI-10, ADR-024). A record added
+    before the last loaded row shows when the list is refreshed.
 
 Writes the app makes itself also emit the event directly.
 
@@ -1136,9 +1161,6 @@ CREATE TABLE playback_revisions (id TEXT PRIMARY KEY, clip_id TEXT NOT NULL, art
 -- non-unique + deferred, and guard triggers on identity columns.
 
 -- Search ------------------------------------------------------------------------
--- query_cursor_secrets: only if cursors stay signed (ROADMAP Appendix D, open question 1)
-CREATE TABLE query_cursor_secrets (id INTEGER PRIMARY KEY CHECK (id = 1),
-  secret BLOB NOT NULL CHECK (length(secret) = 32)) STRICT;   -- seeded randomblob(32)
 CREATE TABLE search_documents (id INTEGER PRIMARY KEY, record_type TEXT NOT NULL,
   record_id TEXT NOT NULL, revision_id TEXT NOT NULL, revision INTEGER NOT NULL,
   scope TEXT NOT NULL CHECK (scope IN ('project','asset','slot','request','artifact')),
@@ -1225,7 +1247,8 @@ mutate(target, {expected: [RevisionCheck], authority?, rationale?}, (tx, eventId
 - `expectedRevision`;
 - `current`;
 - `alternatives`, `alternativesTruncated`, and `alternativesQuery`;
-- `watermark` and `cursorWatermark`.
+- `watermark`. The prototype's `cursorWatermark` is gone, because no error
+  reports a stale cursor (ADR-024).
 
 Rules:
 
@@ -1257,14 +1280,13 @@ String length limits count UTF-16 code units, as JS `.length` and Dart
 - **Output.** `{items, nextCursor|null, watermark}`. Loaders fetch `limit+1`
   rows.
 - **Cursor.** The cursor is
-  `base64url(JCS({v:2, q:sha256(queryIdentity), l:limit, w:watermark, k:keyset})) + "." + base64url(HMAC)`.
-  - **Tampered or malformed:** `INVALID_REQUEST` "Invalid continuation
-    cursor."
-  - **Watermark changed:** `CONFLICT` with `watermark` and `cursorWatermark`.
+  `base64url(JCS({v:2, q:sha256(queryIdentity), l:limit, k:keyset}))`, with
+  no signature and no watermark (ADR-024).
+  - **Malformed:** `INVALID_REQUEST` "Invalid continuation cursor."
   - **Different limit or query:** `INVALID_REQUEST`.
-
-  The HMAC tag and the watermark rule are open (ROADMAP Appendix D, open
-  question 1); `core-storage-foundation` in M1 needs the answer.
+  - **Writes since the last page:** no error. The next page starts after
+    the keyset, so rows already returned are not repeated and rows after the
+    keyset are not skipped.
 
 Keyset orderings are kept per list:
 
@@ -1776,7 +1798,8 @@ exportSlot(slot):
   - Drafts are held per form key in app memory (UI-12).
 - **Data.** Query objects are keyed by `(operation, input)`. They keep their
   loaded pages and watermark, and a generation counter discards late
-  responses (UI-10). Pages are discarded on a watermark change.
+  responses (UI-10). A watermark change re-runs the first page; loaded pages
+  are kept (ADR-024).
 - **Shell.** `WorkbenchShell` lays out three panes with `LayoutBuilder`
   breakpoints, two or three in version 1 (UI-131). The narrow layout is
   backlog (M8): below 900 the navigation pane becomes a modal drawer with a
@@ -2079,7 +2102,7 @@ releases, and each package's changelog.
 | `dart_mcp` | 0.5.2 (exact) | mcp | held. 0.6.0-beta.0 is breaking (Map channels, `MCPServerInitialization`, final capabilities field, `-32602` for unknown resources); take it in the adapter (ADR-005) once stable and re-test MCP-8 then |
 | `mcp_dart` (fallback) | 2.4.4 | — | the fallback named in ADR-005 |
 | `image` | 4.13.1 | core | decode only. 4.12 adds `maxPixels` to every decoder; 4.13 checks PNG zlib checksums and fixes GIF compositing: re-test before writing our own compositor (ADR-009) |
-| `crypto` / `convert` | 3.0.8 / 3.1.2 | core | streaming SHA-256, HMAC (3.0.8 fixes chunked HMAC digests) |
+| `crypto` / `convert` | 3.0.8 / 3.1.2 | core | streaming SHA-256 (content, cursor query hash). No HMAC since ADR-024; 3.0.8 fixes chunked HMAC digests, should it come back. |
 | `uuid` | 4.6.0 | core | v4 + validation |
 | NFKC | `unorm_dart` 0.3.4 | core | Unicode 18.0 data; test vectors pin behaviour |
 | `win32` / `ffi` | 6.4.0 / 2.2.0 | core | drive type, sync roots, file identity, reparse and link checks, dir fsync, registry. 6.x changed its API against 5.x. |

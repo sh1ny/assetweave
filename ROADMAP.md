@@ -64,9 +64,8 @@ end on Windows:
 4. The release zip is built by a script and runs on a clean Windows machine.
 
 M1 is built on Flutter 3.50.1 and Dart 3.14 with `package:material_ui`
-(ADR-022; pins in DESIGN Appendix D). Before `core-storage-foundation` lands
-its project list, the cursor question in Appendix D (open question 1) needs an
-answer.
+(ADR-022; pins in DESIGN Appendix D). Its cursors are plain keyset cursors
+that survive writes (ADR-024; Appendix D, answer 6).
 
 **Exit criteria**
 
@@ -236,8 +235,7 @@ independent tracks.
   behalf.
 - Crop regions that cut sheet items inside AssetWeave, if cutting by hand
   gets tedious (ADR-019).
-- A downscaled MCP preview for sprites over 256 KiB (Appendix D, open
-  question 5).
+- A downscaled MCP preview for sprites over 256 KiB (Appendix D, answer 8).
 - Install Specwright once it supports jj. Then point `project:` at this file,
   DESIGN.md, and STRATEGY.md.
 
@@ -261,7 +259,7 @@ took what version 1 needs.
 | Change | Scope | Appendix B rows | Notes |
 |---|---|---|---|
 | `workspace-skeleton` | Pub workspace with three members. Analysis options, `dart format` check, a GitHub Actions `windows-latest` job (analyze, test, build). Inside `tool/`: `release.dart` and `check_clean_machine.ps1`. | — | Pin Flutter 3.50.1 and Dart 3.14 in `pubspec.yaml` environment constraints and in CI. Import `package:material_ui`, not the SDK Material library (ADR-022). |
-| `core-storage-foundation` | `Library.open(path)` creates and opens the library directory and `catalog.sqlite`. Migration runner with `PRAGMA user_version` that refuses newer or unversioned non-empty databases. `mutate()` with expected-revision checks, mutation clock, audit insert, and projections. `AssetWeaveError` and its envelope. Project create, update, get, list, and history. Page input and keyset cursors. | RT-3, RT-4, CAT-1, CAT-2, CAT-5, ERR-1..ERR-4, Q-1, Q-3, Q-5, Q-6 | The schema starts as the consolidated v1 described in DESIGN §10, but holds only the tables M1 needs. Later milestones add tables through new migrations; v1 is not edited after release. The cursor format waits on Appendix D open question 1. |
+| `core-storage-foundation` | `Library.open(path)` creates and opens the library directory and `catalog.sqlite`. Migration runner with `PRAGMA user_version` that refuses newer or unversioned non-empty databases. `mutate()` with expected-revision checks, mutation clock, audit insert, and projections. `AssetWeaveError` and its envelope. Project create, update, get, list, and history. Page input and plain keyset cursors with a query hash (ADR-024). | RT-3, RT-4, CAT-1, CAT-2, CAT-5, ERR-1..ERR-4, Q-1..Q-6 | The schema starts as the consolidated v1 described in DESIGN §10, but holds only the tables M1 needs. Later milestones add tables through new migrations; v1 is not edited after release. No cursor secret and no invalidation on writes (ADR-024). |
 | `mcp-stdio-skeleton` | Stdio transport, the `assetweave` server identity, the tool registration helper (strict schema, `{data}` envelope, error envelope, untrusted-evidence suffix), and three catalog tools. `--library` and `--project` arguments, with `ASSETWEAVE_DATA_DIR` as a fallback. `--self-test`. | MCP-1..MCP-6, MCP-9, MCP-T (3 tools) | Every log line goes to stderr; a test fails on any non-JSON stdout byte. |
 | `app-shell-skeleton` | Flutter Windows app: window title, theme tokens (dark and light), three-pane shell with two or three breakpoints, project list with create, `ChangeWatcher`. | UI-1 (partial), UI-13, UI-14, UI-130, UI-131, UI-133, A11Y-2, RT-8 | No navigation router yet; only the project list. `window_manager` 0.7.2 through its `legacy.dart` API for title, focus, and minimum size. |
 | `release-zip` | Builds the app (`flutter build windows --release`) and the MCP exe (`dart build cli`), then assembles the zip with README-FIRST.txt. CI unzip-and-self-test on every build. The Windows Sandbox check is manual, once per release. | DIST-1, DIST-2, DIST-5 | `dart compile exe` fails once the `sqlite3` build hook is present, so it is not an option. Check the MCP exe's DLL imports with `llvm-objdump -p` to see whether it needs the VC++ runtime. Flutter 3.50 added the target architecture to the Windows build output path; read the real path on the CI runner before hard-coding it (DESIGN §22). |
@@ -493,7 +491,7 @@ rows, apart from the open questions in Appendix D.
 
 | ID | Behaviour | Ref | M |
 |---|---|---|---|
-| ERR-1 | Error envelope `{code, message, issues?, expectedRevision?, current?, alternatives?, alternativesTruncated?, alternativesUrl?, watermark?, cursorWatermark?}`. Only allow-listed fields are copied. An error is never embedded in a success result. | `packages/contracts/src/errors.ts`, `runtime/api-error.filter.ts` | M1 |
+| ERR-1 | Error envelope `{code, message, issues?, expectedRevision?, current?, alternatives?, alternativesTruncated?, alternativesUrl?, watermark?, cursorWatermark?}`. Only allow-listed fields are copied. An error is never embedded in a success result. *changed (ADR-024):* no `cursorWatermark`, since no error reports a stale cursor. | `packages/contracts/src/errors.ts`, `runtime/api-error.filter.ts` | M1 |
 | ERR-2 | Codes `INVALID_REQUEST`, `NOT_FOUND`, `CONFLICT`, `MISSING_AUTHORITY`, `INCOMPLETE_CAPTURE`, `CONTENT_UNAVAILABLE`, `SERVICE_UNAVAILABLE`. *dropped:* `UNAUTHORIZED`, `FORBIDDEN`. | same | M1 |
 | ERR-3 | An unexpected internal failure becomes `SERVICE_UNAVAILABLE` with a generic message. No stack trace, SQL, or path is included. | `api-error.filter.ts:36-38` | M1 |
 | ERR-4 | Validation errors list `issues[{path, message}]` with dotted paths. Unknown keys are rejected (strict objects everywhere). | contracts | M1 |
@@ -511,9 +509,9 @@ rows, apart from the open questions in Appendix D.
 | AUD-5 | Revision tables, decision histories, artifacts, members, request intent, and proposed inputs are made immutable by triggers. | M1:381-391, M2:110-120, M3, M5 | M1 |
 | AUD-6 | One audit event may own many claim, input, gap, and playback revisions, as happens in a capture composition. | `M2:1-3` | M3 |
 | Q-1 | Page input: `limit` 1–50, default 20, and `cursor` up to 65536 characters. The output is `{items, nextCursor, watermark}`. Loaders fetch `limit+1` rows. | `queries/pagination.ts` | M1 |
-| Q-2 | A cursor is opaque and HMAC-signed with a 32-byte key stored in the database, so it survives restarts and works across processes. It is bound to the query identity, the limit, and the watermark. | `pagination.ts:6-61` | backlog (M7) |
+| Q-2 | *changed (ADR-024):* a cursor is plain base64url keyset data bound to a hash of the query identity and to the limit. It is not signed and needs no stored key; it still survives restarts and works across processes. Prototype: HMAC-signed with a 32-byte key stored in the database, and bound to the watermark too. | `pagination.ts:6-61` | M1 |
 | Q-3 | A tampered or malformed cursor returns `INVALID_REQUEST` "Invalid continuation cursor." | `:25-40` | M1 |
-| Q-4 | Any committed write invalidates every outstanding cursor. A stale cursor returns `CONFLICT` with `watermark` and `cursorWatermark`. | `:44-61` | backlog (M7) |
+| Q-4 | *changed (ADR-024):* writes do not invalidate cursors; keyset paging continues from the last row seen. Prototype: any committed write invalidated every outstanding cursor, and a stale cursor returned `CONFLICT` with `watermark` and `cursorWatermark`. | `:44-61` | M1 |
 | Q-5 | Keyset orderings are kept as in the prototype, per list (DESIGN §11.4). | various | M1 |
 | Q-6 | *changed (ADR-011)* The cursor wire format is not compatible with prototype cursors. Only the semantics are kept. | — | M1 |
 
@@ -620,7 +618,7 @@ rows, apart from the open questions in Appendix D.
 | MED-14 | Pinned preview through a playback revision: the member must belong to the revision (`NOT_FOUND` before any availability check), using the full budget. | parity `:221-252` | backlog (M5) |
 | MED-15 | An unavailable preview never blocks access to the original. | M3 tests | M3 |
 | MED-16 | The app never renders original bytes as anything but an image, and never renders opaque content. | `opaque-script.html` | M3 |
-| MED-17 | The MCP preview is at most 256 KiB, of type `image/png` or `image/gif` only. When it is too large, the result is `unavailable` with the prototype's message. | `client.ts:212-216` | M3 |
+| MED-17 | The MCP preview is at most 256 KiB, of type `image/png` or `image/gif` only. When it is too large, the result is `unavailable` with the prototype's message. Kept in v1 (Appendix D, answer 8): an agent that needs the pixels reads the original, up to 32 MiB. | `client.ts:212-216` | M3 |
 | MED-18 | The MCP original is at most 32 MiB, base64-encoded, and its digest is verified. | M3 |
 | MED-19..22 | Fixture behaviours: every row of the fixture table (DESIGN Appendix A) produces the same result. The `over-pixel-budget.png` reason is fixed as `decode-limit`. | `tests/fixtures/media` | M3 |
 
@@ -662,7 +660,7 @@ rows, apart from the open questions in Appendix D.
 | DEC-11 | When the previous selection is a clip, `observedPreviousPlaybackRevisionId` is required and must be current. When there is no previous selection it must be absent. | `:278-282` | backlog (M5) |
 | DEC-12 | The stage is free text of 1–200 characters, or null. It is set only through the stage decision and needs `expectedAssetRevision`. It is never inferred. | `:295-313` | M4 |
 | DEC-13 | Every decision writes an authority row: the channel, the instruction, who recorded it, and when. The audit event holds the optional rationale (≤16384). | M4 |
-| DEC-14 | *changed (ADR-006):* the channels are `app` and `agent`. Agent decisions **must** carry the human's reported instruction (otherwise `MISSING_AUTHORITY` "An agent must retain the explicit human instruction authorizing this decision."), stored with channel `reported`. App decisions **must not** carry one; the core writes the action text instead. | `decisions.controller.ts:23-38` | M4 |
+| DEC-14 | *changed (ADR-006):* the channels are `app` and `agent`. Agent decisions **must** carry the human's reported instruction (otherwise `MISSING_AUTHORITY` "An agent must retain the explicit human instruction authorizing this decision."), stored with channel `reported`. App decisions **must not** carry one; the core writes the action text instead. Kept as planned (Appendix D, answer 7). | `decisions.controller.ts:23-38` | M4 |
 | DEC-15 | App action text keeps the prototype's shape, for example `App action: review candidate <id> as approved; reject selected: replace with candidate <id>`. | `:67-91` | M4 |
 | DEC-16 | Of two concurrent decisions at the same revision, exactly one commits. The loser leaves no authority row and no watermark increase. | decisions.test `:283` | M4 |
 | DEC-17 | The slot decision state is `{slot, selected: {candidate, playback(current)} | null}`. | `:100-112` | M4 |
@@ -838,7 +836,7 @@ rows, apart from the open questions in Appendix D.
 | UI-6 | Back from review restores the exact slot, filters, and grid. | U9/U10 | M4 |
 | UI-7 | The navigation state never causes a decision. | KTD13 | M3 |
 | UI-8 | *dropped* The pairing screen and session lock. *changed:* a library-unavailable screen replaces them, keeping the navigation state and retrying on demand. | B1, B2 | M2 |
-| UI-10 | Paged lists use "Load more". A watermark change or stale cursor discards the pages and shows "Records changed while pages were loading. Refresh this collection to begin a new query; pages were not combined." Generation counters drop late results. When pages are discarded depends on Appendix D open question 1. | `App.svelte:31` | M3 |
+| UI-10 | Paged lists use "Load more". Generation counters drop late results. *changed (ADR-024):* a write no longer discards the loaded pages, and "Load more" keeps working after one. Prototype: a watermark change or stale cursor discarded the pages and showed "Records changed while pages were loading. Refresh this collection to begin a new query; pages were not combined." | `App.svelte:31` | M3 |
 | UI-11 | Every edit form sends the expected revision. On conflict the draft is kept, and the user explicitly picks "Use latest revision" or "Adopt revision N as base, keep my draft". Nothing is retried automatically. | M3/M4 |
 | UI-12 | Drafts survive tab and view switches (app-scoped, in memory). Private notes are never persisted outside the database. | B17 | M3 |
 | UI-13 | Errors appear in an alert region with the prototype's wording, adapted where it mentions browser or terminal steps. | M1 |
@@ -888,7 +886,7 @@ rows, apart from the open questions in Appendix D.
 | SEC-10 | The digest is re-verified on every original read. | M3 |
 | SEC-11 | Stored text is untrusted. Tool descriptions say so, captures never decide, and agent decisions need a reported instruction. | M4 |
 | SEC-12 | Inputs are strict, and identities are UUIDs only. | M1 |
-| SEC-13 | Cursors are HMAC-signed. Whether v1 or the backlog keeps this is Appendix D open question 1. | backlog (M7) |
+| SEC-13 | *dropped (ADR-024):* cursors are not signed. A cursor only names a position in a query the caller may already run, so a forged one reveals nothing in a local, single-user library. Prototype: cursors were HMAC-signed. | — |
 | SEC-14 | Optimistic concurrency runs inside the write transaction across processes. | M1 |
 | SEC-15 | Errors are sanitised. | M1 |
 | SEC-16 | MCP stdout purity. | M1 |
@@ -961,47 +959,32 @@ dropped.
    Then pick the route: SignPath Foundation if the repository goes open
    source, otherwise Azure Artifact Signing.
 
+6. **Cursors (Q-2, Q-4, SEC-13, UI-10; M1).** A plain base64 keyset cursor
+   with a query hash that survives writes. No HMAC signing, no cursor
+   secret, and no invalidation on writes (ADR-024).
+7. **Agent decisions (DEC-14; M4).** Agents may record reviews, selections,
+   and stages only with the human's reported instruction, stored with the
+   decision. M4 stays as planned.
+8. **MCP preview size (MED-17; M3).** Keep the 256 KiB cap in v1. An agent
+   that needs the pixels reads the original (up to 32 MiB). A downscaled
+   preview stays on the Later list.
+
 ### Open questions
 
-The behaviour review flagged these rows for your call, and none of the
-2026-12-03 decisions settles them. Each lists the options, the recommendation,
+The behaviour review flagged these rows for your call, and no decision so far
+settles them. Both are backlog. Each lists the options, the recommendation,
 and the milestone that needs the answer.
 
-1. **Cursors (Q-2, Q-4, SEC-13, UI-10). Needed before M1's
-   `core-storage-foundation`.** The prototype signs cursors with HMAC and
-   invalidates every outstanding cursor on any write, so an agent capturing
-   while you page through the app breaks every list.
-   - A: a plain base64 keyset cursor with a query hash; it survives writes.
-     **(recommended: signing buys nothing in a local, single-user library,
-     and keyset paging stays correct across writes)**
-   - B: a plain keyset cursor, invalidated only by writes to the same
-     collection.
-   - C: the prototype's rules, HMAC-signed and invalidated by any write.
-2. **Playback gaps (LIN-6, LIN-7). Needed before backlog M6.**
+1. **Playback gaps (LIN-6, LIN-7). Needed before backlog M6.**
    - A: keep upstream gaps; drop playback gaps and the guard that protects
      them. **(recommended: the guard exists only for playback gaps, and no
      Darksail asset needs them)**
    - B: keep both, as in the prototype.
-3. **Context paging (CTX-6). Needed before backlog M7.**
+2. **Context paging (CTX-6). Needed before backlog M7.**
    - A: one capped page per section, with a `{tool, arguments}` reference for
      the rest. **(recommended: agents get the same answer for less code)**
    - B: each section paged independently with its own cursor, as in the
      prototype.
-4. **Agent decisions (DEC-14). Needed before M4.** May agents record reviews,
-   selections, and stages at all?
-   - A: yes, only with the human's reported instruction, stored with the
-     decision. **(recommended, and what M4 is planned on: it keeps the
-     prototype's rule and lets you say "select the second one" to an agent)**
-   - B: no; decisions are made in the app only, and agents read them.
-5. **MCP preview size (MED-17). Needed before M3.** The MCP preview is capped
-   at 256 KiB, and a generated 1024x1024 PNG is often larger, so agents get
-   `unavailable` for most sprites.
-   - A: keep the cap in v1; an agent that needs the pixels reads the original
-     (up to 32 MiB). A downscaled preview goes on the Later list.
-     **(recommended)**
-   - B: add a downscaled PNG preview in v1. It re-encodes, which departs from
-     MED-2 (a preview is the exact original bytes).
-   - C: raise the cap.
 
 ### Open items
 
