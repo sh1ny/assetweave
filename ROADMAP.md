@@ -78,6 +78,8 @@ that survive writes (ADR-024; Appendix D, answer 6).
   - opening a new library folder with no `catalog.sqlite` creates and
     migrates it (the read-only schema probe is skipped); reopening it runs
     the probe;
+  - a library with `artwork/` or `staging/` but no `catalog.sqlite` fails
+    closed with `SERVICE_UNAVAILABLE` and creates no database;
   - cursors (ADR-024): a write between pages does not break paging; on the
     project list (`name, id`), renaming an unread record to sort before the
     position skips it and renaming a read record to sort after the position

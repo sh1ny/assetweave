@@ -933,9 +933,15 @@ ported.
    - a version newer than it supports;
    - version 0 with any non-SQLite-internal table present.
 
-   If it does not exist yet (a new library), skip this probe: a read-only
-   open of a missing file fails. Steps 5 and 6 create it and migrate it
-   under `migrate.lock`.
+   If it does not exist, the next step depends on the folder:
+   - **New library** (the folder is empty, or the wizard created it in this
+     run): skip this probe, because a read-only open of a missing file
+     fails. Steps 5 and 6 create the database and migrate it under
+     `migrate.lock`.
+   - **Existing library** (`artwork/` or `staging/` is present): the
+     database has gone missing, so fail closed with `SERVICE_UNAVAILABLE`
+     and the library-unavailable screen (RT-6). Never create an empty
+     catalog over an existing content store.
 4. Verify again.
 5. Open read-write with these pragmas:
    - `foreign_keys=ON`;
