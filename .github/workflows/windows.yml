@@ -1,0 +1,65 @@
+name: Windows CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      FLUTTER_SUPPRESS_ANALYTICS: 'true'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
+        with:
+          version: '2026.11.8'
+          install_args: flutter
+      - name: Verify the SDK versions
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $flutterPin = mise current flutter
+          $sdk = mise exec -- flutter --version --machine | ConvertFrom-Json
+          if ($sdk.flutterVersion -ne $flutterPin -or $sdk.dartSdkVersion -ne '3.14.0') {
+            throw "Expected Flutter $flutterPin and Dart 3.14.0; found Flutter $($sdk.flutterVersion) and Dart $($sdk.dartSdkVersion)."
+          }
+      - name: Resolve the committed lockfile
+        run: mise exec -- flutter pub get --enforce-lockfile
+      - name: Check formatting
+        run: mise exec -- dart format --output=none --set-exit-if-changed packages apps tool
+      - name: Analyze the workspace
+        run: mise exec -- dart analyze --fatal-infos
+      - name: Test build tools and package boundaries
+        run: mise exec -- dart test tool/test
+      - name: Test the core
+        if: ${{ hashFiles('packages/assetweave_core/test/**/*_test.dart') != '' }}
+        working-directory: packages/assetweave_core
+        run: mise exec -- dart test
+      - name: Test the console
+        working-directory: apps/assetweave_mcp
+        run: mise exec -- dart test
+      - name: Test the app
+        working-directory: apps/assetweave_app
+        run: mise exec -- flutter test --no-pub --timeout 5m
+      - name: Build Windows targets
+        run: mise exec -- dart run tool/release.dart
+      - name: Check the compiled console
+        run: >-
+          ./tool/check_clean_machine.ps1 -ConsoleOnly
+          -AppExecutable apps/assetweave_app/build/windows/x64/runner/Release/AssetWeave.exe
+          -McpExecutable build/mcp/bundle/bin/assetweave_mcp.exe
