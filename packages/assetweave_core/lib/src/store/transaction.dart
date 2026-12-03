@@ -6,6 +6,17 @@ bool isSqliteBusy(SqliteException error) =>
     error.resultCode == SqlError.SQLITE_BUSY ||
     error.resultCode == SqlError.SQLITE_LOCKED;
 
+/// Keep native diagnostics and internal failures off the core interface.
+T protectStorage<T>(T Function() action) {
+  try {
+    return action();
+  } on AssetWeaveError {
+    rethrow;
+  } catch (_) {
+    throw internalStorageError;
+  }
+}
+
 T inTransaction<T>(Database db, String begin, T Function() action) {
   try {
     db.execute(begin);

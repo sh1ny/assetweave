@@ -12,19 +12,19 @@
 | Open a compatible catalog | Empty catalog beside existing content | `library_test.dart` | `refuses an empty catalog beside existing content` | green |
 | Open a compatible catalog | Catalog missing beside existing files | `library_test.dart` | `refuses occupied directories without creating a catalog` | green |
 | Open a compatible catalog | Existing catalog cannot be used | `library_test.dart` | `rejects unsupported catalogs without writing to them` | green |
-| Commit an audited mutation | Audit and revision commit together | `mutation_test.dart` | `commits each project revision with its audit event and watermark` | red |
-| Commit an audited mutation | Failure rolls back the transaction | `mutation_test.dart` | `rolls back a project write when audit insertion fails` | red |
-| Commit an audited mutation | Records and history cannot be purged | `mutation_test.dart` | `SQLite refuses deletion or rewrite of saved history` | red |
+| Commit an audited mutation | Audit and revision commit together | `mutation_test.dart` | `commits each project revision with its audit event and watermark` | green |
+| Commit an audited mutation | Failure rolls back the transaction | `mutation_test.dart` | `rolls back a project write when audit insertion fails` | green |
+| Commit an audited mutation | Records and history cannot be purged | `mutation_test.dart` | `SQLite refuses deletion or rewrite of saved history` | green |
 | Return a bounded error envelope | Encode a validation error | `library_test.dart` | `serializes only the validation error fields` | green |
-| Return a bounded error envelope | Hide internal error details | `mutation_test.dart` | `rolls back a project write when audit insertion fails` | red |
-| Return a bounded error envelope | Write lock is unavailable | `mutation_test.dart` | `reports contention without consuming an audit ID` | red |
-| Create and read projects | Create and get by ID | `mutation_test.dart` | `creates distinct projects with the same trimmed name` | red |
-| Create and read projects | Invalid project input | `mutation_test.dart` | `rejects invalid names, notes and unknown keys` | red |
+| Return a bounded error envelope | Hide internal error details | `mutation_test.dart` | `rolls back a project write when audit insertion fails` | green |
+| Return a bounded error envelope | Write lock is unavailable | `mutation_test.dart` | `reports contention without consuming an audit ID` | green |
+| Create and read projects | Create and get by ID | `mutation_test.dart` | `creates distinct projects with the same trimmed name` | green |
+| Create and read projects | Invalid project input | `mutation_test.dart` | `rejects invalid names, notes and unknown keys` | green |
 | Create and read projects | Missing project read | `pagination_test.dart` | `returns not found for a missing project or its history` | red |
-| Update projects at the expected revision | Apply a partial or unchanged update | `mutation_test.dart` | `preserves omitted fields and records unchanged updates` | red |
-| Update projects at the expected revision | Reject a stale revision | `mutation_test.dart` | `returns the full current row when a writer is stale` | red |
-| Update projects at the expected revision | Reject an update to a missing project | `mutation_test.dart` | `returns a null current record for an update to a missing project` | red |
-| Update projects at the expected revision | Validate before checking the revision | `mutation_test.dart` | `validates an update before checking the revision` | red |
+| Update projects at the expected revision | Apply a partial or unchanged update | `mutation_test.dart` | `preserves omitted fields and records unchanged updates` | green |
+| Update projects at the expected revision | Reject a stale revision | `mutation_test.dart` | `returns the full current row when a writer is stale` | green |
+| Update projects at the expected revision | Reject an update to a missing project | `mutation_test.dart` | `returns a null current record for an update to a missing project` | green |
+| Update projects at the expected revision | Validate before checking the revision | `mutation_test.dart` | `validates an update before checking the revision` | green |
 | Page through projects and project history | Read a bounded page | `pagination_test.dart` | `paginates duplicate names using IDs to break ties` | red |
 | Page through projects and project history | Read immutable history during writes | `pagination_test.dart` | `continues history after another connection appends a revision` | red |
 | Page through projects and project history | Reject an invalid page limit | `pagination_test.dart` | `rejects limits outside the integer range` | red |
@@ -40,8 +40,8 @@
 
 ## 2. Audited project writes
 
-- [ ] 2.1 Write `mutation_test.dart` first and run it to confirm that the new project interface is missing.
-- [ ] 2.2 Add the atomic mutation engine and project create, get and update operations. Keep history and capture the search backfill constraint (C2, C7). Run `dart test test/mutation_test.dart` from `packages/assetweave_core` and mark its test map rows green.
+- [x] 2.1 Write `mutation_test.dart` first and run it to confirm that the new project interface is missing.
+- [x] 2.2 Add the atomic mutation engine and project create, get and update operations. Keep history and capture the search backfill constraint (C2, C7). Run `dart test test/mutation_test.dart` from `packages/assetweave_core` and mark its test map rows green.
 
 ## 3. Project paging and history
 
