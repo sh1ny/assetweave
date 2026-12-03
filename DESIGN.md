@@ -1203,7 +1203,8 @@ CREATE TABLE exports (id TEXT PRIMARY KEY, slot_id TEXT NOT NULL REFERENCES slot
   game_project_id TEXT NOT NULL REFERENCES game_projects(id),
   slot_revision INTEGER NOT NULL, candidate_id TEXT, artifact_id TEXT,
   status TEXT NOT NULL CHECK (status IN ('writing','written','kept','removed','failed','blocked-modified')),
-  files_json TEXT NOT NULL CHECK (json_valid(files_json)),  -- [{path, sha256, byteCount}]
+  planned_json TEXT NOT NULL CHECK (json_valid(planned_json)),  -- the selection's plan: [{path, sha256, byteCount}]
+  files_json TEXT NOT NULL CHECK (json_valid(files_json)),  -- AssetWeave's files left on disk: [{path, sha256, byteCount}]
   detail TEXT, audit_event_id INTEGER NOT NULL REFERENCES audit_events(id) DEFERRABLE INITIALLY DEFERRED,
   recorded_at TEXT NOT NULL) STRICT;
 CREATE INDEX exports_slot ON exports(slot_id, recorded_at DESC, id);
@@ -1805,7 +1806,8 @@ exportSlot(slotId):
     plan = files for that selection at that target (empty if cleared)
     base = latest exports row for slot with status written|kept|removed   # hash baseline
     open = exports rows for slot with status writing, newer than base     # interrupted attempts
-    if open is empty and base records exactly plan (same paths and hashes):
+    if open is empty and base.planned == plan (same paths and hashes)
+       and every plan file exists on disk with its planned hash:
       return up-to-date                         # another process already exported it
     known(path) = {base.hash(path), plan.hash(path)} ∪ {o.hash(path) for o in open}
     old = base.files ∪ open.files
@@ -1815,11 +1817,12 @@ exportSlot(slotId):
       if current != null and current ∉ known(path):
         → blocked-modified (unless overwriteModified)
     if blocked: record exports{status: blocked-modified, detail: paths}; return
-    record exports{status: writing, files: plan}  # the intent, before any file changes
+    record exports{status: writing, planned: plan, files: plan}  # the intent, before any file changes
     write each plan file: <path>.aw-tmp (exclusive) → fsync → rename over <path>
     if not cleared: delete each path in old − plan whose current hash ∈ known(path)
     if cleared: on_clear == remove-unmodified ? delete old files whose hash ∈ known : keep
-    record exports{status: written|kept|removed, files: plan, slot_revision: slot.revision}
+    left = plan ∪ (old files still on disk whose hash ∈ known)   # e.g. files kept on clear
+    record exports{status: written|kept|removed, planned: plan, files: left, slot_revision: slot.revision}
   catch I/O error: record exports{status: failed, detail}  # decision stays committed
   finally: release the lock
 ```
@@ -1840,6 +1843,18 @@ exportSlot(slotId):
   `kept`, or `removed`). `failed` and `blocked-modified` rows carry only a
   detail and are never the baseline, so a retry after a failure compares
   against the files AssetWeave last wrote.
+- **Plan and files.** A row records two lists: `planned`, what the
+  selection asked for, and `files`, the files of AssetWeave's that remain on
+  disk afterwards. They differ after a clear: a `kept` row plans nothing but
+  lists the files it left in place, so selecting another candidate at the
+  same target later recognises them and does not report
+  `blocked-modified`. The stale-cleared state in the app reads the kept
+  files from this list.
+- **Up to date.** The shortcut needs both the ledger and the disk to match:
+  the baseline planned exactly this plan, and every planned file exists with
+  its planned hash. A deleted file is rewritten, and an edited one goes
+  through the `blocked-modified` check, so `export_retry` with
+  `overwriteModified` can restore it.
 - **Intent row.** Before it changes any file, the export records a
   `writing` row with the planned files and hashes. Every `writing` row newer
   than the baseline is an attempt that never finished (a crash or an I/O

@@ -375,6 +375,10 @@ Version 1 ships 34 MCP tools: 3 in M1, 1 in M2, 23 in M3, and 7 in M4
     the stale frames are removed;
   - changing the target and retrying writes the new path and removes the
     unmodified file at the old one;
+  - select, clear (the file is kept), then select another candidate at the
+    same target: the kept file is replaced with no `blocked-modified`;
+  - a retry restores an exported file that was deleted in the game project,
+    and a retry with `overwriteModified` restores one that was edited;
   - two slots cannot be given overlapping targets, including a sequence
     folder that contains another slot's file.
 - (agent) The cross-process parity checks that cover v1 features pass: each
