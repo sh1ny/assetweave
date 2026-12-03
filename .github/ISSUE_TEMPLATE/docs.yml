@@ -1,0 +1,19 @@
+name: Docs problem
+description: Report something wrong, unclear or missing in the AssetWeave docs.
+labels: [documentation]
+body:
+  - type: markdown
+    attributes:
+      value: Only the first box is required.
+  - type: textarea
+    id: docs
+    attributes:
+      label: Affected docs
+      description: Give the page's URL or path and say what's wrong. If a page is missing, say what it should cover.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Version and environment
+      description: If relevant, include the AssetWeave version, Windows version, and the exact command or error.

@@ -27,3 +27,7 @@ The build command produces the desktop app and console bundle. It does not creat
 ```
 
 The launch check does not need Flutter or Dart. It does not verify the app-local VC++ runtime or DLL imports.
+
+## License
+
+AssetWeave is licensed under the [Apache License 2.0](LICENSE).
