@@ -1,0 +1,13 @@
+name: assetweave_mcp
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: '3.14.0'
+
+dependencies:
+  assetweave_core: 0.1.0
+
+dev_dependencies:
+  test: 1.32.0

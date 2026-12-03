@@ -2219,7 +2219,7 @@ releases, and each package's changelog.
 | Package | Pin | Used by | Note |
 |---|---|---|---|
 | Flutter | 3.50.1 (Dart 3.14.0) | app, CI | ADR-022. SDK Material is deprecated; import `material_ui`. The Windows build path now includes the architecture (§22). |
-| `material_ui` | with Flutter 3.50.1 | app | replaces the SDK Material import |
+| `material_ui` | 1.12.0 | app | replaces the SDK Material import; Flutter 3.50.1 meets its SDK constraints |
 | `sqlite3` | 3.9.2 | core | build hook, bundles SQLite 3.54.0; FTS5 on; DQS off (single-quote string literals). 3.9.2 fixes native finalizers running twice when an isolate is killed while closing (ADR-016 and the decode pool kill isolates). Re-check the hook options for FTS5 and DQS. |
 | `dart_mcp` | 0.5.2 (exact) | mcp | held. 0.6.0-beta.0 is breaking (Map channels, `MCPServerInitialization`, final capabilities field, `-32602` for unknown resources); take it in the adapter (ADR-005) once stable and re-test MCP-8 then |
 | `mcp_dart` (fallback) | 2.4.4 | — | the fallback named in ADR-005 |
