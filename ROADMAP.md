@@ -75,6 +75,9 @@ that survive writes (ADR-024; Appendix D, answer 6).
   - audit row and watermark +1 on success;
   - full rollback on failure;
   - stale `expectedRevision` → `CONFLICT` with `current`;
+  - opening a new library folder with no `catalog.sqlite` creates and
+    migrates it (the read-only schema probe is skipped); reopening it runs
+    the probe;
   - cursors (ADR-024): a write between pages does not break paging; on the
     project list (`name, id`), renaming an unread record to sort before the
     position skips it and renaming a read record to sort after the position
@@ -380,7 +383,11 @@ Version 1 ships 34 MCP tools: 3 in M1, 1 in M2, 23 in M3, and 7 in M4
   - a retry restores an exported file that was deleted in the game project,
     and a retry with `overwriteModified` restores one that was edited;
   - two slots cannot be given overlapping targets, including a sequence
-    folder that contains another slot's file.
+    folder that contains another slot's file;
+  - a path a slot moved away from stays reserved until its cleanup: slot B
+    cannot take it, and slot A's cleanup never deletes another slot's file;
+  - cleanup deletes only the `.aw-tmp` files its own `writing` rows name; a
+    user's or another slot's file ending in `.aw-tmp` is left alone.
 - (agent) The cross-process parity checks that cover v1 features pass: each
   side sees the other's writes, envelopes match, bytes are exact, and capture
   never decides.

@@ -928,9 +928,14 @@ ported.
 
 1. Validate the location (§9.3).
 2. Check the library root (§9.4).
-3. Open the database read-only and read `user_version`. The core refuses:
+3. If `catalog.sqlite` exists, open it read-only and read `user_version`.
+   The core refuses:
    - a version newer than it supports;
    - version 0 with any non-SQLite-internal table present.
+
+   If it does not exist yet (a new library), skip this probe: a read-only
+   open of a missing file fails. Steps 5 and 6 create it and migrate it
+   under `migrate.lock`.
 4. Verify again.
 5. Open read-write with these pragmas:
    - `foreign_keys=ON`;
@@ -1780,11 +1785,16 @@ listed file in one click.
   default, is stored in `slot_export_targets` when it is set or first
   exported, inside a `mutate()`. That transaction refuses a target that,
   after canonicalisation and case folding, equals, contains, or sits inside
-  another slot's target in the same game project. For a sequence, the
-  target's folder counts. A clash gives `CONFLICT` naming the other slot,
-  and a default that would clash gets a `_2`, `_3`, … suffix. Because
-  `BEGIN IMMEDIATE` serialises these transactions across processes, no two
-  slots own overlapping files, and the per-slot export lock is enough.
+  any path another slot in the same game project has reserved. For a
+  sequence, the target's folder counts. A clash gives `CONFLICT` naming the
+  other slot, and a default that would clash gets a `_2`, `_3`, … suffix.
+- **Reserved paths.** A slot reserves its current target, every path in its
+  latest successful export's `files`, and every path planned by its
+  unfinished `writing` rows (§20.3). A path the slot has moved away from
+  therefore stays reserved until an export cleans it up and records a row
+  that no longer lists it. Because `BEGIN IMMEDIATE` serialises these
+  transactions across processes, no two slots own overlapping files, and
+  the per-slot export lock is enough.
 
 ### 20.2 What is written (EXP-3)
 
@@ -1809,19 +1819,21 @@ exportSlot(slotId):
     if open is empty and base.planned == plan (same paths and hashes)
        and every plan file exists on disk with its planned hash:
       return up-to-date                         # another process already exported it
-    known(path) = {base.hash(path), plan.hash(path)} ∪ {o.hash(path) for o in open}
-    old = base.files ∪ open.files
-    delete leftover <path>.aw-tmp for each path in plan ∪ old
+    known(path) = {base.files.hash(path), plan.hash(path)} ∪ {o.planned.hash(path) for o in open}
+    old = base.files.paths ∪ {o.planned.paths for o in open}
+    for each o in open, each path in o.planned:
+      delete <path>.<o.id>.aw-tmp if it exists   # only temp files this slot's intent row names
     for each path in plan ∪ old:
       current = hash(file) if exists
       if current != null and current ∉ known(path):
         → blocked-modified (unless overwriteModified)
     if blocked: record exports{status: blocked-modified, detail: paths}; return
-    record exports{status: writing, planned: plan, files: plan}  # the intent, before any file changes
-    write each plan file: <path>.aw-tmp (exclusive) → fsync → rename over <path>
+    intent = record exports{status: writing, planned: plan, files: plan}  # before any file changes
+    write each plan file: <path>.<intent.id>.aw-tmp (exclusive) → fsync → rename over <path>
     if not cleared: delete each path in old − plan whose current hash ∈ known(path)
     if cleared: on_clear == remove-unmodified ? delete old files whose hash ∈ known : keep
-    left = plan ∪ (old files still on disk whose hash ∈ known)   # e.g. files kept on clear
+    left = [{path, sha256: hash(file on disk)} for path in plan ∪ old
+            if the file exists and its hash ∈ known(path)]   # e.g. files kept on clear
     record exports{status: written|kept|removed, planned: plan, files: left, slot_revision: slot.revision}
   catch I/O error: record exports{status: failed, detail}  # decision stays committed
   finally: release the lock
@@ -1861,6 +1873,11 @@ exportSlot(slotId):
   error). Its hashes count as AssetWeave's own and its paths join the
   cleanup set, so a later export, even for another selection, never reports
   `blocked-modified` for a file AssetWeave wrote.
+- **Temp files.** A temp file is named `<path>.<intentId>.aw-tmp`, after
+  the `writing` row that created it, and is created exclusively. Cleanup
+  deletes only the temp files that this slot's unfinished `writing` rows
+  name, so it never touches another slot's target or a file the user
+  made.
 - **Target changes.** The up-to-date check compares paths as well as hashes,
   so a new target (`export_set_target`) or a new export root makes the plan
   differ and the export runs. The file at the old path is then removed if
@@ -1873,8 +1890,8 @@ exportSlot(slotId):
   releases it when the process dies; nothing goes stale. The slot is left
   with a `writing` row, and possibly some `.aw-tmp` files or a partial set
   of renamed files. Recovery treats it like any mismatch: the export is
-  **pending**. The next export of the slot deletes the leftover `.aw-tmp`
-  files, and the `writing` row's hashes keep the half-written set from
+  **pending**. The next export of the slot deletes the `.aw-tmp` files
+  that the `writing` row names, and the row's hashes keep the half-written set from
   blocking it, whichever candidate is selected by then.
 - **Recovery.** At start, the app compares each connected slot's selection
   and target with its latest successful export. A mismatch, or a `writing`
