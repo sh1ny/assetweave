@@ -4,9 +4,9 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| Shared Dart workspace | Resolve and run the Windows targets | `tool/test/workspace_boundaries_test.dart`, app `test/startup_test.dart`, MCP `test/console_test.dart` | `both apps share the local pure-Dart core`, `first frame shows AssetWeave`, `help exits successfully from outside the checkout` | red |
+| Shared Dart workspace | Resolve and run the Windows targets | `tool/test/workspace_boundaries_test.dart`, app `test/startup_test.dart`, MCP `test/console_test.dart` | `both apps share the local pure-Dart core`, `first frame shows AssetWeave`, `help exits successfully from outside the checkout` | green |
 | Shared Dart workspace | Locked dependency or SDK mismatch | `.github/workflows/windows.yml` | SDK version comparison and `flutter pub get --enforce-lockfile`; exercise the stale lockfile with an isolated copy | n/a (CI setup commands) |
-| Shared Dart workspace | Unsupported console option | MCP `test/console_test.dart` | `invalid invocations only write usage to stderr` | red |
+| Shared Dart workspace | Unsupported console option | MCP `test/console_test.dart` | `invalid invocations only write usage to stderr` | green |
 | Verify Windows builds | Build artifacts on Windows | `.github/workflows/windows.yml` | `Build Windows targets`, then `Check the compiled console`; run both commands locally when the machine is available | n/a (native build and launch checks) |
 | Verify Windows builds | An earlier build is followed by a failed rebuild | `tool/test/windows_tools_test.dart` | `a failed rebuild removes the old app and does not start the console build` | red |
 | Verify Windows builds | Clean-machine launch succeeds | `tool/check_clean_machine.ps1` | Run against the two native targets and close the app; CI runs the same console check without a desktop session | n/a (native launch check) |
@@ -16,8 +16,8 @@
 
 ## 1. Workspace and entry points
 
-- [ ] 1.1 Resolve the three workspace members with the pinned SDK and root lockfile. Write and run the workspace, first-frame, and console tests before adding the entry points; capture the missing behavior.
-- [ ] 1.2 Add the pure-Dart core and both Windows entry points (C1). Confirm the durable dependency requirement is in `specs/runtime-workspace/spec.md`. Run `dart test tool/test/workspace_boundaries_test.dart`, `dart test` in the MCP package, and `flutter test --no-pub` in the app.
+- [x] 1.1 Resolve the three workspace members with the pinned SDK and root lockfile. Write and run the workspace, first-frame, and console tests before adding the entry points; capture the missing behavior.
+- [x] 1.2 Add the pure-Dart core and both Windows entry points (C1). Confirm the durable dependency requirement is in `specs/runtime-workspace/spec.md`. Run `dart test tool/test/workspace_boundaries_test.dart`, `dart test` in the MCP package, and `flutter test --no-pub` in the app.
 
 ## 2. Windows tools and CI
 
