@@ -73,10 +73,41 @@ void main() {
       final release = File.fromUri(fixture.uri.resolve('tool/release.dart'));
       await release.parent.create();
       await File.fromUri(tool.resolve('release.dart')).copy(release.path);
+      final app = fixture.uri.resolve('apps/assetweave_app/');
+      final target = File.fromUri(app.resolve('lib/main.dart'));
+      await target.parent.create(recursive: true);
+      await target.writeAsString('void main() {}');
+      await File.fromUri(app.resolve('pubspec.yaml')).writeAsString('''
+name: build_failure_fixture
+environment:
+  sdk: '3.14.0'
+dependencies:
+  flutter:
+    sdk: flutter
+''');
+      final cmake = File.fromUri(app.resolve('windows/CMakeLists.txt'));
+      await cmake.parent.create();
+      await cmake.writeAsString(r'''
+cmake_minimum_required(VERSION 3.14)
+project(build_failure_fixture NONE)
+set(output "${CMAKE_BINARY_DIR}/runner/Release")
+if(EXISTS "${output}/AssetWeave.exe")
+  message(FATAL_ERROR "old output was not removed before configuring")
+endif()
+file(MAKE_DIRECTORY "${output}")
+file(WRITE "${output}/AssetWeave.exe" "partial build")
+message(FATAL_ERROR "injected configure failure after writing partial output")
+''');
+      final resolve = await Process.run(
+        'flutter',
+        ['pub', 'get', '--offline'],
+        workingDirectory: app.toFilePath(),
+        runInShell: true,
+      );
+      expect(resolve.exitCode, 0, reason: '${resolve.stdout}${resolve.stderr}');
+
       final oldApp = File.fromUri(
-        fixture.uri.resolve(
-          'apps/assetweave_app/build/windows/x64/runner/Release/AssetWeave.exe',
-        ),
+        app.resolve('build/windows/x64/runner/Release/AssetWeave.exe'),
       );
       final oldConsole = File.fromUri(
         fixture.uri.resolve('build/mcp/bundle/bin/assetweave_mcp.exe'),
@@ -91,7 +122,7 @@ void main() {
       expect(result.exitCode, isNonZero);
       expect(
         '${result.stdout}${result.stderr}',
-        contains('No pubspec.yaml file found'),
+        contains('injected configure failure after writing partial output'),
       );
       expect(await oldApp.exists(), isFalse);
       expect(await oldConsole.readAsString(), 'previous build');
