@@ -247,8 +247,6 @@ independent tracks.
 - Crop regions that cut sheet items inside AssetWeave, if cutting by hand
   gets tedious (ADR-019).
 - A downscaled MCP preview for sprites over 256 KiB (Appendix D, answer 8).
-- Install Specwright once it supports jj. Then point `project:` at this file
-  and DESIGN.md.
 
 ## Done
 

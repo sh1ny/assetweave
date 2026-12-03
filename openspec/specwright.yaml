@@ -1,0 +1,52 @@
+finish: pr
+vcs: git
+commit_granularity: group
+decision_making: important
+
+github:
+  login: KintsugiBot
+  review_request:
+    body: "@codex review"
+    login: sh1ny
+    after_fixes: true
+
+review:
+  cross_model: true
+  order: [claude, omp]
+  timeout: 20m
+  max_diff_kb: 1024
+  preship: true
+
+project:
+  strategy: README.md
+  architecture: DESIGN.md
+  roadmap: ROADMAP.md
+  # In-force ADRs are listed in DESIGN.md §7.
+
+pr:
+  validate: "openspec validate --all --strict"
+  max_fix_rounds: 2
+  after_limit: ask
+  react: false
+  poll_interval: 5m
+  review_after_archive: false
+  reviewers:
+    chatgpt-codex-connector:
+      role: required
+      request: "@codex review"
+  request_as: sh1ny
+  merge: user
+  merge_method: merge
+  delete_branch: true
+
+cheap_tier:
+  enabled: false
+
+release:
+  enabled: false
+  mode: per-change
+  auto: false
+  github_release: true
+  tag: "v{version}"
+  version_files:
+    pubspec.yaml: '^version: (\d+\.\d+\.\d+)$'
