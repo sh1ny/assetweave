@@ -1202,7 +1202,7 @@ CREATE TABLE slot_export_targets (slot_id TEXT PRIMARY KEY REFERENCES slots(id),
 CREATE TABLE exports (id TEXT PRIMARY KEY, slot_id TEXT NOT NULL REFERENCES slots(id),
   game_project_id TEXT NOT NULL REFERENCES game_projects(id),
   slot_revision INTEGER NOT NULL, candidate_id TEXT, artifact_id TEXT,
-  status TEXT NOT NULL CHECK (status IN ('written','kept','removed','failed','blocked-modified')),
+  status TEXT NOT NULL CHECK (status IN ('writing','written','kept','removed','failed','blocked-modified')),
   files_json TEXT NOT NULL CHECK (json_valid(files_json)),  -- [{path, sha256, byteCount}]
   detail TEXT, audit_event_id INTEGER NOT NULL REFERENCES audit_events(id) DEFERRABLE INITIALLY DEFERRED,
   recorded_at TEXT NOT NULL) STRICT;
@@ -1399,6 +1399,8 @@ capture(metadata, sources: List<CaptureSource>)       // core; both channels
   if receipt(operationId) exists → compare fingerprint → committed receipt or CONFLICT
   lock = tryLock(locks/capture-<operationId>.lock) → fails → return receipt{in-progress}
   try:
+    if receipt(operationId) exists → compare fingerprint → committed receipt or CONFLICT
+      # re-checked under the lock: another process may have committed in between
     orphans = published artwork dirs whose operation.json names operationId
       >1 → CONFLICT; 1 → verify descriptor fingerprint == computed → register(orphan id)
     pre-hash every source (stability snapshot: volume serial + file index, size, mtime)
@@ -1773,6 +1775,15 @@ listed file in one click.
   contain `..`, or contain a drive letter or reserved Windows names (`CON`,
   `NUL`, …). No path component inside the project may be a reparse point.
   Breaking any of these rules gives `INVALID_REQUEST`.
+- **No overlap between slots.** Every slot's effective target, explicit or
+  default, is stored in `slot_export_targets` when it is set or first
+  exported, inside a `mutate()`. That transaction refuses a target that,
+  after canonicalisation and case folding, equals, contains, or sits inside
+  another slot's target in the same game project. For a sequence, the
+  target's folder counts. A clash gives `CONFLICT` naming the other slot,
+  and a default that would clash gets a `_2`, `_3`, … suffix. Because
+  `BEGIN IMMEDIATE` serialises these transactions across processes, no two
+  slots own overlapping files, and the per-slot export lock is enough.
 
 ### 20.2 What is written (EXP-3)
 
@@ -1788,54 +1799,73 @@ listed file in one click.
 ```
 exportSlot(slotId):
   take locks/export-<slotId>.lock (blockingExclusive, 30 s); timeout → return pending
-  # everything below runs under the lock
-  slot = re-read slot and its current selection
-  prev = re-read latest exports row for slot (files + hashes + slot_revision)
-  if prev.status in (written, kept, removed) and prev.slot_revision >= slot.revision:
-    release; return up-to-date   # another process already exported this selection
-  gp = game project for slot.asset.project; none → return not-connected
-  plan = files for the selection just re-read (or empty if cleared)
-  delete leftover <path>.aw-tmp for each path in plan ∪ prev.files
-  for each target path in plan ∪ prev.files:
-    current = hash(file) if exists
-    if current != null and current != prev.hash(path) and current != plan.hash(path):
-      → blocked-modified (unless overwriteModified)
-  if blocked: record exports{status: blocked-modified, detail: paths}; return
-  write each plan file: <path>.aw-tmp (exclusive) → fsync → rename over <path>
-  if not cleared: delete each path in prev.files − plan (only if hash == prev)   # no stale frames
-  if cleared: on_clear == remove-unmodified ? delete prev files (only if hash == prev) : keep
-  record exports{status: written|kept|removed, files, slot_revision: slot.revision}
-  any I/O error → record exports{status: failed, detail} (decision stays committed)
-  release the lock
+  try:                                          # everything below runs under the lock
+    slot = re-read slot, its current selection, and its export target
+    gp = game project for slot.asset.project; none → return not-connected
+    plan = files for that selection at that target (empty if cleared)
+    base = latest exports row for slot with status written|kept|removed   # hash baseline
+    open = exports rows for slot with status writing, newer than base     # interrupted attempts
+    if open is empty and base records exactly plan (same paths and hashes):
+      return up-to-date                         # another process already exported it
+    known(path) = {base.hash(path), plan.hash(path)} ∪ {o.hash(path) for o in open}
+    old = base.files ∪ open.files
+    delete leftover <path>.aw-tmp for each path in plan ∪ old
+    for each path in plan ∪ old:
+      current = hash(file) if exists
+      if current != null and current ∉ known(path):
+        → blocked-modified (unless overwriteModified)
+    if blocked: record exports{status: blocked-modified, detail: paths}; return
+    record exports{status: writing, files: plan}  # the intent, before any file changes
+    write each plan file: <path>.aw-tmp (exclusive) → fsync → rename over <path>
+    if not cleared: delete each path in old − plan whose current hash ∈ known(path)
+    if cleared: on_clear == remove-unmodified ? delete old files whose hash ∈ known : keep
+    record exports{status: written|kept|removed, files: plan, slot_revision: slot.revision}
+  catch I/O error: record exports{status: failed, detail}  # decision stays committed
+  finally: release the lock
 ```
 
 - **Where it runs.** The export runs in the process that committed the
   decision, right after the commit. Retries (at start and through
   `export_retry`) call the same function.
 - **Ordering.** The per-slot lock (ADR-004, §9.6) covers the hash check, the
-  writes, and the `exports` row, so two processes never interleave on one
-  slot. Under the lock the export re-reads the selection and the latest
-  `exports` row, and writes the selection it just read, not the one that
-  started it. If the latest row already covers the current slot revision,
-  another process has exported it and this one skips. An older selection
-  can therefore never overwrite a newer one, and the hash check never sees
-  another process's half-written files.
-- **Shrinking.** Files in `prev.files` that are not in `plan` are deleted
+  writes, and the `exports` rows, so two processes never interleave on one
+  slot. Under the lock the export re-reads the selection, the target, and
+  the `exports` rows, and writes the selection it just read, not the one
+  that started it. If the latest successful row already records exactly
+  that plan, another process has exported it and this one skips. An older
+  selection can therefore never overwrite a newer one, and the hash check
+  never sees another process's half-written files. The lock is released in
+  `finally`, on every path.
+- **Hash baseline.** The baseline is the latest *successful* row (`written`,
+  `kept`, or `removed`). `failed` and `blocked-modified` rows carry only a
+  detail and are never the baseline, so a retry after a failure compares
+  against the files AssetWeave last wrote.
+- **Intent row.** Before it changes any file, the export records a
+  `writing` row with the planned files and hashes. Every `writing` row newer
+  than the baseline is an attempt that never finished (a crash or an I/O
+  error). Its hashes count as AssetWeave's own and its paths join the
+  cleanup set, so a later export, even for another selection, never reports
+  `blocked-modified` for a file AssetWeave wrote.
+- **Target changes.** The up-to-date check compares paths as well as hashes,
+  so a new target (`export_set_target`) or a new export root makes the plan
+  differ and the export runs. The file at the old path is then removed if
+  AssetWeave wrote it and nobody edited it since, like a stale frame.
+- **Shrinking.** Files in the old set that are not in `plan` are deleted
   when unmodified, so reselecting a 4-frame sequence over a 6-frame one
   removes `0004.png` and `0005.png`. A modified leftover blocks the export
   through the check above.
 - **Crash while holding the lock.** The lock is an OS lock, so the kernel
   releases it when the process dies; nothing goes stale. The slot is left
-  with no `exports` row for its current selection, and possibly some
-  `.aw-tmp` files or a partial set of renamed files. Recovery treats it like
-  any mismatch: the export is **pending**, and the next export of the slot
-  deletes the leftover `.aw-tmp` files. Files already renamed match
-  `plan`'s hashes and files not yet replaced match `prev`'s, so neither
-  blocks the retry.
+  with a `writing` row, and possibly some `.aw-tmp` files or a partial set
+  of renamed files. Recovery treats it like any mismatch: the export is
+  **pending**. The next export of the slot deletes the leftover `.aw-tmp`
+  files, and the `writing` row's hashes keep the half-written set from
+  blocking it, whichever candidate is selected by then.
 - **Recovery.** At start, the app compares each connected slot's selection
-  with its latest export. A mismatch is shown as **pending**, and the app
-  retries pending exports automatically once, when it starts. `export_retry`
-  retries one slot on request.
+  and target with its latest successful export. A mismatch, or a `writing`
+  row newer than it, is shown as **pending**, and the app retries pending
+  exports automatically once, when it starts. `export_retry` retries one
+  slot on request.
 - **Godot.** Godot reimports when its window regains focus. AssetWeave never
   writes or deletes `.import` files. The temp-file extension `.aw-tmp` is not
   an extension Godot imports.

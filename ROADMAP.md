@@ -368,7 +368,15 @@ Version 1 ships 34 MCP tools: 3 in M1, 1 in M2, 23 in M3, and 7 in M4
     latest `exports` row already covers it), and the file and the `exports`
     row both end on the newer selection, with no false `blocked-modified`;
   - a process killed while holding the export lock leaves the slot
-    pending, and the retry completes it without a `blocked-modified`.
+    pending, and the retry completes it without a `blocked-modified`, also
+    when another candidate was selected in between;
+  - an export that fails once (a frame held open) and is retried compares
+    against the last successful export: no false `blocked-modified`, and
+    the stale frames are removed;
+  - changing the target and retrying writes the new path and removes the
+    unmodified file at the old one;
+  - two slots cannot be given overlapping targets, including a sequence
+    folder that contains another slot's file.
 - (agent) The cross-process parity checks that cover v1 features pass: each
   side sees the other's writes, envelopes match, bytes are exact, and capture
   never decides.
@@ -689,7 +697,7 @@ rows, apart from the open questions in Appendix D.
 | ID | Behaviour | M |
 |---|---|---|
 | EXP-1 | Each connected game project has an export root inside the project (default `res://art/`), and the root is validated to be inside the project folder. | M4 |
-| EXP-2 | Each slot has an optional export target, a relative path under the export root. The default is `<asset-slug>/<slot-slug>.<ext>`, and the extension comes from the member's format. | M4 |
+| EXP-2 | Each slot has an optional export target, a relative path under the export root. The default is `<asset-slug>/<slot-slug>.<ext>`, and the extension comes from the member's format. No two slots in a game project may have overlapping targets (DESIGN §20.1). | M4 |
 | EXP-3 | Selecting a candidate writes the selected original (member 0 for a single member; a sequence follows the slot's configured rule, which by default writes members to `<slot-slug>/NNNN.png`) to the target with a temp file and an atomic rename in the same directory. | M4 |
 | EXP-4 | Export is recorded in an `exports` row: slot, candidate, artifact, member hashes, target path, time, and the audit event that triggered it. | M4 |
 | EXP-5 | Before overwriting, the current file's hash is compared with the last recorded export. A mismatch (a hand-edited file) blocks the export with status `blocked-modified`. The app asks the user to overwrite or keep theirs. An agent sees the status in the decision result's `export` field, and can overwrite only through `export_retry` with `overwriteModified` plus a reported instruction. Nothing is overwritten silently, and the decision itself stays committed. | M4 |
