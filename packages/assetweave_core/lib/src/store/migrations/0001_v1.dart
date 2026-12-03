@@ -1,8 +1,12 @@
 // The leading number matches the schema migration version in ADR-025.
 // ignore_for_file: file_names
 
-/// M1 tables only. After release, add a new numbered migration instead of
-/// editing an existing one.
+/// M1 tables only. Starting with the first M1 zip that opens user libraries,
+/// leave shipped migrations unchanged and add new numbered migrations.
+/// A later baseline must preserve upgrades from every shipped `user_version`.
+///
+/// Guard each immutable key against conflicting inserts as well. SQLite
+/// REPLACE can delete rows without firing DELETE triggers.
 const schemaV1 = r'''
 CREATE TABLE mutation_clock (
   id INTEGER PRIMARY KEY CHECK (id = 1),

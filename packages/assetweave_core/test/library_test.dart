@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:assetweave_core/src/library.dart' show Library;
+import 'package:assetweave_core/src/store/migration.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
@@ -146,6 +147,58 @@ void main() {
     expect(library.watermark, 0);
   });
 
+  test(
+    'recovers a catalog snapshot taken during its first migration',
+    () async {
+      Directory(libraryPath).createSync();
+      final working = p.join(root.path, 'working.sqlite');
+      final database = sqlite3.open(working);
+      final mode = <Object?>[];
+      var spilledWal = false;
+      try {
+        database.execute('PRAGMA cache_size=2');
+        database.createFunction(
+          functionName: 'snapshot_open_transaction',
+          argumentCount: const AllowedArgumentCount(1),
+          function: (args) {
+            mode.add(args.single);
+            File(working).copySync(catalog.path);
+            for (final suffix in ['-wal', '-journal']) {
+              final file = File('$working$suffix');
+              if (file.existsSync()) {
+                if (suffix == '-wal') spilledWal = file.lengthSync() > 32;
+                file.copySync('${catalog.path}$suffix');
+              }
+            }
+            return null;
+          },
+        );
+        migrateCatalog(database, () => database.userVersion, const [
+          '''
+        CREATE TABLE interrupted (data BLOB) STRICT;
+        INSERT INTO interrupted VALUES (zeroblob(131072));
+        SELECT snapshot_open_transaction(journal_mode) FROM pragma_journal_mode;
+      ''',
+        ]);
+      } finally {
+        database.close();
+      }
+
+      expect(mode, ['wal']);
+      expect(spilledWal, isTrue);
+      final recovered = await Library.open(libraryPath);
+      addTearDown(recovered.close);
+      expect(recovered.database.userVersion, 1);
+      expect(recovered.watermark, 0);
+      expect(
+        recovered.database.select(
+          "SELECT name FROM sqlite_schema WHERE name='interrupted'",
+        ),
+        isEmpty,
+      );
+    },
+  );
+
   for (final entry in ['artwork', 'staging']) {
     test('refuses an empty catalog beside existing content ($entry)', () async {
       final content = Directory(p.join(libraryPath, entry))
@@ -217,6 +270,26 @@ void main() {
       },
     );
   }
+
+  test('redacts an unexpected failure to load SQLite', () async {
+    await expectLater(
+      Library.open(
+        libraryPath,
+        loadSqlite: () => throw ArgumentError(
+          'Cannot load ${p.join(root.path, 'sqlite3.dll')}',
+        ),
+      ),
+      throwsA(
+        unavailable.having((error) => error.toEnvelope(), 'envelope', {
+          'error': {
+            'code': 'SERVICE_UNAVAILABLE',
+            'message': 'AssetWeave could not complete the request.',
+          },
+        }),
+      ),
+    );
+    expect(Directory(libraryPath).existsSync(), isFalse);
+  });
 
   test('serializes only the validation error fields', () {
     final error = AssetWeaveError.invalidField(

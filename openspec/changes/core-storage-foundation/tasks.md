@@ -8,7 +8,7 @@
 | Resolve the library path | Unreadable or invalid pointer | `library_test.dart` | `rejects invalid or unreadable pointers without opening the default` | green |
 | Resolve the library path | Explicit or environment path is relative | `library_test.dart` | `rejects relative explicit and environment paths` | green |
 | Open a compatible catalog | Bootstrap and reopen | `library_test.dart` | `bootstraps and reopens a WAL catalog` | green |
-| Open a compatible catalog | Recover an interrupted first open | `library_test.dart` | `migrates an empty version-zero catalog` | green |
+| Open a compatible catalog | Recover an interrupted first open | `library_test.dart` | `migrates an empty version-zero catalog`, `recovers a catalog snapshot taken during its first migration` | green |
 | Open a compatible catalog | Empty catalog beside existing content | `library_test.dart` | `refuses an empty catalog beside existing content` | green |
 | Open a compatible catalog | Catalog missing beside existing files | `library_test.dart` | `refuses occupied directories without creating a catalog` | green |
 | Open a compatible catalog | Existing catalog cannot be used | `library_test.dart` | `rejects unsupported catalogs without writing to them` | green |
@@ -17,6 +17,7 @@
 | Commit an audited mutation | Records and history cannot be purged | `mutation_test.dart` | `SQLite refuses deletion or rewrite of saved history` | green |
 | Return a bounded error envelope | Encode a validation error | `library_test.dart` | `serializes only the validation error fields` | green |
 | Return a bounded error envelope | Hide internal error details | `mutation_test.dart` | `rolls back a project write when audit insertion fails` | green |
+| Return a bounded error envelope | Hide internal error details | `library_test.dart` | `redacts an unexpected failure to load SQLite` | green |
 | Return a bounded error envelope | Write lock is unavailable | `mutation_test.dart` | `reports contention without consuming an audit ID` | green |
 | Create and read projects | Create and get by ID | `mutation_test.dart` | `creates distinct projects with the same trimmed name` | green |
 | Create and read projects | Invalid project input | `mutation_test.dart` | `rejects invalid names, notes and unknown keys` | green |
@@ -47,6 +48,12 @@
 
 - [x] 3.1 Write `pagination_test.dart` first and run it to confirm that the new list and history operations are missing.
 - [x] 3.2 Implement project and history paging with query-bound keysets (C3). Run `dart test test/pagination_test.dart` from `packages/assetweave_core` and mark its test map rows green.
+
+## 4. Scoped design review fixes
+
+- [x] 4.1 Record ADR-026 and document shipped schema upgrades and `REPLACE` protection in the migration comment and DESIGN §10 (C5, C9).
+- [x] 4.2 Run the SQLite load failure test before mapping unexpected open failures; confirm that the original exception escapes.
+- [x] 4.3 Map unexpected library-open failures to the generic storage error. Run `dart test test/library_test.dart` from `packages/assetweave_core` and mark the load failure row green.
 
 ## Workflow follow-up
 

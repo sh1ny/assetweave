@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 
 import 'errors.dart';
+import 'store/migration.dart';
 import 'store/migrations/0001_v1.dart';
 import 'store/transaction.dart';
 
@@ -110,10 +111,14 @@ final class Library {
   /// Opens a catalog without M2 location policy or OS file-lock checks.
   /// Flutter callers must keep this connection and its synchronous SQLite
   /// operations on a background isolate.
-  static Future<Library> open(String path) async {
-    final directory = Directory(LibraryRef(path).path);
+  static Future<Library> open(
+    String path, {
+    Sqlite3 Function()? loadSqlite,
+  }) async {
     try {
-      if (sqlite3.version.versionNumber < 3051003) throw _unsupportedEngine;
+      final directory = Directory(LibraryRef(path).path);
+      final engine = loadSqlite == null ? sqlite3 : loadSqlite();
+      if (engine.version.versionNumber < 3051003) throw _unsupportedEngine;
       await directory.create();
       final catalog = File(p.join(directory.path, 'catalog.sqlite'));
       var exists = await catalog.exists();
@@ -128,7 +133,7 @@ final class Library {
       }
 
       if (exists) {
-        final probe = sqlite3.open(catalog.path, mode: OpenMode.readOnly);
+        final probe = engine.open(catalog.path, mode: OpenMode.readOnly);
         try {
           _configureProbe(probe);
           _checkSchema(probe, directory.path);
@@ -137,35 +142,21 @@ final class Library {
         }
       }
 
-      final db = sqlite3.open(
+      final db = engine.open(
         catalog.path,
         mode: exists ? OpenMode.readWrite : OpenMode.readWriteCreate,
       );
       try {
         _configureProbe(db);
-        final version = _checkSchema(db, directory.path);
         _checkCompileOptions(db);
-        db.execute('PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;');
-        if (version < _migrations.length) {
-          inTransaction(db, 'BEGIN EXCLUSIVE', () {
-            final current = _checkSchema(db, directory.path);
-            for (var index = current; index < _migrations.length; index++) {
-              db.execute(_migrations[index]);
-              db.userVersion = index + 1;
-            }
-          });
-        }
-        if (db.select('PRAGMA journal_mode=WAL').single['journal_mode'] !=
-            'wal') {
-          throw const AssetWeaveError.unavailable(
-            'The library cannot use SQLite WAL mode.',
-          );
-        }
+        migrateCatalog(db, () => _checkSchema(db, directory.path), _migrations);
         return Library._(db);
       } catch (_) {
         db.close();
         rethrow;
       }
+    } on AssetWeaveError {
+      rethrow;
     } on FileSystemException {
       throw const AssetWeaveError.unavailable(
         'The library folder could not be opened.',
@@ -176,6 +167,8 @@ final class Library {
           error.resultCode == SqlError.SQLITE_CORRUPT) {
         throw _unsupportedCatalog;
       }
+      throw internalStorageError;
+    } catch (_) {
       throw internalStorageError;
     }
   }

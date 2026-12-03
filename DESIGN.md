@@ -821,6 +821,21 @@ alternative, and the cost of reversing it.
 - **Reversal cost.** Low. Moving the SQL out of Dart would not change the
   catalog format.
 
+### ADR-026 — Keep shipped schema versions upgradable
+
+- **Decision.** Starting with the first M1 zip that can open a user library,
+  leave every shipped migration unchanged and add a numbered migration for
+  each schema change. A later baseline for new catalogs must preserve an
+  upgrade path from every shipped `user_version` to the current schema.
+- **Supersedes.** Only ADR-012's requirement to squash development
+  migrations into migration 1 before 1.0. ADR-025 still governs packaging.
+- **Why.** M1 can create user libraries before 1.0. Rewriting migration 1
+  would give old and new catalogs the same version but different tables.
+- **Rejected.** Squash into migration 1 and require users to start over.
+  That would strand catalogs that already contain project history.
+- **Reversal cost.** High after shipping. Every supported starting version
+  needs an upgrade path.
+
 ---
 
 # Part II — Detailed design
@@ -962,10 +977,10 @@ ported.
    the schema version again. Enable foreign keys and set
    `synchronous=FULL`, `busy_timeout=5000`, and `trusted_schema=OFF`. Do not
    load extensions.
-5. Apply pending migrations under `BEGIN EXCLUSIVE`. Verify the version
-   inside the transaction and commit each schema change with its version.
-   M2 adds migration coordination (§9.6). Set and verify `journal_mode=WAL`
-   outside the migration transaction before returning the connection.
+5. Set and verify `journal_mode=WAL` before applying any migration. A later
+   read-only probe can ignore uncommitted WAL frames after a crash. Run
+   migrations under `BEGIN EXCLUSIVE`, verify the version inside the
+   transaction, and commit the schema and version together. M2 adds migration coordination (§9.6).
 
 ### 9.6 Locks and second instance (PROF-10, 11)
 
@@ -1041,7 +1056,7 @@ CREATE TABLE audit_events (id INTEGER PRIMARY KEY CHECK (id > 0),
   authority_id TEXT REFERENCES authorities(id),
   rationale TEXT) STRICT;
 CREATE INDEX audit_target ON audit_events(target_type, target_id, id DESC);
--- triggers: audit_events, authorities: no UPDATE, no DELETE (unconditional)
+-- audit_events, authorities: no UPDATE, no DELETE, no REPLACE
 
 -- Catalog -----------------------------------------------------------------------
 CREATE TABLE projects (id TEXT PRIMARY KEY,
@@ -1096,7 +1111,7 @@ CREATE UNIQUE INDEX candidate_clip_once ON candidates(slot_id, clip_id) WHERE cl
 CREATE INDEX candidates_slot_order ON candidates(slot_id, placed_at, id);
 CREATE INDEX candidates_artifact ON candidates(artifact_id, slot_id);
 CREATE INDEX candidates_review ON candidates(review_state, slot_id);
--- guard: UPDATE may change only review_state and revision; no DELETE
+-- guard: UPDATE may change only review_state and revision; no DELETE or REPLACE
 
 -- Decisions ---------------------------------------------------------------------
 CREATE TABLE candidate_reviews (id TEXT PRIMARY KEY, candidate_id TEXT NOT NULL,
@@ -1140,7 +1155,7 @@ CREATE TABLE requests (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, asset_id T
   FOREIGN KEY (asset_id, project_id) REFERENCES assets(id, project_id),
   FOREIGN KEY (slot_id, asset_id) REFERENCES slots(id, asset_id)) STRICT;
 CREATE INDEX requests_asset_date ON requests(asset_id, recorded_at DESC, id);
--- guard: only outcome_revision may change; no DELETE
+-- guard: only outcome_revision may change; no DELETE or REPLACE
 CREATE TABLE request_outcomes (id TEXT PRIMARY KEY, request_id TEXT NOT NULL REFERENCES requests(id),
   revision INTEGER NOT NULL CHECK (revision > 0),
   status TEXT NOT NULL CHECK (status IN ('succeeded','failed','cancelled')),
@@ -1176,7 +1191,7 @@ CREATE TABLE content_members (artifact_id TEXT NOT NULL REFERENCES artifacts(id)
 CREATE TABLE capture_receipts (operation_id TEXT PRIMARY KEY, artifact_id TEXT NOT NULL UNIQUE,
   fingerprint TEXT NOT NULL CHECK (length(fingerprint) = 64), recorded_at TEXT NOT NULL,
   FOREIGN KEY (operation_id, artifact_id) REFERENCES artifacts(operation_id, id)) STRICT;
--- artifacts, content_members, capture_receipts, proposed_inputs: no UPDATE, no DELETE
+-- artifacts, content_members, capture_receipts, proposed_inputs: no UPDATE, no DELETE, no REPLACE
 
 -- Clips & playback ---------------------------------------------------------------
 CREATE TABLE clips (id TEXT PRIMARY KEY, artifact_id TEXT NOT NULL REFERENCES artifacts(id),
@@ -1248,10 +1263,12 @@ Notes:
   written outside `mutate()`. It holds no
   history, and it carries file labels, sizes, hashes, and media types, never
   paths.
-- **Migrations before 1.0.** Each milestone may add a numbered SQL string in
-  `000N_*.dart`. At M9, squash the development migrations into
-  `0001_v1.dart`. After release, only add migrations; do not edit existing
-  ones (ADR-025).
+- **Shipped migrations.** Add each schema change in a new `000N_*.dart`
+  file. Keep an upgrade path from every shipped `user_version`, including
+  the M1 zip, if a later release adds a baseline for new catalogs (ADR-026).
+- **Immutable records.** Reject conflicting inserts for each protected key.
+  With recursive triggers off, SQLite `REPLACE` can delete an existing row
+  without firing its delete trigger.
 
 ## 11. Mutation, errors, revisions, pagination
 
