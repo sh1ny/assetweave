@@ -67,8 +67,9 @@ final class LibraryRef {
   }) {
     if (explicitPath != null) return LibraryRef(explicitPath);
     final env = environment ?? Platform.environment;
-    if (env['ASSETWEAVE_DATA_DIR'] case final override?)
+    if (env['ASSETWEAVE_DATA_DIR'] case final override?) {
       return LibraryRef(override);
+    }
     final platformPaths = paths ?? PlatformPaths.current(env);
     if (platformPaths.bootstrapPointer case final pointer?) {
       if (!_isAbsolute(pointer)) throw _invalidPointer;

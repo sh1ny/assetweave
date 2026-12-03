@@ -1,3 +1,6 @@
+// The leading number matches the schema migration version in ADR-025.
+// ignore_for_file: file_names
+
 /// M1 tables only. After release, add a new numbered migration instead of
 /// editing an existing one.
 const schemaV1 = r'''

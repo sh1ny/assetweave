@@ -20,17 +20,17 @@
 | Return a bounded error envelope | Write lock is unavailable | `mutation_test.dart` | `reports contention without consuming an audit ID` | green |
 | Create and read projects | Create and get by ID | `mutation_test.dart` | `creates distinct projects with the same trimmed name` | green |
 | Create and read projects | Invalid project input | `mutation_test.dart` | `rejects invalid names, notes and unknown keys` | green |
-| Create and read projects | Missing project read | `pagination_test.dart` | `returns not found for a missing project or its history` | red |
+| Create and read projects | Missing project read | `pagination_test.dart` | `returns not found for a missing project or its history` | green |
 | Update projects at the expected revision | Apply a partial or unchanged update | `mutation_test.dart` | `preserves omitted fields and records unchanged updates` | green |
 | Update projects at the expected revision | Reject a stale revision | `mutation_test.dart` | `returns the full current row when a writer is stale` | green |
 | Update projects at the expected revision | Reject an update to a missing project | `mutation_test.dart` | `returns a null current record for an update to a missing project` | green |
 | Update projects at the expected revision | Validate before checking the revision | `mutation_test.dart` | `validates an update before checking the revision` | green |
-| Page through projects and project history | Read a bounded page | `pagination_test.dart` | `paginates duplicate names using IDs to break ties` | red |
-| Page through projects and project history | Read immutable history during writes | `pagination_test.dart` | `continues history after another connection appends a revision` | red |
-| Page through projects and project history | Reject an invalid page limit | `pagination_test.dart` | `rejects limits outside the integer range` | red |
-| Page through projects and project history | Reject a malformed or mismatched cursor | `pagination_test.dart` | `rejects malformed, oversized and mismatched cursors` | red |
-| Continue paging across writes | Resume after restarting and inserting a row | `pagination_test.dart` | `uses the old cursor after reopening and another writer inserts` | red |
-| Continue paging across writes | Rename across the cursor position | `pagination_test.dart` | `skips or repeats renamed projects only when they cross the cursor` | red |
+| Page through projects and project history | Read a bounded page | `pagination_test.dart` | `paginates duplicate names using IDs to break ties` | green |
+| Page through projects and project history | Read immutable history during writes | `pagination_test.dart` | `continues history after another connection appends a revision` | green |
+| Page through projects and project history | Reject an invalid page limit | `pagination_test.dart` | `rejects limits outside the integer range` | green |
+| Page through projects and project history | Reject a malformed or mismatched cursor | `pagination_test.dart` | `rejects malformed, oversized and mismatched cursors` | green |
+| Continue paging across writes | Resume after restarting and inserting a row | `pagination_test.dart` | `uses the old cursor after reopening and another writer inserts` | green |
+| Continue paging across writes | Rename across the cursor position | `pagination_test.dart` | `skips or repeats renamed projects only when they cross the cursor` | green |
 
 ## 1. Library open and migration
 
@@ -45,8 +45,8 @@
 
 ## 3. Project paging and history
 
-- [ ] 3.1 Write `pagination_test.dart` first and run it to confirm that the new list and history operations are missing.
-- [ ] 3.2 Implement project and history paging with query-bound keysets (C3). Run `dart test test/pagination_test.dart` from `packages/assetweave_core` and mark its test map rows green.
+- [x] 3.1 Write `pagination_test.dart` first and run it to confirm that the new list and history operations are missing.
+- [x] 3.2 Implement project and history paging with query-bound keysets (C3). Run `dart test test/pagination_test.dart` from `packages/assetweave_core` and mark its test map rows green.
 
 ## Workflow follow-up
 

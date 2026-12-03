@@ -59,15 +59,14 @@ final class AssetWeaveError implements Exception {
     'message': message,
     if (issues case final items?)
       'issues': [for (final issue in items) issue.toJson()],
-    if (expectedRevision case final revision?) 'expectedRevision': revision,
+    'expectedRevision': ?expectedRevision,
     if (current != null ||
         (code == AssetWeaveErrorCode.conflict && expectedRevision != null))
       'current': current,
-    if (alternatives case final items?) 'alternatives': items,
-    if (alternativesTruncated case final truncated?)
-      'alternativesTruncated': truncated,
-    if (alternativesQuery case final query?) 'alternativesQuery': query,
-    if (watermark case final value?) 'watermark': value,
+    'alternatives': ?alternatives,
+    'alternativesTruncated': ?alternativesTruncated,
+    'alternativesQuery': ?alternativesQuery,
+    'watermark': ?watermark,
   };
 
   Map<String, Object?> toEnvelope() => {'error': toJson()};

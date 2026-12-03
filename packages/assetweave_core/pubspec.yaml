@@ -7,6 +7,7 @@ environment:
   sdk: '3.14.0'
 
 dependencies:
+  crypto: 3.0.8
   path: 1.9.1
   sqlite3: 3.9.2
   uuid: 4.6.0

@@ -1,5 +1,6 @@
 import 'library.dart';
 import 'mutation/mutation.dart';
+import 'pagination.dart';
 import 'projects.dart';
 import 'store/transaction.dart';
 
@@ -34,6 +35,15 @@ final class AssetWeave {
 
   ProjectRecord updateProject(String id, UpdateProjectInput input) =>
       _projects.update(id, input);
+
+  QueryPage<ProjectRecord> listProjects([
+    PageInput input = PageInput.defaults,
+  ]) => _projects.list(input);
+
+  QueryPage<ProjectHistoryEntry> projectHistory(
+    String id, [
+    PageInput input = PageInput.defaults,
+  ]) => _projects.history(id, input);
 
   void close() => _library.close();
 }
