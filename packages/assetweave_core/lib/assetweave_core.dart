@@ -2,7 +2,7 @@ export 'src/asset_weave.dart' show AssetWeave;
 export 'src/catalog_operations.dart' show CatalogOperation, catalogOperations;
 export 'src/errors.dart'
     show AssetWeaveError, AssetWeaveErrorCode, ValidationIssue;
-export 'src/library.dart' show LibraryRef, PlatformPaths;
+export 'src/library.dart' show ChangeWatcher, LibraryRef, PlatformPaths;
 export 'src/mutation/mutation.dart' show Channel, Clock;
 export 'src/pagination.dart' show JsonRecord, PageInput, QueryPage;
 export 'src/projects.dart'

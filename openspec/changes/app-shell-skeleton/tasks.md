@@ -8,19 +8,19 @@
 | Lay out the Windows workbench | Close the compact inspector with Escape | `apps/assetweave_app/test/workbench_test.dart` | closes compact inspector and restores focus | red |
 | Lay out the Windows workbench | Open a project with markup in its notes | `apps/assetweave_app/test/workbench_test.dart` | opens project details as plain text and sets the title | red |
 | Apply theme and stage choices independently | Switch theme with no explicit backdrop | `apps/assetweave_app/test/workbench_test.dart` | follows theme until a stage backdrop is picked | red |
-| Apply theme and stage choices independently | Keep an explicit backdrop through theme changes and restart | `apps/assetweave_app/test/preferences_test.dart` | reopens a library with independent preferences and no catalog write | red |
+| Apply theme and stage choices independently | Keep an explicit backdrop through theme changes and restart | `apps/assetweave_app/test/preferences_test.dart` | reopens a library with independent preferences and no catalog write | green |
 | Apply theme and stage choices independently | Choose a preference before the library opens | `apps/assetweave_app/test/workbench_test.dart` | keeps a toolbar choice made before settings load | red |
 | Browse the project catalog in place | Follow keyboard focus and select a project | `apps/assetweave_app/test/workbench_test.dart` | navigates the catalog by keyboard | red |
 | Browse the project catalog in place | Refuse to present an unreadable library as empty | `apps/assetweave_app/test/workbench_test.dart` | shows the load alert rather than an empty catalog | red |
-| Browse the project catalog in place | Reload from the start when Load more rejects a cursor | `apps/assetweave_app/test/session_test.dart` | drops a rejected continuation and reloads the first page | red |
+| Browse the project catalog in place | Reload from the start when Load more rejects a cursor | `apps/assetweave_app/test/session_test.dart` | drops a rejected continuation and reloads the first page | green |
 | Create a project in the content pane | Create and select a valid project | `apps/assetweave_app/test/workbench_test.dart` | creates from the keyboard and announces the selected project | red |
 | Create a project in the content pane | Keep a draft through validation and contention | `apps/assetweave_app/test/workbench_test.dart` | validates UTF-16 limits and retains the draft on a busy save | red |
 | Create a project in the content pane | Preserve the draft when the host exits during a save | `apps/assetweave_app/test/workbench_test.dart` | warns when a save outcome is unknown without retrying | red |
 | Refresh projects after an external write | Refresh a loaded list after an agent creates a project | `apps/assetweave_app/test/workbench_test.dart` | inserts an external project above the viewport without stealing selection | red |
 | Refresh projects after an external write | Receive the first project in an empty library | `apps/assetweave_app/test/workbench_test.dart` | responds to the first arrival without opening it | red |
-| Refresh projects after an external write | Skip the arrival announcement for a local create | `apps/assetweave_app/test/session_test.dart` | does not announce a local save as an external arrival | red |
-| Refresh projects after an external write | Detect a commit between refreshed pages | `apps/assetweave_app/test/session_test.dart` | announces a between-page commit once on refresh | red |
-| Refresh projects after an external write | Recover after a refresh fails | `apps/assetweave_app/test/session_test.dart` | retries a failed refresh without requiring another write | red |
+| Refresh projects after an external write | Skip the arrival announcement for a local create | `apps/assetweave_app/test/session_test.dart` | does not announce a local save as an external arrival | green |
+| Refresh projects after an external write | Detect a commit between refreshed pages | `apps/assetweave_app/test/session_test.dart` | announces a between-page commit once on refresh | green |
+| Refresh projects after an external write | Recover after a refresh fails | `apps/assetweave_app/test/session_test.dart` | retries a failed refresh without requiring another write | green |
 | Page through projects and project history | Read a bounded page | `packages/assetweave_core/test/pagination_test.dart` | pages across case variants and exact duplicates | green |
 | Page through projects and project history | Do not fold non-ASCII letters | `packages/assetweave_core/test/pagination_test.dart` | matches SQLite's ASCII fold and UTF-8 tie-breaks | green |
 | Page through projects and project history | Read immutable history during writes | `packages/assetweave_core/test/pagination_test.dart` | continues history after another connection appends a revision | green |
@@ -45,8 +45,8 @@
 
 ## 2. Live catalog and persistence
 
-- [ ] 2.1 Write failing watcher and session tests for no-op polls, committed writes, exact arrivals, rejected continuations, failed refreshes and retained selection. Wait on a real MCP child reply before a manual watcher tick.
-- [ ] 2.2 Implement the core watcher, host-only creation audit lookup (C8) and typed host, serialized list/refresh operations, and independent library preferences (C2). Cover same-file restart, preserving unknown keys, and no catalog write in `preferences_test.dart`. Verify those tests and the MCP cross-process test.
+- [x] 2.1 Write failing watcher and session tests for no-op polls, committed writes, exact arrivals, rejected continuations, failed refreshes and retained selection. Wait on a real MCP child reply before a manual watcher tick.
+- [x] 2.2 Implement the core watcher, host-only creation audit lookup (C8) and typed host, serialized list/refresh operations, and independent library preferences (C2). Cover same-file restart, preserving unknown keys, and no catalog write in `preferences_test.dart`. Verify those tests and the MCP cross-process test.
 
 ## 3. Windows workbench
 

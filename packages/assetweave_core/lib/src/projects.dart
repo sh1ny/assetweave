@@ -325,6 +325,22 @@ final class ProjectCatalog {
     );
   }
 
+  Set<String> createdAfter(int watermark, List<String> ids) {
+    if (ids.length > 50) {
+      throw AssetWeaveError.invalidField('ids', 'Use at most 50 project IDs.');
+    }
+    if (ids.isEmpty) return {};
+    return protectStorage(() {
+      final keys = List.filled(ids.length, '?').join(', ');
+      final rows = _db.select(
+        'SELECT project_id FROM project_revisions '
+        'WHERE revision = 1 AND project_id IN ($keys) AND audit_event_id > ?',
+        [...ids, watermark],
+      );
+      return {for (final row in rows) row['project_id'] as String};
+    });
+  }
+
   QueryPage<ProjectHistoryEntry> history(String id, PageInput input) {
     _validateId(id);
     final cursor = KeysetCursor<int>(

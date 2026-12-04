@@ -283,6 +283,9 @@ void main() {
       final project = app.createProject(
         CreateProjectInput(name: 'From app', notes: ' app note '),
       );
+      final watcher = app.watchCatalog();
+      addTearDown(watcher.close);
+      expect(watcher.poll(), isNull);
       final client = await start(
         options: ['--library', library, '--project', _unknownId],
       );
@@ -307,6 +310,10 @@ void main() {
         }),
       );
       final id = created['id']! as String;
+      expect(watcher.poll(), 2);
+      expect(watcher.poll(), isNull);
+      expect(app.listProjects().items.map((item) => item.id), [id, project.id]);
+      expect(app.projectsCreatedAfter(1, [id, project.id]), {id});
       final seen = app.getProject(id);
       expect(seen.name, 'From agent');
       expect(seen.notes, ' agent note ');
