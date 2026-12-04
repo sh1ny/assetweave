@@ -1,4 +1,5 @@
 export 'src/asset_weave.dart' show AssetWeave;
+export 'src/catalog_operations.dart' show CatalogOperation, catalogOperations;
 export 'src/errors.dart'
     show AssetWeaveError, AssetWeaveErrorCode, ValidationIssue;
 export 'src/library.dart' show LibraryRef, PlatformPaths;
@@ -10,7 +11,8 @@ export 'src/projects.dart'
         ProjectHistoryAuthority,
         ProjectHistoryEntry,
         ProjectRecord,
-        UpdateProjectInput;
+        UpdateProjectInput,
+        isProjectId;
 
 /// Product name shared by the desktop and console applications.
 const assetWeaveName = 'AssetWeave';

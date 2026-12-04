@@ -1,11 +1,11 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:assetweave_core/assetweave_core.dart';
+
+import 'console_process.dart';
 
 void main() {
-  final target = File.fromUri(
-    Directory.current.uri.resolve('bin/assetweave_mcp.dart'),
-  ).absolute.path;
   const hangGuard = Timeout(Duration(minutes: 5));
   late Directory workingDirectory;
 
@@ -14,15 +14,10 @@ void main() {
     addTearDown(() => workingDirectory.delete(recursive: true));
   });
 
-  Future<ProcessResult> run(List<String> arguments) => Process.run(
-    Platform.resolvedExecutable,
-    [target, ...arguments],
-    workingDirectory: workingDirectory.path,
-  );
 
   test('help exits successfully from outside the checkout', () async {
     for (final option in ['--help', '-h']) {
-      final result = await run([option]);
+      final result = await runConsole([option], workingDirectory);
       expect(result.exitCode, 0, reason: '${result.stderr}');
       expect(result.stdout, startsWith('Usage: assetweave-mcp'));
       expect(result.stderr, isEmpty);
@@ -31,14 +26,19 @@ void main() {
 
   test('invalid invocations only write usage to stderr', () async {
     for (final arguments in <List<String>>[
-      [],
       ['--unknown'],
       ['--help', '--unknown'],
+      ['--library'],
+      ['--library', '--project'],
+      ['--project'],
+      ['--project', 'PRIVATE invalid id'],
+      ['--version'],
     ]) {
-      final result = await run(arguments);
+      final result = await runConsole(arguments, workingDirectory);
       expect(result.exitCode, 64, reason: 'Arguments: $arguments');
       expect(result.stdout, isEmpty);
       expect(result.stderr, contains('Usage: assetweave-mcp'));
+      expect(result.stderr, isNot(contains('PRIVATE invalid id')));
     }
   }, timeout: hangGuard);
 }

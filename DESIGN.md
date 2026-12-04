@@ -318,7 +318,7 @@ prototype returned `browserLink` (ADR-007).
 | Export failed (I/O, locked, folder missing) | Export writer | Export status "Failed: <reason>" plus Retry | `export.status = failed` | yes |
 | Game project folder missing | Export / app start | Project shown as disconnected | `workspace_info.gameProject.connected = false` | no |
 | `.mcp.json` points at an old exe | App start | Banner "Agent setup points to an older location" plus Repair | n/a (the agent fails to launch) | no |
-| Internal error | anywhere | Generic alert; details in the log | `SERVICE_UNAVAILABLE` generic | full (stack trace in the log, never in the envelope) |
+| Internal error | anywhere | Generic alert; details in the log | `SERVICE_UNAVAILABLE` generic | App: full details, never in the envelope. M1 MCP: fixed stderr message, no paths or stack trace. |
 
 ## 7. Decisions in force (ADRs)
 
@@ -1654,23 +1654,30 @@ This is a direct port of the replaying breadth-first traversal:
 ### 18.1 Process
 
 The command line is
-`assetweave-mcp.exe [--library <path>] [--project <uuid>] [--self-test] [--version]`.
+`assetweave-mcp.exe [--library <path>] [--project <uuid>] [--self-test]`.
+`--version` is outside M1 change 3.
 
 **Startup:**
 
 1. Resolve the library (§9.2).
 2. Open the core with channel `agent`.
-3. Run reconciliation. Non-zero counts are printed to stderr as counts only.
-4. Print the stderr banner "AssetWeave MCP ready on stdio." and serve.
+3. Once the content store is available, run reconciliation. Print non-zero
+   counts to stderr without paths.
+4. Print the stderr banner "AssetWeave MCP ready on stdio." and serve, even
+   if the library could not open.
 
 **Failure to open the library.** The server still starts. Every tool then
 returns `SERVICE_UNAVAILABLE` with a plain reason and no path. This matches
 the prototype, where tools failed rather than the process exiting, which
 keeps clients from retrying in a loop.
 
-**`--self-test`.** Opens a temporary library, runs a create, list, and capture
-round trip, checks FTS5 and the SQLite version, prints `ok` to stderr, and
-exits 0.
+**`--self-test`.** In M1, opens a temporary library and creates, lists, and
+reads a project. It checks FTS5 and the SQLite version, prints `ok` to
+stderr, and exits 0. It does not open a configured library. Capture is out
+of the M1 self-test.
+
+**stdin EOF.** Flush replies to complete requests before closing the library.
+Discard any unfinished frame.
 
 **stdout.** Only JSON-RPC goes to stdout. `print` is forbidden by a lint plus
 a test that fails on any non-JSON byte. Messages are capped at 4 MiB.
@@ -2096,7 +2103,7 @@ renames applied.
 
 | Tool | RO | Description |
 |---|---|---|
-| `catalog_projects` | ✔ | List projects with signed cursor and watermark. |
+| `catalog_projects` | ✔ | List projects with a continuation cursor and watermark. |
 | `catalog_project` | ✔ | Get one project and its human notes. |
 | `catalog_create_project` | | Create a named project. |
 | `catalog_update_project` | | Correct project name/notes; requires current expectedRevision. |

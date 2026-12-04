@@ -6,15 +6,32 @@ import 'errors.dart';
 import 'inputs.dart';
 
 const _defaultLimit = 20;
+const _minLimit = 1;
+const _maxLimit = 50;
 const _maxCursorLength = 65536;
 const _invalidCursor = AssetWeaveError(
   AssetWeaveErrorCode.invalidRequest,
   'Invalid continuation cursor.',
 );
+const _invalidCursorField = AssetWeaveError(
+  AssetWeaveErrorCode.invalidRequest,
+  'Invalid continuation cursor.',
+  issues: [ValidationIssue('cursor', 'Expected a continuation cursor.')],
+);
+
+const pageInputSchema = OperationInput({
+  'limit': {
+    'type': 'integer',
+    'minimum': _minLimit,
+    'maximum': _maxLimit,
+    'default': _defaultLimit,
+  },
+  'cursor': {'type': 'string', 'minLength': 1, 'maxLength': _maxCursorLength},
+});
 
 final class PageInput {
   factory PageInput({int limit = _defaultLimit, String? cursor}) {
-    if (limit < 1 || limit > 50) {
+    if (limit < _minLimit || limit > _maxLimit) {
       throw AssetWeaveError.invalidField(
         'limit',
         'Expected an integer from 1 to 50.',
@@ -22,20 +39,22 @@ final class PageInput {
     }
     if (cursor != null &&
         (cursor.isEmpty || cursor.length > _maxCursorLength)) {
-      throw _invalidCursor;
+      throw _invalidCursorField;
     }
     return PageInput._(limit, cursor);
   }
 
   factory PageInput.fromJson(Map<String, Object?> input) {
-    rejectUnknownFields(input, const {'limit', 'cursor'});
+    rejectUnknownFields(input, pageInputSchema.properties.keys);
     final limit = readOptionalField<int>(
       input,
       'limit',
       'Expected an integer from 1 to 50.',
     );
     final cursor = input['cursor'];
-    if (input.containsKey('cursor') && cursor is! String) throw _invalidCursor;
+    if (input.containsKey('cursor') && cursor is! String) {
+      throw _invalidCursorField;
+    }
     return PageInput(limit: limit ?? _defaultLimit, cursor: cursor as String?);
   }
 
