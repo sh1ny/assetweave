@@ -41,11 +41,22 @@ final class _Server extends MCPServer with ToolsSupport {
     : super.fromStreamChannel(
         implementation: Implementation(name: 'assetweave', version: '0.1.0'),
       ) {
-    final output = ObjectSchema(
-      properties: {'data': ObjectSchema()},
-      required: ['data'],
-      additionalProperties: false,
-    );
+    final output = ObjectSchema.fromMap(const {
+      'type': 'object',
+      'properties': {
+        'data': {'type': 'object'},
+        'error': {'type': 'object'},
+      },
+      'additionalProperties': false,
+      'oneOf': [
+        {
+          'required': ['data'],
+        },
+        {
+          'required': ['error'],
+        },
+      ],
+    });
     for (final operation in catalogOperations) {
       registerTool(
         Tool(

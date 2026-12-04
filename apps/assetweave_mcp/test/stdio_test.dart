@@ -82,11 +82,22 @@ void main() {
       expect(input['additionalProperties'], false);
       expect((input['properties']! as Json).keys, unorderedEquals(fields));
       expect(input['required'] ?? [], required);
-      final output = tool['outputSchema']! as Json;
-      expect(output['type'], 'object');
-      expect(output['additionalProperties'], false);
-      expect(output['required'], ['data']);
-      expect((output['properties']! as Json).keys, ['data']);
+      expect(tool['outputSchema'], const <String, Object?>{
+        'type': 'object',
+        'properties': {
+          'data': {'type': 'object'},
+          'error': {'type': 'object'},
+        },
+        'additionalProperties': false,
+        'oneOf': [
+          {
+            'required': ['data'],
+          },
+          {
+            'required': ['error'],
+          },
+        ],
+      }, reason: name);
     }
     expect(await client.finish(), isEmpty);
     expect(await client.stderr, contains(_banner));
