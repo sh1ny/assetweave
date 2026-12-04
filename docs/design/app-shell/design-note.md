@@ -143,9 +143,9 @@ Screenshots: `dark-create.png`, `dark-validation.png`, `light-save-failed.png`.
 ## Live updates (RT-8)
 
 The `ChangeWatcher` polls `PRAGMA data_version` and the watermark (DESIGN
-§9.7). When the watermark moves, the shell re-runs the visible queries.
-Here that is the first page of the project list plus the selected project.
-Loaded pages stay, and the create form's draft is never touched.
+§9.7). When the watermark moves, the shell rereads the loaded project
+pages and the selected project. The list keeps its loaded depth and scroll
+anchor; the create form's draft stays in memory.
 
 A project that another process created (an agent over MCP) appears like this:
 
@@ -322,39 +322,13 @@ against `tokens.json` before commit.
 12. **Status bar shows the library folder and the watcher state.** It is the
     one place that tells the user that live updates are working.
 
-## Open questions
+## Owner decisions (December 4, 2026)
 
-1. **Token values.** DESIGN §21.3 says the colours are "copied exactly from
-   the prototype's `tokens.css`", but the brief asks for a redesign, and these
-   tokens are new values under mostly the same role names.
-   - A: adopt `tokens.json` and amend DESIGN §21.3 and UI-130 to point at it.
-     **(recommended: it is the redesign the brief asked for, and it already
-     meets the A11Y-1 targets)**
-   - B: keep the prototype values and use only this layout.
-   - C: new neutrals and accent, with the prototype's status colours.
-2. **Project list order.** The core sorts `(name, id)` with SQLite's default
-   binary collation, so capitals sort before lower case ("Darksail UI icons"
-   before "Darksail characters"). A person expects alphabetical order.
-   - A: sort by a case-folded key in the core (for example
-     `(lower(name), name, id)`, with the cursor encoding the same key). This
-     changes the `project-catalog` spec before M1 ships.
-     **(recommended: it is cheap now and every list from M3 on inherits it)**
-   - B: keep binary order and accept the surprise.
-   - C: sort in the app. This breaks keyset paging past the first page.
-3. **Showing who created a project.** The list item has no actor, so the
-   arrival cannot say "added by the agent".
-   - A: leave it out in M1. **(recommended: the arrival is visible anyway, and
-     the history read already carries the actor)**
-   - B: add the creating channel (`app` or `agent`) to the list item.
-   - C: read the first history entry for each arrival.
-4. **Default stage backdrop.**
-   - A: the checker that matches the theme. **(recommended: it matches the lightness of
-     the chrome and still shows transparency)**
-   - B: always the dark checker, so art looks identical in both themes from
-     the start.
-   - C: mid grey, the most neutral for judging colour, but it hides
-     transparency.
-5. **Where the theme choice lives.** M1 has no settings screen.
-   - A: the toolbar menu now, and it moves into settings when M2's wizard and
-     app menu arrive. **(recommended: one control, easy to find)**
-   - B: only in a settings screen added in M2, following Windows until then.
+1. Use the colours in `tokens.json`. DESIGN §21.3 and UI-130 point here.
+2. Sort projects by SQLite's ASCII-only `(lower(name), name, id)` in both the
+   app and MCP. Update the cursor identity so older cursors cannot use the
+   new order.
+3. Mark new rows without attributing them to the agent. The catalog does not
+   expose the creating actor.
+4. Use the checker that matches the theme until a user picks a backdrop.
+5. Keep the theme menu in the toolbar until M2 adds settings.

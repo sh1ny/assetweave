@@ -21,6 +21,9 @@ const createProjectInputSchema = OperationInput(
 );
 
 final class CreateProjectInput {
+  static const maxNameLength = _maxProjectName;
+  static const maxNotesLength = _maxProjectNotes;
+
   CreateProjectInput({required String name, String notes = ''})
     : name = _projectName(name),
       notes = _projectNotes(notes);

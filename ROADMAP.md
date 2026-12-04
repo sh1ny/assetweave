@@ -891,7 +891,7 @@ rows, apart from the open questions in Appendix D.
 | UI-120 | History panel: expandable groups (assertions, inputs, gaps, clips, reviews, selections, stages) with lazy paging and a jump to a revision. | `HistoryPanel.svelte` | backlog (M7) |
 | UI-125 | Facts tab: owner, stage, notes, recorder, production time state, content, playback, request link, and members with bytes and SHA-256. *changed:* "Save original as..." opens a native save dialog. | B10 | M3 |
 | UI-126 | Placement tab: destination slot, target (whole or clip), the note "Placement does not select or approve artwork". | — | M3 |
-| UI-130 | Theme: dark and light tokens copied from `tokens.css` (DESIGN §21.3). The app follows the system theme until the user picks one, and the choice is remembered. | — | M1 |
+| UI-130 | Theme: use the approved dark and light tokens (DESIGN §21.3). The app follows Windows until the user picks a theme in the toolbar, and the choice is remembered. The stage remembers its own explicit backdrop. | — | M1 |
 | UI-131 | *changed:* two or three breakpoints, enough for a desktop window. Prototype: seven (above 1320 the panes are 214/1fr/318; 1320, 1150, 1080, 900, 620, 360). | `05` §3.3 | M1 |
 | UI-132 | Drawer behaviour: focus moves to close when it opens and returns to menu when it closes. Escape closes it, Tab is trapped inside it, and resizing past 900 closes it. | WorkbenchShell | backlog (M8) |
 | UI-133 | Typography and controls as in `05` §3.2. | — | M1 |

@@ -1028,19 +1028,16 @@ locks, and the migration lock.
 
 ### 9.7 Change watcher (RT-8)
 
-The app's core host polls `PRAGMA data_version` on a dedicated read
-connection, and keeps no read transaction open while doing so.
+The app's core host opens a dedicated, read-only watcher connection to
+the catalog. Each poll checks `PRAGMA data_version` and reads
+`mutation_clock.watermark` if the version moved. Only a new watermark
+triggers a refresh. The watcher holds no transaction between ticks.
 
-- **When it changes:** read `mutation_clock.watermark`. If it moved, emit
-  `CatalogChanged(watermark)`.
-- **How the UI responds:**
-  - it re-runs the queries behind the visible views;
-  - it keeps drafts;
-  - paged lists keep their loaded pages, and "Load more" continues from the
-    keyset, so a write never breaks paging (UI-10, ADR-024). A record added
-    before the last loaded row shows when the list is refreshed.
-
-Writes the app makes itself also emit the event directly.
+The app refreshes the loaded project page window and selected detail.
+It keeps selection, scroll position and in-memory drafts. New project
+rows are identified by their creation audit events and shown in sorted
+order. A successful app create updates the view directly; the subsequent
+watcher poll does not announce it as an external arrival.
 
 ## 10. Persistence — schema v1
 
@@ -2004,28 +2001,18 @@ browser, the service, or terminal steps are rewritten.
 
 ### 21.3 Tokens
 
-Colours (dark / light) are copied exactly from the prototype's `tokens.css`
-(`05` §3.1):
+The dark and light palettes, type, and control sizes come from
+[`docs/design/app-shell/tokens.json`](docs/design/app-shell/tokens.json).
+Flutter uses `ColorScheme`, `TextTheme`, and an AssetWeave theme extension
+for roles Material does not have. There is one desaturated-blue accent.
 
-- canvas, chrome, surface, surface-raised, line, control-line;
-- text, muted, subtle;
-- accent, accent-fill, accent-ink;
-- selection-fill, selection-ink, selection-edge;
-- focus, disabled-fill, stage;
-- the four status bg/ink pairs.
+The app follows Windows until the user chooses a theme in the toolbar.
+The stage defaults to the current theme's matching checker. An explicit
+stage backdrop stays fixed when the theme changes. Both choices are
+remembered independently in `<library>/settings.json`.
 
-They become a `ThemeExtension<AwTokens>`.
-
-Typography and controls follow `05` §3.2:
-
-- Segoe UI (Windows) at 14/1.45;
-- h1 22/650;
-- inputs at least 36 px tall, buttons at least 34 px, icon buttons 36 px;
-- radius 6;
-- focus ring 2 px, offset 2.
-
-The minimum contrast ratios (A11Y-1) are checked by a golden-free unit test
-that computes contrast from the tokens.
+The focus ring is 2 px wide, offset 2 px. The contrast targets are in
+ROADMAP A11Y-1.
 
 ### 21.4 Browser-only behaviour replacements
 

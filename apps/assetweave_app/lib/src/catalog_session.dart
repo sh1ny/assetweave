@@ -72,6 +72,7 @@ final class CatalogSession extends ChangeNotifier {
   bool get available => _host != null;
   bool get working => _work != null;
   bool get hasMore => _cursor != null;
+  bool get retryingOpen => _retryOpen;
 
   Future<void> open() async {
     if (_closed || working || available) return;
