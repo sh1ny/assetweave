@@ -14,7 +14,7 @@
 | Open the selected library for the agent | Refuse unsafe startup paths without writing | `stdio_test.dart` | `refuses relative paths and missing parents without writing` | green |
 | Open the selected library for the agent | Project arguments stay explicit | `stdio_test.dart` | `reads and writes the shared catalog across the process boundary` | green |
 | Open the selected library for the agent | Reject invalid console arguments | `console_test.dart` | `invalid invocations only write usage to stderr` | green |
-| Register strict tool contracts | List schemas and annotations | `stdio_test.dart` | `advertises only the three catalog tools` | green |
+| Register strict tool contracts | List schemas and annotations | `stdio_test.dart` | `advertises only the three catalog tools` | red |
 | Register strict tool contracts | Reject invalid tool arguments without a write | `stdio_test.dart` | `rejects invalid arguments without writing` | green |
 | Return project data and errors in MCP results | Read projects across the process boundary | `stdio_test.dart` | `reads and writes the shared catalog across the process boundary` | green |
 | Return project data and errors in MCP results | Continue a page after another process writes | `stdio_test.dart` | `pages across an intervening app write and reports core errors` | green |
@@ -31,6 +31,10 @@
 ## 2. Verify the compiled executable in Windows CI
 
 - [x] 2.1 Run the same console and stdio tests against the executable from the existing Windows CI build. Verify the child runs outside the checkout with SQLite next to the executable bundle, and preserve the existing compiled help check.
+
+## 3. Advertise both result envelopes
+
+- [ ] 3.1 Compare the published `outputSchema` for each tool with the exact JSON in the design. Run `advertises only the three catalog tools` and confirm it fails before implementing the shared schema in `transport.dart` (C11). Run the console and stdio tests against the compiled Windows executable and mark the test map row green.
 
 ## Workflow follow-up
 

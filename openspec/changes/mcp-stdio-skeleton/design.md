@@ -67,6 +67,14 @@ See [proposal.md](proposal.md) for the M1 scope. The console currently handles h
 - **Important:** yes, because users can see stderr and clients can retain it.
 - **Chosen by:** user, item 305 round-one decision
 
+### D7: Advertise both structured result envelopes
+
+- **Choice:** Require exactly one of `data` or `error` in the output schema. Keep the payloads, `isError`, and text mirrors unchanged.
+- **Rejected:** Advertise only `data` and rely on clients to skip validation for errors. MCP requires structured results to match the advertised schema, and strict clients could mask the original error.
+- **Reversal cost:** low
+- **Important:** yes, because this changes the schema clients receive from `tools/list`.
+- **Chosen by:** user, item 305 PR review decision
+
 ### Decision summary
 
 | # | Decision | Choice | Rejected | Reversal cost | Important | Chosen by |
@@ -78,6 +86,7 @@ See [proposal.md](proposal.md) for the M1 scope. The console currently handles h
 | D4 | Self-test | Temporary project round trip | Use configured library or test help only | low | yes | user |
 | D5 | EOF | Flush complete replies before closing | Close the connection immediately | medium | yes | user |
 | D6 | Internal diagnostics | Fixed messages without paths or traces | Print raw exceptions or stack traces | low | yes | user |
+| D7 | Output schema | Require exactly one of `data` or `error` | Advertise success only | low | yes | user |
 
 ## Assumptions
 
@@ -95,6 +104,7 @@ None.
 - **C8:** Capture and reconciliation require the later content store; the M1 self-test exercises projects. Kind: deliberate gap. Destination: spec: specs/mcp-stdio/spec.md → Requirement: Run an isolated console self-test.
 - **C9:** Wait for protocol responses or child exit in Windows process tests. Use elapsed time only as a hang guard. Close the child and the app-channel connection before deleting the test directory. Use one injected clock across every path compared by a test, and never compare child or fixed timestamps with the real date. Kind: invariant. Destination: doc comment: apps/assetweave_mcp/test/stdio_test.dart StdioSession.
 - **C10:** Do not discard replies for complete requests on EOF. Kind: invariant. Destination: spec: specs/mcp-stdio/spec.md → Requirement: Finish requests before closing stdio.
+- **C11:** The advertised output schema must describe both structured envelopes without accepting both keys, neither key, or extra top-level fields. Kind: invariant. Destination: spec: specs/mcp-stdio/spec.md → Requirement: Register strict tool contracts.
 
 ## Diagrams (FULL)
 
@@ -187,6 +197,17 @@ flowchart LR
 - In `transport.dart`, put a bounded byte splitter before UTF-8 decoding. LF delimits frames and a preceding CR is part of the terminator. Discard an unfinished frame on EOF. Marshal SDK replies and frame errors through the same stdout sink. No protocol logging sink is installed.
 - Take the tool names, descriptions, hints, strict schema fields, and dispatch functions from the same operation descriptors. Register each tool with `validateArguments: false` so the SDK cannot return a different error shape or reject a name before the core trims it. The core decoders enforce project validation and produce the `INVALID_REQUEST` envelope. Advertise the limit on the trimmed name in the field description rather than setting a max length on the raw input. The core descriptor for `catalog_project` validates the canonical UUID at the wire field `projectId`. Reuse the UUID rule for `--project`. An omitted argument object means `{}`; a supplied non-object is invalid. No history, update, SQL, or cursor code runs in the adapter.
 - On a ready library, a completed call maps its value to text and `structuredContent.data`, or its error object to both text and `structuredContent.error`. Known core errors use their current JSON fields. Never include a caught exception or stack trace in diagnostics or in a registered tool result.
+- Register one shared output schema for the three tools: root `type: "object"`, object-valued `data` and `error` properties, `additionalProperties: false`, and `oneOf` with two branches that require `data` and `error` respectively. The `tools/list` test compares each advertised `outputSchema` with the exact JSON below. An object with both keys matches two branches, and one with neither matches none. `additionalProperties: false` rejects extra fields. The result tests assert a single `data` or `error` key.
+
+  ```json
+  {
+    "type": "object",
+    "properties": {"data": {"type": "object"}, "error": {"type": "object"}},
+    "additionalProperties": false,
+    "oneOf": [{"required": ["data"]}, {"required": ["error"]}]
+  }
+  ```
+
 - The advertised list description drops the word `signed` from DESIGN.md:2099 because ADR-024 and the current project catalog contract supersede that cursor claim. The other descriptions and the evidence suffix are unchanged.
 - Use the common `0.1.0` version for the console identity and test it against the desktop package version. Run the same protocol tests against the compiled executable in Windows CI after the existing build. Preserve the existing help smoke check. For source runs, invoke the pinned Dart entry point with native build hooks enabled.
 - On EOF, drain replies for all complete frames through the transport and flush stdout before closing the `AssetWeave` instance in `finally`. The self-test closes the core before deleting its temporary directory.

@@ -1687,7 +1687,8 @@ a test that fails on any non-JSON byte. Messages are capped at 4 MiB.
 The tools come from the operation catalogue (§5.1):
 
 - **Input schema.** JSON Schema with `additionalProperties: false`.
-- **Output schema.** `{data}`.
+- **Output schema.** Exactly one object-valued field, `data` or `error`.
+  Other top-level fields are not allowed.
 - **Annotations.** `readOnlyHint` is true for queries; `capture_files` also
   has `idempotentHint`.
 - **Descriptions.** The prototype's descriptions verbatim (Appendix B). The 65
