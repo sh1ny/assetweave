@@ -7,26 +7,29 @@ The first release targets Darksail and Godot. A Flutter app and a command-line M
 - [Roadmap](ROADMAP.md): what's planned for version 1 and what comes later.
 - [Design](DESIGN.md): how the app, MCP server, and shared library fit together, including the architecture decisions in §7.
 
+## Run a Windows build
+
+Download `AssetWeave-<version>-windows-x64.zip` from a successful Windows CI
+run. Extract all files, then open `AssetWeave.exe`. The ZIP includes
+`README-FIRST.txt` with instructions for unsigned builds.
+
 ## Develop on Windows
 
-Install Visual Studio with Desktop development with C++ and Windows SDK support. From the repository root, install the pinned tools with `mise install`. Flutter 3.50.1 includes Dart 3.14.0.
+Install Visual Studio with Desktop development with C++ and Windows SDK support. Install LLVM and make `llvm-objdump.exe` available on PATH. From the repository root, install the pinned tools with `mise install`. Flutter 3.50.1 includes Dart 3.14.0.
 
 ```powershell
 mise exec -- flutter pub get --enforce-lockfile
 mise exec -- dart format --output=none --set-exit-if-changed packages apps tool
 mise exec -- dart analyze --fatal-infos
 mise exec -- dart run tool/release.dart
+mise exec -- dart run tool/release.dart --verify
 ```
 
-The build command produces the desktop app and console bundle. It does not create a release ZIP. To check the builds on a Windows machine, keep each executable beside its build output files. Run the script with the two executable paths, then close the app window:
-
-```powershell
-.\tool\check_clean_machine.ps1 `
-    -AppExecutable .\apps\assetweave_app\build\windows\x64\runner\Release\AssetWeave.exe `
-    -McpExecutable .\build\mcp\bundle\bin\assetweave_mcp.exe
-```
-
-The launch check does not need Flutter or Dart. It does not verify the app-local VC++ runtime or DLL imports.
+The build writes `build/release/AssetWeave-<version>-windows-x64.zip`.
+Verification extracts that ZIP to a temporary directory, checks its DLLs,
+and runs both packaged executables outside their folders.
+See [Check a Windows release candidate](docs/windows-release-check.md) for
+the manual Windows Sandbox check.
 
 ## License
 

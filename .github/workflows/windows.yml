@@ -16,7 +16,7 @@ jobs:
   windows:
     name: Windows x64
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     env:
       FLUTTER_SUPPRESS_ANALYTICS: 'true'
     defaults:
@@ -53,15 +53,19 @@ jobs:
       - name: Test the app
         working-directory: apps/assetweave_app
         run: mise exec -- flutter test --no-pub --timeout 5m
-      - name: Build Windows targets
+      - name: Build Windows release ZIP
         run: mise exec -- dart run tool/release.dart
       - name: Test the compiled console
         working-directory: apps/assetweave_mcp
         env:
           ASSETWEAVE_MCP_TEST_EXE: ${{ github.workspace }}/build/mcp/bundle/bin/assetweave_mcp.exe
         run: mise exec -- dart test --concurrency=1 test/console_test.dart test/stdio_test.dart
-      - name: Check the compiled console
-        run: >-
-          ./tool/check_clean_machine.ps1 -ConsoleOnly
-          -AppExecutable apps/assetweave_app/build/windows/x64/runner/Release/AssetWeave.exe
-          -McpExecutable build/mcp/bundle/bin/assetweave_mcp.exe
+      - name: Verify the extracted Windows release
+        timeout-minutes: 12
+        run: mise exec -- dart run tool/release.dart --verify
+      - name: Upload the verified Windows ZIP
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: build/release/AssetWeave-*-windows-x64.zip
+          if-no-files-found: error
+          archive: false

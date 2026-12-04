@@ -2022,12 +2022,12 @@ Appendix C maps B1–B23 to their replacements.
 
 - **Build** (each on a Windows CI runner; nothing is cross-compiled):
   - `flutter build windows --release` produces
-    `build/windows/x64/runner/Release/` on Flutter 3.47. Flutter 3.50 added
-    the target architecture to this path; `release-zip` reads the real path
-    on the CI runner before `tool/release.dart` hard-codes it.
+    `apps/assetweave_app/build/windows/x64/runner/Release/` when invoked
+    in the app workspace. Windows CI confirmed this path on Flutter 3.50.1.
   - `dart build cli -t apps/assetweave_mcp/bin/assetweave_mcp.dart -o build/mcp`
     produces `build/mcp/bundle/{bin,lib}`. `dart compile exe` cannot be used,
-    because it fails once the sqlite3 build hook is present.
+    because it fails once the sqlite3 build hook is present. Packaging
+    renames only the executable from `assetweave_mcp.exe` to `assetweave-mcp.exe`.
 - **Assemble** the zip as follows:
 
 ```
@@ -2041,13 +2041,16 @@ AssetWeave-<ver>-windows-x64/
 ```
 
 - **Verify:**
-  - Unzip into a fresh temp directory and run
-    `mcp/bin/assetweave-mcp.exe --self-test` from a *different* working
-    directory.
-  - Run the app with `--smoke`, which opens a temp library, renders the
-    shell, and exits.
-  - Check the DLL imports with `llvm-objdump -p`.
-  - Run the manual check in Windows Sandbox for each release candidate.
+  - `tool/release.dart --verify` unzips into a fresh temp directory and runs
+    `mcp/bin/assetweave-mcp.exe --self-test` and `AssetWeave.exe --smoke`
+    from separate working directories outside the bundle. Desktop smoke opens
+    a temp library, waits for a rasterized workbench frame, and cleans up before
+    exiting.
+  - Check packaged native imports with `llvm-objdump -p`. Keep any required
+    VC++ DLLs next to the executable that uses them. Check the MCP's loaded
+    SQLite and runtime paths while it waits on stdio.
+  - Windows CI uploads the verified ZIP. Run the [manual Windows Sandbox
+    check](docs/windows-release-check.md) for each release candidate.
 - **The SQLite version** (at least 3.51.3) is checked at runtime and by
   `--self-test`.
 - **README-FIRST** explains:
@@ -2055,7 +2058,8 @@ AssetWeave-<ver>-windows-x64/
   - SmartScreen's "More info → Run anyway", or Unblock the zip first;
   - Smart App Control may block unsigned builds;
   - the library lives in `%LOCALAPPDATA%\AssetWeave`, not in this folder;
-  - to update, unzip the new version and accept "Repair agent setup".
+  - to update, unzip the new version and point an existing MCP client at its
+    new executable path.
 
 ## 23. Testing strategy
 

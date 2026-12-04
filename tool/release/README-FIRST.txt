@@ -1,0 +1,28 @@
+AssetWeave for Windows x64
+
+Open AssetWeave
+
+1. In File Explorer, right-click the ZIP and choose Extract All. Pick a
+   folder you can write to. Keep the extracted files together.
+2. Open the extracted folder and double-click AssetWeave.exe. Windows 10
+   and 11 x64 can run this build without an installer, administrator
+   rights, Dart, or Flutter.
+
+The default library lives in %LOCALAPPDATA%\AssetWeave, outside the
+extracted folder. To update, extract the new ZIP to a new folder. If you
+configured an MCP client, update its executable path to
+mcp\bin\assetweave-mcp.exe in the new folder. Keep mcp\bin and mcp\lib
+together.
+
+If Windows warns about the download
+
+This ZIP is unsigned. Continue only if you downloaded it from a source
+you trust. If Windows SmartScreen shows "Windows protected your PC",
+choose More info, then Run anyway, if Windows offers that choice.
+
+Before extracting a trusted ZIP, you can also right-click the ZIP,
+choose Properties, select Unblock if it appears, and apply the change.
+
+Smart App Control or your organization's policy can block unsigned
+apps without offering Run anyway. Do not turn off those protections.
+Ask your administrator about the policy, or wait for a signed build.

@@ -1,0 +1,213 @@
+@TestOn('windows')
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+import '../release.dart';
+
+void main() {
+  const hangGuard = Timeout(Duration(minutes: 5));
+  const stem = 'AssetWeave-0.1.0-windows-x64';
+  final system = Platform.environment['SystemRoot']!;
+  late Directory scratch;
+  late File archive;
+
+  setUp(() async {
+    scratch = await Directory.systemTemp.createTemp('AssetWeave zip test ');
+    archive = File.fromUri(scratch.uri.resolve('$stem.zip'));
+    addTearDown(() => scratch.delete(recursive: true));
+  });
+
+  Future<File> file(String path, [String contents = 'fixture']) async {
+    final destination = File.fromUri(scratch.uri.resolve(path));
+    await destination.parent.create(recursive: true);
+    return destination.writeAsString(contents);
+  }
+
+  Future<void> assemble({bool includeRuntime = true}) async {
+    final support = File('$system\\System32\\where.exe');
+    for (final path in [
+      'desktop/AssetWeave.exe',
+      'desktop/flutter_windows.dll',
+      'desktop/sqlite3.dll',
+      'desktop/window_manager_plugin.dll',
+      if (includeRuntime) 'desktop/msvcp140.dll',
+      'desktop/vcruntime140.dll',
+      'desktop/vcruntime140_1.dll',
+      'console/bin/assetweave_mcp.exe',
+      'console/lib/sqlite3.dll',
+    ]) {
+      final destination = await file(path);
+      await support.copy(destination.path);
+    }
+    await file('desktop/data/app.so');
+    await file('desktop/data/icudtl.dat');
+    await file('desktop/data/flutter_assets/NOTICES.Z');
+    await file('desktop/data/flutter_assets/sample.txt', 'art asset');
+    await file('desktop/AssetWeave.pdb');
+    await assembleWindowsRelease(
+      desktop: Directory.fromUri(scratch.uri.resolve('desktop/')),
+      mcp: Directory.fromUri(scratch.uri.resolve('console/')),
+      archive: archive,
+      readme: await file(
+        'README-FIRST.txt',
+        'Extract all files before launch.',
+      ),
+      license: await file('LICENSE'),
+      writeNotices: (destination) async {
+        await destination.writeAsString('Bundled notices');
+      },
+    );
+  }
+
+  test('ZIP round trip keeps the desktop assets and MCP layout', () async {
+    await assemble();
+    final bundle = await extractWindowsRelease(
+      archive,
+      Directory.fromUri(scratch.uri.resolve('out/')),
+    );
+    expect(
+      await File.fromUri(bundle.uri.resolve('data/flutter_assets/sample.txt'))
+          .readAsString(),
+      'art asset',
+    );
+    expect(
+      await File.fromUri(bundle.uri.resolve('README-FIRST.txt')).readAsString(),
+      'Extract all files before launch.',
+    );
+    expect(
+      await File.fromUri(bundle.uri.resolve('mcp/bin/assetweave_mcp.exe'))
+          .exists(),
+      false,
+    );
+    expect(
+      await File.fromUri(bundle.uri.resolve('AssetWeave.pdb')).exists(),
+      false,
+    );
+  }, timeout: hangGuard);
+
+  test('missing runtime input fails without a ZIP', () async {
+    await expectLater(
+      assemble(includeRuntime: false),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('msvcp140.dll'),
+        ),
+      ),
+    );
+    expect(await archive.exists(), false);
+  }, timeout: hangGuard);
+
+  test('incomplete ZIP is rejected before launch', () async {
+    await file('$stem/AssetWeave.exe');
+    final create = await Process.run('$system\\System32\\tar.exe', [
+      '-a',
+      '-cf',
+      archive.path,
+      stem,
+    ], workingDirectory: scratch.path);
+    expect(create.exitCode, 0, reason: '${create.stderr}');
+    await expectLater(
+      extractWindowsRelease(
+        archive,
+        Directory.fromUri(scratch.uri.resolve('bad out/')),
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('flutter_windows.dll'),
+        ),
+      ),
+    );
+  }, timeout: hangGuard);
+
+  test('nonzero child exit rejects verification', () async {
+    final program = await file(
+      'failed.dart',
+      'import "dart:io"; void main() => exit(11);',
+    );
+    final child = await Process.start(
+      Platform.resolvedExecutable,
+      [program.path],
+      workingDirectory: scratch.path,
+      mode: ProcessStartMode.inheritStdio,
+    );
+    final status = await waitForReleaseChild(
+      child,
+      'desktop smoke',
+      (exit) => exit,
+    );
+    expect(
+      () => requireSmokeSuccess(status, desktop: true),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          allOf(contains('AssetWeave.exe'), contains('render')),
+        ),
+      ),
+    );
+  }, timeout: hangGuard);
+
+  test('expiry kills and awaits the child', () async {
+    final program = await file('blocked.dart', '''
+import 'dart:io';
+Future<void> main() async {
+  final database = File('held.catalog').openSync(mode: FileMode.write);
+  database.lockSync();
+  stdout.writeln('ready');
+  await stdout.flush();
+  await stdin.drain<void>();
+  database.closeSync();
+}
+''');
+    final child = await Process.start(Platform.resolvedExecutable, [
+      program.path,
+    ], workingDirectory: scratch.path);
+    final ready = child.stdout
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .first;
+    final stderrDone = child.stderr.drain<void>();
+    final expire = Completer<void>();
+    final result = waitForReleaseChild(
+      child,
+      'blocked smoke',
+      (exit) => exit,
+      expired: expire.future,
+    );
+    final failed = expectLater(
+      result,
+      throwsA(
+        isA<TimeoutException>().having(
+          (error) => error.message,
+          'message',
+          contains('blocked smoke'),
+        ),
+      ),
+    );
+    try {
+      expect(await ready, 'ready');
+      expire.complete();
+      await failed;
+      final held = File.fromUri(scratch.uri.resolve('held.catalog'));
+      final handle = await held.open(mode: FileMode.append);
+      try {
+        await handle.lock(FileLock.exclusive);
+      } finally {
+        await handle.close();
+      }
+      await held.delete();
+    } finally {
+      if (!expire.isCompleted) expire.complete();
+      await stderrDone;
+    }
+  }, timeout: hangGuard);
+}
