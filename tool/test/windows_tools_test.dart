@@ -73,6 +73,8 @@ void main() {
       final release = File.fromUri(fixture.uri.resolve('tool/release.dart'));
       await release.parent.create();
       await File.fromUri(tool.resolve('release.dart')).copy(release.path);
+      await File.fromUri(fixture.uri.resolve('pubspec.yaml'))
+          .writeAsString('name: failed_release_fixture\nversion: 0.1.0\n');
       final app = fixture.uri.resolve('apps/assetweave_app/');
       final target = File.fromUri(app.resolve('lib/main.dart'));
       await target.parent.create(recursive: true);
@@ -112,7 +114,10 @@ message(FATAL_ERROR "injected configure failure after writing partial output")
       final oldConsole = File.fromUri(
         fixture.uri.resolve('build/mcp/bundle/bin/assetweave_mcp.exe'),
       );
-      for (final artifact in [oldApp, oldConsole]) {
+      final oldZip = File.fromUri(
+        fixture.uri.resolve('build/release/AssetWeave-0.1.0-windows-x64.zip'),
+      );
+      for (final artifact in [oldApp, oldConsole, oldZip]) {
         await artifact.parent.create(recursive: true);
         await artifact.writeAsString('previous build');
       }
@@ -126,6 +131,7 @@ message(FATAL_ERROR "injected configure failure after writing partial output")
       );
       expect(await oldApp.exists(), isFalse);
       expect(await oldConsole.readAsString(), 'previous build');
+      expect(await oldZip.exists(), isFalse);
     },
     timeout: hangGuard,
   );

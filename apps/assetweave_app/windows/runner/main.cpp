@@ -21,6 +21,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
+  const bool smoke = command_line_arguments.size() == 1 &&
+                     command_line_arguments.front() == "--smoke";
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
@@ -39,5 +41,6 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
 
   ::CoUninitialize();
-  return EXIT_SUCCESS;
+  // Only the smoke entry point can report success after its checks and cleanup.
+  return smoke ? 13 : EXIT_SUCCESS;
 }

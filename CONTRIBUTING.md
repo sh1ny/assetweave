@@ -35,7 +35,7 @@ mise exec -- dart analyze --fatal-infos
 | `apps/assetweave_mcp` | `mise exec -- dart test` |
 | `apps/assetweave_app` | `mise exec -- flutter test --no-pub --timeout 5m` |
 
-If the core package has no tests, skip its test command. To build the Windows app and MCP console, run `mise exec -- dart run tool/release.dart` from the root. The [README](README.md#develop-on-windows) shows how to check the built executables.
+If the core package has no tests, skip its test command. The [README](README.md#develop-on-windows) shows how to build and verify the Windows release ZIP. Run the [Windows Sandbox check](docs/windows-release-check.md) once per release candidate.
 
 ## Making a change
 
@@ -47,7 +47,7 @@ If the core package has no tests, skip its test command. To build the Windows ap
 
 Say what changed and why, link the issue or OpenSpec change if there is one, and list the checks you ran. Say what you couldn't test. Add screenshots for changes to the app's interface.
 
-Windows CI analyzes the workspace, runs tests, and builds the app and MCP console. A maintainer reviews and merges.
+Windows CI analyzes the workspace, runs tests, and uploads the ZIP after both extracted executables pass their release checks. A maintainer reviews and merges.
 
 ## Licence
 

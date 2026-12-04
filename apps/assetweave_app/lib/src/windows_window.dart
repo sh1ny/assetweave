@@ -12,10 +12,13 @@ import 'catalog_session.dart';
 final class WorkbenchWindow with WindowListener {
   WorkbenchWindow(this._session);
 
-  static Future<WorkbenchWindow> configure(CatalogSession session) async {
+  static Future<WorkbenchWindow> configure(
+    CatalogSession session, {
+    bool closeOnRequest = true,
+  }) async {
     await windowManager.ensureInitialized();
     final window = WorkbenchWindow(session);
-    windowManager.addListener(window);
+    if (closeOnRequest) windowManager.addListener(window);
     await windowManager.waitUntilReadyToShow(
       const WindowOptions(
         title: assetWeaveName,
