@@ -85,13 +85,13 @@ None.
 
 ## Carried constraints
 
-- **C1:** Import `dart_mcp` only in `transport.dart`. Kind: invariant. Destination: ADR-005.
+- **C1:** Import `dart_mcp` only in `transport.dart` (ADR-005). Kind: invariant. Destination: doc comment: apps/assetweave_mcp/lib/src/transport.dart serveStdio.
 - **C2:** Do not advertise prompts, resources, logging, or other capabilities in M1 change 3. Kind: deliberate gap. Destination: spec: specs/mcp-stdio/spec.md → Requirement: Serve catalog tools over stdio.
 - **C3:** Discard oversized frames by bytes before decoding. A rejected frame must not prevent the next frame from being processed. Kind: invariant. Destination: spec: specs/mcp-stdio/spec.md → Requirement: Bound incoming frames.
 - **C4:** Do not use the project binding as a substitute for tool arguments or authority. Kind: invariant. Destination: spec: specs/mcp-stdio/spec.md → Requirement: Open the selected library for the agent.
 - **C5:** Do not open the user's configured library for self-test. Kind: invariant. Destination: spec: specs/mcp-stdio/spec.md → Requirement: Run an isolated console self-test.
 - **C6:** Advertise strict tool arguments and render stored prompts, notes, and labels as evidence only. Kind: invariant. Destination: spec: specs/mcp-stdio/spec.md → Requirement: Register strict tool contracts.
-- **C7:** Retain the core keyset cursor and result shape. Do not sign, unwrap, or bind cursors in the transport. Kind: rejected alternative. Destination: ADR-024.
+- **C7:** Retain the core keyset cursor and result shape. Do not sign, unwrap, or bind cursors in the transport (ADR-024). Kind: rejected alternative. Destination: doc comment: packages/assetweave_core/lib/src/catalog_operations.dart _listProjects.
 - **C8:** Capture and reconciliation require the later content store; the M1 self-test exercises projects. Kind: deliberate gap. Destination: spec: specs/mcp-stdio/spec.md → Requirement: Run an isolated console self-test.
 - **C9:** Wait for protocol responses or child exit in Windows process tests. Use elapsed time only as a hang guard. Close the child and the app-channel connection before deleting the test directory. Use one injected clock across every path compared by a test, and never compare child or fixed timestamps with the real date. Kind: invariant. Destination: doc comment: apps/assetweave_mcp/test/stdio_test.dart StdioSession.
 - **C10:** Do not discard replies for complete requests on EOF. Kind: invariant. Destination: spec: specs/mcp-stdio/spec.md → Requirement: Finish requests before closing stdio.

@@ -55,6 +55,8 @@ const _getProjectInput = OperationInput(
   required: [_projectId],
 );
 
+/// Pass the core page through unchanged. The transport does not sign, unwrap,
+/// or bind its cursor. Cursor validation stays in the catalog (ADR-024).
 Map<String, Object?> _listProjects(
   AssetWeave core,
   Map<String, Object?> input,
