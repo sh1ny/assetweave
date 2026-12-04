@@ -30,7 +30,7 @@
 
 ## 2. Verify the compiled executable in Windows CI
 
-- [ ] 2.1 Run the same console and stdio tests against the executable from the existing Windows CI build. Verify the child runs outside the checkout with SQLite next to the executable bundle, and preserve the existing compiled help check.
+- [x] 2.1 Run the same console and stdio tests against the executable from the existing Windows CI build. Verify the child runs outside the checkout with SQLite next to the executable bundle, and preserve the existing compiled help check.
 
 ## Workflow follow-up
 
