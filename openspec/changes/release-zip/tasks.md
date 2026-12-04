@@ -6,7 +6,8 @@
 |---|---|---|---|---|
 | Build the portable Windows release | Assemble the Windows release | `tool/test/release_zip_test.dart` and Windows CI | ZIP round trip keeps the desktop assets and MCP layout | green |
 | Build the portable Windows release | A release input is missing | `tool/test/release_zip_test.dart` | missing runtime input fails without a ZIP | green |
-| Verify the distributed executables on every Windows CI build | Verify and upload the new ZIP | Windows CI | Verify the extracted ZIP, then upload that file | local verification green; CI upload pending |
+| Build the portable Windows release | An MCP native asset depends on Visual C++ | `tool/test/release_zip_test.dart` and assembly call order | MCP native asset cannot depend on the executable runtime folder; assembly calls the guard before writing the ZIP | green |
+| Verify the distributed executables on every Windows CI build | Verify and upload the new ZIP | [Windows CI](https://github.com/sh1ny/assetweave/actions/runs/47395143910) | Verified the extracted ZIP on `ef0346c` and uploaded the [PR test artifact](https://github.com/sh1ny/assetweave/actions/runs/47395143910/artifacts/15876030470) | green |
 | Verify the distributed executables on every Windows CI build | An archive fails a release check | `tool/test/release_zip_test.dart` | incomplete ZIP is rejected before launch; nonzero child exit rejects verification | green |
 | Run an isolated desktop smoke test | Render with a temporary library | `apps/assetweave_app/test/desktop_smoke_test.dart` and Windows CI | waits for render and close, then deletes the temporary library; extracted desktop `--smoke` succeeds without changing configured catalog | green |
 | Run an isolated desktop smoke test | A smoke launch cannot finish | `apps/assetweave_app/test/desktop_smoke_test.dart`, `tool/test/release_zip_test.dart` | open, render, and close failures return distinct statuses; expiry kills and awaits the child | green |

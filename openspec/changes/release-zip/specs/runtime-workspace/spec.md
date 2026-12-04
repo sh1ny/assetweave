@@ -9,11 +9,15 @@ The Windows release command SHALL build the desktop app and MCP console and prod
 - **THEN** the archive contains one `AssetWeave-<version>-windows-x64` directory with `AssetWeave.exe`, `flutter_windows.dll`, `sqlite3.dll`, the plugin DLLs, and `data/`
 - **AND** `msvcp140.dll`, `vcruntime140.dll`, and `vcruntime140_1.dll` sit next to `AssetWeave.exe`
 - **AND** the directory contains `mcp/bin/assetweave-mcp.exe`, `mcp/lib/sqlite3.dll`, `README-FIRST.txt`, `LICENSE`, and `THIRD-PARTY-NOTICES.txt`
-- **AND** any Visual C++ DLLs required by the MCP executable or its native assets sit beside the MCP executable
+- **AND** any Visual C++ DLLs required by the MCP executable sit beside it in `mcp/bin`
 
 #### Scenario: A release input is missing
 - **WHEN** packaging cannot find a required executable, runtime library, or asset
 - **THEN** the command identifies the missing input and exits nonzero without producing a release ZIP for that invocation
+
+#### Scenario: An MCP native asset depends on Visual C++
+- **WHEN** a DLL under `mcp/lib` imports a Visual C++ redistributable DLL
+- **THEN** the command identifies the importing DLL and exits nonzero without producing a release ZIP for that invocation
 
 ### Requirement: Verify the distributed executables on every Windows CI build
 

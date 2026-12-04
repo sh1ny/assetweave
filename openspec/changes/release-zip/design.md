@@ -41,12 +41,12 @@ TIER: FULL
 
 ### D3: Check native dependencies and retain distribution notices
 
-- **Choice:** Install x64 MSVC redistributable DLLs into the desktop release output via CMake, not from `System32`. Inspect and log `llvm-objdump -p` imports for all packaged PE executables and DLLs during verification. For each import, require a file at the applicable bundle path, a Windows system DLL or API-set contract, or the corresponding app-local x64 redistributable. During assembly inspect the MCP executable and the PE DLLs in `mcp/lib`; copy the transitive closure of their imported VC++ files into `mcp/bin` from that same CMake-installed redistributable set. During verification start the extracted MCP in stdio mode with its own scratch library and the restricted environment. Fail on the library-open error; wait for `AssetWeave MCP ready on stdio.` on stderr, which follows the open attempt (`apps/assetweave_mcp/bin/assetweave_mcp.dart:47-60`). Enumerate the child's loaded modules while it waits on stdio. Require its `sqlite3.dll` to load from `mcp/lib` and every loaded VC++ redistributable to load from `mcp/bin`. Close stdin and await exit under the verification hang guard. This proves module origins that `--self-test` alone cannot distinguish on a runner with global redistributables. Keep the Windows Sandbox run for clean-machine compatibility.
+- **Choice:** Install x64 MSVC redistributable DLLs into the desktop release output via CMake, not from `System32`. Inspect and log `llvm-objdump -p` imports for all packaged PE executables and DLLs during verification. For each import, require a file at the applicable bundle path, a Windows system DLL or API-set contract, or the corresponding app-local x64 redistributable. During assembly inspect the MCP executable and the PE DLLs in `mcp/lib`. Copy the MCP executable's transitive Visual C++ runtime dependencies into `mcp/bin` from the CMake-installed redistributable set. Reject any DLL in `mcp/lib` that imports a Visual C++ redistributable and name the importing DLL in the error. During verification start the extracted MCP in stdio mode with its own scratch library and the restricted environment. Fail on the library-open error; wait for `AssetWeave MCP ready on stdio.` on stderr, which follows the open attempt (`apps/assetweave_mcp/bin/assetweave_mcp.dart:47-60`). Enumerate the child's loaded modules while it waits on stdio. Require its `sqlite3.dll` to load from `mcp/lib` and every loaded VC++ redistributable to load from `mcp/bin`. Close stdin and await exit under the verification hang guard. This proves module origins that `--self-test` alone cannot distinguish on a runner with global redistributables. Keep the Windows Sandbox run for clean-machine compatibility.
 - **Tools and notices:** Use the [runner image's LLVM](https://github.com/actions/runner-images/blob/main/images/windows/Windows2025-Readme.md) in CI and LLVM on PATH for a contributor build and verification; fail with the missing command named if unavailable. Keep Flutter's generated asset notices. Write the top-level notice file from the Dart SDK license and license files of the MCP production dependency graph resolved by Pub; list the provenance of the app-local Visual C++ and native SQLite files.
 - **Rejected:** Assume CI's globally installed DLLs suffice or keep a hand-maintained dependency license list. Both let native or Pub dependency changes pass without the ZIP carrying what it needs.
 - **Reversal cost:** low.
 - **Important:** yes, because runtime placement determines whether the archive works on a clean machine.
-- **Chosen by:** user (item 320, explicit approval of the import audit and app-local runtime placement)
+- **Chosen by:** user (item 320, explicit approval of the import audit and app-local runtime placement; later approved refusing Visual C++ imports in `mcp/lib`)
 
 ### Decision summary
 
@@ -55,7 +55,7 @@ TIER: FULL
 | S1 | Ship and verify the M1 ZIP | Portable ZIP, CI checks, manual Sandbox | Installer or GitHub Releases | medium | yes | user |
 | D1 | Build and verify the same ZIP | Build, stage, write, then extract the archive to verify | Upload separate build outputs | medium for layout, low for tools | yes | user |
 | D2 | Gate desktop smoke on a ready workbench frame | Temporary library, rasterized frame, awaited teardown | Delay, startup, or blind process exit | low | yes | user |
-| D3 | Native dependencies and notices | Compiler redistributables beside each executable, audit of packaged PE imports, resolved licenses | Host-installed DLLs and a static dependency list | low | yes | user |
+| D3 | Native dependencies and notices | Compiler redistributables beside each executable, reject Visual C++ imports in `mcp/lib`, audit packaged PE imports and record licenses | Host-installed DLLs and a static dependency list | low | yes | user |
 
 ## Assumptions
 
@@ -70,6 +70,7 @@ TIER: FULL
 - **C3:** The desktop smoke test never uses the configured library. Its exit depends on library readiness, a rasterized workbench frame, and cleanup, not wall-clock timing. Kind: invariant. Destination: spec: specs/runtime-workspace/spec.md → Requirement: Run an isolated desktop smoke test.
 - **C4:** Use `dart build cli` for the MCP console and its native assets. Kind: rejected alternative. Destination: doc comment: tool/release.dart builder for the MCP bundle.
 - **C5:** A Windows Sandbox run needs a person and is not required on each CI build. Kind: deliberate gap. Destination: spec: specs/runtime-workspace/spec.md → Requirement: Explain how to run an unsigned build.
+- **C6:** Reject Visual C++ imports in `mcp/lib`; put the MCP executable's Visual C++ dependencies in `mcp/bin` (A3). Kind: invariant. Destination: spec: specs/runtime-workspace/spec.md → Requirement: Build the portable Windows release.
 
 ## Diagrams
 
@@ -140,9 +141,9 @@ flowchart LR
 | Component | Failure | Recovery | Retry safe? | Who finds out |
 |---|---|---|---|---|
 | Native build | SDK exits nonzero; failed target and final ZIP are absent | Run build after fixing cause | Yes, serially | Contributor or Windows job sees the SDK output |
-| Assembly | Required file, archive process, or disk write fails | No final ZIP; remove staging | Yes, serially | Build exits nonzero and names the input or step |
+| Assembly | A required file, archive process, or disk write fails; an `mcp/lib` DLL imports Visual C++; the CMake output lacks an MCP executable dependency; or `llvm-objdump` is unavailable | No final ZIP; remove staging | Yes, serially | Build exits nonzero and names the input, step, or importing DLL |
 | Extraction and import check | Archive cannot unpack, layout is incomplete, or a required VC++ import is missing | Do not upload; remove scratch | Yes | Verifier reports the missing input or failed tool |
-| Smoke child | Library open, rendering, native load, or cleanup fails | Nonzero exit fails verification. If the child hangs, the verifier kills it and awaits exit before deleting scratch. | Yes, in new scratch | Verifier names the executable and reports the failed stage or native exit status |
+| Smoke child | Library open, rendering, native load, cleanup, or MCP module origin check fails: SQLite did not load from `mcp/lib` or a Visual C++ module loaded from outside `mcp/bin` | Fail verification. If the child hangs, the verifier kills it and awaits exit before deleting scratch. | Yes, in new scratch after a fix; no automatic CI retry | Verifier reports the failed stage, native exit status, or unexpected module path |
 
 ## Resource bounds
 
@@ -165,10 +166,10 @@ flowchart LR
 |---|---|---|---|
 | Fresh staging and atomic final rename | Yes | A failing compressor could otherwise leave a release-looking ZIP | None |
 | Wait for catalog and a rasterized workbench frame | Yes | Library readiness and the mounted tree must precede the engine's first submitted frame; a successful window create cannot prove either | None |
-| Explicit smoke exit after cleanup | Yes | The ordinary runner loop returns `EXIT_SUCCESS` even after window close (`apps/assetweave_app/windows/runner/main.cpp:33-42`). Direct Dart exit propagates the actual check result. | None |
-| Runner fallback smoke status | Yes | `apps/assetweave_app/windows/runner/main.cpp:41-42` otherwise returns `EXIT_SUCCESS` for any loop exit | None |
+| Explicit smoke exit after cleanup | Yes | Closing the ordinary runner window does not report a verification result. Direct Dart exit propagates the actual check result. | None |
+| Runner fallback smoke status | Yes | `apps/assetweave_app/windows/runner/main.cpp:45` returns 13 if the message loop ends without a Dart smoke exit | None |
 | Scratch environment and seeded catalog comparison | Yes | The program could otherwise load the SDK from PATH or open the configured profile without the verifier noticing | None |
-| PE imports and loaded MCP modules | Yes | A Windows runner with global VC++ DLLs can pass a launch with an incomplete ZIP | None |
+| PE imports and loaded MCP modules | Yes | A Windows runner with global VC++ DLLs can pass a launch with an incomplete ZIP. Windows PowerShell `Get-Process -Module` reports the loaded paths under the shared hang guard. | None |
 | Kill and await child on hang | Yes | Otherwise a child can outlive verification and hold the temp library open | None |
 | Reinstall runtimes on clean machines, retry checks, or publish releases | No | These do not prove the unsigned ZIP works as distributed | A later distribution decision |
 
