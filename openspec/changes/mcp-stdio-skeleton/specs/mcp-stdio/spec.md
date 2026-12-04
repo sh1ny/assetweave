@@ -101,6 +101,7 @@ The tools SHALL use the `project-catalog` records, page rules, and validation. `
 ### Requirement: Run an isolated console self-test
 
 `--self-test` SHALL check that the bundled SQLite meets the library's version and FTS5 requirements, and create, list, and read a project in a temporary library. It SHALL ignore configured libraries, close SQLite before deleting its temporary library, and write nothing to stdout.
+Capture and reconciliation are outside the M1 self-test because they require the later content store.
 
 #### Scenario: Complete the project round trip
 - **WHEN** a user runs `--self-test` with the bundled SQLite available, `ASSETWEAVE_DATA_DIR` naming an existing test library, and `TMP` and `TEMP` naming an empty directory on Windows
