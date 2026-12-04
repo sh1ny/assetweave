@@ -50,6 +50,17 @@ void main() {
     expect(() => app.projectHistory(missingId), throwsA(notFound));
   });
 
+  test('bounds the creation audit lookup to 50 project IDs', () {
+    final ids = [
+      for (var index = 0; index < 51; index++) create('Project $index').id,
+    ];
+    expect(
+      app.projectsCreatedAfter(1, ids.take(50).toList()),
+      ids.skip(1).take(49).toSet(),
+    );
+    expect(() => app.projectsCreatedAfter(1, ids), throwsA(invalid));
+  });
+
   test('paginates duplicate names using IDs to break ties', () {
     final ids = [for (var index = 0; index < 21; index++) create('Same').id]
       ..sort();

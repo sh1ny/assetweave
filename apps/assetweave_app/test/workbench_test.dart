@@ -105,6 +105,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(fixture.session.theme, ThemeChoice.dark);
     expect(fixture.session.backdrop, StageBackdrop.white);
+    final saved = await tester.runAsync(() async {
+      await fixture.session.close();
+      return LibraryPreferences.read(fixture.host.path);
+    });
+    expect(saved?.theme, ThemeChoice.dark);
+    expect(saved?.backdrop, StageBackdrop.white);
   });
 
   testWidgets('navigates the catalog by keyboard', (tester) async {

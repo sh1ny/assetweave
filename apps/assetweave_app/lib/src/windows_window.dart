@@ -10,11 +10,11 @@ import 'package:window_manager/legacy.dart';
 import 'catalog_session.dart';
 
 final class WorkbenchWindow with WindowListener {
-  WorkbenchWindow._(this._session);
+  WorkbenchWindow(this._session);
 
   static Future<WorkbenchWindow> configure(CatalogSession session) async {
     await windowManager.ensureInitialized();
-    final window = WorkbenchWindow._(session);
+    final window = WorkbenchWindow(session);
     windowManager.addListener(window);
     await windowManager.waitUntilReadyToShow(
       const WindowOptions(
@@ -40,6 +40,10 @@ final class WorkbenchWindow with WindowListener {
 
   @override
   void onWindowRestore() => _session.setMinimized(false);
+
+  // Windows can restore a minimized window directly to its maximized size.
+  @override
+  void onWindowMaximize() => onWindowRestore();
 
   @override
   void onWindowClose() {

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:assetweave_app/src/catalog_session.dart';
 import 'package:assetweave_app/src/core_host.dart';
+import 'package:assetweave_app/src/windows_window.dart';
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -99,6 +100,23 @@ void main() {
     expect(session.selected?.id, alpha.id);
     expect(session.arrivals, {arrival.id});
   });
+
+  test(
+    'resumes active polling when a minimized window returns maximized',
+    () async {
+      final window = WorkbenchWindow(session);
+      window.onWindowMinimize();
+      await ticks.fire(const Duration(seconds: 5));
+
+      window.onWindowMaximize();
+      host.changed = 2;
+      host.created[2] = arrival.id;
+      host.snapshot = ProjectWindow([arrival, alpha], null, 2, null);
+      await ticks.fire(const Duration(milliseconds: 500));
+
+      expect(session.arrivals, {arrival.id});
+    },
+  );
 }
 
 ProjectRecord project(String name, int number) => ProjectRecord(
