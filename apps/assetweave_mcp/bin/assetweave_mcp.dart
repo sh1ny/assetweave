@@ -4,7 +4,10 @@ import 'package:assetweave_core/assetweave_core.dart';
 import 'package:assetweave_mcp/src/self_test.dart';
 import 'package:assetweave_mcp/src/transport.dart';
 
-const _usage = 'Usage: assetweave-mcp --help';
+const _usage =
+    'Usage: assetweave-mcp [--library <path>] '
+    '[--project <uuid>] [--self-test]\n'
+    '       assetweave-mcp --help';
 
 Future<void> main(List<String> arguments) async {
   if (arguments.length == 1 &&
@@ -12,8 +15,29 @@ Future<void> main(List<String> arguments) async {
     stdout.writeln('$_usage\n$assetWeaveName MCP executable');
     return;
   }
-  stderr.writeln('Expected --help or -h.\n$_usage');
-  exitCode = 64;
+
+  final options = _Options.parse(arguments);
+  if (options == null) {
+    stderr.writeln('Invalid AssetWeave MCP arguments.\n$_usage');
+    exitCode = 64;
+    return;
+  }
+
+  try {
+    if (options.selfTest) {
+      await runSelfTest();
+      stderr.writeln('ok');
+    } else {
+      await _serve(options.libraryPath);
+    }
+  } catch (_) {
+    stderr.writeln(
+      options.selfTest
+          ? 'AssetWeave MCP self-test failed.'
+          : 'AssetWeave MCP stopped unexpectedly.',
+    );
+    exitCode = 1;
+  }
 }
 
 Future<void> _serve(String? explicitPath) async {

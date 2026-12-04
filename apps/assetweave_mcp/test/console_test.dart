@@ -14,7 +14,6 @@ void main() {
     addTearDown(() => workingDirectory.delete(recursive: true));
   });
 
-
   test('help exits successfully from outside the checkout', () async {
     for (final option in ['--help', '-h']) {
       final result = await runConsole([option], workingDirectory);
@@ -40,5 +39,59 @@ void main() {
       expect(result.stderr, contains('Usage: assetweave-mcp'));
       expect(result.stderr, isNot(contains('PRIVATE invalid id')));
     }
+    expect(
+      await Directory(testEnvironment(workingDirectory)['ASSETWEAVE_DATA_DIR']!)
+          .exists(),
+      false,
+    );
   }, timeout: hangGuard);
+
+  test('self-test succeeds without touching the configured library', () async {
+    final catalog = childPath(workingDirectory, 'existing library');
+    final app = await AssetWeave.open(
+      LibraryRef(catalog),
+      channel: Channel.app,
+      clock: () => DateTime.utc(2026, 12, 4),
+    );
+    addTearDown(app.close);
+    final kept = app.createProject(CreateProjectInput(name: 'Keep'));
+    final temporary = await Directory(childPath(workingDirectory, 'temporary'))
+        .create();
+    final result = await runConsole(
+      ['--self-test'],
+      workingDirectory,
+      useNativeAssets: true,
+      environment: {
+        'ASSETWEAVE_DATA_DIR': catalog,
+        'TMP': temporary.path,
+        'TEMP': temporary.path,
+      },
+    );
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    expect(result.stdout, isEmpty);
+    expect((result.stderr as String).trim(), 'ok');
+    expect(await temporary.list().isEmpty, true);
+    expect(app.listProjects().items.map((item) => item.id), [kept.id]);
+    expect(app.watermark, 1);
+  }, timeout: hangGuard);
+
+  test(
+    'self-test fails without disclosing an unusable temporary path',
+    () async {
+      final missing = childPath(workingDirectory, 'missing temp');
+      final result = await runConsole(
+        ['--self-test'],
+        workingDirectory,
+        environment: {'TMP': missing, 'TEMP': missing},
+      );
+      expect(result.exitCode, 1, reason: '${result.stderr}');
+      expect(result.stdout, isEmpty);
+      expect(
+        (result.stderr as String).trim(),
+        'AssetWeave MCP self-test failed.',
+      );
+      expect(await Directory(missing).exists(), false);
+    },
+    timeout: hangGuard,
+  );
 }

@@ -8,6 +8,18 @@ import 'mutation/mutation.dart';
 import 'pagination.dart';
 import 'store/transaction.dart';
 
+const createProjectInputSchema = OperationInput(
+  {
+    'name': {
+      'type': 'string',
+      'description':
+          'Use 1 to $_maxProjectName UTF-16 code units after trimming.',
+    },
+    'notes': {'type': 'string', 'maxLength': _maxProjectNotes},
+  },
+  required: ['name'],
+);
+
 final class CreateProjectInput {
   CreateProjectInput({required String name, String notes = ''})
     : name = _projectName(name),
