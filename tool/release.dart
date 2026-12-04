@@ -348,6 +348,16 @@ bool _isPe(File file) {
   return name.endsWith('.exe') || name.endsWith('.dll');
 }
 
+void requireMcpLibraryImports(String path, Iterable<String> imports) {
+  final runtime = imports.where(_vcRuntime.hasMatch);
+  if (runtime.isNotEmpty) {
+    throw StateError(
+      '$path imports ${runtime.join(', ')}. '
+      'Dart 3.14 loads MCP native assets from mcp/lib, not mcp/bin.',
+    );
+  }
+}
+
 Future<void> _copyMcpRuntime(Uri root, Uri redist, File executable) async {
   final copied = <String>{};
   Future<void> copyImports(File file) async {
@@ -360,12 +370,16 @@ Future<void> _copyMcpRuntime(Uri root, Uri redist, File executable) async {
   }
 
   await copyImports(executable);
-  // Dart 3.14 loads these assets with LOAD_WITH_ALTERED_SEARCH_PATH.
-  // The verifier checks loaded module paths, not just copies in mcp/bin.
-  await for (final entity in Directory.fromUri(
-    root.resolve('mcp/lib/'),
-  ).list()) {
-    if (entity is File && _isPe(entity)) await copyImports(entity);
+  // Dart 3.14 uses LOAD_WITH_ALTERED_SEARCH_PATH for bundled native assets.
+  // Copying a lib DLL's runtime imports to mcp/bin would not satisfy it.
+  final library = Directory.fromUri(root.resolve('mcp/lib/'));
+  await for (final entity in library.list(
+    recursive: true,
+    followLinks: false,
+  )) {
+    if (entity is File && _isPe(entity)) {
+      requireMcpLibraryImports(entity.path, await _peImports(entity));
+    }
   }
 }
 
@@ -378,7 +392,8 @@ Future<void> _auditReleaseImports(
     if (entity is! File || !_isPe(entity)) continue;
     final imports = await _peImports(entity, expired: expired);
     final path = entity.uri.path.substring(root.path.length);
-    final installed = path.startsWith('mcp/') ? root.resolve('mcp/bin/') : root;
+    if (path.startsWith('mcp/lib/')) requireMcpLibraryImports(path, imports);
+    final installed = path.startsWith('mcp/') ? entity.parent.uri : root;
     stdout.writeln('$path imports: ${imports.join(', ')}');
     for (final name in imports) {
       if (await File.fromUri(installed.resolve(name)).exists()) continue;
@@ -389,7 +404,7 @@ Future<void> _auditReleaseImports(
         continue;
       }
       throw StateError(
-        '$path imports $name, which is not beside its executable.',
+        '$path imports $name, which is not in ${installed.toFilePath()}.',
       );
     }
   }
@@ -579,27 +594,30 @@ Future<void> _probeMcpModules(
       environment: {'ASSETWEAVE_VERIFY_PID': '${child.pid}'},
       expired: expired,
     );
-    var sqlite = false;
-    for (final path in const LineSplitter().convert(modules)) {
-      if (path.isEmpty) continue;
-      final module = File(path);
-      final name = _name(module).toLowerCase();
-      if (name == 'sqlite3.dll') {
-        sqlite =
-            path.toLowerCase() ==
-            bundle.resolve(_mcpSqlite).toFilePath().toLowerCase();
-        if (!sqlite) throw StateError('MCP loaded SQLite from $path.');
-      } else if (_vcRuntime.hasMatch(name) &&
-          path.toLowerCase() !=
-              bundle.resolve('mcp/bin/$name').toFilePath().toLowerCase()) {
-        throw StateError('MCP loaded $name from outside its bin folder: $path');
-      }
-    }
-    if (!sqlite) throw StateError('MCP did not load the bundled SQLite.');
+    requireBundledMcpModules(bundle, const LineSplitter().convert(modules));
     await child.stdin.close();
     final (_, _, code) = await (output, diagnostics, exited).wait;
     if (code != 0) throw StateError('MCP loaded-module check exited $code.');
   }, expired: expired);
+}
+
+void requireBundledMcpModules(Uri bundle, Iterable<String> paths) {
+  final sqlitePath = bundle.resolve(_mcpSqlite).toFilePath().toLowerCase();
+  final bin = bundle.resolve('mcp/bin/').toFilePath().toLowerCase();
+  var sqlite = false;
+  for (final path in paths) {
+    final normalized = path.toLowerCase();
+    final name = normalized.substring(normalized.lastIndexOf(r'\') + 1);
+    if (name == 'sqlite3.dll') {
+      if (normalized != sqlitePath) {
+        throw StateError('MCP loaded SQLite from $path.');
+      }
+      sqlite = true;
+    } else if (_vcRuntime.hasMatch(name) && normalized != '$bin$name') {
+      throw StateError('MCP loaded $name from outside its bin folder: $path');
+    }
+  }
+  if (!sqlite) throw StateError('MCP did not load the bundled SQLite.');
 }
 
 Future<Map<String, List<int>?>> _catalogFiles(Directory directory) async {

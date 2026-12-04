@@ -156,6 +156,60 @@ void main() {
     );
   }, timeout: hangGuard);
 
+  test('runner fallback does not pass as a completed smoke run', () {
+    expect(
+      () => requireSmokeSuccess(13, desktop: true),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('runner exited without a smoke result'),
+        ),
+      ),
+    );
+  });
+
+  test('MCP native asset cannot depend on the executable runtime folder', () {
+    expect(
+      () => requireMcpLibraryImports('mcp/lib/sqlite3.dll', {
+        'kernel32.dll',
+        'vcruntime140.dll',
+      }),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          allOf(contains('mcp/lib/sqlite3.dll'), contains('vcruntime140.dll')),
+        ),
+      ),
+    );
+  });
+
+  test('rejects SQLite and VC++ modules from the wrong folders', () {
+    final bundle = scratch.uri.resolve('extracted/');
+    final sqlite = bundle.resolve('mcp/lib/sqlite3.dll').toFilePath();
+    final wrongSqlite = bundle.resolve('mcp/bin/sqlite3.dll').toFilePath();
+    final runtime = bundle.resolve('mcp/bin/vcruntime140.dll').toFilePath();
+    final systemRuntime = '$system\\System32\\vcruntime140.dll';
+    requireBundledMcpModules(bundle, [sqlite, runtime]);
+    for (final (modules, diagnostic) in [
+      ([wrongSqlite], 'MCP loaded SQLite from $wrongSqlite'),
+      ([sqlite, systemRuntime], 'MCP loaded vcruntime140.dll from outside'),
+      ([runtime], 'MCP did not load the bundled SQLite'),
+    ]) {
+      expect(
+        () => requireBundledMcpModules(bundle, modules),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains(diagnostic),
+          ),
+        ),
+      );
+    }
+  });
+
   test('expiry kills and awaits the child', () async {
     final program = await file('blocked.dart', '''
 import 'dart:io';
