@@ -149,8 +149,13 @@ void main() {
 
     bytes[limit] = 0x20;
     client.writeBytes(bytes);
+    const overrun = 8192;
+    final oversizedTail = Uint8List(overrun)..fillRange(0, overrun, 0x20);
+    client.writeBytes(Uint8List.sublistView(bytes, 0, limit));
+    client.writeBytes(oversizedTail);
+    client.writeBytes([0x0a]);
     client.writeBytes([0xc3, 0x28, 0x0a]);
-    for (var i = 0; i < 2; i++) {
+    for (var i = 0; i < 3; i++) {
       final rejected = await client.read();
       expect(rejected, containsPair('id', null));
       expect(rejected['error'], containsPair('code', -32700));
