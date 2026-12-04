@@ -117,9 +117,11 @@ const _invalidPointer = AssetWeaveError.unavailable(
 const _migrations = [schemaV1];
 
 final class Library {
-  Library._(this.database);
+  Library._(this.database, this._engine, this._catalogPath);
 
   final Database database;
+  final Sqlite3 _engine;
+  final String _catalogPath;
 
   /// Opens a catalog without M2 location policy or OS file-lock checks.
   /// Flutter callers must keep this connection and its synchronous SQLite
@@ -133,6 +135,7 @@ final class Library {
       final engine = loadSqlite == null ? sqlite3 : loadSqlite();
       if (engine.version.versionNumber < 3051003) throw _unsupportedEngine;
       _checkCompileOptions(engine);
+      _checkAsciiLower(engine);
       await directory.create();
       final catalog = File(p.join(directory.path, 'catalog.sqlite'));
       var exists = await catalog.exists();
@@ -163,7 +166,7 @@ final class Library {
       try {
         _configureProbe(db);
         migrateCatalog(db, () => _checkSchema(db, directory.path), _migrations);
-        return Library._(db);
+        return Library._(db, engine, catalog.path);
       } catch (_) {
         db.close();
         rethrow;
@@ -186,14 +189,58 @@ final class Library {
     }
   }
 
-  int get watermark =>
-      database
-              .select('SELECT watermark FROM mutation_clock WHERE id = 1')
-              .single['watermark']
-          as int;
+  int get watermark => _readWatermark(database);
+
+  ChangeWatcher watch() {
+    try {
+      final reader = _engine.open(_catalogPath, mode: OpenMode.readOnly);
+      try {
+        _configureProbe(reader);
+        return ChangeWatcher._(reader);
+      } catch (_) {
+        reader.close();
+        rethrow;
+      }
+    } on SqliteException catch (error) {
+      throw isSqliteBusy(error) ? busyStorageError : internalStorageError;
+    }
+  }
 
   void close() => database.close();
 }
+
+/// Reads committed catalog changes on one connection. The caller schedules
+/// each poll and closes the watcher before closing the library.
+final class ChangeWatcher {
+  ChangeWatcher._(this._reader)
+    : _version = _readDataVersion(_reader),
+      _watermark = _readWatermark(_reader);
+
+  final Database _reader;
+  int _version;
+  int _watermark;
+
+  /// Returns a new audited watermark, or null if no audit write is visible.
+  int? poll() => protectStorage(() {
+    final version = _readDataVersion(_reader);
+    if (version == _version) return null;
+    final watermark = _readWatermark(_reader);
+    _version = version;
+    if (watermark == _watermark) return null;
+    return _watermark = watermark;
+  });
+
+  void close() => _reader.close();
+}
+
+int _readDataVersion(Database db) =>
+    db.select('PRAGMA data_version').single['data_version'] as int;
+
+int _readWatermark(Database db) =>
+    db
+            .select('SELECT watermark FROM mutation_clock WHERE id = 1')
+            .single['watermark']
+        as int;
 
 const _unsupportedEngine = AssetWeaveError.unavailable(
   'This SQLite build does not meet the library requirements.',
@@ -214,10 +261,29 @@ void _checkCompileOptions(Sqlite3 engine) {
         fts5 = true;
       case 'DQS=0':
         dqsDisabled = true;
+      case 'ENABLE_ICU':
+        throw _unsupportedEngine;
     }
-    if (fts5 && dqsDisabled) return;
   }
-  throw _unsupportedEngine;
+  if (!fts5 || !dqsDisabled) throw _unsupportedEngine;
+}
+
+void _checkAsciiLower(Sqlite3 engine) {
+  try {
+    final probe = engine.openInMemory();
+    try {
+      if (probe
+              .select('SELECT lower(char(192)) = char(192) AS ascii_only')
+              .single['ascii_only'] !=
+          1) {
+        throw _unsupportedEngine;
+      }
+    } finally {
+      probe.close();
+    }
+  } on SqliteException {
+    throw _unsupportedEngine;
+  }
 }
 
 int _checkSchema(Database db, String path) {

@@ -283,6 +283,9 @@ void main() {
       final project = app.createProject(
         CreateProjectInput(name: 'From app', notes: ' app note '),
       );
+      final watcher = app.watchCatalog();
+      addTearDown(watcher.close);
+      expect(watcher.poll(), isNull);
       final client = await start(
         options: ['--library', library, '--project', _unknownId],
       );
@@ -307,6 +310,10 @@ void main() {
         }),
       );
       final id = created['id']! as String;
+      expect(watcher.poll(), 2);
+      expect(watcher.poll(), isNull);
+      expect(app.listProjects().items.map((item) => item.id), [id, project.id]);
+      expect(app.projectsCreatedAfter(1, [id, project.id]), {id});
       final seen = app.getProject(id);
       expect(seen.name, 'From agent');
       expect(seen.notes, ' agent note ');
@@ -323,14 +330,15 @@ void main() {
     () async {
       final library = childPath(directory, 'catalog');
       final app = await openApp(library);
-      app.createProject(CreateProjectInput(name: 'Alpha'));
+      final alpha = app.createProject(CreateProjectInput(name: 'alpha'));
       app.createProject(CreateProjectInput(name: 'Zulu'));
       final client = await start(options: ['--library', library]);
       await client.initialize();
       final first = _data(await client.tool('catalog_projects', {'limit': 1}));
+      expect(first['items'], [alpha.toJson()]);
       expect(first['watermark'], 2);
       final cursor = first['nextCursor']! as String;
-      final inserted = app.createProject(CreateProjectInput(name: 'Middle'));
+      final inserted = app.createProject(CreateProjectInput(name: 'mIddle'));
       final second = _data(
         await client.tool('catalog_projects', {'limit': 1, 'cursor': cursor}),
       );

@@ -31,7 +31,11 @@ AssetWeave SHALL create the catalog before it writes its own metadata files or d
 - **WHEN** the caller opens a new or empty library directory and later reopens it
 - **THEN** schema version 1 starts at watermark zero and reopening preserves data
 - **AND** the writable connection uses WAL, foreign keys, `synchronous=FULL`, a 5000 ms busy timeout, `trusted_schema=OFF`, and no extension loading
-- **AND** SQLite is version 3.51.3 or newer with FTS5 available
+- **AND** SQLite is version 3.51.3 or newer with FTS5 available, and its `lower()` folds only ASCII A–Z
+
+#### Scenario: Refuse an engine that folds non-ASCII letters
+- **WHEN** the engine's `lower()` folds a non-ASCII letter
+- **THEN** the core returns `SERVICE_UNAVAILABLE` without creating or migrating a catalog
 
 #### Scenario: Recover an interrupted first open
 - **WHEN** `catalog.sqlite` is at version 0 with no user schema objects and the folder holds neither `artwork` nor `staging`

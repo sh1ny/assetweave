@@ -45,6 +45,9 @@ final class AssetWeaveError implements Exception {
     : this(AssetWeaveErrorCode.serviceUnavailable, message);
 
   final AssetWeaveErrorCode code;
+
+  /// Whether this operation failed to acquire a database lock.
+  bool get isBusy => identical(this, busyStorageError);
   final String message;
   final List<ValidationIssue>? issues;
   final int? expectedRevision;

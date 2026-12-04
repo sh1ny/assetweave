@@ -77,6 +77,38 @@ void main() {
     }
   });
 
+  test(
+    'refuses non-ASCII SQLite folding before creating or migrating a catalog',
+    () async {
+      Future<void> openWithUnicodeLower() async {
+        final opened = await Library.open(
+          libraryPath,
+          loadSqlite: () => const _WithoutCompileOption('', unicodeLower: true),
+        );
+        opened.close();
+      }
+
+      final unsupported = unavailable.having(
+        (error) => error.message,
+        'message',
+        'This SQLite build does not meet the library requirements.',
+      );
+      await expectLater(openWithUnicodeLower(), throwsA(unsupported));
+      expect(Directory(libraryPath).existsSync(), isFalse);
+
+      Directory(libraryPath).createSync();
+      sqlite3.open(catalog.path).close();
+      await expectLater(openWithUnicodeLower(), throwsA(unsupported));
+      final raw = sqlite3.open(catalog.path, mode: OpenMode.readOnly);
+      try {
+        expect(raw.userVersion, 0);
+        expect(raw.select('SELECT name FROM sqlite_schema'), isEmpty);
+      } finally {
+        raw.close();
+      }
+    },
+  );
+
   test('resolves explicit, environment, pointer and default in order', () {
     pointer.parent.createSync(recursive: true);
     pointer.writeAsStringSync(jsonEncode({'library': libraryPath}));
@@ -353,9 +385,10 @@ void main() {
 }
 
 final class _WithoutCompileOption implements Sqlite3 {
-  const _WithoutCompileOption(this.missing);
+  const _WithoutCompileOption(this.missing, {this.unicodeLower = false});
 
   final String missing;
+  final bool unicodeLower;
 
   @override
   Version get version => sqlite3.version;
@@ -363,6 +396,18 @@ final class _WithoutCompileOption implements Sqlite3 {
   @override
   Iterable<String> get compileOptions =>
       sqlite3.compileOptions.where((option) => option != missing);
+
+  @override
+  Database openInMemory({String? vfs}) {
+    final db = sqlite3.openInMemory(vfs: vfs);
+    if (unicodeLower) {
+      db.createFunction(
+        functionName: 'lower',
+        function: (args) => (args[0] as String).toLowerCase(),
+      );
+    }
+    return db;
+  }
 
   @override
   Database open(

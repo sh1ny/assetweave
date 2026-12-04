@@ -21,6 +21,9 @@ const createProjectInputSchema = OperationInput(
 );
 
 final class CreateProjectInput {
+  static const maxNameLength = _maxProjectName;
+  static const maxNotesLength = _maxProjectNotes;
+
   CreateProjectInput({required String name, String notes = ''})
     : name = _projectName(name),
       notes = _projectNotes(notes);
@@ -112,6 +115,29 @@ final class ProjectRecord implements JsonRecord {
     'updatedAt': updatedAt,
   };
 }
+
+/// Matches the catalog's SQLite (ASCII lower(name), name, id) order.
+int compareProjects(ProjectRecord left, ProjectRecord right) {
+  final folded = _compareProjectNames(left.name, right.name, foldAscii: true);
+  if (folded != 0) return folded;
+  final original = _compareProjectNames(left.name, right.name);
+  return original != 0 ? original : left.id.compareTo(right.id);
+}
+
+int _compareProjectNames(String left, String right, {bool foldAscii = false}) {
+  // SQLite BINARY compares UTF-8 bytes, not Dart's UTF-16 code units.
+  final a = left.runes.iterator;
+  final b = right.runes.iterator;
+  while (a.moveNext()) {
+    if (!b.moveNext()) return 1;
+    final x = foldAscii ? _asciiLower(a.current) : a.current;
+    final y = foldAscii ? _asciiLower(b.current) : b.current;
+    if (x != y) return x.compareTo(y);
+  }
+  return b.moveNext() ? -1 : 0;
+}
+
+int _asciiLower(int rune) => rune >= 0x41 && rune <= 0x5a ? rune + 0x20 : rune;
 
 final class ProjectHistoryEntry implements JsonRecord {
   const ProjectHistoryEntry._({
@@ -263,7 +289,7 @@ final class ProjectCatalog {
 
   QueryPage<ProjectRecord> list(PageInput input) {
     final cursor = KeysetCursor<({String name, String id})>(
-      'projects',
+      'projects/lower-name',
       input,
       decodeKey: (data) => switch (data) {
         [String name, String id]
@@ -281,8 +307,11 @@ final class ProjectCatalog {
         final rows = _db.select(
           '''
         SELECT id, name, notes, revision, created_at, updated_at FROM projects
-        ${after == null ? '' : 'WHERE (name, id) > (?, ?)'}
-        ORDER BY name, id LIMIT ?
+        ${after == null ? '' : '''
+          WHERE lower(name) >= lower(?1)
+            AND (lower(name), name, id) > (lower(?1), ?1, ?2)
+        '''}
+        ORDER BY lower(name), name, id LIMIT ?
       ''',
           [
             if (after != null) ...[after.name, after.id],
@@ -297,6 +326,22 @@ final class ProjectCatalog {
         );
       }),
     );
+  }
+
+  Set<String> createdAfter(int watermark, List<String> ids) {
+    if (ids.length > 50) {
+      throw AssetWeaveError.invalidField('ids', 'Use at most 50 project IDs.');
+    }
+    if (ids.isEmpty) return {};
+    return protectStorage(() {
+      final keys = List.filled(ids.length, '?').join(', ');
+      final rows = _db.select(
+        'SELECT project_id FROM project_revisions '
+        'WHERE revision = 1 AND project_id IN ($keys) AND audit_event_id > ?',
+        [...ids, watermark],
+      );
+      return {for (final row in rows) row['project_id'] as String};
+    });
   }
 
   QueryPage<ProjectHistoryEntry> history(String id, PageInput input) {

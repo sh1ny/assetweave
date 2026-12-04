@@ -28,6 +28,13 @@ final class AssetWeave {
 
   int get watermark => protectStorage(() => _library.watermark);
 
+  ChangeWatcher watchCatalog() => _library.watch();
+
+  /// Finds arrivals for the desktop host without exposing audit IDs in
+  /// project records or MCP payloads. Each read accepts one page of IDs.
+  Set<String> projectsCreatedAfter(int watermark, List<String> ids) =>
+      _projects.createdAfter(watermark, ids);
+
   ProjectRecord createProject(CreateProjectInput input) =>
       _projects.create(input);
 
