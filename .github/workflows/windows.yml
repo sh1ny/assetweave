@@ -50,14 +50,16 @@ jobs:
         if: ${{ hashFiles('packages/assetweave_core/test/**/*_test.dart') != '' }}
         working-directory: packages/assetweave_core
         run: mise exec -- dart test
-      - name: Test the console
-        working-directory: apps/assetweave_mcp
-        run: mise exec -- dart test
       - name: Test the app
         working-directory: apps/assetweave_app
         run: mise exec -- flutter test --no-pub --timeout 5m
       - name: Build Windows targets
         run: mise exec -- dart run tool/release.dart
+      - name: Test the compiled console
+        working-directory: apps/assetweave_mcp
+        env:
+          ASSETWEAVE_MCP_TEST_EXE: ${{ github.workspace }}/build/mcp/bundle/bin/assetweave_mcp.exe
+        run: mise exec -- dart test --concurrency=1 test/console_test.dart test/stdio_test.dart
       - name: Check the compiled console
         run: >-
           ./tool/check_clean_machine.ps1 -ConsoleOnly

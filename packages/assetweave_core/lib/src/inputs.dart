@@ -1,6 +1,20 @@
 import 'errors.dart';
 
-void rejectUnknownFields(Map<String, Object?> input, Set<String> allowed) {
+final class OperationInput {
+  const OperationInput(this.properties, {this.required = const []});
+
+  final Map<String, Map<String, Object?>> properties;
+  final List<String> required;
+
+  Map<String, Object?> toJsonSchema() => {
+    'type': 'object',
+    'properties': properties,
+    if (required.isNotEmpty) 'required': required,
+    'additionalProperties': false,
+  };
+}
+
+void rejectUnknownFields(Map<String, Object?> input, Iterable<String> allowed) {
   for (final field in input.keys) {
     if (!allowed.contains(field)) {
       throw AssetWeaveError.invalidField(field, 'Unknown field.');

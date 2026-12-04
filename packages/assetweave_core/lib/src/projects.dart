@@ -8,13 +8,25 @@ import 'mutation/mutation.dart';
 import 'pagination.dart';
 import 'store/transaction.dart';
 
+const createProjectInputSchema = OperationInput(
+  {
+    'name': {
+      'type': 'string',
+      'description':
+          'Use 1 to $_maxProjectName UTF-16 code units after trimming.',
+    },
+    'notes': {'type': 'string', 'maxLength': _maxProjectNotes},
+  },
+  required: ['name'],
+);
+
 final class CreateProjectInput {
   CreateProjectInput({required String name, String notes = ''})
     : name = _projectName(name),
       notes = _projectNotes(notes);
 
   factory CreateProjectInput.fromJson(Map<String, Object?> input) {
-    rejectUnknownFields(input, const {'name', 'notes'});
+    rejectUnknownFields(input, createProjectInputSchema.properties.keys);
     return CreateProjectInput(
       name: readField<String>(input, 'name', 'Expected a name.'),
       notes: readOptionalField<String>(input, 'notes', 'Expected text.') ?? '',
@@ -377,6 +389,7 @@ ProjectHistoryEntry _historyEntry(Row row, String id, String createdAt) {
 }
 
 const _maxProjectName = 200;
+const _maxProjectNotes = 16384;
 
 String _projectName(String value) {
   final name = value.trim();
@@ -387,7 +400,7 @@ String _projectName(String value) {
 }
 
 String _projectNotes(String notes) {
-  if (notes.length > 16384) {
+  if (notes.length > _maxProjectNotes) {
     throw AssetWeaveError.invalidField(
       'notes',
       'Use at most 16384 characters.',
@@ -396,12 +409,14 @@ String _projectNotes(String notes) {
   return notes;
 }
 
-final _projectId = RegExp(
-  r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
-);
+const projectIdPattern =
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$';
+final _projectId = RegExp(projectIdPattern);
+
+bool isProjectId(String value) => _projectId.hasMatch(value);
 
 void _validateId(String id) {
-  if (!_projectId.hasMatch(id)) {
+  if (!isProjectId(id)) {
     throw AssetWeaveError.invalidField('id', 'Expected a canonical UUID v4.');
   }
 }
