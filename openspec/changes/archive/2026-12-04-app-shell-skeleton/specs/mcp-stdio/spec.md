@@ -4,7 +4,7 @@
 
 ### Requirement: Return project data and errors in MCP results
 
-The tools SHALL use the `project-catalog` records, page rules, and validation. `catalog_projects` takes `limit` and `cursor` and returns the core's `(lower(name), name, id)` order; `catalog_project` takes `projectId`; `catalog_create_project` takes `name` and optional `notes`. Successful results SHALL place the returned value in `structuredContent.data` and serialize that value as text. Tool failures SHALL set `isError: true` and put the core error object in `structuredContent.error` and in text.
+The tools SHALL use `project-catalog` records, page rules, and validation. `catalog_projects` takes `limit` and `cursor` and returns `(lower(name), name, id)` order. `catalog_project` takes `projectId`; `catalog_create_project` takes `name` and optional `notes`. Successful results SHALL return the value in `structuredContent.data` and serialize it as text. Failures SHALL set `isError: true` and put the core error object in `structuredContent.error` and in text.
 
 #### Scenario: Read projects across the process boundary
 - **WHEN** the app channel creates a project and the MCP child lists or gets it, and the child then creates another project
