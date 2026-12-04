@@ -601,19 +601,31 @@ Future<void> _probeMcpModules(
   }, expired: expired);
 }
 
+bool _sameModuleFile(String loaded, String bundled) {
+  if (loaded.toLowerCase() == bundled.toLowerCase()) return true;
+  // TEMP can be an 8.3 path while Get-Process reports the long module path.
+  try {
+    return File(loaded).resolveSymbolicLinksSync().toLowerCase() ==
+        File(bundled).resolveSymbolicLinksSync().toLowerCase();
+  } on FileSystemException {
+    return false;
+  }
+}
+
 void requireBundledMcpModules(Uri bundle, Iterable<String> paths) {
-  final sqlitePath = bundle.resolve(_mcpSqlite).toFilePath().toLowerCase();
-  final bin = bundle.resolve('mcp/bin/').toFilePath().toLowerCase();
+  final sqlitePath = bundle.resolve(_mcpSqlite).toFilePath();
+  final bin = bundle.resolve('mcp/bin/').toFilePath();
   var sqlite = false;
   for (final path in paths) {
     final normalized = path.toLowerCase();
     final name = normalized.substring(normalized.lastIndexOf(r'\') + 1);
     if (name == 'sqlite3.dll') {
-      if (normalized != sqlitePath) {
+      if (!_sameModuleFile(path, sqlitePath)) {
         throw StateError('MCP loaded SQLite from $path.');
       }
       sqlite = true;
-    } else if (_vcRuntime.hasMatch(name) && normalized != '$bin$name') {
+    } else if (_vcRuntime.hasMatch(name) &&
+        !_sameModuleFile(path, '$bin$name')) {
       throw StateError('MCP loaded $name from outside its bin folder: $path');
     }
   }

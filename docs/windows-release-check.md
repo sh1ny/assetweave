@@ -10,7 +10,10 @@ a clean system without relying on the build runner's installed runtimes.
    on a supported Windows x64 host. Do not install Dart, Flutter, or the Visual
    C++ Redistributable in the sandbox.
 2. Download `AssetWeave-<version>-windows-x64.zip` from a successful Windows CI
-   run. Record the run URL and the SHA-256 from `Get-FileHash` for the ZIP.
+   run for a push to `main`. A ZIP with `-pr-<number>` in its name is a pull request
+   test build, not a release copy. Use it only when checking that PR as a
+   maintainer. Record the run URL and the SHA-256 from `Get-FileHash` for
+   the ZIP.
 3. Create `C:\AssetWeave-Sandbox-Input` on the host. Put only the ZIP in it. If
    you use a different absolute path, edit `<HostFolder>` in
    [`assetweave-release.wsb`](assetweave-release.wsb) to match.

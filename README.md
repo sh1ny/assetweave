@@ -9,8 +9,10 @@ The first release targets Darksail and Godot. A Flutter app and a command-line M
 
 ## Run a Windows build
 
-Download `AssetWeave-<version>-windows-x64.zip` from a successful Windows CI
-run. Extract all files, then open `AssetWeave.exe`. The ZIP includes
+Download `AssetWeave-<version>-windows-x64.zip` from a successful
+[Windows CI run for a push to `main`](https://github.com/sh1ny/assetweave/actions/workflows/windows.yml?query=branch%3Amain+event%3Apush)
+in `sh1ny/assetweave`. Do not use a pull request artifact as a release copy.
+Extract all files, then open `AssetWeave.exe`. The ZIP includes
 `README-FIRST.txt` with instructions for unsigned builds.
 
 ## Develop on Windows

@@ -210,6 +210,35 @@ void main() {
     }
   });
 
+  test('accepts an alias for the extracted module directory', () async {
+    final sqlite = await file('long extraction folder/mcp/lib/sqlite3.dll');
+    final extracted = Directory.fromUri(
+      scratch.uri.resolve('long extraction folder/'),
+    );
+    final alias = Link.fromUri(scratch.uri.resolve('alias'));
+    final junction = await Process.run(
+      '$system\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        r'New-Item -ItemType Junction -Path $env:ASSETWEAVE_ALIAS '
+            r'-Target $env:ASSETWEAVE_TARGET -ErrorAction Stop | Out-Null',
+      ],
+      environment: {
+        'ASSETWEAVE_ALIAS': alias.path,
+        'ASSETWEAVE_TARGET': extracted.path,
+      },
+    );
+    expect(junction.exitCode, 0, reason: '${junction.stderr}');
+    addTearDown(alias.delete);
+    final aliasedBundle = Directory(alias.path).uri;
+    requireBundledMcpModules(aliasedBundle, [sqlite.path]);
+    requireBundledMcpModules(extracted.uri, [
+      aliasedBundle.resolve('mcp/lib/sqlite3.dll').toFilePath(),
+    ]);
+  }, timeout: hangGuard);
+
   test('expiry kills and awaits the child', () async {
     final program = await file('blocked.dart', '''
 import 'dart:io';
