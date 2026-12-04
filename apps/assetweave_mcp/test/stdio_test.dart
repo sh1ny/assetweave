@@ -323,14 +323,15 @@ void main() {
     () async {
       final library = childPath(directory, 'catalog');
       final app = await openApp(library);
-      app.createProject(CreateProjectInput(name: 'Alpha'));
+      final alpha = app.createProject(CreateProjectInput(name: 'alpha'));
       app.createProject(CreateProjectInput(name: 'Zulu'));
       final client = await start(options: ['--library', library]);
       await client.initialize();
       final first = _data(await client.tool('catalog_projects', {'limit': 1}));
+      expect(first['items'], [alpha.toJson()]);
       expect(first['watermark'], 2);
       final cursor = first['nextCursor']! as String;
-      final inserted = app.createProject(CreateProjectInput(name: 'Middle'));
+      final inserted = app.createProject(CreateProjectInput(name: 'mIddle'));
       final second = _data(
         await client.tool('catalog_projects', {'limit': 1, 'cursor': cursor}),
       );

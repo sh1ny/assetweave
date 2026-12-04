@@ -43,7 +43,7 @@ CREATE TABLE projects (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 ) STRICT;
-CREATE INDEX projects_name ON projects (name, id);
+CREATE INDEX projects_name ON projects (lower(name), name, id);
 
 CREATE TABLE project_revisions (
   project_id TEXT NOT NULL REFERENCES projects(id),

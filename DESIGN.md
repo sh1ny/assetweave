@@ -836,6 +836,24 @@ alternative, and the cost of reversing it.
 - **Reversal cost.** High after shipping. Every supported starting version
   needs an upgrade path.
 
+### ADR-027 — Use ASCII case-insensitive project order
+
+- **Decision.** Both adapters page projects by `(lower(name), name, id)`,
+  using SQLite's ASCII-only `lower()` and binary comparisons. Reject
+  SQLite engines with different lowercase behavior before opening a library.
+- **Supersedes.** The project-specific key named in ADR-024's Consequences.
+  Write-surviving cursors and rename behavior do not change.
+- **Why.** Capitalization should not move a project ahead of names that
+  sort earlier. The same key works in the app, MCP and SQLite on any machine.
+- **Rejected.** Sort only in the app or use the OS locale; either can
+  disagree with the database and break continuation.
+- **Consequences.** New project cursors use a new query identity; old
+  project cursors return `INVALID_REQUEST`. History cursors are unchanged.
+  Existing development catalogs at schema 1 keep their prior index, but
+  return the new order. New catalogs use an index on the new key.
+- **Reversal cost.** Medium. Another order needs a new cursor identity and,
+  after release, a numbered index migration.
+
 ---
 
 # Part II — Detailed design
@@ -972,7 +990,8 @@ ported.
    `staging/`, as well as a directory containing unrelated files. Do not
    write metadata or create lock or log directories inside a new library
    before the catalog exists.
-4. Require SQLite 3.51.3 or later, FTS5, and `DQS=0`. Open the catalog
+4. Require SQLite 3.51.3 or later, FTS5, `DQS=0`, and ASCII-only `lower()`.
+   Check these before touching the library. Then open the catalog
    read-write and allow SQLite to create it only for a new library. Verify
    the schema version again. Enable foreign keys and set
    `synchronous=FULL`, `busy_timeout=5000`, and `trusted_schema=OFF`. Do not
@@ -1063,7 +1082,7 @@ CREATE TABLE projects (id TEXT PRIMARY KEY,
   name TEXT NOT NULL CHECK (length(trim(name)) > 0), notes TEXT NOT NULL DEFAULT '',
   revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT;
-CREATE INDEX projects_name ON projects(name, id);
+CREATE INDEX projects_name ON projects(lower(name), name, id);
 CREATE TABLE project_revisions (project_id TEXT NOT NULL REFERENCES projects(id),
   revision INTEGER NOT NULL CHECK (revision > 0), name TEXT NOT NULL, notes TEXT NOT NULL,
   audit_event_id INTEGER NOT NULL UNIQUE
@@ -1350,15 +1369,15 @@ String length limits count UTF-16 code units, as JS `.length` and Dart
       are not repeated and rows after the keyset are not skipped.
     - A row inserted before the keyset shows only after a refresh; a row
       inserted after it can show on a later page.
-    - On lists ordered by `name, id`, a rename between pages can skip the
-      record or return it twice, until the list is refreshed. Callers that
-      need an exact set re-query from the first page.
+    - On lists ordered by an editable name, a rename between pages can
+      skip the record or return it twice until the list is refreshed.
+      Callers that need an exact set re-query from the first page.
 
 Keyset orderings are kept per list:
 
 | List | Order |
 |---|---|
-| projects | `name, id` |
+| projects | `lower(name), name, id` (ADR-027) |
 | assets (all / by project) | `name, id` |
 | slots | `name, id` |
 | candidates | `placed_at, id` |

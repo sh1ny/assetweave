@@ -25,7 +25,8 @@ final class CatalogOperation {
 const catalogOperations = [
   CatalogOperation._(
     'catalog_projects',
-    'List projects with a continuation cursor and watermark.',
+    'List projects by ASCII lowercase name, then original name and ID, '
+        'with a continuation cursor and watermark.',
     true,
     pageInputSchema,
     _listProjects,

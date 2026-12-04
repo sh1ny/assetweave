@@ -79,6 +79,40 @@ void main() {
     );
   });
 
+  test('pages across case variants and exact duplicates', () {
+    final apple = create('apple');
+    final appleUpper = [create('Apple').id, create('Apple').id]..sort();
+    final beta = create('Beta');
+    final seen = <String>[];
+    String? cursor;
+    do {
+      final page = app.listProjects(PageInput(limit: 1, cursor: cursor));
+      seen.add(page.items.single.id);
+      cursor = page.nextCursor;
+      expect(seen.length, lessThanOrEqualTo(4));
+    } while (cursor != null);
+    expect(seen, [...appleUpper, apple.id, beta.id]);
+  });
+
+  test("matches SQLite's ASCII fold and UTF-8 tie-breaks", () {
+    final records = [
+      for (final name in ['éa', 'éA', '\u{10000}', 'Éz', '\uFFFF', 'éA'])
+        create(name),
+    ];
+    final equalNames = [records[1].id, records[5].id]..sort();
+    final page = app.listProjects();
+    expect(page.items.map((row) => row.id), [
+      records[3].id,
+      ...equalNames,
+      records[0].id,
+      records[4].id,
+      records[2].id,
+    ]);
+    expect((records..sort(compareProjects)).map((row) => row.id), [
+      for (final record in page.items) record.id,
+    ]);
+  });
+
   test(
     'continues history after another connection appends a revision',
     () async {
@@ -166,6 +200,11 @@ void main() {
       withBody({...body, 'v': 1}),
       withBody({
         ...body,
+        // SHA-256 of the retired project query identity, `projects`.
+        'q': '2577c0f557b2e4b591e9587374c6330c9c64de8017d5a848a682a135251a6f6f',
+      }),
+      withBody({
+        ...body,
         'k': [1],
       }),
       withBody({
@@ -192,7 +231,7 @@ void main() {
   test(
     'uses the old cursor after reopening and another writer inserts',
     () async {
-      create('Bravo');
+      create('bravo');
       create('Echo');
       final reader = await AssetWeave.open(
         ref,
@@ -205,10 +244,10 @@ void main() {
       } finally {
         reader.close();
       }
-      expect(first.items.single.name, 'Bravo');
+      expect(first.items.single.name, 'bravo');
       expect(first.watermark, 2);
       create('Alpha');
-      create('Delta');
+      create('dElta');
       final reopened = await openCore(Channel.agent);
       final second = reopened.listProjects(
         PageInput(limit: 1, cursor: first.nextCursor!),
@@ -216,14 +255,14 @@ void main() {
       final third = reopened.listProjects(
         PageInput(limit: 1, cursor: second.nextCursor!),
       );
-      expect(second.items.single.name, 'Delta');
+      expect(second.items.single.name, 'dElta');
       expect(second.watermark, 4);
       expect(third.items.single.name, 'Echo');
       expect(third.nextCursor, isNull);
       expect(reopened.listProjects().items.map((row) => row.name), [
         'Alpha',
-        'Bravo',
-        'Delta',
+        'bravo',
+        'dElta',
         'Echo',
       ]);
     },

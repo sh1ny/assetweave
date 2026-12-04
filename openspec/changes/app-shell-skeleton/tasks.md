@@ -21,18 +21,18 @@
 | Refresh projects after an external write | Skip the arrival announcement for a local create | `apps/assetweave_app/test/session_test.dart` | does not announce a local save as an external arrival | red |
 | Refresh projects after an external write | Detect a commit between refreshed pages | `apps/assetweave_app/test/session_test.dart` | announces a between-page commit once on refresh | red |
 | Refresh projects after an external write | Recover after a refresh fails | `apps/assetweave_app/test/session_test.dart` | retries a failed refresh without requiring another write | red |
-| Page through projects and project history | Read a bounded page | `packages/assetweave_core/test/pagination_test.dart` | pages across case variants and exact duplicates | red |
-| Page through projects and project history | Do not fold non-ASCII letters | `packages/assetweave_core/test/pagination_test.dart` | matches SQLite's ASCII fold and UTF-8 tie-breaks | red |
+| Page through projects and project history | Read a bounded page | `packages/assetweave_core/test/pagination_test.dart` | pages across case variants and exact duplicates | green |
+| Page through projects and project history | Do not fold non-ASCII letters | `packages/assetweave_core/test/pagination_test.dart` | matches SQLite's ASCII fold and UTF-8 tie-breaks | green |
 | Page through projects and project history | Read immutable history during writes | `packages/assetweave_core/test/pagination_test.dart` | continues history after another connection appends a revision | green |
 | Page through projects and project history | Reject an invalid page limit | `packages/assetweave_core/test/pagination_test.dart` | rejects limits outside the integer range | green |
-| Page through projects and project history | Reject a malformed or mismatched cursor | `packages/assetweave_core/test/pagination_test.dart` | rejects malformed, oversized and mismatched cursors | red |
-| Continue paging across writes | Resume after restarting and inserting a row | `packages/assetweave_core/test/pagination_test.dart` | uses the old cursor after reopening and another writer inserts | red |
+| Page through projects and project history | Reject a malformed or mismatched cursor | `packages/assetweave_core/test/pagination_test.dart` | rejects malformed, oversized and mismatched cursors | green |
+| Continue paging across writes | Resume after restarting and inserting a row | `packages/assetweave_core/test/pagination_test.dart` | uses the old cursor after reopening and another writer inserts | green |
 | Continue paging across writes | Rename across the cursor position | `packages/assetweave_core/test/pagination_test.dart` | skips or repeats renamed projects only when they cross the cursor | green |
 | Return project data and errors in MCP results | Read projects across the process boundary | `apps/assetweave_mcp/test/stdio_test.dart` | reads and writes the shared catalog across the process boundary | green |
-| Return project data and errors in MCP results | Continue a page after another process writes | `apps/assetweave_mcp/test/stdio_test.dart` | pages across an intervening app write and reports core errors | red |
+| Return project data and errors in MCP results | Continue a page after another process writes | `apps/assetweave_mcp/test/stdio_test.dart` | pages across an intervening app write and reports core errors | green |
 | Return project data and errors in MCP results | Return a missing project or bad cursor as a tool error | `apps/assetweave_mcp/test/stdio_test.dart` | pages across an intervening app write and reports core errors | green |
 | Open a compatible catalog | Bootstrap and reopen | `packages/assetweave_core/test/library_test.dart` | bootstraps and reopens a WAL catalog | green |
-| Open a compatible catalog | Refuse an engine that folds non-ASCII letters | `packages/assetweave_core/test/library_test.dart` | refuses non-ASCII SQLite folding before creating or migrating a catalog | red |
+| Open a compatible catalog | Refuse an engine that folds non-ASCII letters | `packages/assetweave_core/test/library_test.dart` | refuses non-ASCII SQLite folding before creating or migrating a catalog | green |
 | Open a compatible catalog | Recover an interrupted first open | `packages/assetweave_core/test/library_test.dart` | migrates an empty version-zero catalog | green |
 | Open a compatible catalog | Empty catalog beside existing content | `packages/assetweave_core/test/library_test.dart` | refuses an empty catalog beside existing content (`artwork`, `staging`) | green |
 | Open a compatible catalog | Catalog missing beside existing files | `packages/assetweave_core/test/library_test.dart` | refuses occupied directories without creating a catalog (`artwork`, `staging`, `unrelated.txt`) | green |
@@ -40,8 +40,8 @@
 
 ## 1. SQLite order and cursor
 
-- [ ] 1.1 Add failing cases for mixed-case paging, Unicode ties, reopen and writes, prior-order cursors, and unsupported SQLite folding. Extend the MCP process test so binary order would fail. Run the core pagination and library test files and the MCP stdio test file before the change.
-- [ ] 1.2 Implement core order, index, comparator, cursor identity and engine checks. Record C5 and C6 in the catalog delta. Update the architecture's project-specific ordering and `ROADMAP.md` CAT-1. Confirm the test files in 1.1 and the MCP console test pass.
+- [x] 1.1 Add failing cases for mixed-case paging, Unicode ties, reopen and writes, prior-order cursors, and unsupported SQLite folding. Extend the MCP process test so binary order would fail. Run the core pagination and library test files and the MCP stdio test file before the change.
+- [x] 1.2 Implement core order, index, comparator, cursor identity and engine checks. Record C5 and C6 in the catalog delta. Update the architecture's project-specific ordering and `ROADMAP.md` CAT-1. Confirm the test files in 1.1 and the MCP console test pass.
 
 ## 2. Live catalog and persistence
 

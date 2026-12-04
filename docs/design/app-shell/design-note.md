@@ -94,9 +94,9 @@ When the router arrives in M3 (UI-2), the selected project becomes its
 - The meta line is "Updated 3 Dec 2026". When two projects share a name
   (allowed by the core), both rows show "Created <date> · <first 8 ID
   characters>" instead, so the user can tell them apart.
-- Order is the core's `(name, id)` order. With the core's current binary
-  collation, "Darksail UI icons" sorts before "Darksail characters"; see
-  open question 2.
+- Order is the core's `(lower(name), name, id)` order. SQLite folds ASCII
+  capitalization for the first key. "Darksail characters" sorts before
+  "Darksail UI icons".
 - The list loads 50 rows per page (the core's maximum) and ends with a
   "Load more" button when `nextCursor` is set. The mockup has too few
   projects to show it.

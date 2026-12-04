@@ -133,6 +133,7 @@ final class Library {
       final engine = loadSqlite == null ? sqlite3 : loadSqlite();
       if (engine.version.versionNumber < 3051003) throw _unsupportedEngine;
       _checkCompileOptions(engine);
+      _checkAsciiLower(engine);
       await directory.create();
       final catalog = File(p.join(directory.path, 'catalog.sqlite'));
       var exists = await catalog.exists();
@@ -214,10 +215,29 @@ void _checkCompileOptions(Sqlite3 engine) {
         fts5 = true;
       case 'DQS=0':
         dqsDisabled = true;
+      case 'ENABLE_ICU':
+        throw _unsupportedEngine;
     }
-    if (fts5 && dqsDisabled) return;
   }
-  throw _unsupportedEngine;
+  if (!fts5 || !dqsDisabled) throw _unsupportedEngine;
+}
+
+void _checkAsciiLower(Sqlite3 engine) {
+  try {
+    final probe = engine.openInMemory();
+    try {
+      if (probe
+              .select('SELECT lower(char(192)) = char(192) AS ascii_only')
+              .single['ascii_only'] !=
+          1) {
+        throw _unsupportedEngine;
+      }
+    } finally {
+      probe.close();
+    }
+  } on SqliteException {
+    throw _unsupportedEngine;
+  }
 }
 
 int _checkSchema(Database db, String path) {

@@ -80,11 +80,11 @@ that survive writes (ADR-024; Appendix D, answer 6).
     the probe;
   - a library with `artwork/` or `staging/` but no `catalog.sqlite` fails
     closed with `SERVICE_UNAVAILABLE` and creates no database;
-  - cursors (ADR-024): a write between pages does not break paging; on the
-    project list (`name, id`), renaming an unread record to sort before the
-    position skips it and renaming a read record to sort after the position
-    returns it twice; a record inserted after the position appears on a
-    later page; a list ordered by `placed_at` or `captured_at` neither skips
+  - cursors (ADR-024, ADR-027): a write between pages does not break paging.
+    On the project list (`lower(name), name, id`), renaming an unread record
+    before the position skips it. Renaming a read record after the position
+    returns it twice. An inserted record after the position appears on a
+    later page. A list ordered by `placed_at` or `captured_at` neither skips
     nor repeats.
 - (agent) An MCP integration test starts `assetweave-mcp.exe` as a child
   process. It runs `initialize`, `tools/list`, `catalog_create_project`, and
@@ -553,7 +553,7 @@ rows, apart from the open questions in Appendix D.
 
 | ID | Behaviour | Ref | M |
 |---|---|---|---|
-| CAT-1 | Project create, update (name and/or notes, `expectedRevision`), get, list ordered by `(name, id)`, and history. Duplicate project names are allowed. | `catalog/*` | M1 |
+| CAT-1 | Project create, update (name and/or notes, `expectedRevision`), get, list ordered by `(lower(name), name, id)` with ASCII-only `lower()`, and history. Duplicate project names are allowed. | `catalog/*` | M1 |
 | CAT-2 | Names are trimmed and 1–200 characters. Notes are at most 16384 characters and are not trimmed. An update must supply a name or notes. | `contracts/catalog.ts` | M1 |
 | CAT-3 | Assets: create under a project, update name and notes, get, list (all, or by project), and history. The stage changes only through a decision. | `catalog.service.ts:85-86` | M3 |
 | CAT-4 | An asset never moves to another project. | — | M3 |
