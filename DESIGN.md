@@ -981,8 +981,8 @@ ported.
 
 ### 9.5 Opening the database (SEC-2, RT-4)
 
-1. Validate the location (§9.3) and check the library root (§9.4) once those
-   checks land. M1 resolves the path without this location policy.
+1. Validate the location (§9.3) before creating the library directory or
+   opening SQLite. M3 adds the requested-root reparse check (§9.4).
 2. If `catalog.sqlite` exists, open it read-only and read `user_version`.
    Refuse an unreadable catalog, a version newer than supported, or version
    zero with any non-SQLite-internal schema object. An empty version-zero
@@ -2069,7 +2069,7 @@ AssetWeave-<ver>-windows-x64/
 
 | Layer | Tool | What |
 |---|---|---|
-| Core unit | `package:test` | each service, using a temp library (security checks stubbed via `LibrarySecurity.testing()` except in security tests) |
+| Core unit | `package:test` | each service, using a temporary local library and the normal location check; policy tests inject Windows probe results into the check itself |
 | Core security | `package:test` on Windows CI | location rules, plus reparse and hard-link checks with real junctions (`mklink /J`) and hard links |
 | Cross-process | `integration_test/` using `Process.start` on the built MCP exe | MCP child ↔ in-test core, both directions; concurrent captures; migrations racing; loser decisions |
 | MCP contract | golden `tools/list` / `resources/templates/list` JSON | names, descriptions, schemas, annotations |

@@ -1,0 +1,208 @@
+import 'dart:ffi';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:ffi/ffi.dart';
+import 'package:win32/win32.dart';
+
+abstract interface class WindowsLocationProbe {
+  bool isFixed(String root);
+  String? volumeRoot(String path);
+
+  /// Returns null for a missing directory. Other failures throw.
+  String? resolveDirectory(String path);
+
+  /// Calls [visit] for each readable root and returns whether enumeration
+  /// was complete. A caller that finds a match can stop by throwing.
+  bool visitSyncRoots(void Function(String root) visit);
+}
+
+final class Win32LocationProbe implements WindowsLocationProbe {
+  const Win32LocationProbe();
+
+  @override
+  bool isFixed(String root) => using((arena) {
+    return GetDriveType(PCWSTR(root.toNativeUtf16(allocator: arena))) ==
+        DRIVE_FIXED;
+  });
+
+  @override
+  String? volumeRoot(String path) => using((arena) {
+    final input = _extended(path, arena);
+    // The volume prefix is no longer than the canonical path plus a slash.
+    final capacity = path.length + 6;
+    final output = arena<Uint16>(capacity).cast<Utf16>();
+    final result = GetVolumePathName(input, PWSTR(output), capacity);
+    return result.value ? output.toDartString() : null;
+  });
+
+  @override
+  String? resolveDirectory(String path) {
+    final attributes = using(
+      (arena) => GetFileAttributes(_extended(path, arena)),
+    );
+    if (attributes.value == _invalidFileAttributes) {
+      if (_missing(attributes.error)) return null;
+      throw FileSystemException('Could not inspect directory', path);
+    }
+    if (attributes.value & FILE_ATTRIBUTE_DIRECTORY == 0) {
+      throw FileSystemException('Not a directory', path);
+    }
+    return Directory(path).resolveSymbolicLinksSync();
+  }
+
+  @override
+  bool visitSyncRoots(void Function(String root) visit) => using((arena) {
+    final slot = arena<Pointer<NativeType>>();
+    final status = RegOpenKeyEx(
+      HKEY_LOCAL_MACHINE,
+      PCWSTR(_syncRootManager.toNativeUtf16(allocator: arena)),
+      null,
+      KEY_ENUMERATE_SUB_KEYS,
+      slot,
+    );
+    if (status != ERROR_SUCCESS) return _missing(status);
+    final manager = HKEY(slot.value);
+    final name = arena<Uint16>(256).cast<Utf16>();
+    final length = arena<Uint32>();
+    var complete = true;
+    try {
+      for (var index = 0; ; index++) {
+        length.value = 256;
+        final status = RegEnumKeyEx(
+          manager,
+          index,
+          PWSTR(name),
+          length,
+          null,
+          null,
+          null,
+        );
+        if (status == ERROR_NO_MORE_ITEMS) return complete;
+        if (status != ERROR_SUCCESS) return false;
+        final provider = name.toDartString(length: length.value);
+        if (!_visitProvider(manager, provider, visit)) complete = false;
+      }
+    } finally {
+      RegCloseKey(manager);
+    }
+  });
+}
+
+// GetFileAttributesW returns the unsigned DWORD sentinel on failure.
+const _invalidFileAttributes = 0xffffffff;
+
+const _syncRootManager =
+    r'SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\SyncRootManager';
+
+bool _visitProvider(
+  HKEY manager,
+  String provider,
+  void Function(String) visit,
+) => using((arena) {
+  final slot = arena<Pointer<NativeType>>();
+  final status = RegOpenKeyEx(
+    manager,
+    PCWSTR('$provider\\UserSyncRoots'.toNativeUtf16(allocator: arena)),
+    null,
+    KEY_QUERY_VALUE,
+    slot,
+  );
+  if (status != ERROR_SUCCESS) return _missing(status);
+  final key = HKEY(slot.value);
+  try {
+    return _visitValues(key, arena, visit);
+  } finally {
+    RegCloseKey(key);
+  }
+});
+
+bool _visitValues(HKEY key, Arena arena, void Function(String) visit) {
+  final count = arena<Uint32>();
+  final nameSize = arena<Uint32>();
+  final dataSize = arena<Uint32>();
+  if (RegQueryInfoKey(
+        key,
+        null,
+        null,
+        null,
+        null,
+        null,
+        count,
+        nameSize,
+        dataSize,
+        null,
+        null,
+      ) !=
+      ERROR_SUCCESS) {
+    return false;
+  }
+  if (count.value == 0) return true;
+  final nameCapacity = nameSize.value + 1;
+  // An absolute Windows path is at most 32,767 UTF-16 code units.
+  final dataCapacity = math.min(dataSize.value, 32768 * sizeOf<Uint16>());
+  final name = PWSTR(arena<Uint16>(nameCapacity).cast<Utf16>());
+  final data = arena<Uint8>(math.max(dataCapacity, 1));
+  final type = arena<Uint32>();
+  var complete = true;
+  for (var index = 0; index < count.value; index++) {
+    nameSize.value = nameCapacity;
+    dataSize.value = dataCapacity;
+    final status = RegEnumValue(
+      key,
+      index,
+      name,
+      nameSize,
+      type,
+      data,
+      dataSize,
+    );
+    if (status != ERROR_SUCCESS ||
+        type.value != REG_SZ ||
+        dataSize.value.isOdd) {
+      complete = false;
+      continue;
+    }
+    final units = data.cast<Uint16>().asTypedList(dataSize.value ~/ 2);
+    final end = units.indexOf(0);
+    final length = end < 0 ? units.length : end;
+    if (length == 0 || (end >= 0 && end != units.length - 1)) {
+      complete = false;
+      continue;
+    }
+    visit(data.cast<Utf16>().toDartString(length: length));
+  }
+  return complete;
+}
+
+PCWSTR _extended(String path, Arena arena) =>
+    PCWSTR((r'\\?\' + path).toNativeUtf16(allocator: arena));
+
+bool _missing(WIN32_ERROR error) =>
+    error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+
+bool sameWindowsDirectory(String first, String second) =>
+    first.length == second.length && windowsDirectoryContains(first, second);
+
+bool windowsDirectoryContains(String root, String path) {
+  if (root.length > path.length ||
+      (root.length != path.length &&
+          !root.endsWith(r'\') &&
+          path.codeUnitAt(root.length) != 0x5c)) {
+    return false;
+  }
+  if (path.startsWith(root)) return true;
+  return using((arena) {
+    final a = root.toNativeUtf16(allocator: arena);
+    final b = path.toNativeUtf16(allocator: arena);
+    return _compareStringOrdinal(a, root.length, b, root.length, 1) == 2;
+  });
+}
+
+// CompareStringOrdinal uses the Windows uppercase table without linguistic
+// equivalences. The win32 package does not expose this entry point.
+final _compareStringOrdinal = DynamicLibrary.open('kernel32.dll')
+    .lookupFunction<
+      Int32 Function(Pointer<Utf16>, Int32, Pointer<Utf16>, Int32, Int32),
+      int Function(Pointer<Utf16>, int, Pointer<Utf16>, int, int)
+    >('CompareStringOrdinal', isLeaf: true);
