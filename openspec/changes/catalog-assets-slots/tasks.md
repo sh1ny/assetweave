@@ -28,16 +28,16 @@ In the test paths below, `core/` means `packages/assetweave_core/test/` and `mcp
 | asset-slot-catalog: Page through the catalog and its histories | Page a candidate history across a write and reopen | core/candidates_test.dart | resumes candidate history after a write and reopen | red |
 | asset-slot-catalog: Page through the catalog and its histories | Reject cursors used with different filters | core/catalog_test.dart and core/candidates_test.dart | binds asset and slot cursors to their query; binds candidate cursors to slot, scope, and page size | red |
 | asset-slot-catalog: Page through the catalog and its histories | Read a missing catalog record | core/catalog_test.dart and core/candidates_test.dart | returns not found for missing asset and slot reads and history; returns not found for missing candidate reads and history | red |
-| library-storage: Open a compatible catalog | Bootstrap and reopen | core/library_test.dart | bootstraps and reopens a WAL catalog | red |
+| library-storage: Open a compatible catalog | Bootstrap and reopen | core/library_test.dart | bootstraps and reopens a WAL catalog | green |
 | library-storage: Open a compatible catalog | Refuse an engine that folds non-ASCII letters | core/library_test.dart | refuses non-ASCII SQLite folding before creating or migrating a catalog | green |
-| library-storage: Open a compatible catalog | Recover an interrupted first open | core/library_test.dart | recovers a catalog snapshot taken during its first migration | red |
+| library-storage: Open a compatible catalog | Recover an interrupted first open | core/library_test.dart | recovers a catalog snapshot taken during its first migration | green |
 | library-storage: Open a compatible catalog | Empty catalog beside existing content | core/library_test.dart | refuses an empty catalog beside existing content (artwork); refuses an empty catalog beside existing content (staging) | green |
 | library-storage: Open a compatible catalog | Catalog missing beside existing files | core/library_test.dart | refuses occupied directories without creating a catalog (artwork, staging, unrelated.txt) | green |
 | library-storage: Open a compatible catalog | Existing catalog cannot be used | core/library_test.dart | rejects unsupported catalogs without writing to them (newer, unversioned, foreign-v1, corrupt) | green |
-| library-storage: Preserve M1 data on upgrade | Upgrade a populated M1 library | core/library_test.dart | upgrades an M1 catalog without changing projects or audit history | red |
-| library-storage: Preserve M1 data on upgrade | Refuse a catalog with a missing table for its advertised version | core/library_test.dart | rejects an incomplete catalog at the current version before writing | red |
+| library-storage: Preserve M1 data on upgrade | Upgrade a populated M1 library | core/library_test.dart | upgrades an M1 catalog without changing projects or audit history | green |
+| library-storage: Preserve M1 data on upgrade | Refuse a catalog with a missing table for its advertised version | core/library_test.dart | rejects an incomplete catalog at the current version before writing | green |
 | library-storage: Retain catalog records and their revision history | Append a revision while retaining the original | core/catalog_test.dart and core/candidates_test.dart | preserves notes in partial and unchanged edits; hides and restores a candidate without changing review or selection | red |
-| library-storage: Retain catalog records and their revision history | Reject purging, replacement, or identity edits | core/library_test.dart | retains catalog records and history against direct SQL edits | red |
+| library-storage: Retain catalog records and their revision history | Reject purging, replacement, or identity edits | core/library_test.dart | retains catalog records and history against direct SQL edits | green |
 | mcp-stdio: Serve catalog tools over stdio | Initialize and discover exactly three tools | mcp/stdio_test.dart | advertises catalog tools with strict schemas | green |
 | mcp-stdio: Serve catalog tools over stdio | Discover the six added catalog mutations | mcp/stdio_test.dart | advertises catalog tools with strict schemas | red |
 | mcp-stdio: Serve catalog tools over stdio | Client offers an older protocol | mcp/stdio_test.dart | negotiates a supported protocol above the floor | green |
@@ -53,9 +53,9 @@ In the test paths below, `core/` means `packages/assetweave_core/test/` and `mcp
 
 ## 1. Upgrade the library schema
 
-- [ ] 1.1 Verify A1 with the bundled SQLite in `library_test.dart`: an empty candidate FK may precede its artifact table, slot insertion still works, and installing the correctly keyed parent satisfies the candidate FK without a rebuild.
-- [ ] 1.2 Add the migration, partial-schema refusal, and retention tests before implementing the migration. Confirm the new assertions fail on the M1 implementation.
-- [ ] 1.3 Add and register the numbered migration and guard required tables by claimed schema version. Leave `0001_v1.dart` unchanged for C6. Run `library_test.dart`, including the carried M1 cases, and mark the corresponding test map rows green.
+- [x] 1.1 Verify A1 with the bundled SQLite in `library_test.dart`: an empty candidate FK may precede its artifact table, slot insertion still works, and installing the correctly keyed parent satisfies the candidate FK without a rebuild.
+- [x] 1.2 Add the migration, partial-schema refusal, and retention tests before implementing the migration. Confirm the new assertions fail on the M1 implementation.
+- [x] 1.3 Add and register the numbered migration and guard required tables by claimed schema version. Leave `0001_v1.dart` unchanged for C6. Run `library_test.dart`, including the carried M1 cases, and mark the corresponding test map rows green.
 
 ## 2. Add assets and slots
 

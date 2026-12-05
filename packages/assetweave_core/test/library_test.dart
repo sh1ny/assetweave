@@ -5,9 +5,14 @@ import 'package:assetweave_core/assetweave_core.dart';
 import 'package:assetweave_core/src/library.dart'
     show Library, xdgPlatformPaths;
 import 'package:assetweave_core/src/store/migration.dart';
+import 'package:assetweave_core/src/store/migrations/0001_v1.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
+
+const _catalogVersion = 2;
+const _fixtureProjectId = '40128321-d4df-436b-a17a-9af7a31d2b63';
+const _fixtureTime = '2026-12-05T00:00:00.000Z';
 
 void main() {
   late Directory root;
@@ -222,7 +227,7 @@ void main() {
   test('bootstraps and reopens a WAL catalog', () async {
     final created = await Library.open(libraryPath);
     try {
-      expect(created.database.userVersion, 1);
+      expect(created.database.userVersion, _catalogVersion);
       expect(created.watermark, 0);
       // A sentinel row distinguishes a reopen from destructive reinitialization.
       created.database.execute(
@@ -234,7 +239,7 @@ void main() {
     final reopened = await Library.open(libraryPath);
     addTearDown(reopened.close);
     final db = reopened.database;
-    expect(db.userVersion, 1);
+    expect(db.userVersion, _catalogVersion);
     expect(db.select('SELECT id FROM projects').single['id'], 'sentinel');
     expect(db.select('PRAGMA journal_mode').single['journal_mode'], 'wal');
     expect(db.select('PRAGMA foreign_keys').single['foreign_keys'], 1);
@@ -254,7 +259,7 @@ void main() {
     sqlite3.open(catalog.path).close();
     final library = await Library.open(libraryPath);
     addTearDown(library.close);
-    expect(library.database.userVersion, 1);
+    expect(library.database.userVersion, _catalogVersion);
     expect(library.watermark, 0);
   });
 
@@ -299,7 +304,7 @@ void main() {
       expect(spilledWal, isTrue);
       final recovered = await Library.open(libraryPath);
       addTearDown(recovered.close);
-      expect(recovered.database.userVersion, 1);
+      expect(recovered.database.userVersion, _catalogVersion);
       expect(recovered.watermark, 0);
       expect(
         recovered.database.select(
@@ -364,7 +369,7 @@ void main() {
           try {
             database.execute('CREATE TABLE other (id INTEGER PRIMARY KEY)');
             database.userVersion = switch (fixture) {
-              'newer' => 2,
+              'newer' => _catalogVersion + 1,
               'foreign-v1' => 1,
               _ => 0,
             };
@@ -381,6 +386,210 @@ void main() {
       },
     );
   }
+
+  test('an empty candidate foreign key may precede its parent', () {
+    final db = sqlite3.openInMemory();
+    addTearDown(db.close);
+    db.execute('''
+      PRAGMA foreign_keys = ON;
+      CREATE TABLE slots (
+        id TEXT PRIMARY KEY, selected TEXT,
+        FOREIGN KEY (selected, id) REFERENCES candidates(id, slot_id)
+          DEFERRABLE INITIALLY DEFERRED
+      ) STRICT;
+      CREATE TABLE candidates (
+        id TEXT PRIMARY KEY, slot_id TEXT NOT NULL REFERENCES slots(id),
+        artifact_id TEXT NOT NULL REFERENCES artifacts(id),
+        UNIQUE (id, slot_id)
+      ) STRICT;
+      INSERT INTO slots (id) VALUES ('slot');
+    ''');
+    expect(db.select('PRAGMA foreign_key_check'), isEmpty);
+    db.execute('''
+      CREATE TABLE artifacts (id TEXT PRIMARY KEY) STRICT;
+      INSERT INTO artifacts VALUES ('artifact');
+      INSERT INTO candidates VALUES ('candidate', 'slot', 'artifact');
+      UPDATE slots SET selected = 'candidate';
+    ''');
+    expect(db.select('PRAGMA foreign_key_check'), isEmpty);
+    expect(
+      db.select('SELECT selected FROM slots').single['selected'],
+      'candidate',
+    );
+    expect(
+      () => db.execute(
+        "INSERT INTO candidates VALUES ('other', 'slot', 'missing')",
+      ),
+      throwsA(isA<SqliteException>()),
+    );
+  });
+
+  test(
+    'upgrades an M1 catalog without changing projects or audit history',
+    () async {
+      Directory(libraryPath).createSync();
+      final original = sqlite3.open(catalog.path);
+      try {
+        original.execute(schemaV1);
+        original.userVersion = 1;
+        original.execute('INSERT INTO projects VALUES (?, ?, ?, 1, ?, ?)', [
+          _fixtureProjectId,
+          'M1 project',
+          ' original notes ',
+          _fixtureTime,
+          _fixtureTime,
+        ]);
+        original.execute(
+          '''
+        INSERT INTO audit_events VALUES
+          (1, 'app', ?, 'project', ?, 'null', '{"name":"M1 project"}', NULL, NULL)
+        ''',
+          [_fixtureTime, _fixtureProjectId],
+        );
+        original.execute(
+          'INSERT INTO project_revisions VALUES (?, 1, ?, ?, 1)',
+          [_fixtureProjectId, 'M1 project', ' original notes '],
+        );
+        original.execute('UPDATE mutation_clock SET watermark = 1');
+      } finally {
+        original.close();
+      }
+
+      final core = await AssetWeave.open(
+        LibraryRef(libraryPath),
+        channel: Channel.app,
+        clock: () => DateTime.parse(_fixtureTime),
+      );
+      addTearDown(core.close);
+      final snapshot = core.projectHistory(_fixtureProjectId).items.single;
+      expect(
+        snapshot.snapshot.toJson(),
+        core.getProject(_fixtureProjectId).toJson(),
+      );
+      expect(snapshot.snapshot.notes, ' original notes ');
+      expect(snapshot.actor, Channel.app);
+      expect(snapshot.at, _fixtureTime);
+      expect(core.watermark, 1);
+      final upgraded = sqlite3.open(catalog.path);
+      addTearDown(upgraded.close);
+      expect(upgraded.userVersion, _catalogVersion);
+      expect(
+        upgraded
+            .select('SELECT id, after_json FROM audit_events')
+            .single['after_json'],
+        '{"name":"M1 project"}',
+      );
+      expect(upgraded.select('SELECT id FROM assets'), isEmpty);
+      expect(upgraded.select('PRAGMA foreign_key_check'), isEmpty);
+    },
+  );
+
+  test(
+    'rejects an incomplete catalog at the current version before writing',
+    () async {
+      Directory(libraryPath).createSync();
+      final db = sqlite3.open(catalog.path);
+      try {
+        db.execute(schemaV1);
+        db.userVersion = _catalogVersion;
+      } finally {
+        db.close();
+      }
+      final original = catalog.readAsBytesSync();
+      await expectLater(
+        Library.open(libraryPath),
+        throwsA(
+          unavailable.having(
+            (error) => error.message,
+            'message',
+            'The catalog is not a supported AssetWeave database.',
+          ),
+        ),
+      );
+      expect(catalog.readAsBytesSync(), original);
+      expect(File('${catalog.path}-wal').existsSync(), isFalse);
+    },
+  );
+
+  test(
+    'retains catalog records and history against direct SQL edits',
+    () async {
+      final lib = await Library.open(libraryPath);
+      addTearDown(lib.close);
+      final db = lib.database;
+      db.execute('''
+      INSERT INTO projects VALUES ('project', 'Project', '', 1, 'at', 'at');
+      INSERT INTO assets (id, project_id, name, created_at, updated_at)
+        VALUES ('asset', 'project', 'Asset', 'at', 'at');
+      INSERT INTO slots (id, asset_id, name, normalized_name, created_at, updated_at)
+        VALUES ('slot', 'asset', 'Slot', 'slot', 'at', 'at'),
+               ('other-slot', 'asset', 'Other slot', 'other-slot', 'at', 'at');
+      CREATE TABLE artifacts (id TEXT PRIMARY KEY) STRICT;
+      INSERT INTO artifacts VALUES ('artifact');
+      INSERT INTO candidates (id, slot_id, artifact_id, placed_at)
+        VALUES ('candidate', 'slot', 'artifact', 'at');
+      INSERT INTO audit_events (id, actor, recorded_at, target_type, target_id, before_json, after_json)
+        VALUES (1, 'app', 'at', 'asset', 'asset', 'null', '{}'),
+               (2, 'app', 'at', 'slot', 'slot', 'null', '{}'),
+               (3, 'app', 'at', 'candidate', 'candidate', 'null', '{}');
+      INSERT INTO asset_revisions (asset_id, revision, name, notes, audit_event_id)
+        VALUES ('asset', 1, 'Asset', '', 1);
+      INSERT INTO slot_revisions (slot_id, revision, name, normalized_name, notes, audit_event_id)
+        VALUES ('slot', 1, 'Slot', 'slot', '', 2);
+      INSERT INTO candidate_revisions (candidate_id, revision, review_state, hidden, audit_event_id)
+        VALUES ('candidate', 1, 'unreviewed', 0, 3);
+    ''');
+      const tables = [
+        'assets',
+        'slots',
+        'candidates',
+        'asset_revisions',
+        'slot_revisions',
+        'candidate_revisions',
+      ];
+      final original = {
+        for (final table in tables) table: db.select('SELECT * FROM $table'),
+      };
+      final forbidden = isA<SqliteException>().having(
+        (error) => error.extendedResultCode,
+        'code',
+        SqlExtendedError.SQLITE_CONSTRAINT_TRIGGER,
+      );
+      for (final sql in [
+        for (final table in tables) ...[
+          'DELETE FROM $table',
+          'INSERT OR REPLACE INTO $table SELECT * FROM $table',
+          if (table.endsWith('_revisions'))
+            'UPDATE $table SET revision = revision + 1',
+        ],
+        for (final (table, keys) in [
+          ('assets', ['id', 'project_id', 'created_at']),
+          ('slots', ['id', 'asset_id', 'created_at']),
+          ('candidates', ['id', 'slot_id', 'artifact_id', 'placed_at']),
+        ])
+          for (final key in keys) "UPDATE $table SET $key = 'replacement'",
+        """
+      INSERT OR REPLACE INTO slots (id, asset_id, name, normalized_name, created_at, updated_at)
+        VALUES ('replacement-slot', 'asset', 'SLOT', 'slot', 'at', 'at')
+      """,
+        """
+      UPDATE OR REPLACE slots SET normalized_name = 'slot' WHERE id = 'other-slot'
+      """,
+        """
+      INSERT OR REPLACE INTO candidates (id, slot_id, artifact_id, placed_at)
+        VALUES ('other-candidate', 'slot', 'artifact', 'at')
+      """,
+        "INSERT OR REPLACE INTO asset_revisions (asset_id, revision, name, notes, audit_event_id) VALUES ('asset', 2, 'changed', '', 1)",
+        "INSERT OR REPLACE INTO slot_revisions (slot_id, revision, name, normalized_name, notes, audit_event_id) VALUES ('slot', 2, 'changed', 'changed', '', 2)",
+        "INSERT OR REPLACE INTO candidate_revisions (candidate_id, revision, review_state, hidden, audit_event_id) VALUES ('candidate', 2, 'rejected', 1, 3)",
+      ]) {
+        expect(() => db.execute(sql), throwsA(forbidden), reason: sql);
+      }
+      for (final table in tables) {
+        expect(db.select('SELECT * FROM $table'), original[table]);
+      }
+    },
+  );
 
   test('redacts an unexpected failure to load SQLite', () async {
     await expectLater(
