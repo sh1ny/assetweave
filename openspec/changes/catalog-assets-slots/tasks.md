@@ -6,17 +6,17 @@ In the test paths below, `core/` means `packages/assetweave_core/test/` and `mcp
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| asset-slot-catalog: Create and read assets within a project | Create two assets with the same name | core/catalog_test.dart | creates distinct assets with the same name | red |
-| asset-slot-catalog: Create and read assets within a project | Reject creation for an unknown project | core/catalog_test.dart | rejects an unknown parent without writing | red |
-| asset-slot-catalog: Validate names and notes before catalog writes | Omit notes on creation and preserve them on edit | core/catalog_test.dart | preserves notes in partial and unchanged edits | red |
-| asset-slot-catalog: Validate names and notes before catalog writes | Reject invalid input before the revision check | core/catalog_test.dart | rejects invalid editable values before checking revisions | red |
-| asset-slot-catalog: Identify slots by normalized name within an asset | Create slots with the same identity in different assets | core/catalog_test.dart | scopes normalized slot identity to an asset | red |
-| asset-slot-catalog: Identify slots by normalized name within an asset | Preserve the existing Unicode lowercase behavior | core/catalog_test.dart | uses the pinned Unicode vectors for normalized slot identity | red |
-| asset-slot-catalog: Identify slots by normalized name within an asset | Rename without changing the slot's identity | core/catalog_test.dart | renames a slot within its own identity | red |
-| asset-slot-catalog: Identify slots by normalized name within an asset | Reject a normalized duplicate within the same asset | core/catalog_test.dart | returns the occupying slot for a duplicate identity | red |
-| asset-slot-catalog: Identify slots by normalized name within an asset | Reject creation for an unknown asset | core/catalog_test.dart | rejects an unknown parent without writing | red |
-| asset-slot-catalog: Revise assets and slots without changing ownership or decisions | Apply a partial or unchanged edit | core/catalog_test.dart | preserves notes in partial and unchanged edits | red |
-| asset-slot-catalog: Revise assets and slots without changing ownership or decisions | Reject stale and missing records on edit | core/catalog_test.dart | rejects stale and missing asset and slot edits | red |
+| asset-slot-catalog: Create and read assets within a project | Create two assets with the same name | core/catalog_test.dart | creates distinct assets with the same name | green |
+| asset-slot-catalog: Create and read assets within a project | Reject creation for an unknown project | core/catalog_test.dart | rejects an unknown parent without writing | green |
+| asset-slot-catalog: Validate names and notes before catalog writes | Omit notes on creation and preserve them on edit | core/catalog_test.dart | preserves notes in partial and unchanged edits | green |
+| asset-slot-catalog: Validate names and notes before catalog writes | Reject invalid input before the revision check | core/catalog_test.dart | rejects invalid editable values before checking revisions | green |
+| asset-slot-catalog: Identify slots by normalized name within an asset | Create slots with the same identity in different assets | core/catalog_test.dart | scopes normalized slot identity to an asset | green |
+| asset-slot-catalog: Identify slots by normalized name within an asset | Preserve the existing Unicode lowercase behavior | core/catalog_test.dart | uses the pinned Unicode vectors for normalized slot identity | green |
+| asset-slot-catalog: Identify slots by normalized name within an asset | Rename without changing the slot's identity | core/catalog_test.dart | renames a slot within its own identity | green |
+| asset-slot-catalog: Identify slots by normalized name within an asset | Reject a normalized duplicate within the same asset | core/catalog_test.dart | returns the occupying slot for a duplicate identity | green |
+| asset-slot-catalog: Identify slots by normalized name within an asset | Reject creation for an unknown asset | core/catalog_test.dart | rejects an unknown parent without writing | green |
+| asset-slot-catalog: Revise assets and slots without changing ownership or decisions | Apply a partial or unchanged edit | core/catalog_test.dart | preserves notes in partial and unchanged edits | green |
+| asset-slot-catalog: Revise assets and slots without changing ownership or decisions | Reject stale and missing records on edit | core/catalog_test.dart | rejects stale and missing asset and slot edits | green |
 | asset-slot-catalog: Place a whole artifact without a review or selection | Place an artifact from a different project | core/candidates_test.dart | places a foreign artifact without changing ownership or selection | red |
 | asset-slot-catalog: Place a whole artifact without a review or selection | Reject duplicate placement even when the candidate is hidden | core/candidates_test.dart | keeps the placement identity of a hidden candidate | red |
 | asset-slot-catalog: Place a whole artifact without a review or selection | Reject placement without an existing destination or artifact | core/candidates_test.dart | rejects unregistered artifacts and missing slots | red |
@@ -24,7 +24,7 @@ In the test paths below, `core/` means `packages/assetweave_core/test/` and `mcp
 | asset-slot-catalog: Hide and unhide candidates without purging them | Record an accepted visibility request with the same value | core/candidates_test.dart | audits an unchanged visibility request | red |
 | asset-slot-catalog: Hide and unhide candidates without purging them | Reject visibility changes at a stale revision | core/candidates_test.dart | rejects stale or missing candidate visibility edits | red |
 | asset-slot-catalog: Hide and unhide candidates without purging them | Reject visibility changes for a missing candidate | core/candidates_test.dart | rejects stale or missing candidate visibility edits | red |
-| asset-slot-catalog: Page through the catalog and its histories | Page using the raw display names | core/catalog_test.dart | pages raw asset and slot names within scope | red |
+| asset-slot-catalog: Page through the catalog and its histories | Page using the raw display names | core/catalog_test.dart | pages raw asset and slot names within scope | green |
 | asset-slot-catalog: Page through the catalog and its histories | Page a candidate history across a write and reopen | core/candidates_test.dart | resumes candidate history after a write and reopen | red |
 | asset-slot-catalog: Page through the catalog and its histories | Reject cursors used with different filters | core/catalog_test.dart and core/candidates_test.dart | binds asset and slot cursors to their query; binds candidate cursors to slot, scope, and page size | red |
 | asset-slot-catalog: Page through the catalog and its histories | Read a missing catalog record | core/catalog_test.dart and core/candidates_test.dart | returns not found for missing asset and slot reads and history; returns not found for missing candidate reads and history | red |
@@ -59,9 +59,9 @@ In the test paths below, `core/` means `packages/assetweave_core/test/` and `mcp
 
 ## 2. Add assets and slots
 
-- [ ] 2.1 [evidence] Verify A2 by comparing the pinned Dart and Node scalar mappings and sigma properties outside CI. Record the versions, counts, and mismatches → evidence/unicode-comparison.txt
-- [ ] 2.2 Check in Node-generated identity and property fixtures. Add catalog tests for the asset and slot scenarios and a Dart-only exhaustive property comparison. Confirm the new catalog tests fail before implementation.
-- [ ] 2.3 Add the pinned NFKC dependency, the lowercase generator and generated table, and the normalization comment for C8 and C9. Add the asset and slot methods and snapshots, including C2. Run `catalog_test.dart`, `normalize_name_test.dart`, and the existing mutation and pagination tests. Verify the upgraded M1 catalog can create an asset through the core. Mark the passing test map rows green.
+- [x] 2.1 [evidence] Verify A2 by comparing the pinned Dart and Node scalar mappings and sigma properties outside CI. Record the versions, counts, and mismatches → evidence/unicode-comparison.txt
+- [x] 2.2 Check in Node-generated identity and property fixtures. Add catalog tests for the asset and slot scenarios and a Dart-only exhaustive property comparison. Confirm the new catalog tests fail before implementation.
+- [x] 2.3 Add the pinned NFKC dependency, the lowercase generator and generated table, and the normalization comment for C8 and C9. Add the asset and slot methods and snapshots, including C2. Run `catalog_test.dart`, `normalize_name_test.dart`, and the existing mutation and pagination tests. Verify the upgraded M1 catalog can create an asset through the core. Mark the passing test map rows green.
 
 ## 3. Add candidate placement and visibility
 

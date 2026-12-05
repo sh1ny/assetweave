@@ -1,3 +1,5 @@
+import 'asset_slot_catalog.dart';
+import 'catalog_records.dart';
 import 'library.dart';
 import 'library_security.dart';
 import 'mutation/mutation.dart';
@@ -7,7 +9,7 @@ import 'store/transaction.dart';
 
 /// One open connection shared by core operations within the calling isolate.
 final class AssetWeave {
-  AssetWeave._(this._library, this._projects);
+  AssetWeave._(this._library, this._projects, this._assetsAndSlots);
 
   static Future<AssetWeave> open(
     LibraryRef ref, {
@@ -15,17 +17,21 @@ final class AssetWeave {
     Clock clock = DateTime.now,
   }) async {
     final library = await Library.open(ref.path);
+    final mutation = MutationEngine(
+      library.database,
+      channel: channel,
+      clock: clock,
+    );
     return AssetWeave._(
       library,
-      ProjectCatalog(
-        library,
-        MutationEngine(library.database, channel: channel, clock: clock),
-      ),
+      ProjectCatalog(library, mutation),
+      AssetSlotCatalog(library, mutation),
     );
   }
 
   final Library _library;
   final ProjectCatalog _projects;
+  final AssetSlotCatalog _assetsAndSlots;
 
   LibraryLocation get location => _library.location;
 
@@ -54,6 +60,42 @@ final class AssetWeave {
     String id, [
     PageInput input = PageInput.defaults,
   ]) => _projects.history(id, input);
+
+  AssetRecord createAsset(String projectId, CreateCatalogInput input) =>
+      _assetsAndSlots.createAsset(projectId, input);
+
+  AssetRecord getAsset(String assetId) => _assetsAndSlots.getAsset(assetId);
+
+  AssetRecord updateAsset(String assetId, UpdateCatalogInput input) =>
+      _assetsAndSlots.updateAsset(assetId, input);
+
+  QueryPage<AssetRecord> listAssets({
+    String? projectId,
+    PageInput input = PageInput.defaults,
+  }) => _assetsAndSlots.listAssets(projectId, input);
+
+  QueryPage<CatalogHistoryEntry<AssetRecord>> assetHistory(
+    String assetId, [
+    PageInput input = PageInput.defaults,
+  ]) => _assetsAndSlots.assetHistory(assetId, input);
+
+  SlotRecord createSlot(String assetId, CreateCatalogInput input) =>
+      _assetsAndSlots.createSlot(assetId, input);
+
+  SlotRecord getSlot(String slotId) => _assetsAndSlots.getSlot(slotId);
+
+  SlotRecord updateSlot(String slotId, UpdateCatalogInput input) =>
+      _assetsAndSlots.updateSlot(slotId, input);
+
+  QueryPage<SlotRecord> listSlots(
+    String assetId, [
+    PageInput input = PageInput.defaults,
+  ]) => _assetsAndSlots.listSlots(assetId, input);
+
+  QueryPage<CatalogHistoryEntry<SlotRecord>> slotHistory(
+    String slotId, [
+    PageInput input = PageInput.defaults,
+  ]) => _assetsAndSlots.slotHistory(slotId, input);
 
   void close() => _library.close();
 }

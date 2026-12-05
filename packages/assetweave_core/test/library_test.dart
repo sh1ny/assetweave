@@ -481,6 +481,12 @@ void main() {
       );
       expect(upgraded.select('SELECT id FROM assets'), isEmpty);
       expect(upgraded.select('PRAGMA foreign_key_check'), isEmpty);
+      final asset = core.createAsset(
+        _fixtureProjectId,
+        CreateCatalogInput(name: 'Sprite'),
+      );
+      expect(core.getAsset(asset.id).projectId, _fixtureProjectId);
+      expect(core.watermark, 2);
     },
   );
 
