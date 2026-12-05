@@ -1457,8 +1457,11 @@ Operations:
   recomputed fingerprint, and the member names.
 - `verifyMember` checks a regular file, link count 1, the exact size, and a
   streamed SHA-256.
-- `reconcile()` is a read-only walk that produces `CaptureRecovery`
-  (CS-12).
+- `reconcile()` reports incomplete stages and reservations, published
+  orphans, and unavailable registered content without changing the library
+  (CS-12). The caller supplies registered artifact and operation IDs. A scan
+  checks the manifest, file safety, presence, and size; it does not read
+  member bytes. Explicit verification and original reads still hash them.
 
 Every path operation first runs the cheap security checks (ADR-010).
 
@@ -1690,8 +1693,10 @@ The command line is
 
 1. Resolve the library (§9.2).
 2. Open the core with channel `agent`.
-3. Once the content store is available, run reconciliation. Print non-zero
-   counts to stderr without paths.
+3. On Windows, after a successful open, run reconciliation. Print non-zero
+   counts or a scan failure to stderr without paths or IDs. The catalog
+   remains available after a scan failure. The desktop notice comes with
+   the capture UI.
 4. Print the stderr banner "AssetWeave MCP ready on stdio." and serve, even
    if the library could not open.
 

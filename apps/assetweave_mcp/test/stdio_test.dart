@@ -332,6 +332,116 @@ void main() {
     timeout: hangGuard,
   );
 
+  test(
+    'reports content counts before ready without paths or IDs',
+    () async {
+      const id = '10000000-0000-4000-8000-000000000001';
+      const privateName = 'unregistered-private';
+      final library = childPath(directory, 'content library');
+      final app = await openApp(library);
+      final project = app.createProject(
+        CreateProjectInput(name: 'Kept project'),
+      );
+      for (final entry in [
+        'staging/$id',
+        'artwork/.reserve-$id',
+        'artwork/$privateName',
+      ]) {
+        await Directory.fromUri(
+          Directory(app.location.path).uri.resolve('$entry/'),
+        ).create(recursive: true);
+      }
+      final client = await start(options: ['--library', library]);
+      await client.initialize();
+      final result = _data(await client.tool('catalog_projects'));
+      expect(result['items'], contains(containsPair('id', project.id)));
+      expect(await client.finish(), isEmpty);
+      final diagnostics = await client.stderr;
+      expect(
+        diagnostics,
+        contains(
+          'AssetWeave content reconciliation: incomplete staging: 2; published orphans: 1.',
+        ),
+      );
+      expect(
+        diagnostics.indexOf('content reconciliation:'),
+        lessThan(diagnostics.indexOf(_banner)),
+      );
+      expect(
+        diagnostics,
+        isNot(
+          anyOf(
+            contains(library),
+            contains(id),
+            contains(privateName),
+            contains('unavailable registered'),
+          ),
+        ),
+      );
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
+
+  test('omits content counts for a clean or refused library', () async {
+    final library = childPath(directory, 'clean library');
+    final app = await openApp(library);
+    if (!Platform.isWindows) {
+      // If the unsupported scan were attempted, it would not be a clean scan.
+      Directory.fromUri(
+        Directory(app.location.path).uri.resolve('artwork/orphan/'),
+      ).createSync(recursive: true);
+    }
+    for (final (path, refused) in [
+      (library, false),
+      ('not-an-absolute-library', true),
+    ]) {
+      final client = await start(options: ['--library', path]);
+      await client.initialize();
+      final reply = await client.tool('catalog_projects');
+      if (refused) {
+        expect(_error(reply)['code'], 'SERVICE_UNAVAILABLE');
+      } else {
+        expect(_data(reply)['items'], isEmpty);
+      }
+      expect(await client.finish(), isEmpty);
+      expect(await client.stderr, contains(_banner));
+      expect(await client.stderr, isNot(contains('content reconciliation')));
+    }
+  }, timeout: hangGuard);
+
+  test(
+    'keeps catalog tools available after a failed startup scan',
+    () async {
+      final library = childPath(directory, 'private scan path');
+      final client = StdioSession(
+        await Process.start(Platform.resolvedExecutable, [
+          'run',
+          '--verbosity=error',
+          'test/fixtures/warning_console.dart',
+          library,
+          'fail-scan',
+        ], environment: testEnvironment(directory)),
+      );
+      addTearDown(client.dispose);
+      await client.initialize();
+      expect(_data(await client.tool('catalog_projects'))['items'], isEmpty);
+      expect(await client.finish(), isEmpty);
+      final diagnostics = await client.stderr;
+      expect(
+        diagnostics,
+        contains('AssetWeave content reconciliation could not complete.'),
+      );
+      expect(diagnostics, contains(_banner));
+      expect(
+        diagnostics,
+        isNot(anyOf(contains(library), contains('published orphans:'))),
+      );
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
+
   test('rejects invalid arguments without writing', () async {
     final library = childPath(directory, 'catalog');
     final app = await openApp(library);

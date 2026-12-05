@@ -313,6 +313,143 @@ void main() {
     addTearDown(() => Directory(bin.path).deleteSync());
     expect(() => store.readOriginal(_a, 0), _unavailable);
   });
+
+  test('reads the operation ID of an interrupted markerless stage', () async {
+    final stage = prepare(_a);
+    final reservation = store.reserve(_a);
+    _whileDirectoryCannotMove(staged(_a, 'manifest.json').parent.path, () {
+      expect(() => store.publish(stage, reservation), _incomplete);
+    });
+    final report = await ContentStore(library).reconcile();
+    expect(
+      report.incompleteStaging,
+      unorderedEquals([
+        (name: _a, operationId: _operation),
+        (name: '.reserve-$_a', operationId: null),
+      ]),
+    );
+    expect(report.publishedOrphans, isEmpty);
+    expect(staged(_a, 'manifest.json').existsSync(), isTrue);
+    expect(staged(_a, 'operation.json').existsSync(), isFalse);
+  });
+
+  test('reconciles the supplied registration set without writing', () async {
+    const orphan = '10000000-0000-4000-8000-000000000003';
+    const stagedId = '10000000-0000-4000-8000-000000000004';
+    const missing = '10000000-0000-4000-8000-000000000005';
+    const wrongIdentity = '10000000-0000-4000-8000-000000000006';
+    const differentOperation = '20000000-0000-4000-8000-000000000006';
+    publish(_a);
+    publish(_b);
+    publish(orphan);
+    publish(wrongIdentity);
+    published(_b, '0000.bin').deleteSync();
+    store.stage(stagedId, _operation);
+    store.reserve(stagedId);
+
+    Map<String, String?> snapshot() => {
+      for (final entity in Directory(
+        library,
+      ).listSync(recursive: true, followLinks: false))
+        p.relative(entity.path, from: library): entity is File
+            ? base64Encode(entity.readAsBytesSync())
+            : null,
+    };
+    final before = snapshot();
+    final report = await store.reconcile(
+      registered: {
+        _a: _operation,
+        _b: _operation,
+        missing: _operation,
+        wrongIdentity: differentOperation,
+      },
+    );
+    expect(
+      report.incompleteStaging,
+      unorderedEquals([
+        (name: stagedId, operationId: _operation),
+        (name: '.reserve-$stagedId', operationId: null),
+      ]),
+    );
+    expect(report.publishedOrphans, [(name: orphan, operationId: _operation)]);
+    expect(
+      report.unavailableRegistered,
+      unorderedEquals([
+        (name: _b, operationId: _operation),
+        (name: missing, operationId: _operation),
+        (name: wrongIdentity, operationId: differentOperation),
+      ]),
+    );
+    expect(snapshot(), before);
+  });
+
+  test('reports a moved orphan and its leftover reservation in separate categories', () async {
+    store = ContentStore(
+      library,
+      flushArtwork: (_) {
+        throw const FileSystemException('Injected directory flush failure');
+      },
+    );
+    final stage = prepare(_a);
+    final reservation = store.reserve(_a);
+    expect(() => store.publish(stage, reservation), _incomplete);
+    final report = await store.reconcile();
+    expect(report.incompleteStaging, [
+      (name: '.reserve-$_a', operationId: null),
+    ]);
+    expect(report.publishedOrphans, [(name: _a, operationId: _operation)]);
+  });
+
+  test(
+    'keeps unknown artwork names without trusting links or stray markers',
+    () async {
+      const corrupt = '10000000-0000-4000-8000-000000000003';
+      const strayOperation = '20000000-0000-4000-8000-000000000008';
+      publish(_a);
+      published(
+        _a,
+        'operation.json',
+      ).writeAsStringSync('{"operationId":"$strayOperation"}');
+      final linked = published(_b, 'manifest.json').parent;
+      await _link(
+        '/J',
+        linked.path,
+        published(_a, 'manifest.json').parent.path,
+      );
+      addTearDown(linked.deleteSync);
+      final invalid = published(corrupt, 'manifest.json')..parent.createSync();
+      invalid.writeAsStringSync('{');
+      published(
+        corrupt,
+        'operation.json',
+      ).writeAsStringSync('{"operationId":"$strayOperation"}');
+      published('unidentified', 'manifest.json').parent.createSync();
+      final report = await store.reconcile();
+      expect(
+        report.publishedOrphans,
+        unorderedEquals([
+          (name: _a, operationId: _operation),
+          (name: _b, operationId: null),
+          (name: corrupt, operationId: null),
+          (name: 'unidentified', operationId: null),
+        ]),
+      );
+      expect(invalid.readAsStringSync(), '{');
+    },
+  );
+
+  test(
+    'leaves same-size edits to explicit verification and original reads',
+    () async {
+      publish(_a);
+      published(_a, '0000.bin').writeAsStringSync('change');
+      final report = await store.reconcile(registered: {_a: _operation});
+      expect(report.publishedOrphans, isEmpty);
+      expect(report.unavailableRegistered, isEmpty);
+      expect(() => store.verifyMember(_a, 0), _unavailable);
+      expect(() => store.readOriginal(_a, 0), _unavailable);
+    },
+  );
 }
 
 Future<void> _link(String flag, String path, String target) async {

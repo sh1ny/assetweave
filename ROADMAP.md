@@ -536,7 +536,7 @@ rows, apart from the open questions in Appendix D.
 | CS-10 | Verifying a member checks a regular file, a single link, the exact size, and a streamed SHA-256. | `:224-247` | M3 |
 | CS-11 | Symlinks, junctions, and hard links in the content store make the content unavailable, never followed. | `:21-37` | M3 |
 | CS-12 | Reconciliation is a read-only walk. It reports incomplete staging (leftover reservations included), published orphans (non-UUID names included, and corrupt ones with no operation id), and unavailable registered content. It never repairs anything. | `reconcile.ts` | M3 |
-| CS-13 | At startup, reconciliation runs and reports non-zero counts in the app (a visible notice) and on stderr (MCP). | `capture.service.ts:60-67` | M3 |
+| CS-13 | Windows MCP startup runs reconciliation and reports non-zero counts on stderr without paths or IDs. The desktop startup notice ships with the capture UI. | `capture.service.ts:60-67` | M3 |
 | CS-14 | Every read of original bytes re-verifies the byte count and SHA-256 before returning them. | `client.ts:190-210` | M3 |
 | CS-15 | *changed (ADR-011):* the fingerprint is SHA-256 of an RFC 8785 canonical JSON descriptor that excludes `artifactId` and `fingerprint`. | `content-store.ts:47-83` | M3 |
 | CS-16 | Exports never feed back into the store. Files in game projects are derived copies. | new | M4 |

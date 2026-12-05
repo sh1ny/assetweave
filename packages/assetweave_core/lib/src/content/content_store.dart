@@ -10,6 +10,7 @@ import '../errors.dart';
 import '../windows_library_probe.dart';
 import 'canonical_json.dart';
 import 'content_manifest.dart';
+import 'content_recovery.dart';
 import 'windows_content_fs.dart';
 
 export 'content_manifest.dart' show ContentManifest, ContentMember;
@@ -183,6 +184,90 @@ final class ContentStore {
     return _readMember(directory, member, keepBytes: true)!;
   });
 
+  /// Report without repairing. Capture owns registration and must supply a
+  /// catalog snapshot here only after publishing and flushing its members.
+  Future<ContentRecovery> reconcile({
+    Map<String, String> registered = const {},
+  }) async {
+    try {
+      _checkLibrary();
+      final staging = p.join(_library, 'staging');
+      final artwork = p.join(_library, 'artwork');
+      final incomplete = <ContentRecoveryEntry>[];
+      final orphans = <ContentRecoveryEntry>[];
+      final unavailable = <ContentRecoveryEntry>[];
+      if (windowsContentDirectoryExists(staging)) {
+        await for (final entry in Directory(staging).list(followLinks: false)) {
+          if (entry is! Directory && entry is! Link) continue;
+          final name = p.basename(entry.path);
+          incomplete.add((
+            name: name,
+            operationId: isContentId(name)
+                ? _inspect(() => _stagedOperation(entry.path, name))
+                : null,
+          ));
+        }
+      }
+      final hasArtwork = windowsContentDirectoryExists(artwork);
+      if (hasArtwork) {
+        await for (final entry in Directory(artwork).list(followLinks: false)) {
+          final name = p.basename(entry.path);
+          if (name.startsWith(_reservationPrefix) &&
+              isContentId(name.substring(_reservationPrefix.length))) {
+            incomplete.add((name: name, operationId: null));
+          } else if ((entry is Directory || entry is Link) &&
+              !registered.containsKey(name)) {
+            orphans.add((
+              name: name,
+              operationId: isContentId(name)
+                  ? _inspect(
+                      () => _manifestAt(
+                        _plainDirectory(entry.path),
+                        name,
+                      ).operationId,
+                    )
+                  : null,
+            ));
+          }
+        }
+      }
+      for (final MapEntry(key: id, value: operation) in registered.entries) {
+        if (!hasArtwork ||
+            _inspect(() => _checkRegistered(artwork, id, operation)) != true) {
+          unavailable.add((name: id, operationId: operation));
+        }
+      }
+      return ContentRecovery(
+        incompleteStaging: incomplete,
+        publishedOrphans: orphans,
+        unavailableRegistered: unavailable,
+      );
+    } on FileSystemException {
+      throw _contentUnavailable;
+    } on FormatException {
+      throw _contentUnavailable;
+    }
+  }
+
+  String _stagedOperation(String directory, String id) {
+    _plainDirectory(directory);
+    final marker = p.join(directory, _markerName);
+    return windowsEntryAttributes(marker) == null
+        ? _manifestAt(directory, id).operationId
+        : _readMarker(marker);
+  }
+
+  bool _checkRegistered(String artwork, String id, String operation) {
+    _requireId(id);
+    final directory = _plainDirectory(p.join(artwork, id));
+    final manifest = _manifestAt(directory, id);
+    if (manifest.operationId != operation) return false;
+    for (final member in manifest.members) {
+      _checkMember(directory, member);
+    }
+    return true;
+  }
+
   ContentMember _memberAt(String directory, String id, int ordinal) {
     final manifest = _manifestAt(directory, id);
     if (ordinal < 0 || ordinal >= manifest.members.length) {
@@ -197,18 +282,22 @@ final class ContentStore {
   }
 
   String _root(String name, {bool create = false}) {
-    if (!Platform.isWindows) {
-      throw const AssetWeaveError.unavailable(
-        'The content store requires Windows.',
-      );
-    }
-    _plainDirectory(_library);
+    _checkLibrary();
     final path = p.join(_library, name);
     if (create) {
       createContentDirectory(path, exclusive: false);
       return path;
     }
     return _plainDirectory(path);
+  }
+
+  void _checkLibrary() {
+    if (!Platform.isWindows) {
+      throw const AssetWeaveError.unavailable(
+        'The content store requires Windows.',
+      );
+    }
+    _plainDirectory(_library);
   }
 
   String _stageDirectory(ContentStage stage) {
@@ -223,6 +312,16 @@ final class ContentStore {
     return _plainDirectory(
       p.join(artwork, '$_reservationPrefix${reservation.artifactId}'),
     );
+  }
+}
+
+T? _inspect<T>(T Function() run) {
+  try {
+    return run();
+  } on FileSystemException {
+    return null;
+  } on FormatException {
+    return null;
   }
 }
 

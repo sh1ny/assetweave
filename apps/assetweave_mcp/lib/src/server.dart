@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:assetweave_core/assetweave_core.dart';
 
 typedef OpenedLibrary = ({AssetWeave core, String? warning});
@@ -32,9 +34,36 @@ Future<void> serveMcp(
     }
 
     if (warning != null) diagnostic(warning);
+    if (library case final opened? when Platform.isWindows) {
+      await _reportContent(opened, diagnostic);
+    }
     diagnostic('AssetWeave MCP ready on stdio.');
     await serve(core);
   } finally {
     library?.close();
+  }
+}
+
+Future<void> _reportContent(
+  AssetWeave core,
+  void Function(String) diagnostic,
+) async {
+  final ContentRecovery report;
+  try {
+    report = await core.reconcileContent();
+  } on AssetWeaveError {
+    diagnostic('AssetWeave content reconciliation could not complete.');
+    return;
+  }
+  final counts = [
+    if (report.incompleteStaging.isNotEmpty)
+      'incomplete staging: ${report.incompleteStaging.length}',
+    if (report.publishedOrphans.isNotEmpty)
+      'published orphans: ${report.publishedOrphans.length}',
+    if (report.unavailableRegistered.isNotEmpty)
+      'unavailable registered: ${report.unavailableRegistered.length}',
+  ];
+  if (counts.isNotEmpty) {
+    diagnostic('AssetWeave content reconciliation: ${counts.join('; ')}.');
   }
 }

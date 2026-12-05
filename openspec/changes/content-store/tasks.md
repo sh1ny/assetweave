@@ -12,7 +12,7 @@
 | Publish without replacing artwork | Publish and reopen without a source | `packages/assetweave_core/test/content_store_test.dart` | publishes and reads exact bytes after reopening without the source | green |
 | Publish without replacing artwork | Reservation or destination already exists | `packages/assetweave_core/test/content_store_test.dart` | one contender reserves and no contender replaces a destination | green |
 | Publish without replacing artwork | Reject invalid staged members before publication | `packages/assetweave_core/test/content_store_test.dart` | refuses unpublishable stages before removing the marker | green |
-| Publish without replacing artwork | Interrupted after marker removal | `packages/assetweave_core/test/content_store_test.dart` | reads the operation ID of an interrupted markerless stage | red |
+| Publish without replacing artwork | Interrupted after marker removal | `packages/assetweave_core/test/content_store_test.dart` | reads the operation ID of an interrupted markerless stage | green |
 | Publish without replacing artwork | Explicitly retry a failed rename | `packages/assetweave_core/test/content_store_test.dart` | revalidates the markerless stage on explicit retry | green |
 | Publish without replacing artwork | Parent flush fails after rename | `packages/assetweave_core/test/content_store_test.dart` | retains moved content and reservation on parent flush failure | green |
 | Validate versioned manifests on read | Canonical fingerprint is stable | `packages/assetweave_core/test/content_store_test.dart` | accepts equivalent manifests with a JCS fixture fingerprint | green |
@@ -20,14 +20,14 @@
 | Validate versioned manifests on read | Refuse malformed or changed descriptors | `packages/assetweave_core/test/content_store_test.dart` | refuses oversized, malformed or changed manifests | green |
 | Verify bytes before returning an original | Read a preserved original repeatedly | `packages/assetweave_core/test/content_store_test.dart` | publishes and reads exact bytes after reopening without the source | green |
 | Verify bytes before returning an original | Reject links and corruption without returning bytes | `packages/assetweave_core/test/content_store_test.dart` | refuses linked, absent and corrupted originals | green |
-| Reconcile without repairing | Report a mix of healthy and unavailable content | `packages/assetweave_core/test/content_store_test.dart` | reconciles the supplied registration set without writing | red |
-| Reconcile without repairing | An orphan and its leftover reservation | `packages/assetweave_core/test/content_store_test.dart` | reports a moved orphan and its leftover reservation in separate categories | red |
-| Reconcile without repairing | Keep names for unreadable or unknown entries | `packages/assetweave_core/test/content_store_test.dart` | keeps unknown artwork names without trusting links or stray markers | red |
-| Reconcile without repairing | A same-size edit needs a digest check | `packages/assetweave_core/test/content_store_test.dart` | leaves same-size edits to explicit verification and original reads | red |
-| Report content reconciliation on startup | Report preserved evidence before serving | `apps/assetweave_mcp/test/stdio_test.dart` | reports content counts before ready without paths or IDs | red |
-| Report content reconciliation on startup | Clean or refused library | `apps/assetweave_mcp/test/stdio_test.dart` | omits content counts for a clean or refused library | red |
-| Report content reconciliation on startup | The library opens but the scan fails | `apps/assetweave_mcp/test/stdio_test.dart` | keeps catalog tools available after a failed startup scan | red |
-| Report content reconciliation on startup | Start on non-Windows | `apps/assetweave_mcp/test/stdio_test.dart` | omits content counts for a clean or refused library | red |
+| Reconcile without repairing | Report a mix of healthy and unavailable content | `packages/assetweave_core/test/content_store_test.dart` | reconciles the supplied registration set without writing | green |
+| Reconcile without repairing | An orphan and its leftover reservation | `packages/assetweave_core/test/content_store_test.dart` | reports a moved orphan and its leftover reservation in separate categories | green |
+| Reconcile without repairing | Keep names for unreadable or unknown entries | `packages/assetweave_core/test/content_store_test.dart` | keeps unknown artwork names without trusting links or stray markers | green |
+| Reconcile without repairing | A same-size edit needs a digest check | `packages/assetweave_core/test/content_store_test.dart` | leaves same-size edits to explicit verification and original reads | green |
+| Report content reconciliation on startup | Report preserved evidence before serving | `apps/assetweave_mcp/test/stdio_test.dart` | reports content counts before ready without paths or IDs | green |
+| Report content reconciliation on startup | Clean or refused library | `apps/assetweave_mcp/test/stdio_test.dart` | omits content counts for a clean or refused library | green |
+| Report content reconciliation on startup | The library opens but the scan fails | `apps/assetweave_mcp/test/stdio_test.dart` | keeps catalog tools available after a failed startup scan | green |
+| Report content reconciliation on startup | Start on non-Windows | `apps/assetweave_mcp/test/stdio_test.dart` | omits content counts for a clean or refused library (WSL Ubuntu) | green |
 
 ## 1. Guard Windows library paths
 
@@ -43,9 +43,9 @@
 
 ## 3. Reconcile and report on MCP startup
 
-- [ ] 3.1 Add reconciliation and MCP startup tests first and run their selected cases before the implementation.
-- [ ] 3.2 Implement read-only reconciliation and the registration handoff (C1, C5). Expose the report through core and record desktop-notice ownership (C4). Run `content_store_test.dart` and mark the reconciliation rows and interrupted markerless stage row green.
-- [ ] 3.3 Add Windows-only path-free MCP startup counts and scan-failure diagnostics. Keep the desktop notice with capture and align DESIGN startup and ROADMAP CS-13 wording. Run `stdio_test.dart` and `console_test.dart`; mark startup rows green and record any platform case that cannot execute locally.
+- [x] 3.1 Add reconciliation and MCP startup tests first and run their selected cases before the implementation.
+- [x] 3.2 Implement read-only reconciliation and the registration handoff (C1, C5). Expose the report through core and record desktop-notice ownership (C4). Run `content_store_test.dart` and mark the reconciliation rows and interrupted markerless stage row green.
+- [x] 3.3 Add Windows-only path-free MCP startup counts and scan-failure diagnostics. Keep the desktop notice with capture and align DESIGN startup and ROADMAP CS-13 wording. Run `stdio_test.dart` and `console_test.dart`; mark startup rows green and record any platform case that cannot execute locally.
 
 ## 4. Check the integrated change
 
