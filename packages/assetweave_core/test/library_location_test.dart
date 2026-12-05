@@ -151,6 +151,25 @@ void main() {
     expect(Directory(p.join(target.path, 'library')).existsSync(), isFalse);
   });
 
+  test('distinguishes a missing sync root from a dangling junction', () async {
+    final root = await Directory.systemTemp.createTemp('assetweave-synced-');
+    addTearDown(() => root.delete(recursive: true));
+    final target = await Directory(p.join(root.path, 'synced')).create();
+    final junction = await _junction(root, target);
+    final offline = await target.rename(p.join(root.path, 'offline'));
+    addTearDown(() => offline.rename(target.path));
+
+    final library = p.join(root.path, 'library');
+    String? warningFor(String synced) => _check(
+      library,
+      const Win32LocationProbe(),
+      environment: {'OneDrive': synced},
+    ).warning;
+    expect(warningFor(target.path), isNull);
+    expect(warningFor(junction.path), isNotNull);
+    expect(Directory(library).existsSync(), isFalse);
+  });
+
   test('refuses a forbidden directory after normalizing dot segments', () {
     final probe = _Probe()..resolved[r'C:\local\synced'] = r'C:\local\synced';
     expect(

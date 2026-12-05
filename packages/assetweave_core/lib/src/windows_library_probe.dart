@@ -42,13 +42,24 @@ final class Win32LocationProbe implements WindowsLocationProbe {
 
   @override
   String? resolveDirectory(String path) {
-    // Let Dart's native directory check distinguish absent from inaccessible
-    // without depending on GetLastError across two separate FFI calls.
-    final directory = Directory(path);
-    if (directory.existsSync()) return directory.resolveSymbolicLinksSync();
-    switch (FileSystemEntity.typeSync(path, followLinks: false)) {
-      case FileSystemEntityType.notFound:
+    // Dart captures the Windows error inside the native call. typeSync alone
+    // cannot tell an absent path from an inaccessible one.
+    final String canonical;
+    try {
+      canonical = Directory(path).resolveSymbolicLinksSync();
+    } on FileSystemException catch (error) {
+      final code = error.osError?.errorCode;
+      if ((code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND) &&
+          FileSystemEntity.typeSync(path, followLinks: false) ==
+              FileSystemEntityType.notFound) {
         return null;
+      }
+      rethrow;
+    }
+
+    switch (FileSystemEntity.typeSync(canonical, followLinks: false)) {
+      case FileSystemEntityType.directory:
+        return canonical;
       case FileSystemEntityType.file:
         throw LocationIsFile(path);
       default:
