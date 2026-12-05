@@ -49,7 +49,7 @@
 
 ## 4. Check the integrated change
 
-- [ ] 4.1 Run strict OpenSpec validation, format and analyzer checks for changed Dart files, the targeted core library and content tests, and MCP startup/stdio coverage. Confirm no schema migration or UI changes were needed.
+- [x] 4.1 Run strict OpenSpec validation, format and analyzer checks for changed Dart files, the targeted core library and content tests, and MCP startup/stdio coverage. Confirm no schema migration or UI changes were needed.
 
 ## Workflow follow-up
 
