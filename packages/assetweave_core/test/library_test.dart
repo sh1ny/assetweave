@@ -54,6 +54,41 @@ void main() {
     expect(Directory(missingParent).existsSync(), isFalse);
   });
 
+  test('opens a canonical fixed-drive location', () async {
+    final canonicalRoot = root.resolveSymbolicLinksSync();
+    final requested = '${root.path}${p.separator}.${p.separator}library';
+    final library = await Library.open(requested);
+    addTearDown(library.close);
+    expect(library.location.path, p.join(canonicalRoot, 'library'));
+    expect(catalog.existsSync(), isTrue);
+  }, skip: !Platform.isWindows);
+
+  test('refuses files as a parent or target', () async {
+    final existing = File(libraryPath)..writeAsStringSync('keep');
+    await expectLater(
+      Library.open(libraryPath),
+      throwsA(
+        unavailable.having(
+          (error) => error.message,
+          'message',
+          'The library folder path points to a file.',
+        ),
+      ),
+    );
+    await expectLater(
+      Library.open(p.join(libraryPath, 'library')),
+      throwsA(
+        unavailable.having(
+          (error) => error.message,
+          'message',
+          'The library folder must have an existing, readable parent.',
+        ),
+      ),
+    );
+    expect(existing.readAsStringSync(), 'keep');
+    expect(root.listSync(), hasLength(1));
+  }, skip: !Platform.isWindows);
+
   test('refuses an unsupported SQLite build before creating files', () async {
     for (final missing in ['ENABLE_FTS5', 'DQS=0']) {
       await expectLater(

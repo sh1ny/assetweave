@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:assetweave_core/assetweave_core.dart';
+import 'package:assetweave_mcp/src/server.dart';
 import 'package:assetweave_mcp/src/self_test.dart';
 import 'package:assetweave_mcp/src/transport.dart';
 
@@ -28,7 +29,11 @@ Future<void> main(List<String> arguments) async {
       await runSelfTest();
       stderr.writeln('ok');
     } else {
-      await _serve(options.libraryPath);
+      await serveMcp(
+        options.libraryPath,
+        diagnostic: stderr.writeln,
+        serve: serveStdio,
+      );
     }
   } catch (_) {
     stderr.writeln(
@@ -37,29 +42,6 @@ Future<void> main(List<String> arguments) async {
           : 'AssetWeave MCP stopped unexpectedly.',
     );
     exitCode = 1;
-  }
-}
-
-Future<void> _serve(String? explicitPath) async {
-  AssetWeave? library;
-  late final AssetWeave Function() core;
-  try {
-    final opened = await AssetWeave.open(
-      LibraryRef.resolve(explicitPath: explicitPath),
-      channel: Channel.agent,
-    );
-    library = opened;
-    core = () => opened;
-  } on AssetWeaveError catch (error) {
-    stderr.writeln('AssetWeave MCP could not open the library.');
-    core = () => throw error;
-  }
-
-  try {
-    stderr.writeln('AssetWeave MCP ready on stdio.');
-    await serveStdio(core);
-  } finally {
-    library?.close();
   }
 }
 

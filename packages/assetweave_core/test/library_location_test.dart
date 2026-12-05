@@ -1,0 +1,302 @@
+@TestOn('windows')
+library;
+
+import 'dart:io';
+
+import 'package:assetweave_core/assetweave_core.dart';
+import 'package:assetweave_core/src/library_security.dart';
+import 'package:assetweave_core/src/windows_library_probe.dart';
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+
+const _path = r'C:\local\library';
+const _runner = r'C:\flutter\flutter_tester.exe';
+
+Matcher _refusal(String reason) => isA<AssetWeaveError>()
+    .having(
+      (error) => error.code,
+      'code',
+      AssetWeaveErrorCode.serviceUnavailable,
+    )
+    .having((error) => error.message, 'message', reason);
+
+const _fixedDrive = 'Choose a library folder on a fixed local drive.';
+const _root = 'A drive root cannot be used as the library folder.';
+const _parent = 'The library folder must have an existing, readable parent.';
+const _synced =
+    'Choose a library folder outside OneDrive and other synced folders.';
+const _install =
+    'Choose a library folder outside the AssetWeave install folder.';
+const _unresolved =
+    'The library folder could not be resolved to a local drive path.';
+
+LibraryLocation _check(
+  String path,
+  WindowsLocationProbe probe, {
+  String executable = _runner,
+  Map<String, String> environment = const {},
+}) => LibrarySecurity.checkWindows(
+  path,
+  probe: probe,
+  executable: executable,
+  environment: environment,
+);
+
+void main() {
+  test('refuses unsafe volume paths', () {
+    final probe = _Probe();
+    for (final (path, reason) in [
+      (r'C:\', _root),
+      (r'C:\local\..', _root),
+      (r'\\host\share\secret', _fixedDrive),
+      (r'\\?\UNC\host\share', _fixedDrive),
+      (r'\\.\C:\local\secret', _fixedDrive),
+      (r'D:\local\secret', _fixedDrive),
+      (r'N:\local\secret', _fixedDrive),
+    ]) {
+      expect(
+        () => _check(path, probe),
+        throwsA(_refusal(reason)),
+        reason: path,
+      );
+    }
+    expect(probe.opened, isEmpty);
+    probe.resolved[r'C:\local\mounted'] = r'C:\local\mounted';
+    probe.volumes[r'C:\local\mounted'] = 'C:\\local\\mounted\\';
+    probe.fixed.add('C:\\local\\mounted\\');
+    expect(() => _check(r'C:\local\mounted', probe), throwsA(_refusal(_root)));
+    probe.resolved[_path] = _path;
+    probe.volumes[_path] = 'D:\\';
+    expect(() => _check(_path, probe), throwsA(_refusal(_fixedDrive)));
+  });
+
+  test('refuses an unreadable parent', () {
+    final probe = _Probe()..unreadable.add(r'C:\local');
+    expect(() => _check(_path, probe), throwsA(_refusal(_parent)));
+  });
+
+  test('refuses a parent that redirects onto a non-fixed drive', () {
+    final probe = _Probe()..resolved[r'C:\local'] = r'N:\local';
+    expect(() => _check(_path, probe), throwsA(_refusal(_fixedDrive)));
+    expect(probe.opened, [r'C:\local']);
+  });
+
+  test('protects the extracted root from both executables', () {
+    final probe = _Probe()
+      ..resolved[r'C:\local\AssetWeave'] = r'C:\local\AssetWeave';
+    for (final executable in [
+      r'C:\local\AssetWeave\AssetWeave.exe',
+      r'C:\local\AssetWeave\MCP\BIN\assetweave-mcp.exe',
+    ]) {
+      expect(
+        () => _check(r'c:\LOCAL\ASSETWEAVE', probe, executable: executable),
+        throwsA(_refusal(_install)),
+      );
+      expect(
+        () => _check(
+          r'C:\local\AssetWeave\library',
+          probe,
+          executable: executable,
+        ),
+        throwsA(_refusal(_install)),
+      );
+      final sibling = _check(
+        r'C:\local\AssetWeave backup',
+        probe,
+        executable: executable,
+      );
+      expect(sibling.path, r'C:\local\AssetWeave backup');
+    }
+    probe.resolved[r'C:\local\bin'] = r'C:\local\bin';
+    expect(
+      _check(_path, probe, executable: r'C:\local\bin\assetweave-mcp.exe').path,
+      _path,
+    );
+  });
+
+  test(
+    'refuses a library reached through a junction into the install root',
+    () async {
+      final root = await Directory.systemTemp.createTemp('assetweave-install-');
+      addTearDown(() => root.delete(recursive: true));
+      final install = await Directory(p.join(root.path, 'install')).create();
+      final alias = await _junction(root, install, name: 'install-alias');
+      final otherAlias = await _junction(root, install, name: 'library-alias');
+      final library = p.join(otherAlias.path, 'library');
+      expect(
+        () => _check(
+          library,
+          const Win32LocationProbe(),
+          executable: p.join(alias.path, 'AssetWeave.exe'),
+        ),
+        throwsA(_refusal(_install)),
+      );
+      expect(Directory(library).existsSync(), isFalse);
+    },
+  );
+
+  test('refuses a junction into a synced directory', () async {
+    final root = await Directory.systemTemp.createTemp('assetweave-junction-');
+    addTearDown(() => root.delete(recursive: true));
+    final target = await Directory(p.join(root.path, 'synced')).create();
+    final junction = await _junction(root, target);
+    expect(
+      () => _check(
+        p.join(junction.path, 'library'),
+        const Win32LocationProbe(),
+        environment: {'OneDrive': target.path},
+      ),
+      throwsA(_refusal(_synced)),
+    );
+    expect(Directory(p.join(target.path, 'library')).existsSync(), isFalse);
+  });
+
+  test('distinguishes a missing sync root from a dangling junction', () async {
+    final root = await Directory.systemTemp.createTemp('assetweave-synced-');
+    addTearDown(() => root.delete(recursive: true));
+    final target = await Directory(p.join(root.path, 'synced')).create();
+    final junction = await _junction(root, target);
+    final offline = await target.rename(p.join(root.path, 'offline'));
+    addTearDown(() => offline.rename(target.path));
+
+    final library = p.join(root.path, 'library');
+    String? warningFor(String synced) => _check(
+      library,
+      const Win32LocationProbe(),
+      environment: {'OneDrive': synced},
+    ).warning;
+    expect(warningFor(target.path), isNull);
+    expect(warningFor(junction.path), isNotNull);
+    expect(Directory(library).existsSync(), isFalse);
+  });
+
+  test('refuses a forbidden directory after normalizing dot segments', () {
+    final probe = _Probe()..resolved[r'C:\local\synced'] = r'C:\local\synced';
+    expect(
+      () => _check(
+        r'C:\local\other\..\synced\library',
+        probe,
+        environment: const {'OneDrive': r'C:\local\synced'},
+      ),
+      throwsA(_refusal(_synced)),
+    );
+  });
+
+  test('refuses a location without a canonical drive letter', () {
+    final probe = _Probe()..resolved[r'C:\local'] = r'\\?\Volume{volume}\local';
+    expect(() => _check(_path, probe), throwsA(_refusal(_unresolved)));
+  });
+
+  test('refuses known sync roots even after a partial read', () {
+    for (final variable in [
+      'OneDrive',
+      'OneDriveConsumer',
+      'OneDriveCommercial',
+    ]) {
+      final probe = _Probe()..registryComplete = false;
+      expect(
+        () =>
+            _check(_path, probe, environment: {variable: r'c:\LOCAL\LIBRARY'}),
+        throwsA(_refusal(_synced)),
+      );
+    }
+    final probe = _Probe()
+      ..registryComplete = false
+      ..roots.add(r'C:\LOCAL\LIBRARY');
+    expect(() => _check(_path, probe), throwsA(_refusal(_synced)));
+    expect(
+      _check(r'C:\local\library-copy', probe).path,
+      r'C:\local\library-copy',
+    );
+    probe.roots.add(r'C:\local\SÝNC');
+    probe.resolved[r'C:\local\sýnc'] = r'C:\local\sýnc';
+    expect(
+      () => _check(r'C:\local\sýnc\library', probe),
+      throwsA(_refusal(_synced)),
+    );
+  });
+
+  test('warns when discovery is incomplete', () {
+    final location = _check(_path, _Probe()..registryComplete = false);
+    expect(location.path, _path);
+    expect(location.warning, 'AssetWeave could not check all synced folders.');
+  });
+
+  test(
+    'does not resolve remote roots and warns for unreadable local roots',
+    () {
+      final probe = _Probe()
+        ..roots.addAll([r'N:\synced', r'\\host\share\synced']);
+      expect(_check(_path, probe).warning, isNull);
+      expect(probe.opened, everyElement(startsWith(r'C:\')));
+      const root = r'C:\synced';
+      probe.roots.add(root);
+      probe.unreadable.add(root);
+      expect(_check(_path, probe).warning, isNotNull);
+      expect(() => _check(root, probe), throwsA(isA<AssetWeaveError>()));
+    },
+  );
+
+  test('allows a valid folder after empty registry discovery', () {
+    final location = _check(_path, _Probe());
+    expect(location.path, _path);
+    expect(location.warning, isNull);
+  });
+}
+
+Future<Directory> _junction(
+  Directory root,
+  Directory target, {
+  String name = 'alias',
+}) async {
+  final junction = Directory(p.join(root.path, name));
+  final created = await Process.run('cmd.exe', [
+    '/d',
+    '/c',
+    'mklink',
+    '/J',
+    junction.path,
+    target.path,
+  ]);
+  expect(created.exitCode, 0, reason: '${created.stderr}');
+  addTearDown(junction.delete);
+  return junction;
+}
+
+final class _Probe implements WindowsLocationProbe {
+  final fixed = {'C:\\'};
+  final resolved = <String, String>{'C:\\': 'C:\\', r'C:\local': r'C:\local'};
+  final volumes = <String, String>{};
+  final unreadable = <String>{};
+  final opened = <String>[];
+  final roots = <String>[];
+  bool registryComplete = true;
+
+  @override
+  bool isFixed(String root) =>
+      fixed.contains(root.toUpperCase()) || fixed.contains(root);
+
+  @override
+  String? volumeRoot(String path) =>
+      volumes[path] ?? p.windows.rootPrefix(path);
+
+  @override
+  String? resolveDirectory(String path) {
+    opened.add(path);
+    if (unreadable.contains(path)) {
+      throw FileSystemException('Access denied', path);
+    }
+    for (final entry in resolved.entries) {
+      if (entry.key.toLowerCase() == path.toLowerCase()) return entry.value;
+    }
+    return null;
+  }
+
+  @override
+  bool visitSyncRoots(void Function(String root) visit) {
+    for (final root in roots) {
+      visit(root);
+    }
+    return registryComplete;
+  }
+}

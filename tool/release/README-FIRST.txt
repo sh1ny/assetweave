@@ -14,6 +14,16 @@ configured an MCP client, update its executable path to
 mcp\bin\assetweave-mcp.exe in the new folder. Keep mcp\bin and mcp\lib
 together.
 
+If AssetWeave refuses a library folder
+
+Use a folder on a fixed local drive, outside the extracted ZIP, OneDrive,
+and other synced folders. The parent folder must already exist.
+
+To move an existing library, close AssetWeave and stop the agents using
+it before moving the folder. Set ASSETWEAVE_DATA_DIR to the new absolute
+path before restarting AssetWeave or your agent client. If the MCP config
+sets --library, update that path too; it takes precedence.
+
 If Windows warns about the download
 
 This ZIP is unsigned. Continue only if you downloaded it from a source

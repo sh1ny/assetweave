@@ -8,9 +8,11 @@ environment:
 
 dependencies:
   crypto: 3.0.8
+  ffi: 2.2.0
   path: 1.9.1
   sqlite3: 3.9.2
   uuid: 4.6.0
+  win32: 6.4.0
 
 dev_dependencies:
   test: 1.32.0

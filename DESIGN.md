@@ -507,6 +507,8 @@ alternative, and the cost of reversing it.
   - Keep the reparse-point and hard-link checks on content (§9.4, CS-11):
     each path component under the content store is a non-reparse directory,
     and each member is a regular file with a link count of 1.
+    The at-open reparse check for the library root uses the requested path
+    before the location check resolves it (§9.4).
   - Write no DACL and read no ACL. The default location inherits the ACL of
     `%LOCALAPPDATA%`, which is already private to the user. Drop the
     ancestor walk, the owner check, and the ACE walk (PROF-5..8).
@@ -889,8 +891,8 @@ Portability seams in the core:
 
 - `PlatformPaths` gives the default library location, the bootstrap pointer
   location, and the install directory.
-- `LibrarySecurity` has a Windows implementation. On POSIX it fails closed
-  until its implementation exists (PROF-13).
+- `LibrarySecurity` checks Windows library locations. This change leaves non-Windows
+  opens unchanged; `process-coordination` adds the fail-closed rule there (PROF-13).
 - `FileIdentity` provides the volume and file id, the link count, and the
   reparse checks.
 - `DurableFs` provides exclusive create, fsync of files and directories, and
@@ -960,7 +962,9 @@ inherits the ACL of `%LOCALAPPDATA%`. When the user picks a custom location,
 the wizard says that AssetWeave does not set permissions on it.
 
 **At open:** the library root, `staging/`, and `artwork/` must not be reparse
-points.
+points. Check the requested library root before resolving it to the
+canonical path. Checking only the canonical path can hide a junction
+at the requested root.
 
 **On each content access:**
 
@@ -977,8 +981,8 @@ ported.
 
 ### 9.5 Opening the database (SEC-2, RT-4)
 
-1. Validate the location (§9.3) and check the library root (§9.4) once those
-   checks land. M1 resolves the path without this location policy.
+1. Validate the location (§9.3) before creating the library directory or
+   opening SQLite. M3 adds the requested-root reparse check (§9.4).
 2. If `catalog.sqlite` exists, open it read-only and read `user_version`.
    Refuse an unreadable catalog, a version newer than supported, or version
    zero with any non-SQLite-internal schema object. An empty version-zero
@@ -2065,7 +2069,7 @@ AssetWeave-<ver>-windows-x64/
 
 | Layer | Tool | What |
 |---|---|---|
-| Core unit | `package:test` | each service, using a temp library (security checks stubbed via `LibrarySecurity.testing()` except in security tests) |
+| Core unit | `package:test` | each service, using a temporary local library and the normal location check; policy tests inject Windows probe results into the check itself |
 | Core security | `package:test` on Windows CI | location rules, plus reparse and hard-link checks with real junctions (`mklink /J`) and hard links |
 | Cross-process | `integration_test/` using `Process.start` on the built MCP exe | MCP child ↔ in-test core, both directions; concurrent captures; migrations racing; loser decisions |
 | MCP contract | golden `tools/list` / `resources/templates/list` JSON | names, descriptions, schemas, annotations |

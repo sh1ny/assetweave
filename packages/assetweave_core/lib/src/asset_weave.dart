@@ -1,4 +1,5 @@
 import 'library.dart';
+import 'library_security.dart';
 import 'mutation/mutation.dart';
 import 'pagination.dart';
 import 'projects.dart';
@@ -25,6 +26,8 @@ final class AssetWeave {
 
   final Library _library;
   final ProjectCatalog _projects;
+
+  LibraryLocation get location => _library.location;
 
   int get watermark => protectStorage(() => _library.watermark);
 

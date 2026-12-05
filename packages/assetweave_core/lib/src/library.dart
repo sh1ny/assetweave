@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 
 import 'errors.dart';
+import 'library_security.dart';
 import 'store/migration.dart';
 import 'store/migrations/0001_v1.dart';
 import 'store/transaction.dart';
@@ -108,6 +109,9 @@ final class LibraryRef {
     );
   }
 
+  /// Read-only preview. Opening a library checks the location again.
+  LibraryLocation checkLocation() => LibrarySecurity.check(path);
+
   final String path;
 }
 
@@ -117,21 +121,22 @@ const _invalidPointer = AssetWeaveError.unavailable(
 const _migrations = [schemaV1];
 
 final class Library {
-  Library._(this.database, this._engine, this._catalogPath);
+  Library._(this.database, this.location, this._engine, this._catalogPath);
 
   final Database database;
+  final LibraryLocation location;
   final Sqlite3 _engine;
   final String _catalogPath;
 
-  /// Opens a catalog without M2 location policy or OS file-lock checks.
-  /// Flutter callers must keep this connection and its synchronous SQLite
-  /// operations on a background isolate.
+  /// Opens a catalog after checking its location. Flutter callers must keep
+  /// this connection and its synchronous operations on a background isolate.
   static Future<Library> open(
     String path, {
     Sqlite3 Function()? loadSqlite,
   }) async {
     try {
-      final directory = Directory(LibraryRef(path).path);
+      final location = LibraryRef(path).checkLocation();
+      final directory = Directory(location.path);
       final engine = loadSqlite == null ? sqlite3 : loadSqlite();
       if (engine.version.versionNumber < 3051003) throw _unsupportedEngine;
       _checkCompileOptions(engine);
@@ -166,7 +171,7 @@ final class Library {
       try {
         _configureProbe(db);
         migrateCatalog(db, () => _checkSchema(db, directory.path), _migrations);
-        return Library._(db, engine, catalog.path);
+        return Library._(db, location, engine, catalog.path);
       } catch (_) {
         db.close();
         rethrow;
