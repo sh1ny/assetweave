@@ -52,101 +52,12 @@ pairing.
 
 ---
 
-## Now: M1 — Walking skeleton
+## Now: M2 and M3
 
-**Outcome.** One thin path through every architectural layer works end to
-end on Windows:
-
-1. An unzipped `AssetWeave.exe` and `assetweave-mcp.exe` share one library
-   (profile) and one SQLite database.
-2. An agent creates a project over stdio MCP.
-3. The open app shows it within two seconds, with no server.
-4. The release zip is built by a script and runs on a clean Windows machine.
-
-M1 is built on Flutter 3.50.1 and Dart 3.14 with `package:material_ui`
-(ADR-022; pins in DESIGN Appendix D). Its cursors are plain keyset cursors
-that survive writes (ADR-024; Appendix D, answer 6).
-
-**Exit criteria**
-
-- (agent) `dart test` in `packages/assetweave_core` passes the foundation tests:
-  - schema v1 bootstrap;
-  - `mutate` with optimistic revision check;
-  - audit row and watermark +1 on success;
-  - full rollback on failure;
-  - stale `expectedRevision` → `CONFLICT` with `current`;
-  - opening a new library folder with no `catalog.sqlite` creates and
-    migrates it (the read-only schema probe is skipped); reopening it runs
-    the probe;
-  - a library with `artwork/` or `staging/` but no `catalog.sqlite` fails
-    closed with `SERVICE_UNAVAILABLE` and creates no database;
-  - cursors (ADR-024, ADR-027): a write between pages does not break paging.
-    On the project list (`lower(name), name, id`), renaming an unread record
-    before the position skips it. Renaming a read record after the position
-    returns it twice. An inserted record after the position appears on a
-    later page. A list ordered by `placed_at` or `captured_at` neither skips
-    nor repeats.
-- (agent) An MCP integration test starts `assetweave-mcp.exe` as a child
-  process. It runs `initialize`, `tools/list`, `catalog_create_project`, and
-  `catalog_projects`. It asserts that stdout carries only JSON-RPC and that
-  the project row exists in the shared database.
-- (agent) A cross-process test:
-  - a core instance in the test process creates a project;
-  - the MCP child reads it;
-  - then the reverse.
-
-  Both directions run with WAL and a busy timeout, and neither process holds a
-  lock that blocks the other.
-- (agent) The app's change watcher sees a write from another process. It
-  detects it through `PRAGMA data_version` plus the watermark and refreshes the
-  project list (widget/integration test).
-- (agent) `tool/release.dart` produces the zip containing:
-  - `AssetWeave.exe`, `flutter_windows.dll`, `sqlite3.dll`, the plugin DLLs,
-    and `data/`;
-  - the app-local VC++ runtime (`msvcp140.dll`, `vcruntime140.dll`,
-    `vcruntime140_1.dll`);
-  - `mcp/bin/assetweave-mcp.exe` and `mcp/lib/sqlite3.dll`, the
-    `dart build cli` bundle layout, kept side by side.
-
-  The CI job unzips it into a fresh directory and runs `assetweave-mcp.exe
-  --self-test`, which exits 0.
-- (user) On a Windows machine without a Dart or Flutter SDK: unzip, run
-  `AssetWeave.exe`, and see the empty project list. Point Claude Code at
-  `assetweave-mcp.exe` and ask it to create a project. The project appears in
-  the app without a restart.
-
-**Changes, in this order**
-
-1. `workspace-skeleton`: set up the pub workspace (`packages/assetweave_core`,
-   `apps/assetweave_app`, `apps/assetweave_mcp`) on the Flutter 3.50.1 line,
-   lints, the `tool/` scripts, and Windows CI on GitHub Actions.
-2. `core-storage-foundation`:
-   - library resolution (the location checks come in M2);
-   - SQLite open (WAL, FK, `synchronous=FULL`, busy timeout);
-   - the schema-v1 migration runner;
-   - `mutate`, the audit log, the watermark, and the error envelope;
-   - projects only.
-3. `mcp-stdio-skeleton`:
-   - the stdio MCP server named `assetweave`, logging to stderr only;
-   - the `{data}` / `{error}` envelopes;
-   - the tools `catalog_projects`, `catalog_project`, `catalog_create_project`;
-   - a `--self-test` flag.
-4. `app-shell-skeleton`:
-   - the Flutter Windows app with the three-pane workbench frame and only the
-     breakpoints the shell needs;
-   - the project list;
-   - the cross-process change watcher.
-5. `release-zip`:
-   - a script that builds and assembles the zip;
-   - an unzip-and-self-test check in CI on every build (the Windows Sandbox
-     run is a manual check per release);
-   - notes on how to bypass SmartScreen for unsigned builds.
-
----
-
-## Next
-
-Version 1 is M1–M4. M2 and M3 can run side by side once M1 has landed.
+M1 has landed, so M2 and M3 run side by side: M2 is app and file-system
+work, M3 is core domain work. Each milestone's changes are agreed
+separately before its first change starts. Until then, their exit criteria
+and proposed changes are in Appendix A.
 
 **M2 — Game project onboarding.** The first-run wizard does five things:
 
@@ -188,6 +99,12 @@ content come with the content store in M3.
 
 Pieces cut from a sprite sheet outside AssetWeave are captured one by one,
 each with the sheet as its input (ADR-019).
+
+---
+
+## Next
+
+Version 1 is M1–M4. M4 needs M3's catalog and M2's game-project registry.
 
 **M4 — Decisions and Godot export.** This milestone covers:
 
@@ -250,14 +167,47 @@ independent tracks.
 
 ## Done
 
-Nothing yet. Milestones move here once their exit criteria are met.
+**M1 — Walking skeleton (closed 2026-12-05).** An unzipped `AssetWeave.exe`
+and `assetweave-mcp.exe` share one library and one SQLite database. An agent
+creates a project over stdio MCP and the open app shows it without a restart.
+A script builds the release zip, and CI checks it on every build. It shipped
+in five changes:
+
+1. `workspace-skeleton` ([#4](https://github.com/sh1ny/assetweave/pull/4))
+2. `core-storage-foundation` ([#7](https://github.com/sh1ny/assetweave/pull/7))
+3. `mcp-stdio-skeleton` ([#8](https://github.com/sh1ny/assetweave/pull/8))
+4. `app-shell-skeleton` ([#9](https://github.com/sh1ny/assetweave/pull/9))
+5. `release-zip` ([#10](https://github.com/sh1ny/assetweave/pull/10))
+
+The core, MCP, cross-process, and change-watcher tests and the Windows CI job
+cover the (agent) exit criteria. On every build that job unzips the release
+into a fresh folder and runs the app's `--smoke` and the MCP `--self-test`
+with a stripped environment (`PATH` limited to the Windows folders, temporary
+profile folders).
+
+The (user) check passed on 2026-12-05 on the owner's PC (Windows 11 Pro,
+build 26300). It used the `AssetWeave-0.1.0-windows-x64.zip` from the
+[Windows CI run for `933bc65`](https://github.com/sh1ny/assetweave/actions/runs/47441758654)
+(SHA-256 `1fe0cd1617430e77c19b00a7a933c41087ad5f4f5dce0eccb4840e66695bb263`),
+extracted to a path with a space. The app opened with an empty project list
+on a new library in a temporary folder, not the owner's own library. Claude
+Code, registered with the extracted `assetweave-mcp.exe` and `--library`
+pointing at that folder, created "M1 release check" with
+`catalog_create_project`. The project appeared in the open app without a
+restart. The owner chose to skip the Windows Sandbox run and rely on the CI
+check above. The owner's PC has Dart and Flutter SDKs installed, and the CI
+runner has the Visual C++ runtime installed system-wide. So no check has yet
+run the zip on a machine with neither; the Windows Sandbox run in
+[docs/windows-release-check.md](docs/windows-release-check.md) covers that
+for the first release.
 
 ---
 
 ## Appendix A — Milestone detail
 
-The section above follows the Specwright roadmap template: Now in full, Next as
-one paragraph per milestone, Later as one line per item. This appendix carries
+The section above follows the Specwright roadmap template: Now in full once a
+milestone's changes are agreed, Next as one paragraph per milestone, Later as
+one line per item. This appendix carries
 the detail for every milestone, so a change proposal can be written from it
 without re-reading the prototype. Item IDs refer to Appendix B. M5–M9 are
 backlog milestones: their tables list what is left in the backlog after M1–M4
