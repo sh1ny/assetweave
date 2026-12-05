@@ -65,15 +65,25 @@ void main() {
 
   test('refuses files as a parent or target', () async {
     final existing = File(libraryPath)..writeAsStringSync('keep');
-    final message = unavailable.having(
-      (error) => error.message,
-      'message',
-      isNot(contains(libraryPath)),
+    await expectLater(
+      Library.open(libraryPath),
+      throwsA(
+        unavailable.having(
+          (error) => error.message,
+          'message',
+          'The library folder path points to a file.',
+        ),
+      ),
     );
-    await expectLater(Library.open(libraryPath), throwsA(message));
     await expectLater(
       Library.open(p.join(libraryPath, 'library')),
-      throwsA(message),
+      throwsA(
+        unavailable.having(
+          (error) => error.message,
+          'message',
+          'The library folder must have an existing, readable parent.',
+        ),
+      ),
     );
     expect(existing.readAsStringSync(), 'keep');
     expect(root.listSync(), hasLength(1));

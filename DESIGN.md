@@ -891,8 +891,8 @@ Portability seams in the core:
 
 - `PlatformPaths` gives the default library location, the bootstrap pointer
   location, and the install directory.
-- `LibrarySecurity` has a Windows implementation. On POSIX it fails closed
-  until its implementation exists (PROF-13).
+- `LibrarySecurity` checks Windows library locations. This change leaves non-Windows
+  opens unchanged; `process-coordination` adds the fail-closed rule there (PROF-13).
 - `FileIdentity` provides the volume and file id, the link count, and the
   reparse checks.
 - `DurableFs` provides exclusive create, fsync of files and directories, and

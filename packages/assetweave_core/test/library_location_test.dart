@@ -75,6 +75,12 @@ void main() {
     expect(() => _check(_path, probe), throwsA(_refusal(_parent)));
   });
 
+  test('refuses a parent that redirects onto a non-fixed drive', () {
+    final probe = _Probe()..resolved[r'C:\local'] = r'N:\local';
+    expect(() => _check(_path, probe), throwsA(_refusal(_fixedDrive)));
+    expect(probe.opened, [r'C:\local']);
+  });
+
   test('protects the extracted root from both executables', () {
     final probe = _Probe()
       ..resolved[r'C:\local\AssetWeave'] = r'C:\local\AssetWeave';
@@ -108,21 +114,32 @@ void main() {
     );
   });
 
+  test(
+    'refuses a library reached through a junction into the install root',
+    () async {
+      final root = await Directory.systemTemp.createTemp('assetweave-install-');
+      addTearDown(() => root.delete(recursive: true));
+      final install = await Directory(p.join(root.path, 'install')).create();
+      final alias = await _junction(root, install, name: 'install-alias');
+      final otherAlias = await _junction(root, install, name: 'library-alias');
+      final library = p.join(otherAlias.path, 'library');
+      expect(
+        () => _check(
+          library,
+          const Win32LocationProbe(),
+          executable: p.join(alias.path, 'AssetWeave.exe'),
+        ),
+        throwsA(_refusal(_install)),
+      );
+      expect(Directory(library).existsSync(), isFalse);
+    },
+  );
+
   test('refuses a junction into a synced directory', () async {
     final root = await Directory.systemTemp.createTemp('assetweave-junction-');
     addTearDown(() => root.delete(recursive: true));
     final target = await Directory(p.join(root.path, 'synced')).create();
-    final junction = Directory(p.join(root.path, 'alias'));
-    final created = await Process.run('cmd.exe', [
-      '/d',
-      '/c',
-      'mklink',
-      '/J',
-      junction.path,
-      target.path,
-    ]);
-    expect(created.exitCode, 0, reason: '${created.stderr}');
-    addTearDown(junction.delete);
+    final junction = await _junction(root, target);
     expect(
       () => _check(
         p.join(junction.path, 'library'),
@@ -206,6 +223,25 @@ void main() {
     expect(location.path, _path);
     expect(location.warning, isNull);
   });
+}
+
+Future<Directory> _junction(
+  Directory root,
+  Directory target, {
+  String name = 'alias',
+}) async {
+  final junction = Directory(p.join(root.path, name));
+  final created = await Process.run('cmd.exe', [
+    '/d',
+    '/c',
+    'mklink',
+    '/J',
+    junction.path,
+    target.path,
+  ]);
+  expect(created.exitCode, 0, reason: '${created.stderr}');
+  addTearDown(junction.delete);
+  return junction;
 }
 
 final class _Probe implements WindowsLocationProbe {

@@ -17,6 +17,10 @@ abstract interface class WindowsLocationProbe {
   bool visitSyncRoots(void Function(String root) visit);
 }
 
+final class LocationIsFile extends FileSystemException {
+  const LocationIsFile(String path) : super('Not a directory', path);
+}
+
 final class Win32LocationProbe implements WindowsLocationProbe {
   const Win32LocationProbe();
 
@@ -38,17 +42,18 @@ final class Win32LocationProbe implements WindowsLocationProbe {
 
   @override
   String? resolveDirectory(String path) {
-    final attributes = using(
-      (arena) => GetFileAttributes(_extended(path, arena)),
-    );
-    if (attributes.value == _invalidFileAttributes) {
-      if (_missing(attributes.error)) return null;
-      throw FileSystemException('Could not inspect directory', path);
+    // Let Dart's native directory check distinguish absent from inaccessible
+    // without depending on GetLastError across two separate FFI calls.
+    final directory = Directory(path);
+    if (directory.existsSync()) return directory.resolveSymbolicLinksSync();
+    switch (FileSystemEntity.typeSync(path, followLinks: false)) {
+      case FileSystemEntityType.notFound:
+        return null;
+      case FileSystemEntityType.file:
+        throw LocationIsFile(path);
+      default:
+        throw FileSystemException('Could not inspect directory', path);
     }
-    if (attributes.value & FILE_ATTRIBUTE_DIRECTORY == 0) {
-      throw FileSystemException('Not a directory', path);
-    }
-    return Directory(path).resolveSymbolicLinksSync();
   }
 
   @override
@@ -88,9 +93,6 @@ final class Win32LocationProbe implements WindowsLocationProbe {
     }
   });
 }
-
-// GetFileAttributesW returns the unsigned DWORD sentinel on failure.
-const _invalidFileAttributes = 0xffffffff;
 
 const _syncRootManager =
     r'SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\SyncRootManager';

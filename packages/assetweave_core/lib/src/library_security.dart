@@ -61,6 +61,8 @@ abstract final class LibrarySecurity {
     final String? existing;
     try {
       existing = probe.resolveDirectory(withCanonicalParent);
+    } on LocationIsFile {
+      throw _fileTarget;
     } on FileSystemException {
       throw _unresolved;
     }
@@ -190,6 +192,9 @@ const _fixedDrive = AssetWeaveError.unavailable(
 );
 const _unavailableParent = AssetWeaveError.unavailable(
   'The library folder must have an existing, readable parent.',
+);
+const _fileTarget = AssetWeaveError.unavailable(
+  'The library folder path points to a file.',
 );
 const _unresolved = AssetWeaveError.unavailable(
   'The library folder could not be resolved to a local drive path.',
