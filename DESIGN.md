@@ -935,7 +935,8 @@ Portability seams in the core:
   artwork/.reserve-<artifactId>/
   artwork/<artifactId>/{NNNN.bin…, manifest.json}
   locks/{app.lock, migrate.lock, capture-<operationId>.lock}
-  run/requests/<uuid>.json        # second-instance → running app (open/focus)
+  run/app.json                   # foreground target for the app lock holder
+  run/requests/<uuid>.json       # second instance requests focus
   logs/app-<date>.log  logs/mcp-<date>-<pid>.log   # rotated, no secrets
   settings.json                   # UI prefs
 ```
@@ -1033,20 +1034,23 @@ ported.
 ### 9.6 Locks and second instance (PROF-10, 11)
 
 **Locks.**
-- **`app.lock`.** The app takes it with `FileLock.exclusive`, without
-  blocking.
-  - If taking it fails, the app writes `run/requests/<uuid>.json` with
-    `{action: 'focus' | 'open', uri?}` and exits.
-  - The running app watches `run/requests/` (`Directory.watch` plus a
-    1-second rescan), handles each request, then deletes it. It focuses
-    itself with `window_manager`.
-- **`migrate.lock`.** Taken with `blockingExclusive` and a 30 s deadline.
-  Every process that might migrate takes it, then checks `user_version`
-  again.
-- **Lock file contents.** Lock files contain nothing. A lock that cannot be
-  opened, for example because of a permissions problem, fails closed. A lock held by
-  a live process is never broken, which cannot happen anyway because the
-  kernel owns it.
+- **`app.lock`.** A desktop coordination isolate takes it without blocking.
+  The desktop keeps it while the window uses the library, including while
+  the catalog host is unavailable. Try again does not reacquire its own lock.
+  - A launch that confirms an owner publishes `{ \"action\": \"focus\" }` as
+    `run/requests/<uuid>.json` and exits without showing another window.
+    If publication fails, it exits nonzero with a path-free diagnostic.
+  - A contender grants foreground permission only to the live process
+    identified by `run/app.json`. The owner watches the request folder with
+    a one-second rescan, removes a valid request before acting, and restores
+    and focuses its window through `window_manager`.
+- **`migrate.lock`.** Startup readers take a shared guard if it exists. An
+  opener that needs to change the schema waits for the exclusive lock, then
+  checks `user_version` again (§9.5). The lock has a 30 s deadline. Normal
+  operations do not retain it.
+- **Lock file contents.** Lock files are empty and remain in place. A
+  malformed or unreadable lock fails closed. The kernel releases held locks
+  when the process exits.
 
 - **`export-<slotId>.lock`.** Taken with `blockingExclusive` and a 30 s
   deadline by whichever process exports the slot (§20.3). On timeout the

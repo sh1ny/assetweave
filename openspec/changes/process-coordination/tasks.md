@@ -14,22 +14,22 @@
 | Fail closed on unsupported platforms or invalid locks | Refuse unsupported platforms before opening storage | `packages/assetweave_core/test/coordination_test.dart` | A non-Windows open creates nothing | green |
 | Fail closed on unsupported platforms or invalid locks | Refuse malformed migration coordination state | `packages/assetweave_core/test/coordination_test.dart` | An invalid migration lock stops a pending migration | green |
 | Fail closed on unsupported platforms or invalid locks | Refuse malformed migration state on a compatible catalog | `packages/assetweave_core/test/coordination_test.dart` | An invalid migration lock stops a current-schema open | green |
-| Keep one desktop instance per library | Focus the workbench for the same library | `apps/assetweave_app/test/desktop_coordination_test.dart`; packaged Windows verification | Alias launch restores the owned window; Focus contender does not show a window | red |
-| Keep one desktop instance per library | Focus request comes before the first window | `apps/assetweave_app/test/desktop_coordination_test.dart` | Focus delivered before readiness is handled once | red |
-| Keep one desktop instance per library | Focus metadata does not identify a live primary | `packages/assetweave_core/test/desktop_coordination_test.dart` | Stale foreground metadata cannot authorize a grant | red |
-| Keep one desktop instance per library | The existing workbench cannot open its catalog | `apps/assetweave_app/test/desktop_coordination_test.dart` | Catalog failure leaves desktop ownership with the first window | red |
-| Keep one desktop instance per library | Defer a newer desktop launch to the existing owner | `packages/assetweave_core/test/desktop_coordination_test.dart` | The current owner is found before the schema probe | red |
-| Keep one desktop instance per library | Start desktop windows for distinct libraries | `packages/assetweave_core/test/desktop_coordination_test.dart` | Distinct libraries have independent app ownership | red |
-| Keep one desktop instance per library | A previous desktop owner has exited | `packages/assetweave_core/test/desktop_coordination_test.dart` | Normal and forced exit leave a reusable app lock | red |
-| Keep one desktop instance per library | Cannot deliver focus to a confirmed owner | packaged Windows verification | Delivery failure contender does not show a window | red |
-| Keep one desktop instance per library | App lock is unusable without a confirmed owner | `packages/assetweave_core/test/desktop_coordination_test.dart` | Invalid app locks fail before catalog attachment | red |
-| Keep one desktop instance per library | Ignore a malformed focus request | `packages/assetweave_core/test/desktop_coordination_test.dart` | Only a complete supported request can focus | red |
-| Keep one desktop instance per library | A focus request cannot be removed | `packages/assetweave_core/test/desktop_coordination_test.dart` | A failed delete cannot refocus the app | red |
+| Keep one desktop instance per library | Focus the workbench for the same library | `apps/assetweave_app/test/desktop_coordination_test.dart`; packaged Windows verification | Alias launch restores the owned window; Focus contender does not show a window | green |
+| Keep one desktop instance per library | Focus request comes before the first window | `apps/assetweave_app/test/desktop_coordination_test.dart` | Focus delivered before readiness is handled once | green |
+| Keep one desktop instance per library | Focus metadata does not identify a live primary | `packages/assetweave_core/test/desktop_coordination_test.dart` | Stale foreground metadata cannot authorize a grant | green |
+| Keep one desktop instance per library | The existing workbench cannot open its catalog | `apps/assetweave_app/test/desktop_coordination_test.dart` | Catalog failure leaves desktop ownership with the first window | green |
+| Keep one desktop instance per library | Defer a newer desktop launch to the existing owner | `packages/assetweave_core/test/desktop_coordination_test.dart` | The current owner is found before the schema probe | green |
+| Keep one desktop instance per library | Start desktop windows for distinct libraries | `packages/assetweave_core/test/desktop_coordination_test.dart` | Distinct libraries have independent app ownership | green |
+| Keep one desktop instance per library | A previous desktop owner has exited | `packages/assetweave_core/test/coordination_test.dart` | Normal and forced exit leave a reusable app lock | green |
+| Keep one desktop instance per library | Cannot deliver focus to a confirmed owner | packaged Windows verification | Delivery failure contender does not show a window | green |
+| Keep one desktop instance per library | App lock is unusable without a confirmed owner | `packages/assetweave_core/test/desktop_coordination_test.dart` | Invalid app locks fail before catalog attachment | green |
+| Keep one desktop instance per library | Ignore a malformed focus request | `packages/assetweave_core/test/desktop_coordination_test.dart` | Only a complete supported request can focus | green |
+| Keep one desktop instance per library | A focus request cannot be removed | `packages/assetweave_core/test/desktop_coordination_test.dart` | A failed delete cannot refocus the app | green |
 | Receive the core library location result | Refuse a forbidden path on desktop startup | `apps/assetweave_app/test/core_host_test.dart` | reports a forbidden location as unavailable | green |
 | Receive the core library location result | Use the canonical path for desktop startup | `apps/assetweave_app/test/core_host_test.dart` | opens the desktop catalog at the canonical location | green |
-| Receive the core library location result | Retry after an upgrade blocker exits | `apps/assetweave_app/test/desktop_coordination_test.dart` | A refused upgrade can reopen only on Try again | red |
-| Receive the core library location result | Do not substitute an empty catalog | `apps/assetweave_app/test/desktop_coordination_test.dart` | A missing catalog keeps the unavailable alert | red |
-| Receive the core library location result | Repeat an open that fails before ownership | `apps/assetweave_app/test/desktop_coordination_test.dart` | Pre-claim refusals never create ownership | red |
+| Receive the core library location result | Retry after an upgrade blocker exits | `apps/assetweave_app/test/desktop_coordination_test.dart` | A refused upgrade can reopen only on Try again | green |
+| Receive the core library location result | Do not substitute an empty catalog | `apps/assetweave_app/test/desktop_coordination_test.dart` | A missing catalog keeps the unavailable alert | green |
+| Receive the core library location result | Repeat an open that fails before ownership | `apps/assetweave_app/test/desktop_coordination_test.dart` | Pre-claim refusals never create ownership | green |
 | Share the library without desktop ownership | Serve while the desktop owns the library | `apps/assetweave_mcp/test/stdio_test.dart` | Two MCP clients share an owned library | red |
 | Share the library without desktop ownership | An MCP open fails while the app owns the library | `apps/assetweave_mcp/test/stdio_test.dart` | MCP refusal does not touch desktop ownership | red |
 | Handle the core library location result on startup | Discover tools after a Windows location refusal | `apps/assetweave_mcp/test/stdio_test.dart` | serves discovery but refuses a OneDrive library without writing | green |
@@ -47,9 +47,9 @@
 
 ## 2. Keep desktop ownership through catalog failures
 
-- [ ] 2.1 Write failing desktop ownership, activation, refusal, and app retry tests, and put the native contender observer in the packaged verification path. Run targeted tests against the old startup and verify the missing ownership behavior.
-- [ ] 2.2 Implement window-lifetime ownership, targeted focus delivery, and manual startup retry. Put the matching loop and foreground rules in DESIGN §9.1 and §9.6. Verify C2, C3, C9, C14, and C15 in the desktop spec, run the focused core and Flutter tests, and rerun the existing startup, session, workbench, preferences, and desktop smoke callers.
-- [ ] 2.3 Verify A2 with the packaged contender cases and a primary workbench smoke frame. If the contender presents a frame, remove the runner's early show and rerun the native check. Turn the desktop rows green after the relevant checks pass.
+- [x] 2.1 Write failing desktop ownership, activation, refusal, and app retry tests, and put the native contender observer in the packaged verification path. Run targeted tests against the old startup and verify the missing ownership behavior.
+- [x] 2.2 Implement window-lifetime ownership, targeted focus delivery, and manual startup retry. Put the matching loop and foreground rules in DESIGN §9.1 and §9.6. Verify C2, C3, C9, C14, and C15 in the desktop spec, run the focused core and Flutter tests, and rerun the existing startup, session, workbench, preferences, and desktop smoke callers.
+- [x] 2.3 Verify A2 with the packaged contender cases and a primary workbench smoke frame. If the contender presents a frame, remove the runner's early show and rerun the native check. Turn the desktop rows green after the relevant checks pass.
 
 ## 3. Serve discovery during MCP startup
 

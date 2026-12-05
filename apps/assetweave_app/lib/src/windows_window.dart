@@ -10,14 +10,15 @@ import 'package:window_manager/legacy.dart';
 import 'catalog_session.dart';
 
 final class WorkbenchWindow with WindowListener {
-  WorkbenchWindow(this._session);
+  WorkbenchWindow(this._session, [this._releaseOwnership]);
 
   static Future<WorkbenchWindow> configure(
     CatalogSession session, {
     bool closeOnRequest = true,
+    Future<void> Function()? releaseOwnership,
   }) async {
     await windowManager.ensureInitialized();
-    final window = WorkbenchWindow(session);
+    final window = WorkbenchWindow(session, releaseOwnership);
     if (closeOnRequest) windowManager.addListener(window);
     await windowManager.waitUntilReadyToShow(
       const WindowOptions(
@@ -34,9 +35,18 @@ final class WorkbenchWindow with WindowListener {
   }
 
   final CatalogSession _session;
+  final Future<void> Function()? _releaseOwnership;
   bool _closing = false;
 
   void setTitle(String title) => unawaited(windowManager.setTitle(title));
+
+  Future<void> focus() => _closing
+      ? Future<void>.value()
+      : restoreAndFocus(
+          isMinimized: windowManager.isMinimized,
+          restore: windowManager.restore,
+          focus: windowManager.focus,
+        );
 
   @override
   void onWindowMinimize() => _session.setMinimized(true);
@@ -61,7 +71,23 @@ final class WorkbenchWindow with WindowListener {
     } finally {
       windowManager.removeListener(this);
       _session.dispose();
-      await windowManager.destroy();
+      try {
+        // The retiring owner must no longer be visible when its lock is
+        // released and another app can start.
+        await windowManager.hide();
+        await _releaseOwnership?.call();
+      } finally {
+        await windowManager.destroy();
+      }
     }
   }
+}
+
+Future<void> restoreAndFocus({
+  required Future<bool> Function() isMinimized,
+  required Future<void> Function() restore,
+  required Future<void> Function() focus,
+}) async {
+  if (await isMinimized()) await restore();
+  await focus();
 }
