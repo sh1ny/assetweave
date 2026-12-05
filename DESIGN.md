@@ -507,6 +507,8 @@ alternative, and the cost of reversing it.
   - Keep the reparse-point and hard-link checks on content (§9.4, CS-11):
     each path component under the content store is a non-reparse directory,
     and each member is a regular file with a link count of 1.
+    The at-open reparse check for the library root uses the requested path
+    before the location check resolves it (§9.4).
   - Write no DACL and read no ACL. The default location inherits the ACL of
     `%LOCALAPPDATA%`, which is already private to the user. Drop the
     ancestor walk, the owner check, and the ACE walk (PROF-5..8).
@@ -960,7 +962,9 @@ inherits the ACL of `%LOCALAPPDATA%`. When the user picks a custom location,
 the wizard says that AssetWeave does not set permissions on it.
 
 **At open:** the library root, `staging/`, and `artwork/` must not be reparse
-points.
+points. Check the requested library root before resolving it to the
+canonical path. Checking only the canonical path can hide a junction
+at the requested root.
 
 **On each content access:**
 
