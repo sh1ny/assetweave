@@ -238,4 +238,30 @@ void main() {
     );
     expect(await catalog.readAsString(), 'not SQLite');
   }, skip: !Platform.isWindows);
+
+  for (final refused in [false, true]) {
+    test(
+      'Closing while a claim is pending (${refused ? 'refused' : 'granted'})',
+      () async {
+        final directory = await _library();
+        final ref = LibraryRef(directory.path);
+        final catalog = File.fromUri(directory.uri.resolve('catalog.sqlite'));
+        if (refused) await catalog.writeAsString('not SQLite');
+        final actor = await _coordinator(ref);
+        final claim = actor.claim();
+        final close = actor.close();
+        final closed = expectLater(close, completes);
+        final checked = refused
+            ? expectLater(claim, throwsA(isA<AssetWeaveError>()))
+            : expectLater(claim, completion(isA<LibraryRef>()));
+        await (checked, closed).wait;
+        if (!refused) {
+          final next = await _coordinator(ref);
+          expect(await next.claim(), isA<LibraryRef>());
+        }
+      },
+      skip: !Platform.isWindows,
+      timeout: _hangGuard,
+    );
+  }
 }

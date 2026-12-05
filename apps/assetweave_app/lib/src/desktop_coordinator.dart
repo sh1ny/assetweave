@@ -69,8 +69,8 @@ final class DesktopCoordinator {
   final _ready = Completer<void>();
   final _exited = Completer<void>();
   SendPort? _commands;
-  Completer<Object?>? _pending;
-  bool _closing = false;
+  final _pending = <_Command, Completer<Object?>>{};
+  Future<void>? _closing;
 
   void _receive(Object? event) {
     switch (event) {
@@ -78,12 +78,11 @@ final class DesktopCoordinator {
         _commands = commands;
         _ready.complete();
       case _Event.focus:
-        if (!_closing) unawaited(_focus());
+        if (_closing == null) unawaited(_focus());
       case _Event.coordinationFault:
         _onFault();
-      case (final Object? result,):
-        final pending = _pending!;
-        _pending = null;
+      case (final _Command command, final Object? result):
+        final pending = _pending.remove(command)!;
         if (result is Exception) {
           pending.completeError(result);
         } else {
@@ -95,11 +94,12 @@ final class DesktopCoordinator {
         _exited.complete();
         if (!_ready.isCompleted) {
           _ready.completeError(const CoreHostLost());
-        } else if (_pending case final pending?) {
-          _pending = null;
+        }
+        for (final pending in _pending.values) {
           pending.completeError(const CoreHostLost());
         }
-        if (!_closing) _onLost();
+        _pending.clear();
+        if (_closing == null) _onLost();
       case List<Object?>():
         // The exit notification follows. Don't forward diagnostic paths.
         break;
@@ -117,22 +117,24 @@ final class DesktopCoordinator {
   }
 
   Future<LibraryRef?> claim() async {
-    final commands = _commands;
-    if (commands == null) throw const CoreHostLost();
-    final reply = _pending = Completer<Object?>();
-    commands.send(_Command.claim);
-    return await reply.future as LibraryRef?;
+    if (_closing != null) throw const CoreHostLost();
+    return await _send(_Command.claim) as LibraryRef?;
   }
 
-  Future<void> close() async {
-    if (!_closing) {
-      _closing = true;
-      if (_commands case final commands?) {
-        final reply = _pending = Completer<Object?>();
-        commands.send(_Command.close);
-        await reply.future;
-      }
-    }
+  Future<Object?> _send(_Command command) {
+    final commands = _commands;
+    if (commands == null) throw const CoreHostLost();
+    return _pending.putIfAbsent(command, () {
+      final reply = Completer<Object?>();
+      commands.send(command);
+      return reply;
+    }).future;
+  }
+
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
+    if (_commands != null) await _send(_Command.close);
     await _exited.future;
   }
 }
@@ -195,7 +197,7 @@ Future<void> _serve((SendPort, LibraryRef?, DateTime?) args) async {
               scanRequests();
             }
           }
-          reply.send((owner?.ref,));
+          reply.send((command, owner?.ref));
         case _Command.acknowledgedFocus:
           notified = false;
           scanRequests();
@@ -204,12 +206,12 @@ Future<void> _serve((SendPort, LibraryRef?, DateTime?) args) async {
           await events?.cancel();
           await scan;
           await owner?.close();
-          Isolate.exit(reply, (null,));
+          Isolate.exit(reply, (command, null));
       }
     } on AssetWeaveError catch (error) {
-      reply.send((error,));
+      reply.send((command, error));
     } on FocusDeliveryFailure catch (error) {
-      reply.send((error,));
+      reply.send((command, error));
     }
   }
 }
