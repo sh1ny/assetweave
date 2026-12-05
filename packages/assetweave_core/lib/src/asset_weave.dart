@@ -1,6 +1,8 @@
 import 'asset_slot_catalog.dart';
 import 'candidates.dart';
 import 'catalog_records.dart';
+import 'content/content_recovery.dart';
+import 'content/content_store.dart';
 import 'library.dart';
 import 'library_security.dart';
 import 'mutation/mutation.dart';
@@ -131,6 +133,12 @@ final class AssetWeave {
     String candidateId, [
     PageInput input = PageInput.defaults,
   ]) => _candidates.history(candidateId, input);
+
+  /// Windows startup can report these findings without changing the catalog.
+  /// The desktop notice belongs to the capture UI. Catalog schema 2 has no
+  /// registered artifacts; capture supplies registration facts when it lands.
+  Future<ContentRecovery> reconcileContent() =>
+      ContentStore(_library.location.path).reconcile();
 
   void close() => _library.close();
 }

@@ -526,7 +526,7 @@ rows, apart from the open questions in Appendix D.
 |---|---|---|---|
 | CS-1 | Layout `<library>/staging/<artifactId>/` and `<library>/artwork/<artifactId>/`. Members are stored as `NNNN.bin` (4-digit ordinal). The descriptor is `manifest.json`, and `operation.json` marks the staging area. | `content-store.ts` | M3 |
 | CS-2 | Content is addressed by artifact id and not deduplicated. Equal bytes in different operations become distinct artifacts. | AE10 | M3 |
-| CS-3 | New files are created exclusively, owner-only, and fsynced. | `:38-46,133` | M3 |
+| CS-3 | *changed (ADR-010):* new files are created exclusively, inherit permissions, and are flushed before publish. | `:38-46,133` | M3 |
 | CS-4 | Publication is reserved exclusively per artifact (prototype: `.reserve-<id>` directory). Publishing never replaces an existing target. | `:105-123,171-197` | M3 |
 | CS-5 | Publish re-reads and validates the manifest and every member (ordinal, stored name, regular file, single link, size) before the atomic rename. | `:171-197` | M3 |
 | CS-6 | *changed (improvement):* the parent directory is fsynced after publish. | `02` §8.10 | M3 |
@@ -536,7 +536,7 @@ rows, apart from the open questions in Appendix D.
 | CS-10 | Verifying a member checks a regular file, a single link, the exact size, and a streamed SHA-256. | `:224-247` | M3 |
 | CS-11 | Symlinks, junctions, and hard links in the content store make the content unavailable, never followed. | `:21-37` | M3 |
 | CS-12 | Reconciliation is a read-only walk. It reports incomplete staging (leftover reservations included), published orphans (non-UUID names included, and corrupt ones with no operation id), and unavailable registered content. It never repairs anything. | `reconcile.ts` | M3 |
-| CS-13 | At startup, reconciliation runs and reports non-zero counts in the app (a visible notice) and on stderr (MCP). | `capture.service.ts:60-67` | M3 |
+| CS-13 | Windows MCP startup runs reconciliation and reports non-zero counts on stderr without paths or IDs. The desktop startup notice ships with the capture UI. | `capture.service.ts:60-67` | M3 |
 | CS-14 | Every read of original bytes re-verifies the byte count and SHA-256 before returning them. | `client.ts:190-210` | M3 |
 | CS-15 | *changed (ADR-011):* the fingerprint is SHA-256 of an RFC 8785 canonical JSON descriptor that excludes `artifactId` and `fingerprint`. | `content-store.ts:47-83` | M3 |
 | CS-16 | Exports never feed back into the store. Files in game projects are derived copies. | new | M4 |
