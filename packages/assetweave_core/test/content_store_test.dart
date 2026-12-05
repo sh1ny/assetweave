@@ -189,6 +189,44 @@ void main() {
     );
   }
 
+  for (final extra in ['omitted member', 'stray file', 'junction']) {
+    test(
+      'refuses surplus staged members and unrelated entries: $extra',
+      () async {
+        final stage = prepare(_a);
+        final path = switch (extra) {
+          'omitted member' => staged(_a, '0001.bin').path,
+          'stray file' => staged(_a, 'unlisted.txt').path,
+          _ => staged(_a, 'unlisted').path,
+        };
+        switch (extra) {
+          case 'omitted member':
+            member(stage, 1);
+          case 'stray file':
+            File(path).writeAsStringSync('keep');
+          case 'junction':
+            await _link('/J', path, root.path);
+            addTearDown(() {
+              for (final entry in [path, published(_a, 'unlisted').path]) {
+                if (FileSystemEntity.typeSync(entry, followLinks: false) !=
+                    FileSystemEntityType.notFound) {
+                  Directory(entry).deleteSync();
+                }
+              }
+            });
+        }
+        final reservation = store.reserve(_a);
+        expect(() => store.publish(stage, reservation), _incomplete);
+        expect(staged(_a, 'operation.json').existsSync(), isTrue);
+        expect(
+          FileSystemEntity.typeSync(path, followLinks: false),
+          isNot(FileSystemEntityType.notFound),
+        );
+        expect(published(_a, 'manifest.json').existsSync(), isFalse);
+      },
+    );
+  }
+
   test('revalidates the markerless stage on explicit retry', () {
     final stage = prepare(_a);
     final reservation = store.reserve(_a);

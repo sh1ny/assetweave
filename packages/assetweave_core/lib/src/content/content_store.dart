@@ -141,11 +141,10 @@ final class ContentStore {
         final directory = _stageDirectory(stage);
         final manifest = _manifestAt(directory, stage.artifactId);
         if (manifest.operationId != stage.operationId) throw _invalidContent;
-        for (final member in manifest.members) {
-          _checkMember(directory, member);
-        }
         final marker = p.join(directory, _markerName);
-        if (windowsEntryAttributes(marker) != null) {
+        final hasMarker = windowsEntryAttributes(marker) != null;
+        _checkStageEntries(directory, manifest, hasMarker: hasMarker);
+        if (hasMarker) {
           if (_readMarker(marker) != stage.operationId) throw _invalidContent;
           deleteContentFile(marker);
           reservation._markerRemoved = true;
@@ -263,7 +262,10 @@ final class ContentStore {
     final manifest = _manifestAt(directory, id);
     if (manifest.operationId != operation) return false;
     for (final member in manifest.members) {
-      _checkMember(directory, member);
+      _checkMemberLength(
+        p.join(directory, member.storedName),
+        member.byteCount,
+      );
     }
     return true;
   }
@@ -351,9 +353,28 @@ String _readMarker(String path) {
   throw _invalidContent;
 }
 
-void _checkMember(String directory, ContentMember member) {
-  readContentFile(p.join(directory, member.storedName), (length, _) {
-    if (length != member.byteCount) throw _invalidContent;
+void _checkStageEntries(
+  String directory,
+  ContentManifest manifest, {
+  required bool hasMarker,
+}) {
+  // The descriptor and marker are checked separately from numbered members.
+  final expectedSizes = {
+    _manifestName: -1,
+    if (hasMarker) _markerName: -1,
+    for (final member in manifest.members) member.storedName: member.byteCount,
+  };
+  for (final entry in Directory(directory).listSync(followLinks: false)) {
+    final size = expectedSizes.remove(p.basename(entry.path));
+    if (size == null) throw _invalidContent;
+    if (size >= 0) _checkMemberLength(entry.path, size);
+  }
+  if (expectedSizes.isNotEmpty) throw _invalidContent;
+}
+
+void _checkMemberLength(String path, int expectedSize) {
+  readContentFile(path, (length, _) {
+    if (length != expectedSize) throw _invalidContent;
   });
 }
 

@@ -1443,13 +1443,15 @@ Operations:
 - `reserve(id)` creates the `artwork/.reserve-<id>` directory exclusively.
 - `publish(id)`:
   1. re-validates the descriptor and every member: ordinal, stored name,
-     regular file, link count 1, size;
+     regular file, link count 1, size; refuses any unlisted stage entries;
   2. removes `operation.json` from staging after validation;
   3. renames `staging/<id>` to `artwork/<id>`, which fails if the target
      exists;
   4. calls `FlushFileBuffers` on the `artwork/` directory handle
      (`FILE_FLAG_BACKUP_SEMANTICS`), which is the improvement in CS-6;
   5. releases the reservation.
+  Publication checks member size but does not rehash the bytes. A same-size
+  change is detected by explicit verification or an original read.
   If the rename fails, the same reservation holder may retry after the store
   revalidates the stage. There is no automatic retry. A scan can read the
   operation ID from a valid staging manifest if the staging marker is gone.
