@@ -15,10 +15,10 @@
 | Check Windows sync roots | Report an incomplete check without blocking a permitted folder | `packages/assetweave_core/test/library_location_test.dart` | warns when discovery is incomplete | green |
 | Check Windows sync roots | Check roots without resolving remote ones | `packages/assetweave_core/test/library_location_test.dart` | does not resolve remote roots and warns for unreadable local roots | green |
 | Check Windows sync roots | Report no warning after an empty successful enumeration | `packages/assetweave_core/test/library_location_test.dart` | allows a valid folder after empty registry discovery | green |
-| Receive the core library location result | Refuse a forbidden path on desktop startup | `apps/assetweave_app/test/core_host_test.dart` | reports a forbidden location as unavailable | red |
-| Receive the core library location result | Use the canonical path for desktop startup | `apps/assetweave_app/test/core_host_test.dart` | opens the desktop catalog at the canonical location | red |
-| Handle the core library location result on startup | Discover tools after a Windows location refusal | `apps/assetweave_mcp/test/stdio_test.dart` | serves discovery but refuses a OneDrive library without writing | red |
-| Handle the core library location result on startup | Keep a permitted library usable despite incomplete sync discovery | `apps/assetweave_mcp/test/stdio_test.dart` | reports a location warning on stderr and still serves the catalog | red |
+| Receive the core library location result | Refuse a forbidden path on desktop startup | `apps/assetweave_app/test/core_host_test.dart` | reports a forbidden location as unavailable | green |
+| Receive the core library location result | Use the canonical path for desktop startup | `apps/assetweave_app/test/core_host_test.dart` | opens the desktop catalog at the canonical location | green |
+| Handle the core library location result on startup | Discover tools after a Windows location refusal | `apps/assetweave_mcp/test/stdio_test.dart` | serves discovery but refuses a OneDrive library without writing | green |
+| Handle the core library location result on startup | Keep a permitted library usable despite incomplete sync discovery | `apps/assetweave_mcp/test/stdio_test.dart` | reports a location warning on stderr and still serves the catalog | green |
 
 ## 1. Guard the Windows library open
 
@@ -27,8 +27,8 @@
 
 ## 2. Report the result from desktop and MCP startup
 
-- [ ] 2.1 Add desktop core-host tests for canonical paths and refusal, plus MCP tests for stderr warning and child-process synced-folder refusal. Record the expected red result before changing either adapter.
-- [ ] 2.2 Pass the canonical path through the existing desktop handshake. Keep the existing unavailable state (C5). Report MCP warnings only on stderr (C4). Run the core-host, session, workbench, settings, desktop smoke, console, and stdio tests; run targeted analysis and strict OpenSpec validation.
+- [x] 2.1 Add desktop core-host tests for canonical paths and refusal, plus MCP tests for stderr warning and child-process synced-folder refusal. Record the expected red result before changing either adapter.
+- [x] 2.2 Pass the canonical path through the existing desktop handshake. Keep the existing unavailable state (C5). Report MCP warnings only on stderr (C4). Run the core-host, session, workbench, settings, desktop smoke, console, and stdio tests; run targeted analysis and strict OpenSpec validation.
 
 ## Workflow follow-up
 

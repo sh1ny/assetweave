@@ -56,7 +56,7 @@ final class LocalCoreHost implements CoreHost {
           clock: clock,
         );
         try {
-          return LocalCoreHost._(ref.path, core, core.watchCatalog());
+          return LocalCoreHost._(core.location.path, core, core.watchCatalog());
         } catch (_) {
           core.close();
           rethrow;

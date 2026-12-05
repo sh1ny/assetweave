@@ -243,6 +243,61 @@ void main() {
     );
   }, timeout: hangGuard);
 
+  test(
+    'serves discovery but refuses a OneDrive library without writing',
+    () async {
+      final synced = await Directory(childPath(directory, 'synced')).create();
+      final library = childPath(synced, 'private library');
+      final client = await start(
+        options: ['--library', library],
+        // Dart supplies inherited Windows keys in uppercase.
+        environment: {'ONEDRIVE': synced.path},
+      );
+      await client.initialize();
+      final tools =
+          (await client.request('tools/list'))['tools']! as List<Object?>;
+      expect(tools, hasLength(3));
+      final error = _error(await client.tool('catalog_projects'));
+      expect(error, {
+        'code': 'SERVICE_UNAVAILABLE',
+        'message': 'Choose a library folder outside OneDrive and other synced folders.',
+      });
+      expect(await client.finish(), isEmpty);
+      expect(await client.stderr, contains(_banner));
+      expect(await client.stderr, isNot(contains(library)));
+      expect(await synced.list().isEmpty, isTrue);
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
+
+  test(
+    'reports a location warning on stderr and still serves the catalog',
+    () async {
+      final library = childPath(directory, 'permitted');
+      final client = StdioSession(
+        await Process.start(Platform.resolvedExecutable, [
+          'run',
+          '--verbosity=error',
+          'test/fixtures/warning_console.dart',
+          library,
+        ], environment: testEnvironment(directory)),
+      );
+      addTearDown(client.dispose);
+      await client.initialize();
+      final result = _data(await client.tool('catalog_projects'));
+      expect(result['items'], isEmpty);
+      expect(await client.finish(), isEmpty);
+      final diagnostics = await client.stderr;
+      expect(
+        diagnostics,
+        contains('AssetWeave could not check all synced folders.'),
+      );
+      expect(diagnostics, isNot(contains(library)));
+    },
+    timeout: hangGuard,
+  );
+
   test('rejects invalid arguments without writing', () async {
     final library = childPath(directory, 'catalog');
     final app = await openApp(library);
