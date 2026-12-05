@@ -377,6 +377,11 @@ void main() {
         {'assetId': 'bad', 'expectedRevision': 1, 'name': 'Name'},
         'assetId',
       ),
+      (
+        'catalog_update_asset',
+        {'assetId': _unknownId, 'expectedRevision': 1, 'notes': '🎮' * 8193},
+        'notes',
+      ),
       ('catalog_create_slot', {'assetId': _unknownId, 'name': '  '}, 'name'),
       (
         'catalog_update_slot',

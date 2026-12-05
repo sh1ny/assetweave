@@ -13,6 +13,7 @@ const catalogNameField = <String, Object?>{
 const catalogNotesField = <String, Object?>{
   'type': 'string',
   'maxLength': _maxNotes,
+  'description': 'Use at most $_maxNotes UTF-16 code units.',
 };
 const expectedRevisionField = <String, Object?>{
   'type': 'integer',
