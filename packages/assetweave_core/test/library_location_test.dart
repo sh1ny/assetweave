@@ -135,6 +135,78 @@ void main() {
     },
   );
 
+  test('opens with missing or ordinary content roots', () async {
+    final root = await Directory.systemTemp.createTemp('assetweave-roots-');
+    addTearDown(() => root.delete(recursive: true));
+    final path = p.join(root.path, 'library');
+    final ref = LibraryRef(path);
+    final first = await AssetWeave.open(ref, channel: Channel.app);
+    first.close();
+    for (final name in ['staging', 'artwork']) {
+      final directory = Directory(p.join(path, name));
+      expect(directory.existsSync(), isFalse);
+      directory.createSync();
+    }
+    final reopened = await AssetWeave.open(ref, channel: Channel.agent);
+    addTearDown(reopened.close);
+    expect(reopened.watermark, 0);
+  });
+
+  test(
+    'refuses the requested library junction before initializing its target',
+    () async {
+      final root = await Directory.systemTemp.createTemp('assetweave-root-');
+      addTearDown(() => root.delete(recursive: true));
+      final target = Directory(p.join(root.path, 'target'))..createSync();
+      final requested = await _junction(root, target);
+      await expectLater(
+        _openAndClose(requested.path),
+        throwsA(_refusal('The library folder must not be a reparse point.')),
+      );
+      expect(target.listSync(), isEmpty);
+      final nested = p.join(requested.path, 'ordinary library');
+      final core = await AssetWeave.open(
+        LibraryRef(nested),
+        channel: Channel.app,
+      );
+      addTearDown(core.close);
+      expect(core.location.path, p.join(target.path, 'ordinary library'));
+    },
+  );
+
+  test(
+    'refuses linked or non-directory content roots without writing',
+    () async {
+      final root = await Directory.systemTemp.createTemp('assetweave-store-');
+      addTearDown(() => root.delete(recursive: true));
+      final target = Directory(p.join(root.path, 'target'))..createSync();
+      final sentinel = File(p.join(target.path, 'keep'))
+        ..writeAsStringSync('keep');
+      final library = Directory(p.join(root.path, 'library'));
+      await _openAndClose(library.path);
+      final catalog = File(p.join(library.path, 'catalog.sqlite'));
+      final before = catalog.readAsBytesSync();
+      final artwork = await _junction(library, target, name: 'artwork');
+      await expectLater(
+        _openAndClose(library.path),
+        throwsA(_refusal('A library content folder is unsafe or unreadable.')),
+      );
+      expect(catalog.readAsBytesSync(), before);
+      expect(sentinel.readAsStringSync(), 'keep');
+      // Test a file at the other root without removing the junction under test.
+      final second = p.join(root.path, 'second library');
+      await _openAndClose(second);
+      final staging = File(p.join(second, 'staging'))
+        ..writeAsStringSync('keep');
+      await expectLater(
+        _openAndClose(second),
+        throwsA(_refusal('A library content folder is unsafe or unreadable.')),
+      );
+      expect(staging.readAsStringSync(), 'keep');
+      expect(artwork.existsSync(), isTrue);
+    },
+  );
+
   test('refuses a junction into a synced directory', () async {
     final root = await Directory.systemTemp.createTemp('assetweave-junction-');
     addTearDown(() => root.delete(recursive: true));
@@ -244,6 +316,11 @@ void main() {
   });
 }
 
+Future<void> _openAndClose(String path) async {
+  final core = await AssetWeave.open(LibraryRef(path), channel: Channel.app);
+  core.close();
+}
+
 Future<Directory> _junction(
   Directory root,
   Directory target, {
@@ -271,6 +348,9 @@ final class _Probe implements WindowsLocationProbe {
   final opened = <String>[];
   final roots = <String>[];
   bool registryComplete = true;
+
+  @override
+  bool isReparsePoint(String path) => false;
 
   @override
   bool isFixed(String root) =>

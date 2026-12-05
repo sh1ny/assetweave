@@ -4,9 +4,9 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| Refuse unsafe content roots at open | Open with unused or existing content roots | `packages/assetweave_core/test/library_location_test.dart` | opens with missing or ordinary content roots | red |
-| Refuse unsafe content roots at open | Refuse an alias before opening its target | `packages/assetweave_core/test/library_location_test.dart` | refuses the requested library junction before initializing its target | red |
-| Refuse unsafe content roots at open | Refuse an unsafe store directory | `packages/assetweave_core/test/library_location_test.dart` | refuses linked or non-directory content roots without writing | red |
+| Refuse unsafe content roots at open | Open with unused or existing content roots | `packages/assetweave_core/test/library_location_test.dart` | opens with missing or ordinary content roots | green |
+| Refuse unsafe content roots at open | Refuse an alias before opening its target | `packages/assetweave_core/test/library_location_test.dart` | refuses the requested library junction before initializing its target | green |
+| Refuse unsafe content roots at open | Refuse an unsafe store directory | `packages/assetweave_core/test/library_location_test.dart` | refuses linked or non-directory content roots without writing | green |
 | Exclusively stage content by artifact | Stage two artifacts with equal bytes | `packages/assetweave_core/test/content_store_test.dart` | stages equal bytes separately and records ordered digests | red |
 | Exclusively stage content by artifact | Existing staging is evidence | `packages/assetweave_core/test/content_store_test.dart` | refuses to overwrite an existing stage, member or manifest | red |
 | Publish without replacing artwork | Publish and reopen without a source | `packages/assetweave_core/test/content_store_test.dart` | publishes and reads exact bytes after reopening without the source | red |
@@ -31,8 +31,8 @@
 
 ## 1. Guard Windows library paths
 
-- [ ] 1.1 Run the new real Windows root and content-root cases in `library_location_test.dart` before the guards and confirm unsafe opens fail the expected assertions.
-- [ ] 1.2 Check the requested leaf before canonicalization and existing content roots before SQLite. Rerun `library_location_test.dart` and `library_test.dart`; mark the library rows green.
+- [x] 1.1 Run the new real Windows root and content-root cases in `library_location_test.dart` before the guards and confirm unsafe opens fail the expected assertions.
+- [x] 1.2 Check the requested leaf before canonicalization and existing content roots before SQLite. Rerun `library_location_test.dart` and `library_test.dart`; mark the library rows green.
 
 ## 2. Stage, publish, and verify originals
 

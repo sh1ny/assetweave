@@ -7,6 +7,7 @@ import 'package:win32/win32.dart';
 
 abstract interface class WindowsLocationProbe {
   bool isFixed(String root);
+  bool isReparsePoint(String path);
   String? volumeRoot(String path);
 
   /// Returns null for a missing directory. Other failures throw.
@@ -31,8 +32,12 @@ final class Win32LocationProbe implements WindowsLocationProbe {
   });
 
   @override
+  bool isReparsePoint(String path) =>
+      windowsEntryAttributes(path)?.has(FILE_ATTRIBUTE_REPARSE_POINT) ?? false;
+
+  @override
   String? volumeRoot(String path) => using((arena) {
-    final input = _extended(path, arena);
+    final input = windowsNativePath(path, arena);
     // The volume prefix is no longer than the canonical path plus a slash.
     final capacity = path.length + 6;
     final output = arena<Uint16>(capacity).cast<Utf16>();
@@ -188,8 +193,34 @@ bool _visitValues(HKEY key, Arena arena, void Function(String) visit) {
   return complete;
 }
 
-PCWSTR _extended(String path, Arena arena) =>
+PCWSTR windowsNativePath(String path, Arena arena) =>
     PCWSTR((r'\\?\' + path).toNativeUtf16(allocator: arena));
+
+/// Attributes of the final entry itself, not the target of a reparse point.
+FILE_FLAGS_AND_ATTRIBUTES? windowsEntryAttributes(String path) =>
+    using((arena) {
+      final result = GetFileAttributes(windowsNativePath(path, arena));
+      if (result.value != 0xffffffff) {
+        return FILE_FLAGS_AND_ATTRIBUTES(result.value);
+      }
+      if (_missing(result.error)) return null;
+      throw FileSystemException(
+        'Could not inspect Windows path',
+        path,
+        OSError('GetFileAttributes', result.error),
+      );
+    });
+
+/// Returns false only if absent. An existing unsafe entry is not absent.
+bool windowsContentDirectoryExists(String path) {
+  final attributes = windowsEntryAttributes(path);
+  if (attributes == null) return false;
+  if (!attributes.has(FILE_ATTRIBUTE_DIRECTORY) ||
+      attributes.has(FILE_ATTRIBUTE_REPARSE_POINT)) {
+    throw FileSystemException('Not a plain directory', path);
+  }
+  return true;
+}
 
 bool _missing(WIN32_ERROR error) =>
     error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;

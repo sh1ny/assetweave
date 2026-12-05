@@ -137,6 +137,7 @@ final class Library {
   }) async {
     try {
       final location = LibraryRef(path).checkLocation();
+      LibrarySecurity.checkContentRoots(location.path);
       final directory = Directory(location.path);
       final engine = loadSqlite == null ? sqlite3 : loadSqlite();
       if (engine.version.versionNumber < 3051003) throw _unsupportedEngine;

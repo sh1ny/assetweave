@@ -41,6 +41,13 @@ abstract final class LibrarySecurity {
     final requestedDrive = p.windows.rootPrefix(requested);
     if (!probe.isFixed(requestedDrive)) throw _fixedDrive;
 
+    // ADR-010: resolving the requested leaf first would hide a junction.
+    try {
+      if (probe.isReparsePoint(requested)) throw _reparseRoot;
+    } on FileSystemException {
+      throw _unresolved;
+    }
+
     final String? parent;
     try {
       parent = probe.resolveDirectory(p.windows.dirname(requested));
@@ -144,6 +151,20 @@ abstract final class LibrarySecurity {
       complete && registryComplete ? null : _syncWarning,
     );
   }
+
+  static void checkContentRoots(String path) {
+    if (!Platform.isWindows) return;
+    try {
+      if (!windowsContentDirectoryExists(path)) return;
+      for (final root in ['staging', 'artwork']) {
+        windowsContentDirectoryExists(p.join(path, root));
+      }
+    } on FileSystemException {
+      throw const AssetWeaveError.unavailable(
+        'A library content folder is unsafe or unreadable.',
+      );
+    }
+  }
 }
 
 final _driveAbsolute = RegExp(r'^[A-Za-z]:[\\/]');
@@ -186,6 +207,9 @@ const _oneDriveVariables = [
 const _syncWarning = 'AssetWeave could not check all synced folders.';
 const _driveRoot = AssetWeaveError.unavailable(
   'A drive root cannot be used as the library folder.',
+);
+const _reparseRoot = AssetWeaveError.unavailable(
+  'The library folder must not be a reparse point.',
 );
 const _fixedDrive = AssetWeaveError.unavailable(
   'Choose a library folder on a fixed local drive.',
