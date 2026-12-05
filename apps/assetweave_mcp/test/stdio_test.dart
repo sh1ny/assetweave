@@ -53,7 +53,165 @@ void main() {
     return app;
   }
 
-  test('advertises catalog tools with strict schemas', () async {
+  Future<StdioSession> gated(String library, File release, String mode) async {
+    final client = StdioSession(
+      await Process.start(Platform.resolvedExecutable, [
+        'run',
+        '--verbosity=error',
+        'test/fixtures/upgrade_console.dart',
+        library,
+        release.path,
+        mode,
+      ], environment: testEnvironment(directory)),
+    );
+    addTearDown(client.dispose);
+    await client.upgradeWaiting;
+    return client;
+  }
+
+  Future<RandomAccessFile> blockUpgrade(String library) async {
+    final folder = Directory('$library${Platform.pathSeparator}locks');
+    await folder.create(recursive: true);
+    final catalog = File('$library${Platform.pathSeparator}catalog.sqlite');
+    await catalog.create();
+    final lock = await File(childPath(folder, 'migrate.lock'))
+        .open(mode: FileMode.append);
+    addTearDown(lock.close);
+    await lock.lock(FileLock.exclusive, 0, 1);
+    return lock;
+  }
+
+  Future<void> discover(StdioSession client) async {
+    await client.initialize();
+    final tools =
+        (await client.request('tools/list'))['tools']! as List<Object?>;
+    expect(
+      tools.cast<Json>().map((tool) => tool['name']),
+      contains('catalog_projects'),
+    );
+  }
+
+  test(
+    'Discovery completes before a held migration releases',
+    () async {
+      final library = childPath(directory, 'pending');
+      final lock = await blockUpgrade(library);
+      final signal = File(childPath(directory, 'release'));
+      final client = await gated(library, signal, 'release');
+      await discover(client);
+      client.write(
+        '${jsonEncode(_request('tools/call', 50, _call('catalog_create_project', {'name': 'After upgrade'})))}\n',
+      );
+      final replies = client.finish();
+      await lock.unlock(0, 1);
+      await openApp(library);
+      await signal.create();
+      final reply = (await replies).single;
+      expect(reply['id'], 50);
+      expect(_data(reply['result']! as Json)['name'], 'After upgrade');
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
+
+  test(
+    'Discovery completes before the injected migration deadline',
+    () async {
+      final library = childPath(directory, 'deadline');
+      await blockUpgrade(library);
+      final signal = File(childPath(directory, 'expire'));
+      final client = await gated(library, signal, 'expire');
+      await discover(client);
+      await signal.create();
+      final refusal = _error(await client.tool('catalog_projects'));
+      expect(refusal['code'], 'SERVICE_UNAVAILABLE');
+      expect(refusal['message'], contains('close the other AssetWeave'));
+      expect(refusal['message'], isNot(contains(library)));
+      await client.finish();
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
+
+  test(
+    'An upgrade refusal lasts until MCP restarts',
+    () async {
+      final library = childPath(directory, 'restart');
+      final lock = await blockUpgrade(library);
+      final signal = File(childPath(directory, 'expire'));
+      final client = await gated(library, signal, 'expire');
+      await discover(client);
+      await signal.create();
+      final refusal = _error(await client.tool('catalog_projects'));
+      expect(refusal['code'], 'SERVICE_UNAVAILABLE');
+      await lock.unlock(0, 1);
+      expect(_error(await client.tool('catalog_projects')), refusal);
+      await client.finish();
+      final restarted = await start(options: ['--library', library]);
+      await discover(restarted);
+      expect(_data(await restarted.tool('catalog_projects'))['items'], isEmpty);
+      await restarted.finish();
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
+
+  test(
+    'Two MCP clients share an owned library',
+    () async {
+      final library = childPath(directory, 'owned');
+      final ref = LibraryRef(library);
+      final now = DateTime.utc(2026, 12, 5);
+      final primary = (await DesktopOwnership.claim(ref, clock: () => now))!;
+      addTearDown(primary.close);
+      final app = await openApp(library);
+      final first = await start(options: ['--library', library]);
+      final second = await start(options: ['--library', library]);
+      await discover(first);
+      await discover(second);
+      final created = _data(
+        await first.tool('catalog_create_project', {'name': 'Harbor'}),
+      );
+      final input = {'projectId': created['id']};
+      expect(
+        _data(await second.tool('catalog_project', input))['name'],
+        'Harbor',
+      );
+      expect(app.listProjects().items.single.name, 'Harbor');
+      await first.finish();
+      await second.finish();
+      expect(await primary.takeFocusRequests(), isFalse);
+      expect(await DesktopOwnership.claim(ref, clock: () => now), isNull);
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
+
+  test(
+    'MCP refusal does not touch desktop ownership',
+    () async {
+      final library = childPath(directory, 'owned but blocked');
+      final ref = LibraryRef(library);
+      final now = DateTime.utc(2026, 12, 5);
+      final primary = (await DesktopOwnership.claim(ref, clock: () => now))!;
+      addTearDown(primary.close);
+      final folder = Directory('$library${Platform.pathSeparator}locks');
+      await File(childPath(folder, 'migrate.lock'))
+          .writeAsString('invalid lock state');
+      final client = await start(options: ['--library', library]);
+      await discover(client);
+      final refusal = _error(await client.tool('catalog_projects'));
+      expect(refusal['code'], 'SERVICE_UNAVAILABLE');
+      expect(refusal['message'], isNot(contains(library)));
+      await client.finish();
+      expect(await primary.takeFocusRequests(), isFalse);
+      expect(await DesktopOwnership.claim(ref, clock: () => now), isNull);
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
+
+  test('advertises only the three catalog tools', () async {
     final client = await start();
     final hello = await client.initialize();
     expect(hello['serverInfo'], containsPair('name', 'assetweave'));
@@ -717,8 +875,20 @@ final class StdioSession {
             .transform(utf8.decoder)
             .transform(const LineSplitter())
             .map(_json),
-      ),
-      stderr = _child.stderr.transform(utf8.decoder).join() {
+      ) {
+    final waiting = Completer<void>();
+    upgradeWaiting = waiting.future;
+    stderr = _child.stderr
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .map((line) {
+          if (line == 'Waiting for the catalog upgrade lock.' &&
+              !waiting.isCompleted) {
+            waiting.complete();
+          }
+          return '$line\n';
+        })
+        .join();
     unawaited(
       _child.exitCode.then((_) {
         _exited = true;
@@ -728,7 +898,8 @@ final class StdioSession {
 
   final Process _child;
   final StreamIterator<Json> _replies;
-  final Future<String> stderr;
+  late final Future<String> stderr;
+  late final Future<void> upgradeWaiting;
   var _exited = false;
   var _nextId = 0;
 

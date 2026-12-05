@@ -1707,17 +1707,17 @@ The command line is
 
 **Startup:**
 
-1. Resolve the library (§9.2).
-2. Open the core with channel `agent`.
+1. Resolve the library (§9.2) and start one open with channel `agent`.
+2. Serve discovery on stdio while the open is pending. Tool calls wait for
+   its result.
 3. Once the content store is available, run reconciliation. Print non-zero
    counts to stderr without paths.
-4. Print the stderr banner "AssetWeave MCP ready on stdio." and serve, even
-   if the library could not open.
+4. Once the open settles, print location warnings, if any, and the stderr
+   banner "AssetWeave MCP ready on stdio."
 
-**Failure to open the library.** The server still starts. Every tool then
-returns `SERVICE_UNAVAILABLE` with a plain reason and no path. This matches
-the prototype, where tools failed rather than the process exiting, which
-keeps clients from retrying in a loop.
+**Failure to open the library.** Discovery stays available. Every tool
+returns `SERVICE_UNAVAILABLE` with a plain reason and no path. After
+removing the blocker, restart the MCP process to open the library again.
 
 **`--self-test`.** In M1, opens a temporary library and creates, lists, and
 reads a project. It checks FTS5 and the SQLite version, prints `ok` to
