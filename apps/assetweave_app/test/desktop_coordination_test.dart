@@ -6,6 +6,8 @@ import 'package:assetweave_app/src/core_host.dart';
 import 'package:assetweave_app/src/desktop_coordinator.dart';
 import 'package:assetweave_app/src/windows_window.dart';
 import 'package:assetweave_core/assetweave_core.dart';
+import 'package:assetweave_core/src/library.dart' show Library;
+import 'package:assetweave_core/src/store/migrations/0001_v1.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final _time = DateTime.utc(2026, 12, 5);
@@ -36,7 +38,7 @@ Future<Directory> _library() async {
 }
 
 void main() {
-  test('A refused upgrade can reopen only on Try again', () async {
+  test('A busy startup can reopen only on Try again', () async {
     final directory = await Directory.systemTemp.createTemp('desktop retry ');
     addTearDown(() => directory.delete(recursive: true));
     final time = DateTime.utc(2026, 12, 5);
@@ -68,6 +70,44 @@ void main() {
     await session.open();
     expect(session.state, CatalogState.ready);
   }, skip: !Platform.isWindows);
+
+  test(
+    'A refused upgrade can reopen only on Try again',
+    () async {
+      final directory = await _library();
+      final ref = LibraryRef(directory.path);
+      final legacy = await Library.open(ref.path, migrations: [schemaV1]);
+      var released = false;
+      addTearDown(() {
+        if (!released) legacy.close();
+      });
+      final primary = await _coordinator(ref);
+      final session = CatalogSession(
+        clock: _clock,
+        connect: () async => IsolateCoreHost.open(
+          ref: (await primary.claim())!,
+          fixedTime: _time,
+        ),
+        schedule: (_, _) => () {},
+      );
+      addTearDown(() async {
+        await session.close();
+        session.dispose();
+      });
+
+      await session.open();
+      expect(session.state, CatalogState.unavailable);
+      expect(session.loadError, contains('close the other AssetWeave'));
+      expect(session.loadError, isNot(contains(ref.path)));
+      legacy.close();
+      released = true;
+      expect(session.state, CatalogState.unavailable);
+      await session.open();
+      expect(session.state, CatalogState.ready);
+    },
+    skip: !Platform.isWindows,
+    timeout: _hangGuard,
+  );
 
   test(
     'Alias launch restores the owned window',
