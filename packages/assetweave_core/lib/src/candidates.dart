@@ -56,12 +56,15 @@ final class CandidateRecord implements CatalogSnapshot {
 typedef _PlacementKey = ({String placedAt, String id});
 final _placementTime = RegExp(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$');
 
-/// Capture owns `artifacts` and composes [placeInMutation] in its existing
-/// transaction. The placement shares capture's artifact audit event. Any
-/// change to candidate review or visibility appends a snapshot at the new
-/// revision. When M5 introduces clips, replace the named placement index and
-/// update its insert guard to distinguish whole artifacts and clips. Enforce
-/// clip and artifact pairing without rebuilding the populated candidates table.
+/// Capture owns `artifacts` and calls [placeInMutation] in its existing
+/// transaction. Placement never creates an artifact row or opens a nested
+/// transaction. It shares capture's artifact audit event.
+///
+/// Any change to candidate review or visibility appends a snapshot at the new
+/// revision in the same mutation. When M5 introduces clips, replace the named
+/// placement index and update its insert guard to distinguish whole artifacts
+/// and clips. Enforce clip and artifact pairing without rebuilding the
+/// populated candidates table.
 final class CandidateCatalog {
   const CandidateCatalog(this._library, this._mutation);
 
