@@ -856,6 +856,30 @@ alternative, and the cost of reversing it.
 - **Reversal cost.** Medium. Another order needs a new cursor identity and,
   after release, a numbered index migration.
 
+### ADR-028 — Keep desktop ownership separate from schema upgrades
+
+- **Decision.** The app holds its kernel lock for the life of its workbench,
+  including when the catalog host fails. Neither the empty lock file nor
+  the foreground metadata grants ownership. Only a Windows byte-lock
+  conflict proves that a lock is held. Never truncate, unlink, or break a
+  lock file.
+- Schema changes take the migration file lock and a short-lived SQLite
+  connection in exclusive locking mode. Release any shared startup guard
+  before taking the exclusive file lock. Close exclusive SQLite before
+  releasing that lock. Normal use opens a shared WAL connection.
+- Only a removed, valid `focus` request can activate a window. No `open`
+  action is supported in M2. Pre-M2 executables cannot share desktop
+  ownership, but their live SQLite connections still prevent a schema
+  change.
+- **Why.** Normal WAL keeps app and agent sessions concurrent. `BEGIN
+  EXCLUSIVE` alone still permits readers in WAL mode, and a released M1
+  executable does not know about the migration file lock.
+- **Rejected.** A process-wide library lock would stop same-schema use.
+  A PID file cannot grant desktop ownership or exclude legacy SQLite
+  connections safely.
+- **Reversal cost.** Medium. Desktop versions must agree on the coordination
+  files, and future migrations depend on the open and close order.
+
 ---
 
 # Part II — Detailed design
@@ -891,8 +915,8 @@ Portability seams in the core:
 
 - `PlatformPaths` gives the default library location, the bootstrap pointer
   location, and the install directory.
-- `LibrarySecurity` checks Windows library locations. This change leaves non-Windows
-  opens unchanged; `process-coordination` adds the fail-closed rule there (PROF-13).
+- `LibrarySecurity` checks Windows library locations. Library opens fail
+  closed outside Windows until the equivalent checks exist (PROF-13).
 - `FileIdentity` provides the volume and file id, the link count, and the
   reparse checks.
 - `DurableFs` provides exclusive create, fsync of files and directories, and
@@ -911,7 +935,8 @@ Portability seams in the core:
   artwork/.reserve-<artifactId>/
   artwork/<artifactId>/{NNNN.bin…, manifest.json}
   locks/{app.lock, migrate.lock, capture-<operationId>.lock}
-  run/requests/<uuid>.json        # second-instance → running app (open/focus)
+  run/app.json                   # foreground target for the app lock holder
+  run/requests/<uuid>.json       # second instance requests focus
   logs/app-<date>.log  logs/mcp-<date>-<pid>.log   # rotated, no secrets
   settings.json                   # UI prefs
 ```
@@ -981,47 +1006,48 @@ ported.
 
 ### 9.5 Opening the database (SEC-2, RT-4)
 
-1. Validate the location (§9.3) before creating the library directory or
-   opening SQLite. M3 adds the requested-root reparse check (§9.4).
-2. If `catalog.sqlite` exists, open it read-only and read `user_version`.
-   Refuse an unreadable catalog, a version newer than supported, or version
-   zero with any non-SQLite-internal schema object. An empty version-zero
-   catalog can be migrated after an interrupted first open, but not beside
-   `artwork/` or `staging/`.
-3. If there is no catalog, skip the read-only probe for an absent or empty
-   directory. Refuse any non-empty directory with `SERVICE_UNAVAILABLE`.
-   This includes a library whose catalog is missing next to `artwork/` or
-   `staging/`, as well as a directory containing unrelated files. Do not
-   write metadata or create lock or log directories inside a new library
-   before the catalog exists.
-4. Require SQLite 3.51.3 or later, FTS5, `DQS=0`, and ASCII-only `lower()`.
-   Check these before touching the library. Then open the catalog
-   read-write and allow SQLite to create it only for a new library. Verify
-   the schema version again. Enable foreign keys and set
-   `synchronous=FULL`, `busy_timeout=5000`, and `trusted_schema=OFF`. Do not
-   load extensions.
-5. Set and verify `journal_mode=WAL` before applying any migration. A later
-   read-only probe can ignore uncommitted WAL frames after a crash. Run
-   migrations under `BEGIN EXCLUSIVE`, verify the version inside the
-   transaction, and commit the schema and version together. M2 adds migration coordination (§9.6).
+1. Validate the location (§9.3) and engine before touching the library.
+   Require SQLite 3.51.3 or later, FTS5, `DQS=0`, and ASCII-only `lower()`.
+   M3 adds the requested-root reparse check (§9.4).
+2. Refuse an absent catalog in a non-empty directory, including beside
+   `artwork/`, `staging/`, or unrelated data. For an absent or empty library
+   directory, create the catalog file without replacing a concurrent
+   creation. Do not write coordination files before the catalog exists.
+3. Check `user_version` and the schema read-only. Refuse an unreadable
+   catalog, a version newer than supported, or version zero with any
+   non-SQLite-internal schema object. An empty version-zero catalog can be
+   migrated after an interrupted first open, but not beside existing
+   artwork or staging.
+4. If a migration is needed, recheck under the exclusive migration file
+   lock. Use exclusive SQLite access and set and verify WAL before
+   `BEGIN EXCLUSIVE`. Verify the version inside the transaction and commit
+   schema and version together. A read-only probe can ignore uncommitted
+   WAL frames after a crash. A live older app or MCP process must close
+   before a schema change.
+5. Verify the supported schema again on the ordinary read-write connection
+   before serving operations. Keep WAL, foreign keys, `synchronous=FULL`,
+   `busy_timeout=5000`, and `trusted_schema=OFF`. Do not load extensions.
 
 ### 9.6 Locks and second instance (PROF-10, 11)
 
 **Locks.**
-- **`app.lock`.** The app takes it with `FileLock.exclusive`, without
-  blocking.
-  - If taking it fails, the app writes `run/requests/<uuid>.json` with
-    `{action: 'focus' | 'open', uri?}` and exits.
-  - The running app watches `run/requests/` (`Directory.watch` plus a
-    1-second rescan), handles each request, then deletes it. It focuses
-    itself with `window_manager`.
-- **`migrate.lock`.** Taken with `blockingExclusive` and a 30 s deadline.
-  Every process that might migrate takes it, then checks `user_version`
-  again.
-- **Lock file contents.** Lock files contain nothing. A lock that cannot be
-  opened, for example because of a permissions problem, fails closed. A lock held by
-  a live process is never broken, which cannot happen anyway because the
-  kernel owns it.
+- **`app.lock`.** A desktop coordination isolate takes it without blocking.
+  The desktop keeps it while the window uses the library, including while
+  the catalog host is unavailable. Try again does not reacquire its own lock.
+  - A launch that confirms an owner publishes `{ \"action\": \"focus\" }` as
+    `run/requests/<uuid>.json` and exits without showing another window.
+    If publication fails, it exits nonzero with a path-free diagnostic.
+  - A contender grants foreground permission only to the live process
+    identified by `run/app.json`. The owner watches the request folder with
+    a one-second rescan, removes a valid request before acting, and restores
+    and focuses its window through `window_manager`.
+- **`migrate.lock`.** Startup readers take a shared guard if it exists. An
+  opener that needs to change the schema waits for the exclusive lock, then
+  checks `user_version` again (§9.5). The lock has a 30 s deadline. Normal
+  operations do not retain it.
+- **Lock file contents.** Lock files are empty and remain in place. A
+  malformed or unreadable lock fails closed. The kernel releases held locks
+  when the process exits.
 
 - **`export-<slotId>.lock`.** Taken with `blockingExclusive` and a 30 s
   deadline by whichever process exports the slot (§20.3). On timeout the
@@ -1681,17 +1707,17 @@ The command line is
 
 **Startup:**
 
-1. Resolve the library (§9.2).
-2. Open the core with channel `agent`.
+1. Resolve the library (§9.2) and start one open with channel `agent`.
+2. Serve discovery on stdio while the open is pending. Tool calls wait for
+   its result.
 3. Once the content store is available, run reconciliation. Print non-zero
    counts to stderr without paths.
-4. Print the stderr banner "AssetWeave MCP ready on stdio." and serve, even
-   if the library could not open.
+4. Once the open settles, print location warnings, if any, and the stderr
+   banner "AssetWeave MCP ready on stdio."
 
-**Failure to open the library.** The server still starts. Every tool then
-returns `SERVICE_UNAVAILABLE` with a plain reason and no path. This matches
-the prototype, where tools failed rather than the process exiting, which
-keeps clients from retrying in a loop.
+**Failure to open the library.** Discovery stays available. Every tool
+returns `SERVICE_UNAVAILABLE` with a plain reason and no path. After
+removing the blocker, restart the MCP process to open the library again.
 
 **`--self-test`.** In M1, opens a temporary library and creates, lists, and
 reads a project. It checks FTS5 and the SQLite version, prints `ok` to

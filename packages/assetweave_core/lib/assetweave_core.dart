@@ -9,6 +9,7 @@ export 'src/catalog_records.dart'
         CreateCatalogInput,
         SlotRecord,
         UpdateCatalogInput;
+export 'src/desktop_ownership.dart' show DesktopOwnership, FocusDeliveryFailure;
 export 'src/errors.dart'
     show AssetWeaveError, AssetWeaveErrorCode, ValidationIssue;
 export 'src/library.dart' show ChangeWatcher, LibraryRef, PlatformPaths;

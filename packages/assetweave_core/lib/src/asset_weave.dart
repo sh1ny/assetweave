@@ -22,7 +22,10 @@ final class AssetWeave {
     required Channel channel,
     Clock clock = DateTime.now,
   }) async {
-    final library = await Library.open(ref.path);
+    final library = await Library.open(
+      ref.path,
+      ownedPath: ref.canonical ? ref.path : null,
+    );
     final mutation = MutationEngine(
       library.database,
       channel: channel,

@@ -59,7 +59,7 @@ jobs:
         working-directory: apps/assetweave_mcp
         env:
           ASSETWEAVE_MCP_TEST_EXE: ${{ github.workspace }}/build/mcp/bundle/bin/assetweave_mcp.exe
-        run: mise exec -- dart test --concurrency=1 test/console_test.dart test/stdio_test.dart
+        run: mise exec -- dart test --concurrency=1 test/console_test.dart test/server_test.dart test/stdio_test.dart
       - name: Verify the extracted Windows release
         timeout-minutes: 12
         run: mise exec -- dart run tool/release.dart --verify
