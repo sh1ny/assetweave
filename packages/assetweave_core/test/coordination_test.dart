@@ -13,10 +13,6 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
 const _hangGuard = Timeout(Duration(minutes: 5));
-const _upgrade = [
-  schemaV1,
-  'CREATE TABLE upgrade_marker (id INTEGER PRIMARY KEY);',
-];
 final _unavailable = isA<AssetWeaveError>().having(
   (error) => error.code,
   'code',
@@ -48,13 +44,10 @@ void main() {
   }
 
   test('An idle legacy process prevents an upgrade until it exits', () async {
-    (await Library.open(root.path)).close();
+    (await Library.open(root.path, migrations: [schemaV1])).close();
     final legacy = await _child('legacy', catalog.path);
     await legacy.expectReady('ready 1');
-    final open = Library.open(
-      root.path,
-      migrations: _upgrade,
-    ).then((opened) => opened.close());
+    final open = Library.open(root.path).then((opened) => opened.close());
     await expectLater(
       open,
       throwsA(
@@ -73,7 +66,7 @@ void main() {
       expect(before.userVersion, 1);
       expect(
         before.select(
-          "SELECT name FROM sqlite_schema WHERE name='upgrade_marker'",
+          "SELECT name FROM sqlite_schema WHERE name='candidate_revisions'",
         ),
         isEmpty,
       );
@@ -82,7 +75,7 @@ void main() {
     }
 
     await legacy.close();
-    final opened = await Library.open(root.path, migrations: _upgrade);
+    final opened = await Library.open(root.path);
     addTearDown(opened.close);
     expect(opened.database.userVersion, 2);
     expect(opened.watermark, 0);
@@ -140,8 +133,8 @@ void main() {
 
   test('Two openers apply a migration once', () async {
     final opened = await Future.wait([
-      Library.open(root.path, migrations: _upgrade),
-      Library.open(root.path, migrations: _upgrade),
+      Library.open(root.path),
+      Library.open(root.path),
     ], cleanUp: (library) => library.close());
     for (final library in opened) {
       addTearDown(library.close);
@@ -149,10 +142,10 @@ void main() {
       expect(
         library.database
             .select(
-              "SELECT name FROM sqlite_schema WHERE name='upgrade_marker'",
+              "SELECT name FROM sqlite_schema WHERE name='candidate_revisions'",
             )
             .single['name'],
-        'upgrade_marker',
+        'candidate_revisions',
       );
     }
   }, timeout: _hangGuard);
@@ -204,7 +197,7 @@ void main() {
         resume.complete();
         final opened = await opening;
         addTearDown(opened.close);
-        expect(opened.database.userVersion, 1);
+        expect(opened.database.userVersion, 2);
       } finally {
         await owner.close();
       }
@@ -216,11 +209,11 @@ void main() {
   test(
     'Death before migration commit leaves the old schema recoverable',
     () async {
-      (await Library.open(root.path)).close();
+      (await Library.open(root.path, migrations: [schemaV1])).close();
       final migrator = await _child('crash', catalog.path, migrationLock.path);
       await migrator.expectReady('ready 2');
       await migrator.kill();
-      final reopened = await Library.open(root.path);
+      final reopened = await Library.open(root.path, migrations: [schemaV1]);
       addTearDown(reopened.close);
       expect(reopened.database.userVersion, 1);
       expect(
@@ -247,7 +240,7 @@ void main() {
       );
       addTearDown(app.close);
       final legacy = await _child('legacy', catalog.path);
-      await legacy.expectReady('ready 1');
+      await legacy.expectReady('ready 2');
       final agent = await AssetWeave.open(
         ref,
         channel: Channel.agent,
@@ -283,7 +276,7 @@ void main() {
       final opened = await Library.open(root.path, wait: wait);
       addTearDown(opened.close);
       expect(stopped, isTrue);
-      expect(opened.database.userVersion, 1);
+      expect(opened.database.userVersion, 2);
     } finally {
       if (!stopped) busy.close();
     }

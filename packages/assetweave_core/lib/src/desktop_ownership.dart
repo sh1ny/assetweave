@@ -122,6 +122,13 @@ final class _FocusFiles {
 
   static const _maxBytes = 256;
   static const _focus = '{"action":"focus"}';
+  // Match these small local packets exactly: jsonDecode accepts duplicate keys.
+  static final _focusPacket = RegExp(
+    r'^[ \t\r\n]*\{[ \t\r\n]*"action"[ \t\r\n]*:[ \t\r\n]*"focus"[ \t\r\n]*\}[ \t\r\n]*$',
+  );
+  static final _ownerPacket = RegExp(
+    r'^\{"v":1,"pid":([1-9][0-9]{0,9}),"created":([1-9][0-9]{0,18})\}$',
+  );
   static final _id = RegExp(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
   );
@@ -140,10 +147,15 @@ final class _FocusFiles {
   Future<DesktopOwnership?> forward(DesktopForeground foreground) async {
     try {
       await prepare(create: false);
-      if (await _read(identity)
-          case {'v': 1, 'pid': final int process, 'created': final int created}
-          when process > 0 && process < 0xffffffff && created > 0) {
-        foreground.grantIfLive((process: process, created: created));
+      if (await _read(identity) case final packet?) {
+        final match = _ownerPacket.firstMatch(packet);
+        if (match != null) {
+          final process = int.parse(match[1]!);
+          final created = int.tryParse(match[2]!);
+          if (process < 0xffffffff && created != null) {
+            foreground.grantIfLive((process: process, created: created));
+          }
+        }
       }
       final id = const Uuid().v4();
       await _publish('focus-$id.tmp', p.join(inbox.path, '$id.json'), _focus);
@@ -168,7 +180,7 @@ final class _FocusFiles {
     await _publish(
       'owner-$id.tmp',
       identity.path,
-      jsonEncode({'v': 1, 'pid': owner.process, 'created': owner.created}),
+      '{"v":1,"pid":${owner.process},"created":${owner.created}}',
     );
   }
 
@@ -252,7 +264,7 @@ final class _FocusFiles {
           if (coordinationKind(entry.path) != CoordinationKind.file) continue;
           final data = await _read(entry);
           await entry.delete();
-          if (data case {'action': 'focus'} when (data as Map).length == 1) {
+          if (data != null && _focusPacket.hasMatch(data)) {
             focus = true;
           }
         } on FileSystemException {
@@ -267,13 +279,13 @@ final class _FocusFiles {
     return focus;
   }
 
-  Future<Object?> _read(File file) async {
+  Future<String?> _read(File file) async {
     try {
       if (coordinationKind(file.path) != CoordinationKind.file) return null;
       final handle = await file.open();
       try {
         final bytes = await handle.read(_maxBytes + 1);
-        return bytes.length > _maxBytes ? null : jsonDecode(utf8.decode(bytes));
+        return bytes.length > _maxBytes ? null : utf8.decode(bytes);
       } finally {
         await handle.close();
       }

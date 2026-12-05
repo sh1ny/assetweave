@@ -9,6 +9,7 @@ import 'errors.dart';
 import 'library_security.dart';
 import 'store/migration.dart';
 import 'store/migrations/0001_v1.dart';
+import 'store/migrations/0002_catalog.dart';
 import 'store/startup_wait.dart';
 import 'store/transaction.dart';
 import 'windows_library_probe.dart' show sameWindowsDirectory;
