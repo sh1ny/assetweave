@@ -105,10 +105,22 @@ void main() {
       final replies = client.finish();
       await lock.unlock(0, 1);
       await openApp(library);
+      const orphan = 'private-orphan';
+      await Directory.fromUri(
+        Directory(library).uri.resolve('artwork/$orphan/'),
+      ).create(recursive: true);
       await signal.create();
       final reply = (await replies).single;
       expect(reply['id'], 50);
       expect(_data(reply['result']! as Json)['name'], 'After upgrade');
+      final diagnostics = await client.stderr;
+      const report = 'AssetWeave content reconciliation: published orphans: 1.';
+      expect(diagnostics, contains(report));
+      expect(
+        diagnostics.indexOf(report),
+        lessThan(diagnostics.indexOf(_banner)),
+      );
+      expect(diagnostics, isNot(anyOf(contains(library), contains(orphan))));
     },
     skip: !Platform.isWindows,
     timeout: hangGuard,
@@ -543,15 +555,9 @@ void main() {
 
   test('omits content counts for a clean or refused library', () async {
     final library = childPath(directory, 'clean library');
-    final app = await openApp(library);
-    if (!Platform.isWindows) {
-      // If the unsupported scan were attempted, it would not be a clean scan.
-      Directory.fromUri(
-        Directory(app.location.path).uri.resolve('artwork/orphan/'),
-      ).createSync(recursive: true);
-    }
+    if (Platform.isWindows) await openApp(library);
     for (final (path, refused) in [
-      (library, false),
+      (library, !Platform.isWindows),
       ('not-an-absolute-library', true),
     ]) {
       final client = await start(options: ['--library', path]);
