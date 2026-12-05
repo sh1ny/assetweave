@@ -53,6 +53,15 @@ void main() {
     expect(grants, isEmpty);
     expect(await owner.takeFocusRequests(), isTrue);
     await marker.writeAsString(
+      '{"v":1,"pid":${identity.process},"created":${identity.created},"unrecognized":true}',
+    );
+    expect(
+      await DesktopOwnership.claim(ref, foreground: foreground, clock: _now),
+      isNull,
+    );
+    expect(grants, isEmpty);
+    expect(await owner.takeFocusRequests(), isTrue);
+    await marker.writeAsString(
       jsonEncode({
         'v': 1,
         'pid': identity.process,
@@ -126,6 +135,7 @@ void main() {
       '{"action":"open"}',
       'a' * 257,
       '{"action":"focus","uri":"x"}',
+      '{"action":"open","action":"focus"}',
     ];
     for (final (index, content) in malformed.indexed) {
       final file = File.fromUri(

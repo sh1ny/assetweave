@@ -28,6 +28,11 @@ final class AssetWeave {
       ref.path,
       ownedPath: ref.canonical ? ref.path : null,
     );
+    final mutation = MutationEngine(
+      library.database,
+      channel: channel,
+      clock: clock,
+    );
     return AssetWeave._(
       library,
       ProjectCatalog(library, mutation),
