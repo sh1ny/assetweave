@@ -211,7 +211,7 @@ void main() {
     timeout: hangGuard,
   );
 
-  test('advertises only the three catalog tools', () async {
+  test('advertises catalog tools with strict schemas', () async {
     final client = await start();
     final hello = await client.initialize();
     expect(hello['serverInfo'], containsPair('name', 'assetweave'));
