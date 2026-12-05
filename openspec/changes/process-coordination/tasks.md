@@ -4,16 +4,16 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| Exclude other processes during migration | Another opener finishes the migration first | `packages/assetweave_core/test/coordination_test.dart` | Two openers apply a migration once | red |
-| Exclude other processes during migration | Another process is still migrating | `packages/assetweave_core/test/coordination_test.dart` | A held migration lock waits until release or the injected deadline | red |
-| Exclude other processes during migration | A legacy process remains connected | `packages/assetweave_core/test/coordination_test.dart` | An idle legacy process prevents an upgrade until it exits | red |
-| Exclude other processes during migration | A migrator dies before commit | `packages/assetweave_core/test/coordination_test.dart` | Death before migration commit leaves the old schema recoverable | red |
-| Exclude other processes during migration | Share a current schema | `packages/assetweave_core/test/coordination_test.dart` | Compatible processes share a catalog without holding its migration lock | red |
-| Exclude other processes during migration | Survive a transient SQLite startup conflict | `packages/assetweave_core/test/coordination_test.dart` | SQLite startup busy clears before its deadline | red |
+| Exclude other processes during migration | Another opener finishes the migration first | `packages/assetweave_core/test/coordination_test.dart` | Two openers apply a migration once | green |
+| Exclude other processes during migration | Another process is still migrating | `packages/assetweave_core/test/coordination_test.dart` | A held migration lock waits until release or the injected deadline | green |
+| Exclude other processes during migration | A legacy process remains connected | `packages/assetweave_core/test/coordination_test.dart` | An idle legacy process prevents an upgrade until it exits | green |
+| Exclude other processes during migration | A migrator dies before commit | `packages/assetweave_core/test/coordination_test.dart` | Death before migration commit leaves the old schema recoverable | green |
+| Exclude other processes during migration | Share a current schema | `packages/assetweave_core/test/coordination_test.dart` | Compatible processes share a catalog without holding its migration lock | green |
+| Exclude other processes during migration | Survive a transient SQLite startup conflict | `packages/assetweave_core/test/coordination_test.dart` | SQLite startup busy clears before its deadline | green |
 | Fail closed on unsupported platforms or invalid locks | Use a permitted location on Windows | `packages/assetweave_core/test/library_test.dart` | opens a canonical fixed-drive location | green |
-| Fail closed on unsupported platforms or invalid locks | Refuse unsupported platforms before opening storage | `packages/assetweave_core/test/coordination_test.dart` | A non-Windows open creates nothing | red |
-| Fail closed on unsupported platforms or invalid locks | Refuse malformed migration coordination state | `packages/assetweave_core/test/coordination_test.dart` | An invalid migration lock stops a pending migration | red |
-| Fail closed on unsupported platforms or invalid locks | Refuse malformed migration state on a compatible catalog | `packages/assetweave_core/test/coordination_test.dart` | An invalid migration lock stops a current-schema open | red |
+| Fail closed on unsupported platforms or invalid locks | Refuse unsupported platforms before opening storage | `packages/assetweave_core/test/coordination_test.dart` | A non-Windows open creates nothing | green |
+| Fail closed on unsupported platforms or invalid locks | Refuse malformed migration coordination state | `packages/assetweave_core/test/coordination_test.dart` | An invalid migration lock stops a pending migration | green |
+| Fail closed on unsupported platforms or invalid locks | Refuse malformed migration state on a compatible catalog | `packages/assetweave_core/test/coordination_test.dart` | An invalid migration lock stops a current-schema open | green |
 | Keep one desktop instance per library | Focus the workbench for the same library | `apps/assetweave_app/test/desktop_coordination_test.dart`; packaged Windows verification | Alias launch restores the owned window; Focus contender does not show a window | red |
 | Keep one desktop instance per library | Focus request comes before the first window | `apps/assetweave_app/test/desktop_coordination_test.dart` | Focus delivered before readiness is handled once | red |
 | Keep one desktop instance per library | Focus metadata does not identify a live primary | `packages/assetweave_core/test/desktop_coordination_test.dart` | Stale foreground metadata cannot authorize a grant | red |
@@ -40,10 +40,10 @@
 
 ## 1. Guard catalog startup and migration
 
-- [ ] 1.1 Verify A1 on bundled Windows SQLite with a ready idle child, a rejected exclusive migration, and a successful migration after confirmed child exit.
-- [ ] 1.2 Add the red catalog-startup scenarios to `coordination_test.dart`. Run them against the current opener and record representative failures for migration exclusion and malformed state.
-- [ ] 1.3 Record ADR-028 and the library open sequence in DESIGN §9.5 (C1, C5, C6, C8, C11, C12). Verify the destinations against the design and preserve ADR-004's capture and export decisions.
-- [ ] 1.4 Implement the startup guards, bounded waits, non-Windows refusal, and exclusive migration. Verify C7 with strict OpenSpec validation and run the core coordination, library, location, mutation, and pagination caller tests. Turn the core rows green.
+- [x] 1.1 Verify A1 on bundled Windows SQLite with a ready idle child, a rejected exclusive migration, and a successful migration after confirmed child exit.
+- [x] 1.2 Add the red catalog-startup scenarios to `coordination_test.dart`. Run them against the current opener and record representative failures for migration exclusion and malformed state.
+- [x] 1.3 Record ADR-028 and the library open sequence in DESIGN §9.5 (C1, C5, C6, C8, C11, C12). Verify the destinations against the design and preserve ADR-004's capture and export decisions.
+- [x] 1.4 Implement the startup guards, bounded waits, non-Windows refusal, and exclusive migration. Verify C7 with strict OpenSpec validation and run the core coordination, library, location, mutation, and pagination caller tests. Turn the core rows green.
 
 ## 2. Keep desktop ownership through catalog failures
 

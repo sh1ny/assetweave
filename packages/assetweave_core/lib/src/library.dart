@@ -4,12 +4,14 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 
+import 'coordination_lock.dart';
 import 'errors.dart';
 import 'library_security.dart';
 import 'store/migration.dart';
 import 'store/migrations/0001_v1.dart';
-import 'store/migrations/0002_catalog.dart';
+import 'store/startup_wait.dart';
 import 'store/transaction.dart';
+import 'windows_library_probe.dart' show sameWindowsDirectory;
 
 final class PlatformPaths {
   const PlatformPaths({
@@ -134,66 +136,27 @@ final class Library {
   static Future<Library> open(
     String path, {
     Sqlite3 Function()? loadSqlite,
-  }) async {
-    try {
-      final location = LibraryRef(path).checkLocation();
-      final directory = Directory(location.path);
-      final engine = loadSqlite == null ? sqlite3 : loadSqlite();
-      if (engine.version.versionNumber < 3051003) throw _unsupportedEngine;
-      _checkCompileOptions(engine);
-      _checkAsciiLower(engine);
-      await directory.create();
-      final catalog = File(p.join(directory.path, 'catalog.sqlite'));
-      var exists = await catalog.exists();
-      if (!exists && !await directory.list(followLinks: false).isEmpty) {
-        // Another opener may have created the catalog during the scan.
-        exists = await catalog.exists();
-        if (!exists) {
-          throw const AssetWeaveError.unavailable(
-            'The library folder is non-empty and has no catalog.sqlite.',
-          );
-        }
-      }
-
-      if (exists) {
-        final probe = engine.open(catalog.path, mode: OpenMode.readOnly);
-        try {
-          _configureProbe(probe);
-          _checkSchema(probe, directory.path);
-        } finally {
-          probe.close();
-        }
-      }
-
-      final db = engine.open(
-        catalog.path,
-        mode: exists ? OpenMode.readWrite : OpenMode.readWriteCreate,
-      );
-      try {
-        _configureProbe(db);
-        migrateCatalog(db, () => _checkSchema(db, directory.path), _migrations);
-        return Library._(db, location, engine, catalog.path);
-      } catch (_) {
-        db.close();
-        rethrow;
-      }
-    } on AssetWeaveError {
-      rethrow;
-    } on FileSystemException {
-      throw const AssetWeaveError.unavailable(
-        'The library folder could not be opened.',
-      );
-    } on SqliteException catch (error) {
-      if (isSqliteBusy(error)) throw busyStorageError;
-      if (error.resultCode == SqlError.SQLITE_NOTADB ||
-          error.resultCode == SqlError.SQLITE_CORRUPT) {
-        throw _unsupportedCatalog;
-      }
-      throw internalStorageError;
-    } catch (_) {
-      throw internalStorageError;
-    }
-  }
+    StartupWait? wait,
+    bool? windows,
+    List<String> migrations = _migrations,
+    String? ownedPath,
+  }) => _atOpen(() async {
+    final startup = await LibraryStartup.prepare(
+      path,
+      loadSqlite: loadSqlite,
+      wait: wait,
+      windows: windows,
+      migrations: migrations,
+      ownedPath: ownedPath,
+    );
+    final db = await startup.connect();
+    return Library._(
+      db,
+      startup.location,
+      startup._engine,
+      startup.catalogPath,
+    );
+  });
 
   int get watermark => _readWatermark(database);
 
@@ -213,6 +176,236 @@ final class Library {
   }
 
   void close() => database.close();
+}
+
+/// Validates the location and guarantees that the catalog file exists before
+/// either adapter creates coordination state. It holds no SQLite connection.
+final class LibraryStartup {
+  LibraryStartup._(
+    this.location,
+    this.catalogPath,
+    this._engine,
+    this._wait,
+    this._schema,
+  );
+
+  static Future<LibraryStartup> prepare(
+    String path, {
+    Sqlite3 Function()? loadSqlite,
+    StartupWait? wait,
+    bool? windows,
+    List<String> migrations = _migrations,
+    String? ownedPath,
+  }) => _atOpen(() async {
+    if (!(windows ?? Platform.isWindows)) {
+      throw const AssetWeaveError.unavailable(
+        'AssetWeave libraries are only supported on Windows.',
+      );
+    }
+    final location = LibraryRef(path).checkLocation();
+    if (ownedPath != null && !sameWindowsDirectory(ownedPath, location.path)) {
+      throw const AssetWeaveError.unavailable(
+        'The library folder changed. Close AssetWeave and open it again.',
+      );
+    }
+    final engine = loadSqlite == null ? sqlite3 : loadSqlite();
+    if (engine.version.versionNumber < 3051003) throw _unsupportedEngine;
+    _checkCompileOptions(engine);
+    _checkAsciiLower(engine);
+    final directory = await Directory(location.path).create();
+    final catalog = File(p.join(directory.path, 'catalog.sqlite'));
+    if (!await catalog.exists()) {
+      if (!await directory.list(followLinks: false).isEmpty &&
+          !await catalog.exists()) {
+        throw const AssetWeaveError.unavailable(
+          'The library folder is non-empty and has no catalog.sqlite.',
+        );
+      }
+      try {
+        await catalog.create(exclusive: true);
+      } on PathExistsException {
+        // A concurrent opener created it. Never truncate its catalog.
+      }
+    }
+    return LibraryStartup._(
+      location,
+      catalog.path,
+      engine,
+      wait ?? StartupWait.real(),
+      migrations,
+    );
+  });
+
+  static const _lockName = 'migrate.lock';
+  static const _migrationBudget = Duration(seconds: 30);
+  static const _sqliteBudget = Duration(seconds: 5);
+
+  final LibraryLocation location;
+  final String catalogPath;
+  final Sqlite3 _engine;
+  final StartupWait _wait;
+  final List<String> _schema;
+
+  /// The desktop can discover an existing owner before waiting for a migration.
+  Future<int> inspect({Future<void> Function()? beforeMigrationWait}) =>
+      _withReadGuard(_probe, beforeMigrationWait: beforeMigrationWait);
+
+  Future<Database> connect() async {
+    final version = _schema.length;
+    final current = await _withReadGuard(
+      () => _probe() == version ? _attach() : null,
+    );
+    if (current != null) return current;
+
+    final lock = (await CoordinationLock.open(
+      location.path,
+      _lockName,
+      create: true,
+    ))!;
+    try {
+      await _acquire(lock, FileLock.exclusive);
+      final before = await _waitForSqlite(_probe);
+      if (before < version) _migrate();
+    } finally {
+      await lock.close();
+    }
+    return _withReadGuard(_attach);
+  }
+
+  Future<T> _withReadGuard<T>(
+    T Function() read, {
+    Future<void> Function()? beforeMigrationWait,
+  }) async {
+    CoordinationLock? guard;
+    Future<void> takeShared() async {
+      guard = await CoordinationLock.open(
+        location.path,
+        _lockName,
+        create: false,
+      );
+      if (guard case final lock?) {
+        await _acquire(lock, FileLock.shared, beforeWait: beforeMigrationWait);
+      }
+    }
+
+    try {
+      await takeShared();
+      return await _waitForSqlite(
+        read,
+        onBusy: () async {
+          // A first migrator can create the lock after our initial check.
+          if (guard != null) return false;
+          await takeShared();
+          return guard != null;
+        },
+      );
+    } finally {
+      await guard?.close();
+    }
+  }
+
+  Future<void> _acquire(
+    CoordinationLock lock,
+    FileLock mode, {
+    Future<void> Function()? beforeWait,
+  }) async {
+    final deadline = _wait.deadline(_migrationBudget);
+    if (await lock.tryAcquire(mode)) return;
+    await beforeWait?.call();
+    while (await deadline.retry()) {
+      if (await lock.tryAcquire(mode)) return;
+    }
+    throw migrationBlocked;
+  }
+
+  Future<T> _waitForSqlite<T>(
+    T Function() work, {
+    Future<bool> Function()? onBusy,
+  }) async {
+    var deadline = _wait.deadline(_sqliteBudget);
+    while (true) {
+      try {
+        return work();
+      } on SqliteException catch (error) {
+        if (!isSqliteBusy(error)) rethrow;
+      }
+      if (await onBusy?.call() == true) {
+        deadline = _wait.deadline(_sqliteBudget);
+        continue;
+      }
+      if (!await deadline.retry()) throw busyStorageError;
+    }
+  }
+
+  int _check(Database db) => _checkSchema(db, location.path, _schema.length);
+
+  int _probe() {
+    final probe = _engine.open(catalogPath, mode: OpenMode.readOnly);
+    try {
+      _configureProbe(probe, busy: 0);
+      return _check(probe);
+    } finally {
+      probe.close();
+    }
+  }
+
+  Database _attach() {
+    final db = _engine.open(catalogPath, mode: OpenMode.readWrite);
+    try {
+      _configureProbe(db, busy: 0);
+      if (_check(db) != _schema.length) throw _unsupportedCatalog;
+      configureCatalog(db);
+      db.execute('PRAGMA busy_timeout=5000');
+      return db;
+    } catch (_) {
+      db.close();
+      rethrow;
+    }
+  }
+
+  void _migrate() {
+    final db = _engine.open(catalogPath, mode: OpenMode.readWrite);
+    try {
+      _configureProbe(db, busy: 0);
+      // Set this before the first WAL access. BEGIN EXCLUSIVE alone excludes
+      // writers, not idle WAL connections from earlier AssetWeave releases.
+      if (db.select('PRAGMA locking_mode=EXCLUSIVE').single['locking_mode'] !=
+          'exclusive') {
+        throw migrationBlocked;
+      }
+      migrateCatalog(db, () => _check(db), _schema);
+      if (_check(db) != _schema.length) throw _unsupportedCatalog;
+    } on SqliteException catch (error) {
+      if (isSqliteBusy(error)) throw migrationBlocked;
+      rethrow;
+    } on AssetWeaveError catch (error) {
+      if (error.isBusy) throw migrationBlocked;
+      rethrow;
+    } finally {
+      db.close();
+    }
+  }
+}
+
+Future<T> _atOpen<T>(Future<T> Function() work) async {
+  try {
+    return await work();
+  } on AssetWeaveError {
+    rethrow;
+  } on FileSystemException {
+    throw const AssetWeaveError.unavailable(
+      'The library folder could not be opened.',
+    );
+  } on SqliteException catch (error) {
+    if (isSqliteBusy(error)) throw busyStorageError;
+    if (error.resultCode == SqlError.SQLITE_NOTADB ||
+        error.resultCode == SqlError.SQLITE_CORRUPT) {
+      throw _unsupportedCatalog;
+    }
+    throw internalStorageError;
+  } catch (_) {
+    throw internalStorageError;
+  }
 }
 
 /// Reads committed catalog changes on one connection. The caller schedules
@@ -255,8 +448,8 @@ const _unsupportedCatalog = AssetWeaveError.unavailable(
   'The catalog is not a supported AssetWeave database.',
 );
 
-void _configureProbe(Database db) =>
-    db.execute('PRAGMA busy_timeout=5000; PRAGMA trusted_schema=OFF;');
+void _configureProbe(Database db, {int busy = 5000}) =>
+    db.execute('PRAGMA busy_timeout=$busy; PRAGMA trusted_schema=OFF;');
 
 void _checkCompileOptions(Sqlite3 engine) {
   var fts5 = false;
@@ -292,9 +485,9 @@ void _checkAsciiLower(Sqlite3 engine) {
   }
 }
 
-int _checkSchema(Database db, String path) {
+int _checkSchema(Database db, String path, int supportedVersion) {
   final version = db.userVersion;
-  if (version > _migrations.length) {
+  if (version > supportedVersion) {
     throw const AssetWeaveError.unavailable(
       'This library was created by a newer AssetWeave.',
     );
