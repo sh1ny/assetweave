@@ -9,7 +9,7 @@ Let a coding agent discover and call project catalog tools in the same local lib
 
 The console SHALL serve MCP over stdin and stdout as `assetweave` with the app version. It SHALL negotiate MCP `2025-06-18` or newer and advertise only tools. During service stdout SHALL contain only newline-delimited UTF-8 JSON-RPC. Diagnostics SHALL go to stderr and omit local paths, input values, and stack traces. The console SHALL write the ready banner to stderr even when the library cannot open.
 
-#### Scenario: Initialize and discover exactly three tools
+#### Scenario: Initialize and discover the three original tools
 - **WHEN** a client starts the console and initializes MCP
 - **THEN** the server identifies itself as `assetweave` at the app version, advertises only tools, and lists `catalog_projects`, `catalog_project`, and `catalog_create_project`
 - **AND** stdout contains only JSON-RPC and the ready banner appears on stderr

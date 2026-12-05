@@ -38,7 +38,7 @@ In the test paths below, `core/` means `packages/assetweave_core/test/` and `mcp
 | library-storage: Preserve M1 data on upgrade | Refuse a catalog with a missing table for its advertised version | core/library_test.dart | rejects an incomplete catalog at the current version before writing | green |
 | library-storage: Retain catalog records and their revision history | Append a revision while retaining the original | core/catalog_test.dart and core/candidates_test.dart | preserves notes in partial and unchanged edits; hides and restores a candidate without changing review or selection | green |
 | library-storage: Retain catalog records and their revision history | Reject purging, replacement, or identity edits | core/library_test.dart | retains catalog records and history against direct SQL edits | green |
-| mcp-stdio: Serve catalog tools over stdio | Initialize and discover exactly three tools | mcp/stdio_test.dart | advertises catalog tools with strict schemas | green |
+| mcp-stdio: Serve catalog tools over stdio | Initialize and discover the three original tools | mcp/stdio_test.dart | advertises catalog tools with strict schemas | green |
 | mcp-stdio: Serve catalog tools over stdio | Discover the six added catalog mutations | mcp/stdio_test.dart | advertises catalog tools with strict schemas | green |
 | mcp-stdio: Serve catalog tools over stdio | Client offers an older protocol | mcp/stdio_test.dart | negotiates a supported protocol above the floor | green |
 | mcp-stdio: Open the selected library for the agent | Select a library by explicit path or environment | mcp/stdio_test.dart | selects an explicit library ahead of the environment | green |
