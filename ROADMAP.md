@@ -56,8 +56,8 @@ pairing.
 
 M1 has landed, so M2 and M3 run side by side: M2 is app and file-system
 work, M3 is core domain work. Each milestone's changes are agreed
-separately before its first change starts. Appendix A has the detail for
-both.
+separately before its first change starts. Until then, their exit criteria
+and proposed changes are in Appendix A.
 
 **M2 — Game project onboarding.** The first-run wizard does five things:
 
@@ -195,15 +195,19 @@ Code, registered with the extracted `assetweave-mcp.exe` and `--library`
 pointing at that folder, created "M1 release check" with
 `catalog_create_project`. The project appeared in the open app without a
 restart. The owner chose to skip the Windows Sandbox run and rely on the CI
-check above. The CI runner has the Visual C++ runtime installed system-wide,
-so no check has yet run the zip on a machine without it.
+check above. The owner's PC has Dart and Flutter SDKs installed, and the CI
+runner has the Visual C++ runtime installed system-wide. So no check has yet
+run the zip on a machine with neither; the Windows Sandbox run in
+[docs/windows-release-check.md](docs/windows-release-check.md) covers that
+for the first release.
 
 ---
 
 ## Appendix A — Milestone detail
 
-The section above follows the Specwright roadmap template: Now in full, Next as
-one paragraph per milestone, Later as one line per item. This appendix carries
+The section above follows the Specwright roadmap template: Now in full once a
+milestone's changes are agreed, Next as one paragraph per milestone, Later as
+one line per item. This appendix carries
 the detail for every milestone, so a change proposal can be written from it
 without re-reading the prototype. Item IDs refer to Appendix B. M5–M9 are
 backlog milestones: their tables list what is left in the backlog after M1–M4
