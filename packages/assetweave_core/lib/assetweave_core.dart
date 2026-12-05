@@ -1,5 +1,14 @@
 export 'src/asset_weave.dart' show AssetWeave;
+export 'src/candidates.dart' show CandidateRecord, CandidateReviewState;
 export 'src/catalog_operations.dart' show CatalogOperation, catalogOperations;
+export 'src/catalog_records.dart'
+    show
+        AssetRecord,
+        CatalogHistoryAuthority,
+        CatalogHistoryEntry,
+        CreateCatalogInput,
+        SlotRecord,
+        UpdateCatalogInput;
 export 'src/errors.dart'
     show AssetWeaveError, AssetWeaveErrorCode, ValidationIssue;
 export 'src/library.dart' show ChangeWatcher, LibraryRef, PlatformPaths;

@@ -1,0 +1,6 @@
+Runtime comparison on Windows x64
+Dart 3.14.0 stable (Nov 4, 2026), Node.js 24.15.0 (Unicode 17.0)
+
+Compared String.toLowerCase() for every Unicode scalar, U+0000 through U+10FFFF, excluding surrogates. Dart changed 1023 scalars and Node changed 1488. Dart omitted 465 Node mappings, including Cherokee U+13A0 to U+AB70, Georgian U+1C90 to U+10D0, and Osage U+104B0 to U+104D8. Dart mapped U+0130 to U+0069; Node mapped it to U+0069 U+0307. The remaining scalar mappings agreed.
+
+Compared Unicode RegExp membership for both properties across the same range. Both engines have 4632 Cased and 2794 Case_Ignorable scalars, with zero differing memberships. The Dart-only normalize_name_test.dart checks both full sets against sigma_properties.json. Run generate_lowercase.mjs --check with the pinned Node version to verify the generated reference and fixtures without rewriting files.

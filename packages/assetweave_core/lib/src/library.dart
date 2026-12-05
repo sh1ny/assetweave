@@ -8,6 +8,7 @@ import 'errors.dart';
 import 'library_security.dart';
 import 'store/migration.dart';
 import 'store/migrations/0001_v1.dart';
+import 'store/migrations/0002_catalog.dart';
 import 'store/transaction.dart';
 
 final class PlatformPaths {
@@ -118,7 +119,7 @@ final class LibraryRef {
 const _invalidPointer = AssetWeaveError.unavailable(
   'The library settings file is unreadable or has an invalid library path.',
 );
-const _migrations = [schemaV1];
+const _migrations = [schemaV1, schemaV2];
 
 final class Library {
   Library._(this.database, this.location, this._engine, this._catalogPath);
@@ -321,12 +322,16 @@ int _checkSchema(Database db, String path) {
   } else {
     // user_version is not exclusive to AssetWeave. Do not configure a
     // writable database until its expected tables exist.
+    final hasAssetCatalog = version >= 2;
     final tables = db.select('''
       SELECT count(*) AS present FROM sqlite_schema WHERE type = 'table' AND name IN (
         'mutation_clock', 'authorities', 'audit_events', 'projects', 'project_revisions'
+        ${hasAssetCatalog ? ''',
+        'assets', 'asset_revisions', 'slots', 'slot_revisions', 'candidates', 'candidate_revisions'
+        ''' : ''}
       )
     ''').single['present'];
-    if (tables != 5) throw _unsupportedCatalog;
+    if (tables != (hasAssetCatalog ? 11 : 5)) throw _unsupportedCatalog;
   }
   return version;
 }
