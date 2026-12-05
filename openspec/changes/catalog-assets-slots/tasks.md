@@ -75,7 +75,7 @@ In the test paths below, `core/` means `packages/assetweave_core/test/` and `mcp
 
 ## 5. Verify the change together
 
-- [ ] 5.1 Run format and analysis for changed code and strict OpenSpec validation. Confirm the new core and stdio tests use only temporary libraries and fixture inputs. Check that the selected migration number does not collide with main.
+- [x] 5.1 Run format and analysis for changed code and strict OpenSpec validation. Confirm the new core and stdio tests use only temporary libraries and fixture inputs. Check that the selected migration number does not collide with main.
 
 ## Workflow follow-up
 

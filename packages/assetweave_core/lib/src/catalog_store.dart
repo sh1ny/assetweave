@@ -11,8 +11,9 @@ import 'store/transaction.dart';
 const catalogIdMessage = 'Expected a canonical UUID v4.';
 
 void validateCatalogId(String id, String field) {
-  if (!isProjectId(id))
+  if (!isProjectId(id)) {
     throw AssetWeaveError.invalidField(field, catalogIdMessage);
+  }
 }
 
 enum CatalogTable {
@@ -32,8 +33,9 @@ enum CatalogTable {
   );
 
   void requireId(Database db, String id) {
-    if (db.select('SELECT 1 FROM $table WHERE id = ?', [id]).isEmpty)
+    if (db.select('SELECT 1 FROM $table WHERE id = ?', [id]).isEmpty) {
       notFound();
+    }
   }
 }
 
