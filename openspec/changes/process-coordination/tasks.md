@@ -30,13 +30,13 @@
 | Receive the core library location result | Retry after an upgrade blocker exits | `apps/assetweave_app/test/desktop_coordination_test.dart` | A refused upgrade can reopen only on Try again | green |
 | Receive the core library location result | Do not substitute an empty catalog | `apps/assetweave_app/test/desktop_coordination_test.dart` | A missing catalog keeps the unavailable alert | green |
 | Receive the core library location result | Repeat an open that fails before ownership | `apps/assetweave_app/test/desktop_coordination_test.dart` | Pre-claim refusals never create ownership | green |
-| Share the library without desktop ownership | Serve while the desktop owns the library | `apps/assetweave_mcp/test/stdio_test.dart` | Two MCP clients share an owned library | red |
-| Share the library without desktop ownership | An MCP open fails while the app owns the library | `apps/assetweave_mcp/test/stdio_test.dart` | MCP refusal does not touch desktop ownership | red |
+| Share the library without desktop ownership | Serve while the desktop owns the library | `apps/assetweave_mcp/test/stdio_test.dart` | Two MCP clients share an owned library | green |
+| Share the library without desktop ownership | An MCP open fails while the app owns the library | `apps/assetweave_mcp/test/stdio_test.dart` | MCP refusal does not touch desktop ownership | green |
 | Handle the core library location result on startup | Discover tools after a Windows location refusal | `apps/assetweave_mcp/test/stdio_test.dart` | serves discovery but refuses a OneDrive library without writing | green |
 | Handle the core library location result on startup | Keep a permitted library usable despite incomplete sync discovery | `apps/assetweave_mcp/test/stdio_test.dart` | reports a location warning on stderr and still serves the catalog | green |
-| Handle the core library location result on startup | Discover tools while the app initializes a fresh library | `apps/assetweave_mcp/test/stdio_test.dart` | Discovery completes before a held migration releases | red |
-| Handle the core library location result on startup | Discover tools when a migration wait expires | `apps/assetweave_mcp/test/stdio_test.dart` | Discovery completes before the injected migration deadline | red |
-| Handle the core library location result on startup | Serve discovery after a failed migration open | `apps/assetweave_mcp/test/stdio_test.dart` | An upgrade refusal lasts until MCP restarts | red |
+| Handle the core library location result on startup | Discover tools while the app initializes a fresh library | `apps/assetweave_mcp/test/stdio_test.dart` | Discovery completes before a held migration releases | green |
+| Handle the core library location result on startup | Discover tools when a migration wait expires | `apps/assetweave_mcp/test/stdio_test.dart` | Discovery completes before the injected migration deadline | green |
+| Handle the core library location result on startup | Serve discovery after a failed migration open | `apps/assetweave_mcp/test/stdio_test.dart` | An upgrade refusal lasts until MCP restarts | green |
 
 ## 1. Guard catalog startup and migration
 
@@ -53,8 +53,8 @@
 
 ## 3. Serve discovery during MCP startup
 
-- [ ] 3.1 Add the MCP stdio tests for discovery while opening, the injected timeout, and the lifetime of a refusal. Confirm that discovery currently waits when the supplied open result is pending.
-- [ ] 3.2 Use one asynchronous open result for tool calls and drain it at shutdown. Update DESIGN §18.1 and verify C4, C10, and C13 against the MCP delta. Run targeted console and stdio tests, including the carried location and stderr-warning cases, and turn the MCP rows green.
+- [x] 3.1 Add the MCP stdio tests for discovery while opening, the injected timeout, and the lifetime of a refusal. Confirm that discovery currently waits when the supplied open result is pending.
+- [x] 3.2 Use one asynchronous open result for tool calls and drain it at shutdown. Update DESIGN §18.1 and verify C4, C10, and C13 against the MCP delta. Run targeted console and stdio tests, including the carried location and stderr-warning cases, and turn the MCP rows green.
 
 ## Workflow follow-up
 

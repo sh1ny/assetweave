@@ -3,6 +3,9 @@ import 'dart:io';
 import 'package:assetweave_core/assetweave_core.dart';
 
 typedef OpenedLibrary = ({AssetWeave core, String? warning});
+// The startup future settles once. Its result succeeds or throws the same
+// library refusal on each call, even if the caller starts after stdin EOF.
+typedef CoreReady = Future<AssetWeave Function()>;
 
 Future<OpenedLibrary> _openLibrary(String? path) async {
   final core = await AssetWeave.open(
@@ -12,35 +15,43 @@ Future<OpenedLibrary> _openLibrary(String? path) async {
   return (core: core, warning: core.location.warning);
 }
 
-/// Sets up the location once, before the transport starts reading requests.
+/// Starts discovery while the one library open is in progress.
 Future<void> serveMcp(
   String? path, {
   required void Function(String) diagnostic,
-  required Future<void> Function(AssetWeave Function()) serve,
+  required Future<void> Function(CoreReady) serve,
   Future<OpenedLibrary> Function(String?) open = _openLibrary,
 }) async {
   AssetWeave? library;
-  try {
-    late final AssetWeave Function() core;
-    String? warning;
+  Future<AssetWeave Function()> openOnce() async {
     try {
       final opened = await open(path);
       library = opened.core;
-      core = () => opened.core;
-      warning = opened.warning;
+      if (opened.warning case final warning?) diagnostic(warning);
+      if (Platform.isWindows) await _reportContent(opened.core, diagnostic);
+      return () => opened.core;
     } on AssetWeaveError catch (error) {
       diagnostic('AssetWeave MCP could not open the library.');
-      core = () => throw error;
+      return () => throw error;
+    } catch (_) {
+      diagnostic('AssetWeave MCP could not open the library.');
+      return () => throw const AssetWeaveError.unavailable(
+        'AssetWeave could not open the library. Restart the AssetWeave MCP server to try again.',
+      );
+    } finally {
+      diagnostic('AssetWeave MCP ready on stdio.');
     }
+  }
 
-    if (warning != null) diagnostic(warning);
-    if (library case final opened? when Platform.isWindows) {
-      await _reportContent(opened, diagnostic);
-    }
-    diagnostic('AssetWeave MCP ready on stdio.');
-    await serve(core);
+  final ready = openOnce();
+  try {
+    await serve(ready);
   } finally {
-    library?.close();
+    try {
+      await ready;
+    } finally {
+      library?.close();
+    }
   }
 }
 

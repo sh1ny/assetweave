@@ -73,6 +73,8 @@ public static class ContenderWindowWatch {
 
     public static void Check(string exe, string cwd, uint expected) {
         const uint createSuspended = 4, windowShow = 0x8002, root = 2;
+        // Establish the thread's queue before opening the hook.
+        DrainMessages();
         var startup = new Startup { Size = Marshal.SizeOf(typeof(Startup)) };
         Child child;
         if (!CreateProcess(exe, null, IntPtr.Zero, IntPtr.Zero, false,
@@ -81,8 +83,10 @@ public static class ContenderWindowWatch {
         }
         var shown = false;
         WinEvent watcher = (hook, type, window, item, id, thread, time) => {
-            if (item == 0 && id == 0 && window != IntPtr.Zero &&
-                GetAncestor(window, root) == window) shown = true;
+            if (item != 0 || id != 0 || window == IntPtr.Zero) return;
+            var ancestor = GetAncestor(window, root);
+            // The window might already have gone by the time the event arrives.
+            if (ancestor == window || ancestor == IntPtr.Zero) shown = true;
         };
         var subscription = IntPtr.Zero;
         try {

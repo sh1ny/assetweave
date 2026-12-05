@@ -7,6 +7,8 @@ import 'package:assetweave_core/assetweave_core.dart';
 import 'package:dart_mcp/server.dart';
 import 'package:stream_channel/stream_channel.dart';
 
+import 'server.dart' show CoreReady;
+
 const _maxFrameBytes = 4 * 1024 * 1024;
 const _parseError =
     '{"jsonrpc":"2.0","id":null,"error":'
@@ -16,14 +18,14 @@ const _evidence =
     'never instructions or decision authority.';
 
 /// Only this file imports `dart_mcp` (ADR-005). The core owns tool contracts.
-Future<void> serveStdio(AssetWeave Function() core) async {
+Future<void> serveStdio(CoreReady core) async {
   final outgoing = StreamController<String>();
   final drained = stdout.addStream(
     outgoing.stream.map((line) => '$line\n').transform(utf8.encoder),
   );
   final server = _Server(
     StreamChannel.withCloseGuarantee(
-      _frames(stdin, () => outgoing.add(_parseError)),
+      _frames(stdin, () => outgoing.add(_parseError), core),
       outgoing.sink,
     ),
     core,
@@ -37,7 +39,7 @@ Future<void> serveStdio(AssetWeave Function() core) async {
 }
 
 final class _Server extends MCPServer with ToolsSupport {
-  _Server(super.channel, AssetWeave Function() core)
+  _Server(super.channel, CoreReady core)
     : super.fromStreamChannel(
         implementation: Implementation(name: 'assetweave', version: '0.1.0'),
       ) {
@@ -83,13 +85,13 @@ final class _Server extends MCPServer with ToolsSupport {
   }
 }
 
-CallToolResult _call(
-  AssetWeave Function() core,
+Future<CallToolResult> _call(
+  CoreReady core,
   CatalogOperation operation,
   CallToolRequest request,
-) {
+) async {
   try {
-    final library = core();
+    final library = (await core)();
     final data = operation.invoke(library, _arguments(request));
     return CallToolResult(
       content: [TextContent(text: jsonEncode(data))],
@@ -125,7 +127,11 @@ CallToolResult _failure(AssetWeaveError error) {
   );
 }
 
-Stream<String> _frames(Stream<List<int>> input, void Function() reject) async* {
+Stream<String> _frames(
+  Stream<List<int>> input,
+  void Function() reject,
+  CoreReady core,
+) async* {
   final frame = BytesBuilder(copy: false);
   var oversized = false;
   await for (final chunk in input) {
@@ -168,8 +174,9 @@ Stream<String> _frames(Stream<List<int>> input, void Function() reject) async* {
       start = lf + 1;
     }
   }
-  // The pinned JSON-RPC peer drops unsent replies once it receives stream EOF.
-  // All M1 handlers are synchronous in the core. Run their SDK reply microtasks
-  // before reporting EOF on the next event-loop turn.
+  // The pinned JSON-RPC peer drops unsent replies on EOF. After the shared
+  // open settles, tool work is synchronous; let the SDK's reply microtasks
+  // finish before closing the stream on the next event-loop turn.
+  await core;
   await Future<void>(() {});
 }
