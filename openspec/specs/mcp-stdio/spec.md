@@ -132,7 +132,7 @@ Capture and reconciliation are outside the M1 self-test because they require the
 
 ### Requirement: Handle the core library location result on startup
 
-The console SHALL check the selected library location before serving stdin. It SHALL report a non-blocking location warning on stderr without putting it into tool results. The console SHALL continue MCP initialization and discovery after a location refusal. Tool calls then return the core's `SERVICE_UNAVAILABLE` reason without a path.
+The console SHALL check the selected location at startup. It SHALL report a non-blocking warning on stderr without putting it into tool results. MCP initialization and discovery SHALL NOT wait for migration. Tool calls SHALL use the result of the one open attempt, waiting if it is still pending. On a refusal they SHALL return the core's path-free `SERVICE_UNAVAILABLE` reason.
 
 #### Scenario: Discover tools after a Windows location refusal
 - **WHEN** the console is started with a known synced folder as its library
@@ -143,11 +143,37 @@ The console SHALL check the selected library location before serving stdin. It S
 - **WHEN** the console opens a permitted library and cannot check all registered sync roots
 - **THEN** stderr reports the warning without a path, stdout contains only JSON-RPC, and catalog tools work normally
 
+#### Scenario: Discover tools while the app initializes a fresh library
+- **WHEN** the desktop holds the migration lock for a fresh library and MCP starts against that library
+- **THEN** MCP initializes and lists tools while the desktop still holds the lock
+- **AND** a catalog tool whose request arrives during migration returns catalog data after migration commits, without restarting MCP
+
+#### Scenario: Discover tools when a migration wait expires
+- **WHEN** the migration lock stays held until the MCP startup attempt reaches its deadline
+- **THEN** MCP initialization and discovery succeed without waiting for the deadline, and a catalog tool returns a path-free `SERVICE_UNAVAILABLE` after it expires
+
+#### Scenario: Serve discovery after a failed migration open
+- **WHEN** an upgrade cannot open the library because another process has the catalog open
+- **THEN** discovery succeeds, tool calls return the path-free upgrade refusal, and stdout contains only JSON-RPC
+- **AND** after the other process exits, the refused console keeps returning the original error until restarted
+
+### Requirement: Share the library without desktop ownership
+
+The MCP process SHALL NOT acquire or act on the desktop app lock. It SHALL use one library-open attempt for its lifetime.
+
+#### Scenario: Serve while the desktop owns the library
+- **WHEN** the app holds its lock and two MCP processes open the same compatible catalog
+- **THEN** both consoles discover and call the catalog tools without stopping or focusing the app
+
+#### Scenario: An MCP open fails while the app owns the library
+- **WHEN** the app owns the library and the MCP startup cannot open its catalog
+- **THEN** the MCP reports its own open failure without releasing the app lock or sending a focus request
+
 ### Requirement: Report content reconciliation on startup
 
 On Windows the console SHALL run core reconciliation after a successful open and before the ready banner. It SHALL write non-zero category counts only to stderr, with no paths, IDs, or input values. The report SHALL NOT alter tool discovery or tool results. The console SHALL skip reconciliation on non-Windows and after a failed open. (CS-13.)
 
-#### Scenario: Report preserved evidence before serving
+#### Scenario: Report preserved evidence before the ready banner
 - **WHEN** the selected library opens and reconciliation finds an incomplete stage, a published orphan, or unavailable registered content
 - **THEN** stderr reports the non-zero counts before the ready banner and stdout contains only JSON-RPC
 - **AND** catalog tools remain available
@@ -156,11 +182,11 @@ On Windows the console SHALL run core reconciliation after a successful open and
 - **WHEN** reconciliation finds no entries or the library fails to open
 - **THEN** no reconciliation counts are written and the console still prints its ready banner
 
+#### Scenario: Start on non-Windows
+- **WHEN** the console starts on non-Windows
+- **THEN** it does not scan or print reconciliation diagnostics, MCP discovery stays available, and catalog calls report `SERVICE_UNAVAILABLE`
+
 #### Scenario: The library opens but the scan fails
 - **WHEN** the selected library opens but the console cannot complete reconciliation
 - **THEN** stderr reports the scan failure without paths, IDs, input values, or counts
 - **AND** the ready banner still appears and catalog tools remain available
-
-#### Scenario: Start on non-Windows
-- **WHEN** the console opens a catalog on non-Windows
-- **THEN** it does not scan or print reconciliation diagnostics, and startup and catalog tool behavior are unchanged
