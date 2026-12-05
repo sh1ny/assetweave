@@ -43,7 +43,6 @@ final class CatalogSession extends ChangeNotifier {
   VoidCallback? _cancelArrival;
   bool _closed = false;
   bool _minimized = false;
-  bool _retryOpen = false;
   bool _refreshPending = false;
   int _depth = 1;
   int _generation = 0;
@@ -72,12 +71,10 @@ final class CatalogSession extends ChangeNotifier {
   bool get available => _host != null;
   bool get working => _work != null;
   bool get hasMore => _cursor != null;
-  bool get retryingOpen => _retryOpen;
 
   Future<void> open() async {
     if (_closed || working || available) return;
     await _run(() async {
-      _retryOpen = false;
       state = CatalogState.opening;
       loadError = null;
       _signal();
@@ -106,7 +103,6 @@ final class CatalogSession extends ChangeNotifier {
         _refreshPending = false;
         state = CatalogState.ready;
       } on CoreBusy {
-        _retryOpen = true;
         _unavailable('The library is busy; nothing was changed.');
       } on AssetWeaveError catch (error) {
         _unavailable(error.message);
@@ -143,17 +139,13 @@ final class CatalogSession extends ChangeNotifier {
   void _queuePoll() {
     _cancelPoll?.call();
     _cancelPoll = null;
-    if (_closed || (_host == null && !_retryOpen)) return;
+    if (_closed || _host == null) return;
     _cancelPoll = schedule(
       _minimized ? _minimizedCadence : _visibleCadence,
       () async {
         _cancelPoll = null;
         try {
-          if (_retryOpen) {
-            await open();
-          } else {
-            await pollNow();
-          }
+          await pollNow();
         } finally {
           _queuePoll();
         }
