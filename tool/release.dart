@@ -681,6 +681,32 @@ Future<void> _verifyRelease(Uri workspace, File archive) async {
       scratch: await _smokeWorkspace(root.resolve('desktop/'), configured),
       expired: expired,
     );
+    final handoff = await _smokeWorkspace(
+      root.resolve('desktop-handoff/'),
+      configured,
+    );
+    final visibility = await _checkedTool(
+      _powershell,
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-File',
+        workspace
+            .resolve('tool/test/fixtures/observe_desktop_contender.ps1')
+            .toFilePath(),
+        '-Executable',
+        bundle.uri.resolve('AssetWeave.exe').toFilePath(),
+        '-Scratch',
+        handoff.working.path,
+      ],
+      'Check that neither desktop contender shows a window',
+      workingDirectory: handoff.working.uri,
+      environment: handoff.environment,
+      expired: expired,
+    );
+    stdout.write(visibility);
     await _smoke(
       File.fromUri(bundle.uri.resolve(_mcpExe)),
       desktop: false,

@@ -888,12 +888,7 @@ final class _WorkbenchState extends State<_Workbench> {
     final time = _session.lastChange;
     final (label, color) = switch (_session.state) {
       CatalogState.opening => ('Opening library…', AwColor.undecidedInk),
-      CatalogState.unavailable => (
-        _session.retryingOpen
-            ? 'Library busy · checking again'
-            : 'Library unavailable',
-        AwColor.errorEdge,
-      ),
+      CatalogState.unavailable => ('Library unavailable', AwColor.errorEdge),
       CatalogState.busy => ('Library busy · checking again', AwColor.errorEdge),
       CatalogState.refreshing => ('Change detected…', AwColor.undecidedInk),
       CatalogState.ready => (

@@ -303,6 +303,30 @@ void main() {
     );
     expect(await root.list().isEmpty, isTrue);
   });
+
+  test('Normal and forced exit leave a reusable app lock', () async {
+    final ref = LibraryRef(root.path);
+    final fixed = DateTime.utc(2026, 12, 5);
+    DateTime clock() => fixed;
+    final lock = File.fromUri(root.uri.resolve('locks/app.lock'));
+    for (final terminate in [false, true]) {
+      final child = await _child('desktop', root.path);
+      await child.expectReady('ready desktop');
+      expect(await lock.length(), 0);
+      expect(await DesktopOwnership.claim(ref, clock: clock), isNull);
+      if (terminate) {
+        await child.kill();
+      } else {
+        await child.close();
+      }
+      final restarted = (await DesktopOwnership.claim(ref, clock: clock))!;
+      try {
+        expect(await lock.length(), 0);
+      } finally {
+        await restarted.close();
+      }
+    }
+  }, timeout: _hangGuard);
 }
 
 Future<_Child> _child(String mode, String catalog, [String? lock]) async {
@@ -324,25 +348,31 @@ Future<_Child> _child(String mode, String catalog, [String? lock]) async {
 
 final class _Child {
   _Child(this.process)
-    : ready = process.stdout
-          .transform(utf8.decoder)
-          .transform(const LineSplitter())
-          .first,
+    : output = StreamIterator(
+        process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
+      ),
       diagnostics = process.stderr.transform(utf8.decoder).join();
 
   final Process process;
-  final Future<String> ready;
+  final StreamIterator<String> output;
   final Future<String> diagnostics;
   bool _exited = false;
 
   Future<void> expectReady(String expected) async {
-    expect(await ready, expected);
+    if (!await output.moveNext()) {
+      fail(
+        'The child exited ${await process.exitCode} before $expected: '
+        '${await diagnostics}',
+      );
+    }
+    expect(output.current, expected);
   }
 
   Future<void> close() async {
     await process.stdin.close();
     final code = await process.exitCode;
     _exited = true;
+    await output.cancel();
     expect(code, 0, reason: await diagnostics);
   }
 
@@ -351,6 +381,7 @@ final class _Child {
     process.kill();
     await process.exitCode;
     _exited = true;
+    await output.cancel();
     await diagnostics;
   }
 }

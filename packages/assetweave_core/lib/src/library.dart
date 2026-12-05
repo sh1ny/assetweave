@@ -75,7 +75,7 @@ final class LibraryRef {
     return LibraryRef._(path);
   }
 
-  const LibraryRef._(this.path);
+  const LibraryRef._(this.path, {this.canonical = false});
 
   /// A configured but invalid source is an error, not a reason to fall back.
   factory LibraryRef.resolve({
@@ -116,6 +116,13 @@ final class LibraryRef {
   LibraryLocation checkLocation() => LibrarySecurity.check(path);
 
   final String path;
+
+  /// A desktop owner must never attach to a different directory on retry.
+  final bool canonical;
+}
+
+final class _OwnerFound implements Exception {
+  const _OwnerFound();
 }
 
 const _invalidPointer = AssetWeaveError.unavailable(
@@ -189,6 +196,15 @@ final class LibraryStartup {
     this._schema,
   );
 
+  static LibraryLocation checkLocation(String path, {bool? windows}) {
+    if (!(windows ?? Platform.isWindows)) {
+      throw const AssetWeaveError.unavailable(
+        'AssetWeave libraries are only supported on Windows.',
+      );
+    }
+    return LibraryRef(path).checkLocation();
+  }
+
   static Future<LibraryStartup> prepare(
     String path, {
     Sqlite3 Function()? loadSqlite,
@@ -196,13 +212,9 @@ final class LibraryStartup {
     bool? windows,
     List<String> migrations = _migrations,
     String? ownedPath,
+    LibraryLocation? checkedLocation,
   }) => _atOpen(() async {
-    if (!(windows ?? Platform.isWindows)) {
-      throw const AssetWeaveError.unavailable(
-        'AssetWeave libraries are only supported on Windows.',
-      );
-    }
-    final location = LibraryRef(path).checkLocation();
+    final location = checkedLocation ?? checkLocation(path, windows: windows);
     if (ownedPath != null && !sameWindowsDirectory(ownedPath, location.path)) {
       throw const AssetWeaveError.unavailable(
         'The library folder changed. Close AssetWeave and open it again.',
@@ -246,9 +258,20 @@ final class LibraryStartup {
   final StartupWait _wait;
   final List<String> _schema;
 
-  /// The desktop can discover an existing owner before waiting for a migration.
-  Future<int> inspect({Future<void> Function()? beforeMigrationWait}) =>
-      _withReadGuard(_probe, beforeMigrationWait: beforeMigrationWait);
+  LibraryRef get ownedRef => LibraryRef._(location.path, canonical: true);
+
+  /// An app handoff can interrupt the probe before it waits on a migrator.
+  Future<int?> inspect({Future<bool> Function()? handoffBeforeWait}) =>
+      _atOpen(() async {
+        try {
+          return await _withReadGuard(
+            _probe,
+            handoffBeforeWait: handoffBeforeWait,
+          );
+        } on _OwnerFound {
+          return null;
+        }
+      });
 
   Future<Database> connect() async {
     final version = _schema.length;
@@ -274,7 +297,7 @@ final class LibraryStartup {
 
   Future<T> _withReadGuard<T>(
     T Function() read, {
-    Future<void> Function()? beforeMigrationWait,
+    Future<bool> Function()? handoffBeforeWait,
   }) async {
     CoordinationLock? guard;
     Future<void> takeShared() async {
@@ -284,7 +307,11 @@ final class LibraryStartup {
         create: false,
       );
       if (guard case final lock?) {
-        await _acquire(lock, FileLock.shared, beforeWait: beforeMigrationWait);
+        await _acquire(
+          lock,
+          FileLock.shared,
+          handoffBeforeWait: handoffBeforeWait,
+        );
       }
     }
 
@@ -307,11 +334,11 @@ final class LibraryStartup {
   Future<void> _acquire(
     CoordinationLock lock,
     FileLock mode, {
-    Future<void> Function()? beforeWait,
+    Future<bool> Function()? handoffBeforeWait,
   }) async {
     final deadline = _wait.deadline(_migrationBudget);
     if (await lock.tryAcquire(mode)) return;
-    await beforeWait?.call();
+    if (await handoffBeforeWait?.call() == true) throw const _OwnerFound();
     while (await deadline.retry()) {
       if (await lock.tryAcquire(mode)) return;
     }
