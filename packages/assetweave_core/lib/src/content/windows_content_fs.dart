@@ -14,9 +14,7 @@ void createContentDirectory(String path, {bool exclusive = true}) =>
     using((arena) {
       final result = CreateDirectory(windowsNativePath(path, arena), null);
       if (result.value) return;
-      if (!exclusive &&
-          result.error == ERROR_ALREADY_EXISTS &&
-          windowsContentDirectoryExists(path)) {
+      if (!exclusive && windowsContentDirectoryExists(path)) {
         return;
       }
       _fail('CreateDirectory', path, result.error);

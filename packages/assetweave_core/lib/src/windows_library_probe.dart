@@ -197,19 +197,34 @@ PCWSTR windowsNativePath(String path, Arena arena) =>
     PCWSTR((r'\\?\' + path).toNativeUtf16(allocator: arena));
 
 /// Attributes of the final entry itself, not the target of a reparse point.
-FILE_FLAGS_AND_ATTRIBUTES? windowsEntryAttributes(String path) =>
-    using((arena) {
-      final result = GetFileAttributes(windowsNativePath(path, arena));
-      if (result.value != 0xffffffff) {
-        return FILE_FLAGS_AND_ATTRIBUTES(result.value);
+FILE_FLAGS_AND_ATTRIBUTES? windowsEntryAttributes(
+  String path, {
+  Win32Result<int> Function(PCWSTR) getAttributes = GetFileAttributes,
+}) => using((arena) {
+  final result = getAttributes(windowsNativePath(path, arena));
+  if (result.value != 0xffffffff) {
+    return FILE_FLAGS_AND_ATTRIBUTES(result.value);
+  }
+  if (_missing(result.error)) return null;
+  if (result.error == ERROR_SUCCESS) {
+    // The FFI call can lose the thread's last error at a VM safepoint.
+    // Dart's native link query checks the same entry without following
+    // it, and captures the OS error before returning to Dart.
+    try {
+      Link(path).targetSync();
+    } on FileSystemException catch (error) {
+      if (_missing(WIN32_ERROR(error.osError?.errorCode ?? 0))) {
+        return null;
       }
-      if (_missing(result.error)) return null;
-      throw FileSystemException(
-        'Could not inspect Windows path',
-        path,
-        OSError('GetFileAttributes', result.error),
-      );
-    });
+      rethrow;
+    }
+  }
+  throw FileSystemException(
+    'Could not inspect Windows path',
+    path,
+    OSError('GetFileAttributes', result.error),
+  );
+});
 
 /// Returns false only if absent. An existing unsafe entry is not absent.
 bool windowsContentDirectoryExists(String path) {

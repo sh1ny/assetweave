@@ -8,6 +8,7 @@ import 'package:assetweave_core/src/library_security.dart';
 import 'package:assetweave_core/src/windows_library_probe.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:win32/win32.dart' show ERROR_SUCCESS, PCWSTR, Win32Result;
 
 const _path = r'C:\local\library';
 const _runner = r'C:\flutter\flutter_tester.exe';
@@ -170,7 +171,28 @@ void main() {
         channel: Channel.app,
       );
       addTearDown(core.close);
-      expect(core.location.path, p.join(target.path, 'ordinary library'));
+      final physicalTarget = Directory(p.join(target.path, 'ordinary library'));
+      expect(core.location.path, physicalTarget.resolveSymbolicLinksSync());
+    },
+  );
+
+  test(
+    'distinguishes a missing entry when Win32 loses its last error',
+    () async {
+      final root = await Directory.systemTemp.createTemp('assetweave-stat-');
+      addTearDown(() => root.delete(recursive: true));
+      final target = Directory(p.join(root.path, 'target'))..createSync();
+      final alias = await _junction(root, target);
+      final absent = p.join(root.path, 'absent');
+      Win32Result<int> lostError(PCWSTR _) =>
+          const Win32Result(value: 0xffffffff, error: ERROR_SUCCESS);
+      expect(windowsEntryAttributes(absent, getAttributes: lostError), isNull);
+      for (final present in [target.path, alias.path]) {
+        expect(
+          () => windowsEntryAttributes(present, getAttributes: lostError),
+          throwsA(isA<FileSystemException>()),
+        );
+      }
     },
   );
 
