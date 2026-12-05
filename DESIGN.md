@@ -916,6 +916,9 @@ Portability seams in the core:
   settings.json                   # UI prefs
 ```
 
+`operation.json` belongs only to staging. Published artwork identifies its
+operation through the validated `manifest.json`.
+
 `%APPDATA%\AssetWeave\library.json` holds `{ "library": "<abs path>" }`, which
 the wizard writes. On POSIX the bootstrap pointer lives under the XDG or
 Application Support configuration directory.
@@ -1433,19 +1436,23 @@ Operations:
 
 - `stage(artifactId, operationId)` creates `staging/<id>/` exclusively and
   writes `operation.json`.
-- `writeMember(n)` creates `NNNN.bin` exclusively and owner-only. It
-  re-hashes while writing, then calls `flush()` (fsync).
+- `writeMember(n)` creates `NNNN.bin` exclusively with inherited permissions
+  (ADR-010), hashes the bytes it writes, and flushes the file.
 - `writeDescriptor` writes `manifest.json`:
   `{schema: 1, artifactId, operationId, fingerprint, metadata, members:[{ordinal, storedName, sourceName, byteCount, sha256, mediaType?}]}`.
 - `reserve(id)` creates the `artwork/.reserve-<id>` directory exclusively.
 - `publish(id)`:
   1. re-validates the descriptor and every member: ordinal, stored name,
      regular file, link count 1, size;
-  2. renames `staging/<id>` to `artwork/<id>`, which fails if the target
+  2. removes `operation.json` from staging after validation;
+  3. renames `staging/<id>` to `artwork/<id>`, which fails if the target
      exists;
-  3. calls `FlushFileBuffers` on the `artwork/` directory handle
+  4. calls `FlushFileBuffers` on the `artwork/` directory handle
      (`FILE_FLAG_BACKUP_SEMANTICS`), which is the improvement in CS-6;
-  4. releases the reservation.
+  5. releases the reservation.
+  If the rename fails, the same reservation holder may retry after the store
+  revalidates the stage. There is no automatic retry. A scan can read the
+  operation ID from a valid staging manifest if the staging marker is gone.
 - `readDescriptor` caps the size at 384 KiB and checks the schema, the id, the
   recomputed fingerprint, and the member names.
 - `verifyMember` checks a regular file, link count 1, the exact size, and a
@@ -1465,7 +1472,7 @@ capture(metadata, sources: List<CaptureSource>)       // core; both channels
   try:
     if receipt(operationId) exists → compare fingerprint → committed receipt or CONFLICT
       # re-checked under the lock: another process may have committed in between
-    orphans = published artwork dirs whose operation.json names operationId
+    orphans = published artwork dirs whose validated manifest.json names operationId
       >1 → CONFLICT; 1 → verify descriptor fingerprint == computed → register(orphan id)
     pre-hash every source (stability snapshot: volume serial + file index, size, mtime)
     artifactId = uuid(); stage; copy each source → NNNN.bin re-hashing; re-check stability

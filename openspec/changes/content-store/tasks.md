@@ -7,19 +7,19 @@
 | Refuse unsafe content roots at open | Open with unused or existing content roots | `packages/assetweave_core/test/library_location_test.dart` | opens with missing or ordinary content roots | green |
 | Refuse unsafe content roots at open | Refuse an alias before opening its target | `packages/assetweave_core/test/library_location_test.dart` | refuses the requested library junction before initializing its target | green |
 | Refuse unsafe content roots at open | Refuse an unsafe store directory | `packages/assetweave_core/test/library_location_test.dart` | refuses linked or non-directory content roots without writing | green |
-| Exclusively stage content by artifact | Stage two artifacts with equal bytes | `packages/assetweave_core/test/content_store_test.dart` | stages equal bytes separately and records ordered digests | red |
-| Exclusively stage content by artifact | Existing staging is evidence | `packages/assetweave_core/test/content_store_test.dart` | refuses to overwrite an existing stage, member or manifest | red |
-| Publish without replacing artwork | Publish and reopen without a source | `packages/assetweave_core/test/content_store_test.dart` | publishes and reads exact bytes after reopening without the source | red |
-| Publish without replacing artwork | Reservation or destination already exists | `packages/assetweave_core/test/content_store_test.dart` | one contender reserves and no contender replaces a destination | red |
-| Publish without replacing artwork | Reject invalid staged members before publication | `packages/assetweave_core/test/content_store_test.dart` | refuses unpublishable stages before removing the marker | red |
+| Exclusively stage content by artifact | Stage two artifacts with equal bytes | `packages/assetweave_core/test/content_store_test.dart` | stages equal bytes separately and records ordered digests | green |
+| Exclusively stage content by artifact | Existing staging is evidence | `packages/assetweave_core/test/content_store_test.dart` | refuses to overwrite an existing stage, member or manifest | green |
+| Publish without replacing artwork | Publish and reopen without a source | `packages/assetweave_core/test/content_store_test.dart` | publishes and reads exact bytes after reopening without the source | green |
+| Publish without replacing artwork | Reservation or destination already exists | `packages/assetweave_core/test/content_store_test.dart` | one contender reserves and no contender replaces a destination | green |
+| Publish without replacing artwork | Reject invalid staged members before publication | `packages/assetweave_core/test/content_store_test.dart` | refuses unpublishable stages before removing the marker | green |
 | Publish without replacing artwork | Interrupted after marker removal | `packages/assetweave_core/test/content_store_test.dart` | reads the operation ID of an interrupted markerless stage | red |
-| Publish without replacing artwork | Explicitly retry a failed rename | `packages/assetweave_core/test/content_store_test.dart` | revalidates the markerless stage on explicit retry | red |
-| Publish without replacing artwork | Parent flush fails after rename | `packages/assetweave_core/test/content_store_test.dart` | retains moved content and reservation on parent flush failure | red |
-| Validate versioned manifests on read | Canonical fingerprint is stable | `packages/assetweave_core/test/content_store_test.dart` | accepts equivalent manifests with a JCS fixture fingerprint | red |
-| Validate versioned manifests on read | Canonicalize numbers as binary64 | `packages/assetweave_core/test/content_store_test.dart` | canonicalizes large metadata numbers as binary64 | red |
-| Validate versioned manifests on read | Refuse malformed or changed descriptors | `packages/assetweave_core/test/content_store_test.dart` | refuses oversized, malformed or changed manifests | red |
-| Verify bytes before returning an original | Read a preserved original repeatedly | `packages/assetweave_core/test/content_store_test.dart` | publishes and reads exact bytes after reopening without the source | red |
-| Verify bytes before returning an original | Reject links and corruption without returning bytes | `packages/assetweave_core/test/content_store_test.dart` | refuses linked, absent and corrupted originals | red |
+| Publish without replacing artwork | Explicitly retry a failed rename | `packages/assetweave_core/test/content_store_test.dart` | revalidates the markerless stage on explicit retry | green |
+| Publish without replacing artwork | Parent flush fails after rename | `packages/assetweave_core/test/content_store_test.dart` | retains moved content and reservation on parent flush failure | green |
+| Validate versioned manifests on read | Canonical fingerprint is stable | `packages/assetweave_core/test/content_store_test.dart` | accepts equivalent manifests with a JCS fixture fingerprint | green |
+| Validate versioned manifests on read | Canonicalize numbers as binary64 | `packages/assetweave_core/test/content_store_test.dart` | canonicalizes large metadata numbers as binary64 | green |
+| Validate versioned manifests on read | Refuse malformed or changed descriptors | `packages/assetweave_core/test/content_store_test.dart` | refuses oversized, malformed or changed manifests | green |
+| Verify bytes before returning an original | Read a preserved original repeatedly | `packages/assetweave_core/test/content_store_test.dart` | publishes and reads exact bytes after reopening without the source | green |
+| Verify bytes before returning an original | Reject links and corruption without returning bytes | `packages/assetweave_core/test/content_store_test.dart` | refuses linked, absent and corrupted originals | green |
 | Reconcile without repairing | Report a mix of healthy and unavailable content | `packages/assetweave_core/test/content_store_test.dart` | reconciles the supplied registration set without writing | red |
 | Reconcile without repairing | An orphan and its leftover reservation | `packages/assetweave_core/test/content_store_test.dart` | reports a moved orphan and its leftover reservation in separate categories | red |
 | Reconcile without repairing | Keep names for unreadable or unknown entries | `packages/assetweave_core/test/content_store_test.dart` | keeps unknown artwork names without trusting links or stray markers | red |
@@ -36,10 +36,10 @@
 
 ## 2. Stage, publish, and verify originals
 
-- [ ] 2.1 Verify A1 with the Win32 temporary-directory flush probe and the real publish round trip in `content_store_test.dart`. A filesystem that refuses the flush must not be reported as durable.
-- [ ] 2.2 Add the staging, manifest, publication and verified-read tests first. Run the new tests and capture the failure against the missing store.
-- [ ] 2.3 Implement the exclusive staging files, canonical manifest, reservation, durable rename, explicit pre-rename retry, and verified original reads. Cover the approved format and verification rules (C2, C3) against the delta specs. Run the matching `content_store_test.dart` cases; mark those rows green.
-- [ ] 2.4 Update DESIGN §9.1, §13.1 and §13.2 for staging-only marker and manifest-only identity, and align ROADMAP CS-3 with ADR-010. Check the edited text against the specs and run strict OpenSpec validation.
+- [x] 2.1 Verify A1 with the Win32 temporary-directory flush probe and the real publish round trip in `content_store_test.dart`. A filesystem that refuses the flush must not be reported as durable.
+- [x] 2.2 Add the staging, manifest, publication and verified-read tests first. Run the new tests and capture the failure against the missing store.
+- [x] 2.3 Implement the exclusive staging files, canonical manifest, reservation, durable rename, explicit pre-rename retry, and verified original reads. Cover the approved format and verification rules (C2, C3) against the delta specs. Run the matching `content_store_test.dart` cases; mark those rows green.
+- [x] 2.4 Update DESIGN §9.1, §13.1 and §13.2 for staging-only marker and manifest-only identity, and align ROADMAP CS-3 with ADR-010. Check the edited text against the specs and run strict OpenSpec validation.
 
 ## 3. Reconcile and report on MCP startup
 

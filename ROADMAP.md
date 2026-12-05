@@ -526,7 +526,7 @@ rows, apart from the open questions in Appendix D.
 |---|---|---|---|
 | CS-1 | Layout `<library>/staging/<artifactId>/` and `<library>/artwork/<artifactId>/`. Members are stored as `NNNN.bin` (4-digit ordinal). The descriptor is `manifest.json`, and `operation.json` marks the staging area. | `content-store.ts` | M3 |
 | CS-2 | Content is addressed by artifact id and not deduplicated. Equal bytes in different operations become distinct artifacts. | AE10 | M3 |
-| CS-3 | New files are created exclusively, owner-only, and fsynced. | `:38-46,133` | M3 |
+| CS-3 | *changed (ADR-010):* new files are created exclusively, inherit permissions, and are flushed before publish. | `:38-46,133` | M3 |
 | CS-4 | Publication is reserved exclusively per artifact (prototype: `.reserve-<id>` directory). Publishing never replaces an existing target. | `:105-123,171-197` | M3 |
 | CS-5 | Publish re-reads and validates the manifest and every member (ordinal, stored name, regular file, single link, size) before the atomic rename. | `:171-197` | M3 |
 | CS-6 | *changed (improvement):* the parent directory is fsynced after publish. | `02` §8.10 | M3 |

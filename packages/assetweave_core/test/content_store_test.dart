@@ -1,0 +1,351 @@
+@TestOn('windows')
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:assetweave_core/assetweave_core.dart';
+import 'package:assetweave_core/src/content/content_store.dart';
+import 'package:ffi/ffi.dart';
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+import 'package:win32/win32.dart';
+
+const _a = '10000000-0000-4000-8000-000000000001';
+const _b = '10000000-0000-4000-8000-000000000002';
+const _operation = '20000000-0000-4000-8000-000000000001';
+const _digest =
+    'e31ab643c44f7a0ec824b59d1194d60dac334200d845e61d2d289daa0f087ea4';
+
+final _unavailable = throwsA(
+  isA<AssetWeaveError>().having(
+    (error) => error.code,
+    'code',
+    AssetWeaveErrorCode.contentUnavailable,
+  ),
+);
+final _incomplete = throwsA(
+  isA<AssetWeaveError>().having(
+    (error) => error.code,
+    'code',
+    AssetWeaveErrorCode.incompleteCapture,
+  ),
+);
+
+void main() {
+  late Directory root;
+  late String library;
+  late ContentStore store;
+  late File source;
+
+  File staged(String id, String name) =>
+      File(p.join(library, 'staging', id, name));
+  File published(String id, String name) =>
+      File(p.join(library, 'artwork', id, name));
+  Directory reserved(String id) =>
+      Directory(p.join(library, 'artwork', '.reserve-$id'));
+
+  setUp(() async {
+    root = Directory.systemTemp.createTempSync('assetweave-content-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final core = await AssetWeave.open(
+      LibraryRef(p.join(root.path, 'library')),
+      channel: Channel.app,
+    );
+    library = core.location.path;
+    core.close();
+    store = ContentStore(library);
+    source = File(p.join(root.path, 'source.png'))..writeAsStringSync('member');
+  });
+
+  ContentMember member(ContentStage stage, [int ordinal = 0]) =>
+      store.writeMember(
+        stage,
+        ordinal,
+        source,
+        sourceName: 'source.png',
+        mediaType: 'image/png',
+      );
+
+  ContentStage prepare(String id, {Map<String, Object?> metadata = const {}}) {
+    final stage = store.stage(id, _operation);
+    store.writeManifest(stage, metadata: metadata, members: [member(stage)]);
+    return stage;
+  }
+
+  ContentManifest publish(
+    String id, {
+    Map<String, Object?> metadata = const {},
+  }) {
+    final stage = prepare(id, metadata: metadata);
+    store.publish(stage, store.reserve(id));
+    return store.readManifest(id);
+  }
+
+  test('stages equal bytes separately and records ordered digests', () {
+    final first = store.stage(_a, _operation);
+    final second = store.stage(_b, '20000000-0000-4000-8000-000000000002');
+    final start = member(first);
+    final end = member(first, 1);
+    final other = member(second);
+    expect((start.storedName, end.storedName), ('0000.bin', '0001.bin'));
+    expect(
+      [start, end, other].map((item) => (item.byteCount, item.sha256)),
+      everyElement((6, _digest)),
+    );
+    expect(staged(_a, '0001.bin').readAsStringSync(), 'member');
+    expect(staged(_b, '0000.bin').readAsStringSync(), 'member');
+    expect(
+      staged(_b, 'operation.json').readAsStringSync(),
+      contains('20000000-0000-4000-8000-000000000002'),
+    );
+  });
+
+  test('refuses to overwrite an existing stage, member or manifest', () {
+    final stage = store.stage(_a, _operation);
+    final first = member(stage);
+    store.writeManifest(stage, metadata: {'title': 'first'}, members: [first]);
+    final before = staged(_a, 'manifest.json').readAsBytesSync();
+    source.writeAsStringSync('different');
+    expect(() => store.stage(_a, _operation), _incomplete);
+    expect(() => member(stage), _incomplete);
+    expect(
+      () => store.writeManifest(
+        stage,
+        metadata: {'title': 'second'},
+        members: [first],
+      ),
+      _incomplete,
+    );
+    expect(staged(_a, '0000.bin').readAsStringSync(), 'member');
+    expect(staged(_a, 'manifest.json').readAsBytesSync(), before);
+    expect(staged(_a, 'operation.json').existsSync(), isTrue);
+  });
+
+  test(
+    'publishes and reads exact bytes after reopening without the source',
+    () async {
+      final bytes = List<int>.generate(160000, (i) => i % 251);
+      source.writeAsBytesSync(bytes);
+      final manifest = publish(_a);
+      expect(manifest.operationId, _operation);
+      expect(published(_a, 'operation.json').existsSync(), isFalse);
+      expect(reserved(_a).existsSync(), isFalse);
+      expect(Directory(p.join(library, 'staging', _a)).existsSync(), isFalse);
+      source.deleteSync();
+      final reopened = await AssetWeave.open(
+        LibraryRef(library),
+        channel: Channel.agent,
+      );
+      addTearDown(reopened.close);
+      final contents = ContentStore(reopened.location.path);
+      expect(contents.readOriginal(_a, 0), bytes);
+      expect(contents.readOriginal(_a, 0), bytes);
+    },
+  );
+
+  test('one contender reserves and no contender replaces a destination', () {
+    final stage = prepare(_a);
+    final winner = store.reserve(_a);
+    final contender = ContentStore(library);
+    expect(() => contender.reserve(_a), _incomplete);
+    final existing = published(_a, 'keep')..parent.createSync();
+    existing.writeAsStringSync('first publication');
+    expect(() => store.publish(stage, winner), _incomplete);
+    expect(existing.readAsStringSync(), 'first publication');
+    expect(staged(_a, '0000.bin').readAsStringSync(), 'member');
+    store.release(winner);
+    expect(reserved(_a).existsSync(), isFalse);
+    expect(existing.readAsStringSync(), 'first publication');
+    expect(staged(_a, 'manifest.json').existsSync(), isTrue);
+  });
+
+  for (final fault in ['absent', 'wrong size', 'hard link', 'wrong name']) {
+    test(
+      'refuses unpublishable stages before removing the marker: $fault',
+      () async {
+        final stage = prepare(_a);
+        final bin = staged(_a, '0000.bin');
+        final manifest = staged(_a, 'manifest.json');
+        switch (fault) {
+          case 'absent':
+            bin.deleteSync();
+          case 'wrong size':
+            bin.writeAsStringSync('short');
+          case 'hard link':
+            bin.deleteSync();
+            await _link('/H', bin.path, source.path);
+          case 'wrong name':
+            manifest.writeAsStringSync(
+              manifest.readAsStringSync().replaceFirst('0000.bin', '0001.bin'),
+            );
+        }
+        final reservation = store.reserve(_a);
+        expect(() => store.publish(stage, reservation), _incomplete);
+        expect(staged(_a, 'operation.json').existsSync(), isTrue);
+        expect(published(_a, 'manifest.json').existsSync(), isFalse);
+        expect(source.readAsStringSync(), 'member');
+      },
+    );
+  }
+
+  test('revalidates the markerless stage on explicit retry', () {
+    final stage = prepare(_a);
+    final reservation = store.reserve(_a);
+    _whileDirectoryCannotMove(staged(_a, 'manifest.json').parent.path, () {
+      expect(() => store.publish(stage, reservation), _incomplete);
+      expect(reserved(_a).existsSync(), isTrue);
+      expect(staged(_a, 'operation.json').existsSync(), isFalse);
+    });
+    expect(staged(_a, '0000.bin').readAsStringSync(), 'member');
+    staged(_a, '0000.bin').writeAsStringSync('truncated');
+    expect(() => store.publish(stage, reservation), _incomplete);
+    expect(staged(_a, '0000.bin').readAsStringSync(), 'truncated');
+    expect(published(_a, 'manifest.json').existsSync(), isFalse);
+    staged(_a, '0000.bin').writeAsStringSync('member');
+    store.publish(stage, reservation);
+    expect(utf8.decode(store.readOriginal(_a, 0)), 'member');
+  });
+
+  test('retains moved content and reservation on parent flush failure', () {
+    store = ContentStore(
+      library,
+      flushArtwork: (_) {
+        throw const FileSystemException('Injected directory flush failure');
+      },
+    );
+    final stage = prepare(_a);
+    final reservation = store.reserve(_a);
+    expect(() => store.publish(stage, reservation), _incomplete);
+    expect(reserved(_a).existsSync(), isTrue);
+    expect(staged(_a, 'manifest.json').existsSync(), isFalse);
+    expect(published(_a, 'operation.json').existsSync(), isFalse);
+    expect(utf8.decode(store.readOriginal(_a, 0)), 'member');
+  });
+
+  test('accepts equivalent manifests with a JCS fixture fingerprint', () {
+    const expected =
+        '09ce7c12cbf6a73e9054ef3ba6e6c0f5a0be2dae1106c6c5a3fb0b64441f443c';
+    final manifest = publish(
+      _a,
+      metadata: {
+        'z': [
+          {'b': 1e-7, 'a': -0.0},
+          4.50,
+        ],
+        '\uE000': 'private',
+        '😀': 'astral',
+        '10': 'ten',
+        '2': 'two',
+      },
+    );
+    expect(manifest.fingerprint, expected);
+    final raw = jsonDecode(
+      published(_a, 'manifest.json').readAsStringSync(),
+    ) as Map<String, Object?>;
+    final reordered = {
+      for (final key in raw.keys.toList().reversed) key: raw[key],
+      'artifactId': _b,
+    };
+    final alternative = published(_b, 'manifest.json')..parent.createSync();
+    alternative.writeAsStringSync(
+      const JsonEncoder.withIndent('  ').convert(reordered),
+    );
+    expect(store.readManifest(_b).fingerprint, expected);
+    expect(store.readManifest(_b).members.single.storedName, '0000.bin');
+  });
+
+  test('canonicalizes large metadata numbers as binary64', () {
+    const expected =
+        '25e24b5bb32280b366a301d8ccfa30fc418deb51076c797120231549a17419b5';
+    expect(
+      publish(_a, metadata: {'large': 9007199254740993}).fingerprint,
+      expected,
+    );
+    final file = published(_a, 'manifest.json');
+    file.writeAsStringSync(
+      file.readAsStringSync().replaceFirst(
+        '9007199254740992',
+        '9007199254740993',
+      ),
+    );
+    expect(store.readManifest(_a).fingerprint, expected);
+  });
+
+  test('refuses oversized, malformed or changed manifests', () {
+    publish(_a);
+    final file = published(_a, 'manifest.json');
+    final good = file.readAsStringSync();
+    for (final tampered in [
+      '${' ' * (384 * 1024)}$good',
+      '{',
+      good.replaceFirst('"schema":1', '"schema":2'),
+      good.replaceFirst(_a, _b),
+      good.replaceFirst('0000.bin', '0001.bin'),
+      good.replaceFirst('"ordinal":0', '"ordinal":1'),
+      good.replaceFirst('"metadata":{}', '"metadata":{"note":"changed"}'),
+      good.replaceFirst('"schema":1', r'"schema":2,"sch\u0065ma":1'),
+      good.replaceFirst('"metadata":{}', r'"metadata":{"note":"\ud800"}'),
+      good.replaceFirst('"metadata":{}', '"metadata":{"count":1e999}'),
+    ]) {
+      file.writeAsStringSync(tampered);
+      expect(() => store.readManifest(_a), _unavailable);
+    }
+  });
+
+  test('refuses linked, absent and corrupted originals', () async {
+    publish(_a);
+    final bin = published(_a, '0000.bin');
+    bin.writeAsStringSync('change');
+    expect(() => store.readOriginal(_a, 0), _unavailable);
+    expect(() => store.verifyMember(_a, 0), _unavailable);
+    bin.writeAsStringSync('size');
+    expect(() => store.readOriginal(_a, 0), _unavailable);
+    bin.deleteSync();
+    expect(() => store.readOriginal(_a, 0), _unavailable);
+    Directory(bin.path).createSync();
+    expect(() => store.readOriginal(_a, 0), _unavailable);
+    Directory(bin.path).deleteSync();
+    await _link('/H', bin.path, source.path);
+    expect(() => store.readOriginal(_a, 0), _unavailable);
+    bin.deleteSync();
+    await _link('/J', bin.path, root.path);
+    addTearDown(() => Directory(bin.path).deleteSync());
+    expect(() => store.readOriginal(_a, 0), _unavailable);
+  });
+}
+
+Future<void> _link(String flag, String path, String target) async {
+  final result = await Process.run('cmd.exe', [
+    '/d',
+    '/c',
+    'mklink',
+    flag,
+    path,
+    target,
+  ]);
+  expect(result.exitCode, 0, reason: '${result.stderr}');
+}
+
+void _whileDirectoryCannotMove(String path, void Function() run) =>
+    using((arena) {
+      final lock = CreateFile(
+        PCWSTR(path.toNativeUtf16(allocator: arena)),
+        GENERIC_READ,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
+        null,
+        OPEN_EXISTING,
+        FILE_FLAG_BACKUP_SEMANTICS,
+        null,
+      );
+      expect(
+        lock.value,
+        isNot(INVALID_HANDLE_VALUE),
+        reason: 'Win32 error ${lock.error}',
+      );
+      try {
+        run();
+      } finally {
+        CloseHandle(lock.value);
+      }
+    });
