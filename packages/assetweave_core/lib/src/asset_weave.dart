@@ -1,4 +1,5 @@
 import 'asset_slot_catalog.dart';
+import 'candidates.dart';
 import 'catalog_records.dart';
 import 'library.dart';
 import 'library_security.dart';
@@ -9,7 +10,12 @@ import 'store/transaction.dart';
 
 /// One open connection shared by core operations within the calling isolate.
 final class AssetWeave {
-  AssetWeave._(this._library, this._projects, this._assetsAndSlots);
+  AssetWeave._(
+    this._library,
+    this._projects,
+    this._assetsAndSlots,
+    this._candidates,
+  );
 
   static Future<AssetWeave> open(
     LibraryRef ref, {
@@ -26,12 +32,14 @@ final class AssetWeave {
       library,
       ProjectCatalog(library, mutation),
       AssetSlotCatalog(library, mutation),
+      CandidateCatalog(library, mutation),
     );
   }
 
   final Library _library;
   final ProjectCatalog _projects;
   final AssetSlotCatalog _assetsAndSlots;
+  final CandidateCatalog _candidates;
 
   LibraryLocation get location => _library.location;
 
@@ -96,6 +104,33 @@ final class AssetWeave {
     String slotId, [
     PageInput input = PageInput.defaults,
   ]) => _assetsAndSlots.slotHistory(slotId, input);
+
+  CandidateRecord placeCandidate(String slotId, String artifactId) =>
+      _candidates.place(slotId, artifactId);
+
+  CandidateRecord getCandidate(String candidateId) =>
+      _candidates.get(candidateId);
+
+  CandidateRecord setCandidateHidden(
+    String candidateId, {
+    required int expectedRevision,
+    required bool hidden,
+  }) => _candidates.setHidden(
+    candidateId,
+    expectedRevision: expectedRevision,
+    hidden: hidden,
+  );
+
+  QueryPage<CandidateRecord> listCandidates(
+    String slotId, {
+    bool includeHidden = false,
+    PageInput input = PageInput.defaults,
+  }) => _candidates.list(slotId, includeHidden, input);
+
+  QueryPage<CatalogHistoryEntry<CandidateRecord>> candidateHistory(
+    String candidateId, [
+    PageInput input = PageInput.defaults,
+  ]) => _candidates.history(candidateId, input);
 
   void close() => _library.close();
 }

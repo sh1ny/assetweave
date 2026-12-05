@@ -17,17 +17,17 @@ In the test paths below, `core/` means `packages/assetweave_core/test/` and `mcp
 | asset-slot-catalog: Identify slots by normalized name within an asset | Reject creation for an unknown asset | core/catalog_test.dart | rejects an unknown parent without writing | green |
 | asset-slot-catalog: Revise assets and slots without changing ownership or decisions | Apply a partial or unchanged edit | core/catalog_test.dart | preserves notes in partial and unchanged edits | green |
 | asset-slot-catalog: Revise assets and slots without changing ownership or decisions | Reject stale and missing records on edit | core/catalog_test.dart | rejects stale and missing asset and slot edits | green |
-| asset-slot-catalog: Place a whole artifact without a review or selection | Place an artifact from a different project | core/candidates_test.dart | places a foreign artifact without changing ownership or selection | red |
-| asset-slot-catalog: Place a whole artifact without a review or selection | Reject duplicate placement even when the candidate is hidden | core/candidates_test.dart | keeps the placement identity of a hidden candidate | red |
-| asset-slot-catalog: Place a whole artifact without a review or selection | Reject placement without an existing destination or artifact | core/candidates_test.dart | rejects unregistered artifacts and missing slots | red |
-| asset-slot-catalog: Hide and unhide candidates without purging them | Hide and restore a candidate without moving it | core/candidates_test.dart | hides and restores a candidate without changing review or selection | red |
-| asset-slot-catalog: Hide and unhide candidates without purging them | Record an accepted visibility request with the same value | core/candidates_test.dart | audits an unchanged visibility request | red |
-| asset-slot-catalog: Hide and unhide candidates without purging them | Reject visibility changes at a stale revision | core/candidates_test.dart | rejects stale or missing candidate visibility edits | red |
-| asset-slot-catalog: Hide and unhide candidates without purging them | Reject visibility changes for a missing candidate | core/candidates_test.dart | rejects stale or missing candidate visibility edits | red |
+| asset-slot-catalog: Place a whole artifact without a review or selection | Place an artifact from a different project | core/candidates_test.dart | places a foreign artifact without changing ownership or selection | green |
+| asset-slot-catalog: Place a whole artifact without a review or selection | Reject duplicate placement even when the candidate is hidden | core/candidates_test.dart | keeps the placement identity of a hidden candidate | green |
+| asset-slot-catalog: Place a whole artifact without a review or selection | Reject placement without an existing destination or artifact | core/candidates_test.dart | rejects unregistered artifacts and missing slots | green |
+| asset-slot-catalog: Hide and unhide candidates without purging them | Hide and restore a candidate without moving it | core/candidates_test.dart | hides and restores a candidate without changing review or selection | green |
+| asset-slot-catalog: Hide and unhide candidates without purging them | Record an accepted visibility request with the same value | core/candidates_test.dart | audits an unchanged visibility request | green |
+| asset-slot-catalog: Hide and unhide candidates without purging them | Reject visibility changes at a stale revision | core/candidates_test.dart | rejects stale or missing candidate visibility edits | green |
+| asset-slot-catalog: Hide and unhide candidates without purging them | Reject visibility changes for a missing candidate | core/candidates_test.dart | rejects stale or missing candidate visibility edits | green |
 | asset-slot-catalog: Page through the catalog and its histories | Page using the raw display names | core/catalog_test.dart | pages raw asset and slot names within scope | green |
-| asset-slot-catalog: Page through the catalog and its histories | Page a candidate history across a write and reopen | core/candidates_test.dart | resumes candidate history after a write and reopen | red |
-| asset-slot-catalog: Page through the catalog and its histories | Reject cursors used with different filters | core/catalog_test.dart and core/candidates_test.dart | binds asset and slot cursors to their query; binds candidate cursors to slot, scope, and page size | red |
-| asset-slot-catalog: Page through the catalog and its histories | Read a missing catalog record | core/catalog_test.dart and core/candidates_test.dart | returns not found for missing asset and slot reads and history; returns not found for missing candidate reads and history | red |
+| asset-slot-catalog: Page through the catalog and its histories | Page a candidate history across a write and reopen | core/candidates_test.dart | resumes candidate history after a write and reopen | green |
+| asset-slot-catalog: Page through the catalog and its histories | Reject cursors used with different filters | core/catalog_test.dart and core/candidates_test.dart | binds asset and slot cursors to their query; binds candidate cursors to slot, scope, and page size | green |
+| asset-slot-catalog: Page through the catalog and its histories | Read a missing catalog record | core/catalog_test.dart and core/candidates_test.dart | returns not found for missing asset and slot reads and history; returns not found for missing candidate reads and history | green |
 | library-storage: Open a compatible catalog | Bootstrap and reopen | core/library_test.dart | bootstraps and reopens a WAL catalog | green |
 | library-storage: Open a compatible catalog | Refuse an engine that folds non-ASCII letters | core/library_test.dart | refuses non-ASCII SQLite folding before creating or migrating a catalog | green |
 | library-storage: Open a compatible catalog | Recover an interrupted first open | core/library_test.dart | recovers a catalog snapshot taken during its first migration | green |
@@ -36,7 +36,7 @@ In the test paths below, `core/` means `packages/assetweave_core/test/` and `mcp
 | library-storage: Open a compatible catalog | Existing catalog cannot be used | core/library_test.dart | rejects unsupported catalogs without writing to them (newer, unversioned, foreign-v1, corrupt) | green |
 | library-storage: Preserve M1 data on upgrade | Upgrade a populated M1 library | core/library_test.dart | upgrades an M1 catalog without changing projects or audit history | green |
 | library-storage: Preserve M1 data on upgrade | Refuse a catalog with a missing table for its advertised version | core/library_test.dart | rejects an incomplete catalog at the current version before writing | green |
-| library-storage: Retain catalog records and their revision history | Append a revision while retaining the original | core/catalog_test.dart and core/candidates_test.dart | preserves notes in partial and unchanged edits; hides and restores a candidate without changing review or selection | red |
+| library-storage: Retain catalog records and their revision history | Append a revision while retaining the original | core/catalog_test.dart and core/candidates_test.dart | preserves notes in partial and unchanged edits; hides and restores a candidate without changing review or selection | green |
 | library-storage: Retain catalog records and their revision history | Reject purging, replacement, or identity edits | core/library_test.dart | retains catalog records and history against direct SQL edits | green |
 | mcp-stdio: Serve catalog tools over stdio | Initialize and discover exactly three tools | mcp/stdio_test.dart | advertises catalog tools with strict schemas | green |
 | mcp-stdio: Serve catalog tools over stdio | Discover the six added catalog mutations | mcp/stdio_test.dart | advertises catalog tools with strict schemas | red |
@@ -65,8 +65,8 @@ In the test paths below, `core/` means `packages/assetweave_core/test/` and `mcp
 
 ## 3. Add candidate placement and visibility
 
-- [ ] 3.1 Add candidate scenarios with isolated artifact table fixtures. Confirm they fail before implementation. Cover placement after the fixture registers an artifact, no parent table on a fresh catalog, unchanged existing selection, hidden duplicates, candidate order and visibility, and history across a reopen.
-- [ ] 3.2 Implement candidate placement, read and history methods, and audited visibility with expected revisions. Carry C1, C5, and C7 in `CandidateCatalog` and exercise C3 and C4 in the candidate tests. Run `candidates_test.dart` and the asset and slot tests. Mark the passing test map rows green.
+- [x] 3.1 Add candidate scenarios with isolated artifact table fixtures. Confirm they fail before implementation. Cover placement after the fixture registers an artifact, no parent table on a fresh catalog, unchanged existing selection, hidden duplicates, candidate order and visibility, and history across a reopen.
+- [x] 3.2 Implement candidate placement, read and history methods, and audited visibility with expected revisions. Carry C1, C5, and C7 in `CandidateCatalog` and exercise C3 and C4 in the candidate tests. Run `candidates_test.dart` and the asset and slot tests. Mark the passing test map rows green.
 
 ## 4. Publish catalog mutations over stdio
 

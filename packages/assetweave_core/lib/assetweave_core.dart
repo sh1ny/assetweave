@@ -1,4 +1,5 @@
 export 'src/asset_weave.dart' show AssetWeave;
+export 'src/candidates.dart' show CandidateRecord, CandidateReviewState;
 export 'src/catalog_operations.dart' show CatalogOperation, catalogOperations;
 export 'src/catalog_records.dart'
     show
