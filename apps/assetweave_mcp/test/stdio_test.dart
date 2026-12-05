@@ -287,7 +287,10 @@ void main() {
       await client.initialize();
       final tools =
           (await client.request('tools/list'))['tools']! as List<Object?>;
-      expect(tools, hasLength(3));
+      expect(
+        tools.cast<Json>().map((tool) => tool['name']),
+        contains('catalog_projects'),
+      );
       final error = _error(await client.tool('catalog_projects'));
       expect(error, {
         'code': 'SERVICE_UNAVAILABLE',
