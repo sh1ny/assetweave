@@ -39,17 +39,17 @@ In the test paths below, `core/` means `packages/assetweave_core/test/` and `mcp
 | library-storage: Retain catalog records and their revision history | Append a revision while retaining the original | core/catalog_test.dart and core/candidates_test.dart | preserves notes in partial and unchanged edits; hides and restores a candidate without changing review or selection | green |
 | library-storage: Retain catalog records and their revision history | Reject purging, replacement, or identity edits | core/library_test.dart | retains catalog records and history against direct SQL edits | green |
 | mcp-stdio: Serve catalog tools over stdio | Initialize and discover exactly three tools | mcp/stdio_test.dart | advertises catalog tools with strict schemas | green |
-| mcp-stdio: Serve catalog tools over stdio | Discover the six added catalog mutations | mcp/stdio_test.dart | advertises catalog tools with strict schemas | red |
+| mcp-stdio: Serve catalog tools over stdio | Discover the six added catalog mutations | mcp/stdio_test.dart | advertises catalog tools with strict schemas | green |
 | mcp-stdio: Serve catalog tools over stdio | Client offers an older protocol | mcp/stdio_test.dart | negotiates a supported protocol above the floor | green |
 | mcp-stdio: Open the selected library for the agent | Select a library by explicit path or environment | mcp/stdio_test.dart | selects an explicit library ahead of the environment | green |
-| mcp-stdio: Open the selected library for the agent | Refuse unsafe startup paths without writing | mcp/stdio_test.dart | refuses relative paths and missing parents without writing | red |
+| mcp-stdio: Open the selected library for the agent | Refuse unsafe startup paths without writing | mcp/stdio_test.dart | refuses relative paths and missing parents without writing | green |
 | mcp-stdio: Open the selected library for the agent | Project arguments stay explicit | mcp/stdio_test.dart | reads and writes the shared catalog across the process boundary | green |
 | mcp-stdio: Open the selected library for the agent | Reject invalid console arguments | mcp/console_test.dart | invalid invocations only write usage to stderr | green |
-| mcp-stdio: Register strict tool contracts | List schemas and annotations | mcp/stdio_test.dart | advertises catalog tools with strict schemas | red |
-| mcp-stdio: Register strict tool contracts | Reject invalid tool arguments without a write | mcp/stdio_test.dart | rejects invalid arguments without writing | red |
-| mcp-stdio: Run catalog mutations with explicit IDs | Create and edit catalog records over stdio | mcp/stdio_test.dart | creates and edits catalog records outside the bound project | red |
-| mcp-stdio: Run catalog mutations with explicit IDs | Preserve the core conflict payload | mcp/stdio_test.dart | returns stale and duplicate catalog conflicts | red |
-| mcp-stdio: Run catalog mutations with explicit IDs | Reject a missing placement target or clip input | mcp/stdio_test.dart | rejects unknown artifacts and clip input over stdio | red |
+| mcp-stdio: Register strict tool contracts | List schemas and annotations | mcp/stdio_test.dart | advertises catalog tools with strict schemas | green |
+| mcp-stdio: Register strict tool contracts | Reject invalid tool arguments without a write | mcp/stdio_test.dart | rejects invalid arguments without writing | green |
+| mcp-stdio: Run catalog mutations with explicit IDs | Create and edit catalog records over stdio | mcp/stdio_test.dart | creates and edits catalog records outside the bound project | green |
+| mcp-stdio: Run catalog mutations with explicit IDs | Preserve the core conflict payload | mcp/stdio_test.dart | returns stale and duplicate catalog conflicts | green |
+| mcp-stdio: Run catalog mutations with explicit IDs | Reject a missing placement target or clip input | mcp/stdio_test.dart | rejects unknown artifacts and clip input over stdio | green |
 
 ## 1. Upgrade the library schema
 
@@ -70,8 +70,8 @@ In the test paths below, `core/` means `packages/assetweave_core/test/` and `mcp
 
 ## 4. Publish catalog mutations over stdio
 
-- [ ] 4.1 Add the six mutations to the test's expected tool set and exercise correct and invalid requests, explicit project IDs, conflicts, and candidate placement through the stdio process. Confirm the new assertions fail before registering the operations.
-- [ ] 4.2 Register the six mutations in the core catalogue. Run `stdio_test.dart`, `console_test.dart`, and the core catalog callers' tests. Keep the existing output schema and check that all map rows are green.
+- [x] 4.1 Add the six mutations to the test's expected tool set and exercise correct and invalid requests, explicit project IDs, conflicts, and candidate placement through the stdio process. Confirm the new assertions fail before registering the operations.
+- [x] 4.2 Register the six mutations in the core catalogue. Run `stdio_test.dart`, `console_test.dart`, and the core catalog callers' tests. Keep the existing output schema and check that all map rows are green.
 
 ## 5. Verify the change together
 

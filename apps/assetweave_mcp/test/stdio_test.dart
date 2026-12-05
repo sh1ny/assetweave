@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:assetweave_core/assetweave_core.dart';
+import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
 import 'console_process.dart';
@@ -52,7 +53,7 @@ void main() {
     return app;
   }
 
-  test('advertises only the three catalog tools', () async {
+  test('advertises catalog tools with strict schemas', () async {
     final client = await start();
     final hello = await client.initialize();
     expect(hello['serverInfo'], containsPair('name', 'assetweave'));
@@ -69,6 +70,36 @@ void main() {
       'catalog_projects': (['limit', 'cursor'], <String>[], true),
       'catalog_project': (['projectId'], ['projectId'], true),
       'catalog_create_project': (['name', 'notes'], ['name'], false),
+      'catalog_update_project': (
+        ['projectId', 'expectedRevision', 'name', 'notes'],
+        ['projectId', 'expectedRevision'],
+        false,
+      ),
+      'catalog_create_asset': (
+        ['projectId', 'name', 'notes'],
+        ['projectId', 'name'],
+        false,
+      ),
+      'catalog_update_asset': (
+        ['assetId', 'expectedRevision', 'name', 'notes'],
+        ['assetId', 'expectedRevision'],
+        false,
+      ),
+      'catalog_create_slot': (
+        ['assetId', 'name', 'notes'],
+        ['assetId', 'name'],
+        false,
+      ),
+      'catalog_update_slot': (
+        ['slotId', 'expectedRevision', 'name', 'notes'],
+        ['slotId', 'expectedRevision'],
+        false,
+      ),
+      'catalog_place_candidate': (
+        ['slotId', 'artifactId'],
+        ['slotId', 'artifactId'],
+        false,
+      ),
     };
     expect(byName.keys, unorderedEquals(expected.keys));
     expect(tools, hasLength(expected.length));
@@ -224,7 +255,7 @@ void main() {
       await client.initialize();
       final tools =
           (await client.request('tools/list'))['tools']! as List<Object?>;
-      expect(tools, hasLength(3));
+      expect(tools, hasLength(9));
       for (final tool in tools.cast<Json>()) {
         final error = _error(await client.tool(tool['name']! as String));
         expect(error['code'], 'SERVICE_UNAVAILABLE');
@@ -320,6 +351,48 @@ void main() {
       ('catalog_project', {'id': _unknownId}, 'id'),
       ('catalog_projects', <Object?>[], 'arguments'),
       ('catalog_projects', null, 'arguments'),
+      (
+        'catalog_update_project',
+        {'projectId': 'bad', 'expectedRevision': 1, 'name': 'Name'},
+        'projectId',
+      ),
+      (
+        'catalog_update_project',
+        {'projectId': _unknownId, 'expectedRevision': 0, 'name': 'Name'},
+        'expectedRevision',
+      ),
+      (
+        'catalog_create_asset',
+        {'projectId': 'bad', 'name': 'Name'},
+        'projectId',
+      ),
+      ('catalog_create_asset', {'name': 'Name'}, 'projectId'),
+      (
+        'catalog_update_asset',
+        {'assetId': _unknownId, 'expectedRevision': 1, 'stage': 'ready'},
+        'stage',
+      ),
+      (
+        'catalog_update_asset',
+        {'assetId': 'bad', 'expectedRevision': 1, 'name': 'Name'},
+        'assetId',
+      ),
+      ('catalog_create_slot', {'assetId': _unknownId, 'name': '  '}, 'name'),
+      (
+        'catalog_update_slot',
+        {'slotId': 'bad', 'expectedRevision': 1, 'name': 'Name'},
+        'slotId',
+      ),
+      (
+        'catalog_update_slot',
+        {'slotId': _unknownId, 'expectedRevision': 1, 'notes': null},
+        'notes',
+      ),
+      (
+        'catalog_place_candidate',
+        {'slotId': _unknownId, 'artifactId': 'bad'},
+        'artifactId',
+      ),
     ]) {
       final error = _error(await client.tool(name, arguments));
       expect(error['code'], 'INVALID_REQUEST');
@@ -415,6 +488,188 @@ void main() {
     },
     timeout: hangGuard,
   );
+
+  test('creates and edits catalog records outside the bound project', () async {
+    final library = childPath(directory, 'catalog');
+    final app = await openApp(library);
+    final bound = app.createProject(CreateProjectInput(name: 'Bound'));
+    final target = app.createProject(CreateProjectInput(name: 'Target'));
+    final client = await start(
+      options: ['--library', library, '--project', bound.id],
+    );
+    await client.initialize();
+    final missing = _error(
+      await client.tool('catalog_create_asset', {'name': 'Portrait'}),
+    );
+    expect(missing['code'], 'INVALID_REQUEST');
+    expect(missing['issues'], contains(containsPair('path', 'projectId')));
+    final project = _data(
+      await client.tool('catalog_update_project', {
+        'projectId': target.id,
+        'expectedRevision': 1,
+        'notes': '  project  ',
+      }),
+    );
+    final asset = _data(
+      await client.tool('catalog_create_asset', {
+        'projectId': target.id,
+        'name': ' Portrait ',
+      }),
+    );
+    final assetId = asset['id']! as String;
+    expect(asset['projectId'], target.id);
+    expect(asset['stage'], isNull);
+    final updatedAsset = _data(
+      await client.tool('catalog_update_asset', {
+        'assetId': assetId,
+        'expectedRevision': 1,
+        'notes': '  asset  ',
+      }),
+    );
+    final slot = _data(
+      await client.tool('catalog_create_slot', {
+        'assetId': assetId,
+        'name': 'Front',
+      }),
+    );
+    final slotId = slot['id']! as String;
+    expect(slot['assetId'], assetId);
+    expect(slot['selectedCandidateId'], isNull);
+    final updatedSlot = _data(
+      await client.tool('catalog_update_slot', {
+        'slotId': slotId,
+        'expectedRevision': 1,
+        'name': ' ＦＲＯＮＴ ',
+        'notes': '  slot  ',
+      }),
+    );
+    expect(
+      [project['notes'], updatedAsset['notes'], updatedSlot['notes']],
+      ['  project  ', '  asset  ', '  slot  '],
+    );
+    expect(
+      [project['revision'], updatedAsset['revision'], updatedSlot['revision']],
+      [2, 2, 2],
+    );
+    expect(
+      [updatedSlot['name'], updatedSlot['normalizedName']],
+      ['ＦＲＯＮＴ', 'front'],
+    );
+    expect(app.getProject(bound.id).toJson(), bound.toJson());
+    expect(app.getProject(target.id).toJson(), project);
+    expect(app.getAsset(assetId).toJson(), updatedAsset);
+    expect(app.getSlot(slotId).toJson(), updatedSlot);
+    expect(
+      [
+        app.projectHistory(target.id).items.last.actor,
+        app.assetHistory(assetId).items.last.actor,
+        app.slotHistory(slotId).items.last.actor,
+      ],
+      [Channel.agent, Channel.agent, Channel.agent],
+    );
+    expect(await client.finish(), isEmpty);
+  }, timeout: hangGuard);
+
+  test('returns stale and duplicate catalog conflicts', () async {
+    final library = childPath(directory, 'catalog');
+    final app = await openApp(library);
+    final project = app.createProject(CreateProjectInput(name: 'Project'));
+    final asset = app.createAsset(
+      project.id,
+      CreateCatalogInput(name: 'Character'),
+    );
+    final first = app.createSlot(
+      asset.id,
+      CreateCatalogInput(name: 'Left Hand'),
+    );
+    final second = app.createSlot(
+      asset.id,
+      CreateCatalogInput(name: 'Right Hand'),
+    );
+    final client = await start(options: ['--library', library]);
+    await client.initialize();
+    final before = app.watermark;
+    for (final (tool, args, current) in [
+      ('catalog_update_project', {'projectId': project.id}, project.toJson()),
+      ('catalog_update_asset', {'assetId': asset.id}, asset.toJson()),
+      ('catalog_update_slot', {'slotId': second.id}, second.toJson()),
+    ]) {
+      final error = _error(
+        await client.tool(tool, {
+          ...args,
+          'name': 'Change',
+          'expectedRevision': 2,
+        }),
+      );
+      expect(error, containsPair('code', 'CONFLICT'));
+      expect(error, containsPair('expectedRevision', 2));
+      expect(error['current'], current);
+    }
+    final duplicate = _error(
+      await client.tool('catalog_update_slot', {
+        'slotId': second.id,
+        'name': 'ＬＥＦＴ　ＨＡＮＤ',
+        'expectedRevision': 1,
+      }),
+    );
+    expect(duplicate, containsPair('code', 'CONFLICT'));
+    expect(duplicate['current'], first.toJson());
+    expect(app.watermark, before);
+    expect(await client.finish(), isEmpty);
+  }, timeout: hangGuard);
+
+  test('rejects unknown artifacts and clip input over stdio', () async {
+    final library = childPath(directory, 'catalog');
+    final app = await openApp(library);
+    final project = app.createProject(CreateProjectInput(name: 'Project'));
+    final asset = app.createAsset(
+      project.id,
+      CreateCatalogInput(name: 'Sprite'),
+    );
+    final slot = app.createSlot(asset.id, CreateCatalogInput(name: 'Face'));
+    final client = await start(options: ['--library', library]);
+    await client.initialize();
+    final before = app.watermark;
+    final args = {'slotId': slot.id, 'artifactId': _unknownId};
+    final missing = _error(await client.tool('catalog_place_candidate', args));
+    expect(missing, containsPair('code', 'NOT_FOUND'));
+    final clip = _error(
+      await client.tool('catalog_place_candidate', {
+        ...args,
+        'clipId': _unknownId,
+      }),
+    );
+    expect(clip, containsPair('code', 'INVALID_REQUEST'));
+    expect(clip['issues'], contains(containsPair('path', 'clipId')));
+    expect(app.watermark, before);
+
+    final db = sqlite3.open(childPath(Directory(library), 'catalog.sqlite'));
+    try {
+      db.execute('''
+        PRAGMA foreign_keys = ON;
+        CREATE TABLE artifacts (
+          id TEXT PRIMARY KEY, asset_id TEXT NOT NULL, project_id TEXT NOT NULL,
+          FOREIGN KEY (asset_id, project_id) REFERENCES assets(id, project_id)
+        ) STRICT;
+      ''');
+      db.execute('INSERT INTO artifacts VALUES (?, ?, ?)', [
+        _unknownId,
+        asset.id,
+        project.id,
+      ]);
+    } finally {
+      db.close();
+    }
+    final candidate = _data(await client.tool('catalog_place_candidate', args));
+    final id = candidate['id']! as String;
+    expect(candidate, app.getCandidate(id).toJson());
+    expect(candidate, containsPair('reviewState', 'unreviewed'));
+    expect(candidate, containsPair('revision', 1));
+    expect(app.getSlot(slot.id).selectedCandidateId, isNull);
+    expect(app.candidateHistory(id).items.single.actor, Channel.agent);
+    expect(app.watermark, before + 1);
+    expect(await client.finish(), isEmpty);
+  }, timeout: hangGuard);
 }
 
 Json _request(String method, int id, [Json? params]) => {
