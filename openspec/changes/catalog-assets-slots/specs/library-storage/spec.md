@@ -40,6 +40,8 @@ AssetWeave SHALL create the catalog before it writes its own metadata files or d
 
 The core SHALL upgrade a shipped schema version 1 catalog in place. The update SHALL leave existing project data, project history, audit events, and the watermark unchanged. The core SHALL commit the new catalog structures and schema version in the same transaction.
 
+The shipped `0001_v1.dart` migration SHALL remain unchanged. Later schema versions SHALL add new numbered migrations.
+
 #### Scenario: Upgrade a populated M1 library
 - **WHEN** a caller opens a schema version 1 library with projects and revision history
 - **THEN** the original records, history, and watermark remain available and the caller can create an asset under an existing project
