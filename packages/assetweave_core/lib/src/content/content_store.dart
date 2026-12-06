@@ -134,7 +134,7 @@ final class ContentStore {
     return ContentReservation._(this, artifactId);
   });
 
-  void publish(ContentStage stage, ContentReservation reservation) =>
+  ContentManifest publish(ContentStage stage, ContentReservation reservation) =>
       _write(() {
         if (stage.artifactId != reservation.artifactId || reservation._moved) {
           throw _invalidContent;
@@ -158,6 +158,7 @@ final class ContentStore {
         reservation._moved = true;
         _flushArtwork(artwork);
         _release(reservation, hold);
+        return manifest;
       });
 
   void release(ContentReservation reservation) => _write(() {
@@ -214,15 +215,16 @@ final class ContentStore {
   /// Find at most two manifests. With two, the caller cannot choose which
   /// artifact owns the operation. An unreadable plausible manifest is not
   /// proof that the operation is absent.
-  Future<List<ContentManifest>> findPublishedOperation(
+  Future<List<(ContentManifest, T)>> findPublishedOperation<T extends Object>(
     String operationId, {
     required bool Function(String) isRegistered,
+    required T? Function(ContentManifest) validate,
   }) async {
     try {
       _checkLibrary();
       final artwork = p.join(_library, 'artwork');
       if (!windowsContentDirectoryExists(artwork)) return const [];
-      final matches = <ContentManifest>[];
+      final matches = <(ContentManifest, T)>[];
       await for (final entry in Directory(artwork).list(followLinks: false)) {
         if (entry is! Directory) continue;
         final id = p.basename(entry.path);
@@ -230,7 +232,9 @@ final class ContentStore {
         try {
           final manifest = _manifestAt(_plainDirectory(entry.path), id);
           if (manifest.operationId != operationId) continue;
-          matches.add(manifest);
+          final metadata = validate(manifest);
+          if (metadata == null) continue;
+          matches.add((manifest, metadata));
           if (matches.length == 2) break;
         } on FormatException {
           continue;

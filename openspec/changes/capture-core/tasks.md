@@ -6,42 +6,42 @@ Core test paths in this table are relative to `packages/assetweave_core`; MCP pa
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| Validate source labels and capture metadata | Capture a named sequence in the supplied order | Core `test/capture_test.dart` | preserves members in submission order | red |
-| Validate source labels and capture metadata | Capture a single file with a free-form kind | Core `test/capture_test.dart` | preserves bytes and labels but not the source path | red |
-| Validate source labels and capture metadata | Reject invalid metadata before any source read | Core `test/capture_test.dart` | rejects malformed capture metadata before opening files | red |
-| Validate source labels and capture metadata | Reject unsafe member names or invalid media types | Core `test/capture_test.dart` | rejects malformed capture metadata before opening files | red |
-| Bound and verify the file copy | Preserve exact bytes at an allowed size | Core `test/capture_test.dart` | enforces the inclusive member and aggregate byte limits | red |
-| Bound and verify the file copy | Refuse oversized metadata | Core `test/capture_test.dart` | rejects malformed capture metadata before opening files | red |
-| Bound and verify the file copy | Refuse a missing, empty, non-file, oversized or stalled source | Core `test/capture_test.dart` | refuses invalid files and abandons a stalled source | red |
-| Bound and verify the file copy | Detect a change between passes | Core `test/capture_test.dart` | rejects a same-size edit between the two file passes | red |
-| Publish artwork before atomically registering it | Capture claims and inputs and place a candidate | Core `test/capture_test.dart` | commits artifact, claims, inputs, and foreign placement in one event | red |
-| Publish artwork before atomically registering it | Refuse invalid catalog references before reading a source | Core `test/capture_test.dart` | rejects bad catalog references without reading files | red |
-| Publish artwork before atomically registering it | Roll back failed registration without erasing the orphan | Core `test/capture_recovery_test.dart` | rolls back at receipt insertion and keeps the published orphan | red |
-| Resolve operation receipts across processes | Inspect an unknown, interrupted or committed operation | Core `test/capture_recovery_test.dart` | killed publisher leaves an orphan that replays under its original ID | red |
-| Resolve operation receipts across processes | Observe another process without consuming the sources | Core `test/capture_recovery_test.dart` | concurrent process and isolate claims do not read duplicate sources | red |
-| Resolve operation receipts across processes | Distinguish an observation from a writer | Core `test/capture_recovery_test.dart` | shared observation exhausts the bound without reporting a writer | red |
-| Resolve operation receipts across processes | Report preserved content that no longer verifies | Core `test/capture_recovery_test.dart` | compares committed and orphan fingerprints before verifying bytes | red |
-| Resolve operation receipts across processes | Refuse to choose between two orphans | Core `test/capture_recovery_test.dart` | refuses two published owners of one operation | red |
-| Resolve operation receipts across processes | Refuse to overlook an unreadable potential orphan | Core `test/capture_recovery_test.dart` | refuses an unreadable manifest without opening sources | red |
-| Replay captures without rewriting artwork | Replay a committed capture or a published orphan | Core `test/capture_recovery_test.dart` | killed publisher leaves an orphan that replays under its original ID | red |
-| Replay captures without rewriting artwork | Do not register an orphan if the parent flush fails | Core `test/capture_recovery_test.dart` | failed orphan flush leaves evidence but no receipt | red |
-| Replay captures without rewriting artwork | Reject a changed replay | Core `test/capture_recovery_test.dart` | compares committed and orphan fingerprints before verifying bytes | red |
-| Replay captures without rewriting artwork | A preserved fingerprint wins over unavailable content | Core `test/capture_recovery_test.dart` | compares committed and orphan fingerprints before verifying bytes | red |
-| Replay captures without rewriting artwork | Keep separate operations separate | Core `test/capture_test.dart` | equal bytes under distinct operations remain separate | red |
-| Read cataloged artwork without trusting external bytes | Read a captured member after the source is gone | Core `test/capture_test.dart` | preserves bytes and labels but not the source path | red |
-| Read cataloged artwork without trusting external bytes | Preserve facts when the stored content is missing or changed | Core `test/capture_test.dart` | keeps catalog facts after manifest or member corruption | red |
-| Read cataloged artwork without trusting external bytes | Refuse a missing artifact or ordinal | Core `test/capture_test.dart` | refuses missing artifact and member IDs | red |
-| Page artifacts without reading content files | Continue across a tied timestamp and a reopen | Core `test/capture_test.dart` | pages a timestamp tie by ID after reopen without reading bytes | red |
-| Page artifacts without reading content files | Count whole-artifact placements | Core `test/capture_test.dart` | counts zero, one and two placements | red |
-| Page artifacts without reading content files | Refuse a page for another asset or visibility filter | Core `test/capture_test.dart` | binds artifact cursors to asset and visibility | red |
-| Hide and unhide artifacts without purging them | Hide again and then unhide an artifact | Core `test/capture_test.dart` | audits every artifact visibility command without changing placement | red |
-| Hide and unhide artifacts without purging them | Refuse a stale or missing artifact visibility update | Core `test/capture_test.dart` | stale or missing artifact revisions write nothing | red |
-| Report capture recovery without repairing the library | Reconcile a mixed library after an interruption | Core `test/capture_recovery_test.dart` | reconciles the catalog and store without repairs | red |
-| Report capture recovery without repairing the library | An unreadable manifest does not supply an operation ID | Core `test/capture_recovery_test.dart` | reconciles the catalog and store without repairs | red |
-| Record artifact-level inputs with the capture | Keep two uses of the same input separate | Core `test/capture_test.dart` | commits artifact, claims, inputs, and foreign placement in one event | red |
-| Record artifact-level inputs with the capture | Reject self-edges and cycles at the lineage write boundary | Core `test/capture_test.dart` | rejects a self-edge and reverse edge inside the lineage mutation | red |
+| Validate source labels and capture metadata | Capture a named sequence in the supplied order | Core `test/capture_test.dart` | preserves members in submission order | green |
+| Validate source labels and capture metadata | Capture a single file with a free-form kind | Core `test/capture_test.dart` | preserves bytes and labels but not the source path | green |
+| Validate source labels and capture metadata | Reject invalid metadata before any source read | Core `test/capture_test.dart` | rejects malformed capture metadata before opening files | green |
+| Validate source labels and capture metadata | Reject unsafe member names or invalid media types | Core `test/capture_test.dart` | rejects malformed capture metadata before opening files | green |
+| Bound and verify the file copy | Preserve exact bytes at an allowed size | Core `test/capture_test.dart` | enforces the inclusive member and aggregate byte limits | green |
+| Bound and verify the file copy | Refuse oversized metadata | Core `test/capture_test.dart` | rejects malformed capture metadata before opening files | green |
+| Bound and verify the file copy | Refuse a missing, empty, non-file, oversized or stalled source | Core `test/capture_test.dart` | refuses invalid files and abandons a stalled source | green |
+| Bound and verify the file copy | Detect a change between passes | Core `test/capture_test.dart` | rejects a same-size edit between the two file passes | green |
+| Publish artwork before atomically registering it | Capture claims and inputs and place a candidate | Core `test/capture_test.dart` | commits artifact, claims, inputs, and foreign placement in one event | green |
+| Publish artwork before atomically registering it | Refuse invalid catalog references before reading a source | Core `test/capture_test.dart` | rejects bad catalog references without reading files | green |
+| Publish artwork before atomically registering it | Roll back failed registration without erasing the orphan | Core `test/capture_recovery_test.dart` | rolls back at receipt insertion and keeps the published orphan | green |
+| Resolve operation receipts across processes | Inspect an unknown, interrupted or committed operation | Core `test/capture_recovery_test.dart` | killed publisher leaves an orphan that replays under its original ID | green |
+| Resolve operation receipts across processes | Observe another process without consuming the sources | Core `test/capture_recovery_test.dart` | killed publisher leaves an orphan that replays under its original ID; concurrent process and isolate claims do not read duplicate sources | green |
+| Resolve operation receipts across processes | Distinguish an observation from a writer | Core `test/capture_recovery_test.dart` | shared observation exhausts the bound without reporting a writer | green |
+| Resolve operation receipts across processes | Report preserved content that no longer verifies | Core `test/capture_recovery_test.dart` | compares committed and orphan fingerprints before verifying bytes | green |
+| Resolve operation receipts across processes | Refuse to choose between two orphans | Core `test/capture_recovery_test.dart` | refuses two published owners of one operation | green |
+| Resolve operation receipts across processes | Refuse to overlook an unreadable potential orphan | Core `test/capture_recovery_test.dart` | refuses an unreadable manifest without opening sources | green |
+| Replay captures without rewriting artwork | Replay a committed capture or a published orphan | Core `test/capture_recovery_test.dart` | killed publisher leaves an orphan that replays under its original ID | green |
+| Replay captures without rewriting artwork | Do not register an orphan if the parent flush fails | Core `test/capture_recovery_test.dart` | failed orphan flush leaves evidence but no receipt | green |
+| Replay captures without rewriting artwork | Reject a changed replay | Core `test/capture_recovery_test.dart` | refuses changed file bytes and a different member order on replay | green |
+| Replay captures without rewriting artwork | A preserved fingerprint wins over unavailable content | Core `test/capture_recovery_test.dart` | compares committed and orphan fingerprints before verifying bytes | green |
+| Replay captures without rewriting artwork | Keep separate operations separate | Core `test/capture_test.dart` | equal bytes under distinct operations remain separate | green |
+| Read cataloged artwork without trusting external bytes | Read a captured member after the source is gone | Core `test/capture_test.dart` | preserves bytes and labels but not the source path | green |
+| Read cataloged artwork without trusting external bytes | Preserve facts when the stored content is missing or changed | Core `test/capture_test.dart` | keeps catalog facts after manifest or member corruption | green |
+| Read cataloged artwork without trusting external bytes | Refuse a missing artifact or ordinal | Core `test/capture_test.dart` | refuses missing artifact and member IDs | green |
+| Page artifacts without reading content files | Continue across a tied timestamp and a reopen | Core `test/capture_test.dart` | pages a timestamp tie by ID after reopen without reading bytes | green |
+| Page artifacts without reading content files | Count whole-artifact placements | Core `test/capture_test.dart` | counts zero, one and two placements | green |
+| Page artifacts without reading content files | Refuse a page for another asset or visibility filter | Core `test/capture_test.dart` | binds artifact cursors to asset and visibility | green |
+| Hide and unhide artifacts without purging them | Hide again and then unhide an artifact | Core `test/capture_test.dart` | audits every artifact visibility command without changing placement | green |
+| Hide and unhide artifacts without purging them | Refuse a stale or missing artifact visibility update | Core `test/capture_test.dart` | stale or missing artifact revisions write nothing | green |
+| Report capture recovery without repairing the library | Reconcile a mixed library after an interruption | Core `test/capture_recovery_test.dart` | reconciles the catalog and store without repairs | green |
+| Report capture recovery without repairing the library | An unreadable manifest does not supply an operation ID | Core `test/capture_recovery_test.dart` | refuses an unreadable manifest without opening sources | green |
+| Record artifact-level inputs with the capture | Keep two uses of the same input separate | Core `test/capture_test.dart` | commits artifact, claims, inputs, and foreign placement in one event | green |
+| Record artifact-level inputs with the capture | Reject self-edges and cycles at the lineage write boundary | Core `test/capture_test.dart` | rejects a self-edge and reverse edge inside the lineage mutation | green |
 | Record one sourced assertion per field | Preserve the supplied claim and its source | Core `test/provenance_test.dart` | reads the initial claim with its source and capture actor | red |
-| Record one sourced assertion per field | Reject invalid or repeated claims without a partial batch | Core `test/capture_test.dart` | rejects malformed capture metadata before opening files | red |
+| Record one sourced assertion per field | Reject invalid or repeated claims without a partial batch | Core `test/capture_test.dart` | rejects malformed capture metadata before opening files | green |
 | Record one sourced assertion per field | Use the manifest's binary64 number rules | Core `test/provenance_test.dart` | uses binary64 numbers for replay, claim history and correction audit | red |
 | Read current claims and immutable history | Distinguish known null, unknown, absent and not recorded | Core `test/provenance_test.dart` | distinguishes four claim states without adding a row | red |
 | Read current claims and immutable history | Read provenance after content loss | Core `test/provenance_test.dart` | reads claims, pages and revisions without artwork bytes | red |
@@ -78,9 +78,9 @@ Core test paths in this table are relative to `packages/assetweave_core`; MCP pa
 
 ## 3. Capture, replay, and manage artifacts
 
-- [ ] 3.1 Add failing cases in `capture_test.dart` and `capture_recovery_test.dart` for capture, artifact operations, recovery, reverse edges, and the two-process and two-isolate lock boundaries. Confirm the new scenarios fail before implementation.
-- [ ] 3.2 Implement typed inputs, async pre-hash and timeout, operation locks, receipt lookup and replay, catalog preflight, and audited capture composition with initial claims and edges. Keep C3 and C5 at the typed boundary and C1 and C2 in the capture delta. Verify the capture and replay rows.
-- [ ] 3.3 Add artifact detail, original reads, visibility, pages and histories, input reads, and core reconciliation registration facts. Keep C4 in the capture delta. Run both capture test files and mark their rows green.
+- [x] 3.1 Add failing cases in `capture_test.dart` and `capture_recovery_test.dart` for capture, artifact operations, recovery, reverse edges, and the two-process and two-isolate lock boundaries. Confirm the new scenarios fail before implementation.
+- [x] 3.2 Implement typed inputs, async pre-hash and timeout, operation locks, receipt lookup and replay, catalog preflight, and audited capture composition with initial claims and edges. Keep C3 and C5 at the typed boundary and C1 and C2 in the capture delta. Verify the capture and replay rows.
+- [x] 3.3 Add artifact detail, original reads, visibility, pages and histories, input reads, and core reconciliation registration facts. Keep C4 in the capture delta. Run both capture test files and mark their rows green.
 
 ## 4. Read and correct provenance
 

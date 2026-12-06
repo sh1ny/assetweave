@@ -130,6 +130,14 @@ final class CoordinationLock {
     }
   }
 
+  Future<void> unlock() async {
+    try {
+      await _handle.unlock(0, 1);
+    } on FileSystemException {
+      throw coordinationUnavailable;
+    }
+  }
+
   Future<void> close() async {
     try {
       await _handle.close();

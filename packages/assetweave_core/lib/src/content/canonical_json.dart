@@ -42,7 +42,7 @@ Object? decodeContentJson(String text) {
 /// RFC 8785: UTF-16 key order, unchanged Unicode strings, ECMAScript numbers.
 /// Use a work stack so nesting in a bounded manifest does not consume the VM
 /// call stack. Only active ancestors count as cycles.
-String canonicalContentJson(Object? value) {
+String canonicalContentJson(Object? value, {int? maxDepth}) {
   final output = StringBuffer();
   final pending = <Object?>[value];
   final ancestors = HashSet<Object>.identity();
@@ -63,9 +63,12 @@ String canonicalContentJson(Object? value) {
               : binary64.toString().replaceFirst(_fractionalZero, ''),
         );
       case final String text:
-        _checkUnicode(text);
+        requireContentUnicode(text);
         output.write(jsonEncode(text));
       case final Map<String, Object?> object:
+        if (maxDepth != null && ancestors.length >= maxDepth) {
+          throw const FormatException('JSON is nested too deeply');
+        }
         if (!ancestors.add(object)) throw const FormatException('Cyclic JSON');
         output.write('{');
         pending.add(_End(object, 0x7d));
@@ -77,6 +80,9 @@ String canonicalContentJson(Object? value) {
           if (i > 0) pending.add(_Separator.comma);
         }
       case final List<Object?> array:
+        if (maxDepth != null && ancestors.length >= maxDepth) {
+          throw const FormatException('JSON is nested too deeply');
+        }
         if (!ancestors.add(array)) throw const FormatException('Cyclic JSON');
         output.write('[');
         pending.add(_End(array, 0x5d));
@@ -112,7 +118,7 @@ final class _End {
   final int codeUnit;
 }
 
-void _checkUnicode(String text) {
+void requireContentUnicode(String text) {
   for (var i = 0; i < text.length; i++) {
     final code = text.codeUnitAt(i);
     if (code < 0xd800 || code > 0xdfff) continue;

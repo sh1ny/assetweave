@@ -1,5 +1,17 @@
 export 'src/asset_weave.dart' show AssetWeave;
 export 'src/candidates.dart' show CandidateRecord, CandidateReviewState;
+export 'src/capture/artifact_catalog.dart'
+    show ArtifactContent, ArtifactRecord, ArtifactSnapshot, ArtifactSummary;
+export 'src/capture/capture_input.dart'
+    show
+        ArtifactInput,
+        CaptureInput,
+        ClaimSource,
+        ClaimState,
+        FileSource,
+        ProvenanceClaim;
+export 'src/capture/capture_lineage.dart' show ArtifactInputRecord;
+export 'src/capture/capture_service.dart' show CaptureReceipt, CaptureStatus;
 export 'src/catalog_operations.dart' show CatalogOperation, catalogOperations;
 export 'src/catalog_records.dart'
     show
@@ -9,6 +21,7 @@ export 'src/catalog_records.dart'
         CreateCatalogInput,
         SlotRecord,
         UpdateCatalogInput;
+export 'src/content/content_manifest.dart' show ContentMember;
 export 'src/content/content_recovery.dart'
     show ContentRecovery, ContentRecoveryEntry;
 export 'src/desktop_ownership.dart' show DesktopOwnership, FocusDeliveryFailure;
