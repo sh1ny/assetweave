@@ -146,6 +146,34 @@ void main() {
     expect(f.hasArtwork, isFalse);
   });
 
+  test('refuses oversized combined metadata without opening files', () async {
+    final service = f.service(
+      await f.connect(),
+      openSource: (_) => throw StateError('opened a source'),
+    );
+    final before = f.core.watermark;
+    final value = 'é' * (70 * 1024);
+    await expectLater(
+      service.capture(
+        f.input(
+          claims: [
+            ProvenanceClaim.known('prompt', const ClaimSource('agent'), value),
+            ProvenanceClaim.known('model', const ClaimSource('agent'), value),
+          ],
+        ),
+      ),
+      throwsA(
+        captureError(AssetWeaveErrorCode.invalidRequest).having(
+          (error) => error.issues?.single.path,
+          'issue path',
+          'metadata',
+        ),
+      ),
+    );
+    expect(f.core.watermark, before);
+    expect(f.hasStaging, isFalse);
+  });
+
   test('enforces the inclusive member and aggregate byte limits', () async {
     final library = await f.connect();
     final chunk = Uint8List(64 * 1024);

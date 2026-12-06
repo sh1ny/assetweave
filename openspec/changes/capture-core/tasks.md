@@ -11,7 +11,7 @@ Core test paths in this table are relative to `packages/assetweave_core`; MCP pa
 | Validate source labels and capture metadata | Reject invalid metadata before any source read | Core `test/capture_test.dart` | rejects malformed capture metadata before opening files | green |
 | Validate source labels and capture metadata | Reject unsafe member names or invalid media types | Core `test/capture_test.dart` | rejects malformed capture metadata before opening files | green |
 | Bound and verify the file copy | Preserve exact bytes at an allowed size | Core `test/capture_test.dart` | enforces the inclusive member and aggregate byte limits | green |
-| Bound and verify the file copy | Refuse oversized metadata | Core `test/capture_test.dart` | rejects malformed capture metadata before opening files | green |
+| Bound and verify the file copy | Refuse oversized metadata | Core `test/capture_test.dart` | refuses oversized combined metadata without opening files | green |
 | Bound and verify the file copy | Refuse a missing, empty, non-file, oversized or stalled source | Core `test/capture_test.dart` | refuses invalid files and abandons a stalled source | green |
 | Bound and verify the file copy | Detect a change between passes | Core `test/capture_test.dart` | rejects a same-size edit between the two file passes | green |
 | Publish artwork before atomically registering it | Capture claims and inputs and place a candidate | Core `test/capture_test.dart` | commits artifact, claims, inputs, and foreign placement in one event | green |
