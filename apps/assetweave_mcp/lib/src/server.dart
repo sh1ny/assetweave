@@ -15,12 +15,15 @@ Future<OpenedLibrary> _openLibrary(String? path) async {
   return (core: core, warning: core.location.warning);
 }
 
+Future<ContentRecovery> _reconcile(AssetWeave core) => core.reconcileContent();
+
 /// Starts discovery while the one library open is in progress.
 Future<void> serveMcp(
   String? path, {
   required void Function(String) diagnostic,
   required Future<void> Function(CoreReady) serve,
   Future<OpenedLibrary> Function(String?) open = _openLibrary,
+  Future<ContentRecovery> Function(AssetWeave) reconcile = _reconcile,
 }) async {
   AssetWeave? library;
   Future<AssetWeave Function()> openOnce() async {
@@ -28,7 +31,6 @@ Future<void> serveMcp(
       final opened = await open(path);
       library = opened.core;
       if (opened.warning case final warning?) diagnostic(warning);
-      if (Platform.isWindows) await _reportContent(opened.core, diagnostic);
       return () => opened.core;
     } on AssetWeaveError catch (error) {
       diagnostic('AssetWeave MCP could not open the library.');
@@ -38,17 +40,23 @@ Future<void> serveMcp(
       return () => throw const AssetWeaveError.unavailable(
         'AssetWeave could not open the library. Restart the AssetWeave MCP server to try again.',
       );
-    } finally {
-      diagnostic('AssetWeave MCP ready on stdio.');
     }
   }
 
   final ready = openOnce();
+  final startup = ready.then((_) async {
+    if (library case final core? when Platform.isWindows) {
+      // Let tool continuations run before taking the scan's catalog snapshot.
+      await Future<void>(() {});
+      await _reportContent(core, diagnostic, reconcile);
+    }
+    diagnostic('AssetWeave MCP ready on stdio.');
+  });
   try {
     await serve(ready);
   } finally {
     try {
-      await ready;
+      await startup;
     } finally {
       library?.close();
     }
@@ -58,11 +66,12 @@ Future<void> serveMcp(
 Future<void> _reportContent(
   AssetWeave core,
   void Function(String) diagnostic,
+  Future<ContentRecovery> Function(AssetWeave) reconcile,
 ) async {
   final ContentRecovery report;
   try {
-    report = await core.reconcileContent();
-  } on AssetWeaveError {
+    report = await reconcile(core);
+  } catch (_) {
     diagnostic('AssetWeave content reconciliation could not complete.');
     return;
   }

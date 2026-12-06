@@ -59,11 +59,11 @@ Core test paths in this table are relative to `packages/assetweave_core`; MCP pa
 | Reconcile without repairing | Keep names for unreadable or unknown entries | Core `test/content_store_test.dart` | keeps unknown artwork names without trusting links or stray markers | green |
 | Reconcile without repairing | A same-size edit needs a digest check | Core `test/content_store_test.dart` | leaves same-size edits to explicit verification and original reads | green |
 | Reconcile without repairing | Refuse a valid manifest that differs from the receipt | Core `test/content_store_test.dart` | refuses registered content under a different valid fingerprint | green |
-| Report content reconciliation on startup | Report preserved evidence before the ready banner | MCP `test/stdio_test.dart` | reports content counts before ready without paths or IDs | red |
+| Report content reconciliation on startup | Report preserved evidence before the ready banner | MCP `test/stdio_test.dart` | reports content counts before ready without paths or IDs | green |
 | Report content reconciliation on startup | Clean or refused library | MCP `test/stdio_test.dart` | omits content counts for a clean or refused library | green |
 | Report content reconciliation on startup | Start on non-Windows | MCP `test/stdio_test.dart` | omits content counts for a clean or refused library (non-Windows) | green |
 | Report content reconciliation on startup | The library opens but the scan fails | MCP `test/stdio_test.dart` | keeps catalog tools available after a failed startup scan | green |
-| Report content reconciliation on startup | A tool response does not wait for reconciliation | MCP `test/stdio_test.dart` | returns catalog data while startup reconciliation is gated | red |
+| Report content reconciliation on startup | A tool response does not wait for reconciliation | MCP `test/stdio_test.dart` | returns catalog data while startup reconciliation is gated | green |
 
 ## 1. Add the capture schema
 
@@ -89,9 +89,9 @@ Core test paths in this table are relative to `packages/assetweave_core`; MCP pa
 
 ## 5. Keep MCP tools available during startup recovery
 
-- [ ] 5.1 Add a failing gated stdio case and extend startup diagnostics coverage to a genuinely registered unavailable artifact.
-- [ ] 5.2 Keep MCP tool readiness separate from Windows startup reconciliation and preserve stderr counts and failure notices. Keep C8 in the MCP delta. Verify the scoped stdio cases and mark them green.
-- [ ] 5.3 Run strict OpenSpec validation, formatting and analysis for changed code, and the affected test files. Leave Explorer and end-to-end agent capture to the M3 milestone checks.
+- [x] 5.1 Add a failing gated stdio case and extend startup diagnostics coverage to a genuinely registered unavailable artifact.
+- [x] 5.2 Keep MCP tool readiness separate from Windows startup reconciliation and preserve stderr counts and failure notices. Keep C8 in the MCP delta. Verify the scoped stdio cases and mark them green.
+- [x] 5.3 Run strict OpenSpec validation, formatting and analysis for changed code, and the affected test files. Leave Explorer and end-to-end agent capture to the M3 milestone checks.
 
 ## Workflow follow-up
 
