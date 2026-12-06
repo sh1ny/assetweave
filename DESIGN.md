@@ -1849,7 +1849,7 @@ These follow `04` §2.7:
    default.
 5. **Agents.** Checkboxes for Claude Code (`.mcp.json`, checked), OMP
    (`.omp/mcp.json`), Codex (`.codex/config.toml`), and Antigravity (`agy`,
-   `.agents/mcp_config.json`, unconfirmed).
+   `.agents/mcp_config.json`).
    - **Agent notes.** An optional "Add an AssetWeave note to AGENTS.md /
      CLAUDE.md".
    - **Git.** The radio "Keep these files out of git (recommended; they
@@ -1862,12 +1862,12 @@ These follow `04` §2.7:
 
 ### 19.2 Config formats (ONB-7..12)
 
-| Client | File | Entry written |
-|---|---|---|
-| Claude Code | `.mcp.json` | `mcpServers.assetweave = {"type":"stdio","command":"<abs>\\mcp\\bin\\assetweave-mcp.exe","args":["--library","<lib>","--project","<uuid>"]}` |
-| OMP | `.omp/mcp.json` | `mcpServers.assetweave = {"command":…,"args":[…]}` |
-| Codex | `.codex/config.toml` | `[mcp_servers.assetweave]` `command = '…'`, `args = [...]`, `startup_timeout_sec = 20` |
-| Antigravity (`agy`) | `.agents/mcp_config.json` (unconfirmed) | `mcpServers.assetweave = {"command":…,"args":[…]}` |
+| Client | Project config | Default user config | Entry written |
+|---|---|---|---|
+| Claude Code | `.mcp.json` | `~/.claude.json` | `mcpServers.assetweave = {"type":"stdio","command":"<abs>\\mcp\\bin\\assetweave-mcp.exe","args":["--library","<lib>","--project","<uuid>"]}` |
+| OMP | `.omp/mcp.json` | `~/.omp/agent/mcp.json` | `mcpServers.assetweave = {"command":…,"args":[…]}` |
+| Codex | `.codex/config.toml` | `~/.codex/config.toml` | `[mcp_servers.assetweave]`, `command = "…"`, `args = […]`, `startup_timeout_sec = 20` |
+| Antigravity (`agy`) | `.agents/mcp_config.json` | `~/.gemini/config/mcp_config.json` | `mcpServers.assetweave = {"command":…,"args":[…]}` |
 
 **OMP.** Confirmed on 2026-12-03 from the MCP discovery code of `omp` 19.4.1
 as installed on this machine (`@oh-my-pi/pi-coding-agent`).
@@ -1877,11 +1877,12 @@ same `mcpServers` shape as `.mcp.json` (`command`, `args`, `env`, `cwd`,
 low-priority fallback. Servers are keyed by name, and the `.omp/` entry wins,
 so writing both files gives OMP one `assetweave` server.
 
-**Antigravity (`agy`).** Not confirmed. `agy` 1.5.22 documents only a
-user-level `mcp_config.json` (`~/.gemini/config/mcp_config.json`, written by
-`agy mcp add`); nothing found names a workspace-level `mcp_config.json`.
-ROADMAP Appendix D, open item 1, tracks the check and the user-scope
-fallback.
+[Google documents both Antigravity paths](https://antigravity.google/docs/mcp/?tab=cli#global-and-workspace-server-configs).
+The workspace file does not require `agy mcp add`, which writes the user file.
+For user scope, the caller resolves any home, config-directory or profile
+override before calling the writer. Each client keeps one user-level
+`assetweave` entry. If it already points to another project or library, the
+writer refuses to change it.
 
 **Merge-write rules:**
 
@@ -1889,8 +1890,10 @@ fallback.
   `mcpServers.assetweave` entry, and reuse the file's indentation.
 - **TOML:** edit only the `[mcp_servers.assetweave]` table, by span. Other
   tables are kept byte-for-byte.
-- **Write:** to a temp file, then rename it into place. If the existing file
-  is not valid, refuse and explain, and never overwrite it.
+- **Write:** stage and flush a temporary file beside the target, then publish
+  it atomically. Keep an invalid file or a detected intervening edit intact.
+  Add selected project config names and `.assetweave-*.tmp` to `.gitignore`
+  by default. Never change approval or trust settings.
 
 **Agent note.** The note sits between `<!-- assetweave:begin -->` and
 `<!-- assetweave:end -->`. It says:
@@ -1900,10 +1903,12 @@ fallback.
 - decisions need the human's words as the `instruction`;
 - captured files must be passed explicitly.
 
-**Repair (ONB-12).** At start, the app finds the configs it registered (the
-game projects × the clients that were chosen). If a config's `command`
-differs from the current exe path, the app shows a banner and repairs every
-listed file in one click.
+**Repair (ONB-12).** `mcp-config-writer` checks the supplied registrations
+without writing. When asked to repair a stale registration, it checks that
+the project and library still match and replaces only the executable path.
+`game-project-registry` owns the saved targets. `first-run-wizard` checks
+those targets at app startup, shows the repair banner, and calls the core
+when the user chooses to repair them.
 
 ## 20. Godot export
 

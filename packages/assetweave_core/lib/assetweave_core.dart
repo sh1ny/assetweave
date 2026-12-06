@@ -1,3 +1,14 @@
+export 'src/agent_config/agent_config.dart'
+    show
+        AgentClient,
+        AgentConfigRequest,
+        AgentConfigResult,
+        AgentConfigScope,
+        AgentConfigStatus,
+        AgentConfigWriter,
+        AgentNoteFile,
+        AgentRegistrationResult,
+        AgentRegistrationStatus;
 export 'src/asset_weave.dart' show AssetWeave;
 export 'src/candidates.dart' show CandidateRecord, CandidateReviewState;
 export 'src/capture/artifact_catalog.dart'
