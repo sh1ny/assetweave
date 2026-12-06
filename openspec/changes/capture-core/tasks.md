@@ -51,14 +51,14 @@ Core test paths in this table are relative to `packages/assetweave_core`; MCP pa
 | Correct a claim without rewriting its prior revisions | Refuse stale revisions and field renames | Core `test/provenance_test.dart` | rejects stale, missing, renamed and malformed corrections | red |
 | Correct a claim without rewriting its prior revisions | Refuse a correction for a missing assertion | Core `test/provenance_test.dart` | rejects stale, missing, renamed and malformed corrections | red |
 | Correct a claim without rewriting its prior revisions | Refuse an invalid correction before checking the revision | Core `test/provenance_test.dart` | rejects stale, missing, renamed and malformed corrections | red |
-| Stage a member against pre-hashed bytes | Write and flush a matching member | Core `test/content_store_test.dart` | stages equal bytes separately and records ordered digests | red |
-| Stage a member against pre-hashed bytes | Refuse the first chunk that crosses a budget | Core `test/content_store_test.dart` | refuses a copy chunk past each byte budget | red |
-| Stage a member against pre-hashed bytes | Retain staging when a copy read stalls | Core `test/content_store_test.dart` | stops a staged copy at the injected deadline | red |
+| Stage a member against pre-hashed bytes | Write and flush a matching member | Core `test/content_store_test.dart` | stages equal bytes separately and records ordered digests | green |
+| Stage a member against pre-hashed bytes | Refuse the first chunk that crosses a budget | Core `test/content_store_test.dart` | refuses a copy chunk past each byte budget | green |
+| Stage a member against pre-hashed bytes | Retain staging when a copy read stalls | Core `test/content_store_test.dart` | stops a staged copy at the injected deadline | green |
 | Reconcile without repairing | Report a mix of healthy and unavailable content | Core `test/content_store_test.dart` | reconciles the supplied registration set without writing | green |
 | Reconcile without repairing | An orphan and its leftover reservation | Core `test/content_store_test.dart` | reports a moved orphan and its leftover reservation in separate categories | green |
 | Reconcile without repairing | Keep names for unreadable or unknown entries | Core `test/content_store_test.dart` | keeps unknown artwork names without trusting links or stray markers | green |
 | Reconcile without repairing | A same-size edit needs a digest check | Core `test/content_store_test.dart` | leaves same-size edits to explicit verification and original reads | green |
-| Reconcile without repairing | Refuse a valid manifest that differs from the receipt | Core `test/content_store_test.dart` | reconciles the supplied registration set without writing | red |
+| Reconcile without repairing | Refuse a valid manifest that differs from the receipt | Core `test/content_store_test.dart` | refuses registered content under a different valid fingerprint | green |
 | Report content reconciliation on startup | Report preserved evidence before the ready banner | MCP `test/stdio_test.dart` | reports content counts before ready without paths or IDs | red |
 | Report content reconciliation on startup | Clean or refused library | MCP `test/stdio_test.dart` | omits content counts for a clean or refused library | green |
 | Report content reconciliation on startup | Start on non-Windows | MCP `test/stdio_test.dart` | omits content counts for a clean or refused library (non-Windows) | green |
@@ -73,8 +73,8 @@ Core test paths in this table are relative to `packages/assetweave_core`; MCP pa
 
 ## 2. Bound staging and verify the store
 
-- [ ] 2.1 Verify A1 against the pinned Dart SDK file stream and random-access dispatch, and add an event-gated late-read test. Add first failing staging-budget and registration-fingerprint cases to `content_store_test.dart`.
-- [ ] 2.2 Implement async staged writes, fingerprint-only calculation, full-artwork verification, precise orphan discovery, the orphan parent flush, and registered fingerprint reconciliation. Verify all content-store test rows and mark the changed rows green.
+- [x] 2.1 Verify A1 against the pinned Dart SDK file stream and random-access dispatch, and add an event-gated late-read test. Add first failing staging-budget and registration-fingerprint cases to `content_store_test.dart`.
+- [x] 2.2 Implement async staged writes, fingerprint-only calculation, full-artwork verification, precise orphan discovery, the orphan parent flush, and registered fingerprint reconciliation. Verify all content-store test rows and mark the changed rows green.
 
 ## 3. Capture, replay, and manage artifacts
 
