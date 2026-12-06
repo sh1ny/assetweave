@@ -132,6 +132,8 @@ void writeNewContentFile(String path, Uint8List bytes) => using((arena) {
   }
 });
 
+// ffi 2.2.0's using retains the arena until the returned Future completes,
+// after the copy and the handle close have both finished.
 Future<T> writeNewContentStream<T>(
   String path,
   Future<T> Function(void Function(List<int>)) fill,
