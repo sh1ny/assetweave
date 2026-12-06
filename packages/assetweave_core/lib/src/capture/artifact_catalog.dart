@@ -416,6 +416,7 @@ final class ArtifactCatalog {
 
   ArtifactSnapshot setHidden(String id, int expectedRevision, bool hidden) {
     validateCatalogId(id, 'artifactId');
+    validateExpectedRevision(expectedRevision);
     return _mutation.mutate<ArtifactSnapshot, ArtifactSnapshot>(
       targetType: 'artifact',
       targetId: id,

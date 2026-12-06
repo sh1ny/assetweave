@@ -6,6 +6,7 @@ import 'capture/artifact_catalog.dart';
 import 'capture/capture_input.dart';
 import 'capture/capture_lineage.dart';
 import 'capture/capture_service.dart';
+import 'capture/provenance_catalog.dart';
 import 'catalog_records.dart';
 import 'content/content_recovery.dart';
 import 'library.dart';
@@ -178,6 +179,28 @@ final class AssetWeave {
     String artifactId, [
     PageInput input = PageInput.defaults,
   ]) => _capture.lineage.list(artifactId, input);
+
+  ProvenanceRecord getProvenanceClaim(String assertionId) =>
+      _capture.provenance.get(assertionId);
+
+  ProvenanceField readProvenanceField(String artifactId, String field) =>
+      _capture.provenance.readField(artifactId, field);
+
+  QueryPage<ProvenanceRecord> listProvenance(
+    String artifactId, {
+    PageInput input = PageInput.defaults,
+  }) => _capture.provenance.list(artifactId, input);
+
+  QueryPage<ProvenanceRecord> provenanceHistory(
+    String assertionId, [
+    PageInput input = PageInput.defaults,
+  ]) => _capture.provenance.history(assertionId, input);
+
+  ProvenanceRecord correctProvenance(
+    String assertionId, {
+    required int expectedRevision,
+    required ProvenanceClaim claim,
+  }) => _capture.provenance.correct(assertionId, expectedRevision, claim);
 
   /// Report startup findings without repairing the catalog or artwork.
   Future<ContentRecovery> reconcileContent() => _capture.artifacts.reconcile();

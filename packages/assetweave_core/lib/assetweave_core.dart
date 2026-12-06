@@ -12,6 +12,8 @@ export 'src/capture/capture_input.dart'
         ProvenanceClaim;
 export 'src/capture/capture_lineage.dart' show ArtifactInputRecord;
 export 'src/capture/capture_service.dart' show CaptureReceipt, CaptureStatus;
+export 'src/capture/provenance_catalog.dart'
+    show ProvenanceField, ProvenanceRecord, UnrecordedClaim;
 export 'src/catalog_operations.dart' show CatalogOperation, catalogOperations;
 export 'src/catalog_records.dart'
     show

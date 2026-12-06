@@ -40,17 +40,17 @@ Core test paths in this table are relative to `packages/assetweave_core`; MCP pa
 | Report capture recovery without repairing the library | An unreadable manifest does not supply an operation ID | Core `test/capture_recovery_test.dart` | refuses an unreadable manifest without opening sources | green |
 | Record artifact-level inputs with the capture | Keep two uses of the same input separate | Core `test/capture_test.dart` | commits artifact, claims, inputs, and foreign placement in one event | green |
 | Record artifact-level inputs with the capture | Reject self-edges and cycles at the lineage write boundary | Core `test/capture_test.dart` | rejects a self-edge and reverse edge inside the lineage mutation | green |
-| Record one sourced assertion per field | Preserve the supplied claim and its source | Core `test/provenance_test.dart` | reads the initial claim with its source and capture actor | red |
+| Record one sourced assertion per field | Preserve the supplied claim and its source | Core `test/provenance_test.dart` | reads the initial claim with its source and capture actor | green |
 | Record one sourced assertion per field | Reject invalid or repeated claims without a partial batch | Core `test/capture_test.dart` | rejects malformed capture metadata before opening files | green |
-| Record one sourced assertion per field | Use the manifest's binary64 number rules | Core `test/provenance_test.dart` | uses binary64 numbers for replay, claim history and correction audit | red |
-| Read current claims and immutable history | Distinguish known null, unknown, absent and not recorded | Core `test/provenance_test.dart` | distinguishes four claim states without adding a row | red |
-| Read current claims and immutable history | Read provenance after content loss | Core `test/provenance_test.dart` | reads claims, pages and revisions without artwork bytes | red |
-| Read current claims and immutable history | Refuse an unknown artifact or assertion | Core `test/provenance_test.dart` | refuses unknown artifact and assertion reads | red |
-| Read current claims and immutable history | Continue claim and revision pages in order | Core `test/provenance_test.dart` | reads claims, pages and revisions without artwork bytes | red |
-| Correct a claim without rewriting its prior revisions | Correct a state and its evidence | Core `test/provenance_test.dart` | corrects claims without rewriting their history or artifact | red |
-| Correct a claim without rewriting its prior revisions | Refuse stale revisions and field renames | Core `test/provenance_test.dart` | rejects stale, missing, renamed and malformed corrections | red |
-| Correct a claim without rewriting its prior revisions | Refuse a correction for a missing assertion | Core `test/provenance_test.dart` | rejects stale, missing, renamed and malformed corrections | red |
-| Correct a claim without rewriting its prior revisions | Refuse an invalid correction before checking the revision | Core `test/provenance_test.dart` | rejects stale, missing, renamed and malformed corrections | red |
+| Record one sourced assertion per field | Use the manifest's binary64 number rules | Core `test/provenance_test.dart` | uses binary64 numbers for replay, claim history and correction audit | green |
+| Read current claims and immutable history | Distinguish known null, unknown, absent and not recorded | Core `test/provenance_test.dart` | distinguishes four claim states without adding a row | green |
+| Read current claims and immutable history | Read provenance after content loss | Core `test/provenance_test.dart` | reads claims, pages and revisions without artwork bytes | green |
+| Read current claims and immutable history | Refuse an unknown artifact or assertion | Core `test/provenance_test.dart` | refuses unknown artifact and assertion reads | green |
+| Read current claims and immutable history | Continue claim and revision pages in order | Core `test/provenance_test.dart` | reads claims, pages and revisions without artwork bytes | green |
+| Correct a claim without rewriting its prior revisions | Correct a state and its evidence | Core `test/provenance_test.dart` | corrects claims without rewriting their history or artifact | green |
+| Correct a claim without rewriting its prior revisions | Refuse stale revisions and field renames | Core `test/provenance_test.dart` | rejects stale, missing, renamed and malformed corrections | green |
+| Correct a claim without rewriting its prior revisions | Refuse a correction for a missing assertion | Core `test/provenance_test.dart` | rejects stale, missing, renamed and malformed corrections | green |
+| Correct a claim without rewriting its prior revisions | Refuse an invalid correction before checking the revision | Core `test/provenance_test.dart` | rejects stale, missing, renamed and malformed corrections | green |
 | Stage a member against pre-hashed bytes | Write and flush a matching member | Core `test/content_store_test.dart` | stages equal bytes separately and records ordered digests | green |
 | Stage a member against pre-hashed bytes | Refuse the first chunk that crosses a budget | Core `test/content_store_test.dart` | refuses a copy chunk past each byte budget | green |
 | Stage a member against pre-hashed bytes | Retain staging when a copy read stalls | Core `test/content_store_test.dart` | stops a staged copy at the injected deadline | green |
@@ -84,8 +84,8 @@ Core test paths in this table are relative to `packages/assetweave_core`; MCP pa
 
 ## 4. Read and correct provenance
 
-- [ ] 4.1 Add and run failing cases in `provenance_test.dart` for current claims, paging, an audited correction, invalid and stale inputs, and binary64 numbers.
-- [ ] 4.2 Implement typed provenance reads, history and correction using the same normalized values as capture. Keep C7 in the provenance delta. Verify `provenance_test.dart` and its capture callers, and mark the provenance rows green.
+- [x] 4.1 Add and run failing cases in `provenance_test.dart` for current claims, paging, an audited correction, invalid and stale inputs, and binary64 numbers.
+- [x] 4.2 Implement typed provenance reads, history and correction using the same normalized values as capture. Keep C7 in the provenance delta. Verify `provenance_test.dart` and its capture callers, and mark the provenance rows green.
 
 ## 5. Keep MCP tools available during startup recovery
 

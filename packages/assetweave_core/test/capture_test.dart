@@ -476,6 +476,10 @@ void main() {
   test('stale or missing artifact revisions write nothing', () async {
     final art = (await f.core.captureFiles(f.input())).artifact!;
     final before = f.core.watermark;
+    expect(
+      () => f.core.setArtifactHidden(art.id, expectedRevision: 0, hidden: true),
+      invalid,
+    );
     for (final (id, current) in [(art.id, 1), (operationId(2), null)]) {
       expect(
         () => f.core.setArtifactHidden(id, expectedRevision: 2, hidden: true),

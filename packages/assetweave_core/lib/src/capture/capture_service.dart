@@ -96,7 +96,10 @@ final class CaptureService {
     _store,
   );
   late final CaptureLineage lineage = CaptureLineage(_library);
-  late final ProvenanceCatalog provenance = ProvenanceCatalog(_library);
+  late final ProvenanceCatalog provenance = ProvenanceCatalog(
+    _library,
+    _mutation,
+  );
   late final CandidateCatalog _candidates = CandidateCatalog(
     _library,
     _mutation,
