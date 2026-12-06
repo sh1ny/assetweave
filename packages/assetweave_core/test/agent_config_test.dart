@@ -32,6 +32,48 @@ void main() {
   late String executable;
   const writer = AgentConfigWriter();
 
+  if (!Platform.isWindows) {
+    test('refuses file operations outside Windows', () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'config platform ',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final target = File(p.join(directory.path, '.mcp.json'));
+      await target.writeAsString('{}');
+      final input = AgentConfigRequest(
+        projectFolder: directory.path,
+        libraryPath: p.join(directory.path, 'library'),
+        executablePath: p.join(directory.path, 'assetweave-mcp.exe'),
+        projectId: _projectId,
+        clients: _claude,
+      );
+      final registration = (await writer.register(input)).values.single;
+      final inspection = (await writer.inspect(input)).values.single;
+      final repair = (await writer.repair(input)).values.single;
+      final note = await writer.setNote(
+        directory.path,
+        AgentNoteFile.agents,
+        present: true,
+      );
+      expect(registration.status, AgentConfigStatus.failed);
+      expect(inspection.status, AgentRegistrationStatus.failed);
+      expect(repair.status, AgentConfigStatus.failed);
+      expect(note.status, AgentConfigStatus.failed);
+      expect([
+        registration.reason,
+        inspection.reason,
+        repair.reason,
+        note.reason,
+      ], everyElement(contains('Windows')));
+      expect(await target.readAsString(), '{}');
+      expect(
+        await directory.list().map((entry) => p.basename(entry.path)).toList(),
+        ['.mcp.json'],
+      );
+    });
+    return;
+  }
+
   setUp(() async {
     root = await Directory.systemTemp.createTemp('assetweave config ');
     addTearDown(() => root.delete(recursive: true));
@@ -221,6 +263,176 @@ void main() {
     }
   });
 
+  test('updates only launcher fields in existing entries', () async {
+    final json = projectFile('.mcp.json');
+    final toml = projectFile('.codex/config.toml');
+    const options =
+        '"env" : { "KEEP": "yes" }, "timeout": 60, "enabled": false';
+    await put(
+      json,
+      '{"mcpServers":{"assetweave":{"url":"https://example.invalid", $options, "type":"http"}}}',
+    );
+    const tableOptions =
+        'startup_timeout_sec = 60 # keep\n'
+        'tool_timeout_sec = 80\n[mcp_servers.assetweave.env]\nKEEP = "yes"\n';
+    await put(
+      toml,
+      '[mcp_servers.assetweave]\nurl = "https://example.invalid"\n$tableOptions',
+    );
+    final input = request({..._claude, ..._codex}, ignore: false);
+    final result = await writer.register(input);
+    expect(
+      result.values.map((r) => r.status),
+      everyElement(AgentConfigStatus.written),
+    );
+    expect(await json.readAsString(), contains(options));
+    expect(await toml.readAsString(), contains(tableOptions));
+    for (final config in [json, toml]) {
+      final current = entry(config);
+      expect(current['command'], executable);
+      expect(current['args'], args());
+      expect(current.containsKey('url'), isFalse);
+    }
+    expect(entry(json)['type'], 'stdio');
+    expect(entry(toml)['startup_timeout_sec'], 60);
+    expect(
+      (await writer.inspect(input)).values.map((r) => r.status),
+      everyElement(AgentRegistrationStatus.current),
+    );
+    expect(
+      (await writer.register(input)).values.map((r) => r.status),
+      everyElement(AgentConfigStatus.alreadyPresent),
+    );
+    await put(toml, '[mcp_servers.assetweave]\nstartup_timeout_ms = 25000\n');
+    expect(
+      (await writer.register(input))[AgentClient.codex]?.status,
+      AgentConfigStatus.written,
+    );
+    expect(entry(toml)['startup_timeout_ms'], 25000);
+    expect(entry(toml).containsKey('startup_timeout_sec'), isFalse);
+  });
+
+  test('keeps the existing DACL on the stage and replacement', () async {
+    final file = userFile('.claude.json');
+    await put(file, '{"mcpServers":{"other":{"command":"keep"}}}');
+    final before = await _dacl(file, protect: true);
+    String? stagedDacl;
+    final examining = withAgentConfigPublishHook((path, phase) async {
+      if (phase != ConfigPublishPhase.beforeRecheck) return;
+      final staged = await home
+          .list()
+          .where((entry) => entry.path.endsWith('.tmp'))
+          .cast<File>()
+          .toList();
+      stagedDacl = await _dacl(staged.single);
+    });
+    final result = await examining.register(
+      request({AgentClient.claudeCode: AgentConfigScope.user(file.path)}),
+    );
+    expect(
+      result[AgentClient.claudeCode]?.status,
+      AgentConfigStatus.written,
+      reason: result[AgentClient.claudeCode]?.reason,
+    );
+    expect(stagedDacl, before);
+    expect(await _dacl(file), before);
+    expect(entry(file)['command'], executable);
+  });
+
+  test('refuses an intervening DACL edit and removes the stage', () async {
+    final file = userFile('.claude.json');
+    const original = '{"mcpServers":{}}';
+    await put(file, original);
+    final before = await _dacl(file);
+    String? newDacl;
+    final racing = withAgentConfigPublishHook((path, phase) async {
+      if (phase == ConfigPublishPhase.beforeRecheck) {
+        newDacl = await _dacl(file, protect: true);
+      }
+    });
+    final result = await racing.register(
+      request({AgentClient.claudeCode: AgentConfigScope.user(file.path)}),
+    );
+    expect(newDacl, isNot(before));
+    expect(result[AgentClient.claudeCode]?.status, AgentConfigStatus.failed);
+    expect(await _dacl(file), newDacl);
+    expect(await file.readAsString(), original);
+    expect(await home.list().map((entry) => p.basename(entry.path)).toList(), [
+      '.claude.json',
+    ]);
+  });
+
+  test('refuses to break a hard-linked config', () async {
+    final file = userFile('.claude.json');
+    final alias = userFile('alias.json');
+    const original = '{"mcpServers":{}}';
+    await put(file, original);
+    final link = await Process.run('cmd.exe', [
+      '/d',
+      '/c',
+      'mklink',
+      '/H',
+      alias.path,
+      file.path,
+    ]);
+    expect(link.exitCode, 0, reason: '${link.stdout}\n${link.stderr}');
+    final result = await writer.register(
+      request({AgentClient.claudeCode: AgentConfigScope.user(file.path)}),
+    );
+    expect(result[AgentClient.claudeCode]?.status, AgentConfigStatus.failed);
+    expect(await file.readAsString(), original);
+    expect(await alias.readAsString(), original);
+    expect(
+      await home.list().where((entry) => entry.path.endsWith('.tmp')).toList(),
+      isEmpty,
+    );
+  });
+
+  test('refuses a target owned by another principal', () async {
+    final file = userFile('.claude.json');
+    const original = '{"mcpServers":{}}';
+    await put(file, original);
+    final setup = await Process.run(
+      'pwsh',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        r'''
+$ErrorActionPreference = 'Stop'
+$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+$principal = [Security.Principal.WindowsPrincipal]::new($identity)
+if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { exit 3 }
+$path = $env:ASSETWEAVE_ACL_TEST_PATH
+$acl = Get-Acl -LiteralPath $path
+$owner = $acl.GetOwner([Security.Principal.SecurityIdentifier])
+$admin = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
+$newOwner = if ($owner -eq $admin) { $identity.User } else { $admin }
+$acl.SetOwner($newOwner)
+Set-Acl -LiteralPath $path -AclObject $acl
+if ((Get-Acl -LiteralPath $path).GetOwner([Security.Principal.SecurityIdentifier]) -eq $owner) { throw 'Fixture owner did not change.' }
+''',
+      ],
+      environment: {'ASSETWEAVE_ACL_TEST_PATH': file.path},
+    );
+    if (setup.exitCode == 3) {
+      markTestSkipped(
+        'Changing the fixture owner requires an administrator token.',
+      );
+      return;
+    }
+    expect(setup.exitCode, 0, reason: '${setup.stderr}');
+    final result = await writer.register(
+      request({AgentClient.claudeCode: AgentConfigScope.user(file.path)}),
+    );
+    expect(result[AgentClient.claudeCode]?.status, AgentConfigStatus.failed);
+    expect(result[AgentClient.claudeCode]?.reason, contains('owner'));
+    expect(await file.readAsString(), original);
+    expect(await home.list().map((entry) => p.basename(entry.path)).toList(), [
+      '.claude.json',
+    ]);
+  });
+
   test('preserves unrelated JSON and TOML bytes on write and repeat', () async {
     final json = projectFile('.mcp.json');
     final toml = projectFile('.codex/config.toml');
@@ -252,6 +464,10 @@ void main() {
     final tomlFirst = await toml.readAsString();
     expect(tomlFirst, startsWith(tomlBefore));
     expect(tomlFirst, endsWith(tomlAfter));
+    expect(
+      tomlFirst,
+      contains("[mcp_servers.assetweave.env]\r\nX = 'old'\r\n"),
+    );
     expect(entry(toml)['args'], args());
     expect(entry(json)['args'], args());
     expect(
@@ -269,8 +485,10 @@ void main() {
       ),
     ]) {
       final subject = before.contains('{')
-          ? 'assetweave = { command = "old" }'
-          : '${before.startsWith('[') ? '' : 'mcp_servers.'}assetweave.command = "old"';
+          ? 'assetweave = { command = "old", env = { KEEP = "yes" }, http_headers = { TEST = "no" } }'
+          : '${before.startsWith('[') ? '' : 'mcp_servers.'}assetweave.command = "old"\n'
+                '${before.startsWith('[') ? '' : 'mcp_servers.'}assetweave.env.KEEP = "yes"\n'
+                '${before.startsWith('[') ? '' : 'mcp_servers.'}assetweave.http_headers.TEST = "no"';
       await put(toml, '$before$subject$after');
       final input = request(_codex, ignore: false);
       expect(
@@ -280,6 +498,8 @@ void main() {
       expect(await toml.readAsString(), startsWith(before));
       expect(await toml.readAsString(), endsWith(after));
       expect(entry(toml)['command'], executable);
+      expect(entry(toml)['env'], {'KEEP': 'yes'});
+      expect(entry(toml).containsKey('http_headers'), isFalse);
     }
   });
 
@@ -436,6 +656,32 @@ void main() {
     expect(await file.readAsString(), after);
   });
 
+  test('reinstates root ignore rules after negations only once', () async {
+    final file = projectFile('.gitignore');
+    const prior =
+        '\uFEFF!*.json\r\n!*.tmp\r\n/.mcp.json\r\n.assetweave-*.tmp\r\n!unrelated\r\n';
+    await put(file, prior);
+    final input = request(_claude);
+    expect(
+      (await writer.register(input))[AgentClient.claudeCode]?.status,
+      AgentConfigStatus.written,
+    );
+    const expected = '$prior/.mcp.json\r\n.assetweave-*.tmp\r\n';
+    expect(await file.readAsBytes(), utf8.encode(expected));
+    expect(
+      (await writer.register(input))[AgentClient.claudeCode]?.status,
+      AgentConfigStatus.alreadyPresent,
+    );
+    expect(await file.readAsBytes(), utf8.encode(expected));
+    final escaped = '$expected\\!*.tmp\r\n';
+    await put(file, escaped);
+    expect(
+      (await writer.register(input))[AgentClient.claudeCode]?.status,
+      AgentConfigStatus.alreadyPresent,
+    );
+    expect(await file.readAsBytes(), utf8.encode(escaped));
+  });
+
   test('leaves existing Git rules when opted out', () async {
     final file = projectFile('.gitignore');
     const original = 'cache\n/.mcp.json\n';
@@ -567,7 +813,9 @@ void main() {
         'mcp_servers = { assetweave = { command = ${jsonEncode(old)}, args = $argsText, enabled = false }, other = { command = "keep" } }\n';
     await put(json, jsonSource);
     await put(toml, tomlSource);
-    final known = request({..._claude, ..._codex}, ignore: false);
+    final ignore = projectFile('.gitignore');
+    await put(ignore, 'keep/\n');
+    final known = request({..._claude, ..._codex});
     expect(
       (await writer.inspect(known)).values.map((r) => r.status),
       everyElement(AgentRegistrationStatus.stale),
@@ -586,6 +834,7 @@ void main() {
       await toml.readAsString(),
       tomlSource.replaceFirst(jsonEncode(old), jsonEncode(executable)),
     );
+    expect(await ignore.readAsString(), 'keep/\n');
     expect(
       (await writer.inspect(known)).values.map((r) => r.status),
       everyElement(AgentRegistrationStatus.current),
@@ -658,4 +907,24 @@ void main() {
     expect(await removed.exists(), isFalse);
     expect(entry(remaining)['command'], executable);
   });
+}
+
+Future<String> _dacl(File file, {bool protect = false}) async {
+  final protected = protect
+      ? r'$acl.SetAccessRuleProtection($true, $true); Set-Acl -LiteralPath $env:ASSETWEAVE_ACL_TEST_PATH -AclObject $acl; $acl = Get-Acl -LiteralPath $env:ASSETWEAVE_ACL_TEST_PATH; '
+      : '';
+  final result = await Process.run(
+    'pwsh',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      r'$ErrorActionPreference = "Stop"; $acl = Get-Acl -LiteralPath $env:ASSETWEAVE_ACL_TEST_PATH; '
+          '$protected'
+          r'$acl.GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)',
+    ],
+    environment: {'ASSETWEAVE_ACL_TEST_PATH': file.path},
+  );
+  expect(result.exitCode, 0, reason: '${result.stderr}');
+  return (result.stdout as String).trim();
 }

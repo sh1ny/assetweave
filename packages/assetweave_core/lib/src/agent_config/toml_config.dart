@@ -18,8 +18,6 @@ final _valueToken = (
   TomlValue.parser.token(),
 ).toSequenceParser();
 
-typedef _Edit = ({int start, int end, String text});
-
 final class TomlConfig implements ConfigDocument {
   TomlConfig._(this.source, this._syntax, this.entry);
 
@@ -73,39 +71,84 @@ final class TomlConfig implements ConfigDocument {
   final Map<String, Object?>? entry;
 
   @override
-  String register(Map<String, Object?> value) {
-    if (_syntax case [final parent] when _equals(parent.path, _servers)) {
-      return _checked(_replaceInlineMember(parent.value!, value));
+  String register(Map<String, Object?> patch) {
+    final edits = <ConfigEdit>[];
+    final pending = Map.of(patch);
+    _Expression? anchor;
+    for (final expression in _syntax) {
+      final path = expression.path;
+      final value = expression.value;
+      if (value != null && _startsWith(_server, path)) {
+        _editInlineSelection(
+          value,
+          _server.skip(path.length).toList(),
+          patch,
+          edits,
+        );
+        return _checked(spliceConfig(source, edits));
+      }
+      if (path.length == _server.length) {
+        anchor = expression; // Explicit AssetWeave table (including empty).
+        continue;
+      }
+      if (value != null && expression.section.length < _server.length) {
+        anchor ??= expression; // The entry uses dotted keys, not a header.
+      }
+      final field = path[_server.length];
+      if (!patch.containsKey(field)) continue;
+      final next = patch[field];
+      if (next != null && value != null && path.length == _server.length + 1) {
+        pending.remove(field);
+        edits.add((start: value.start, end: value.stop, text: _literal(next)));
+      } else {
+        edits.add((
+          start: expression.token.start,
+          end: expression.token.stop,
+          text: '',
+        ));
+      }
     }
-    if (_syntax.isEmpty) {
-      final newline = lineEnding(source);
-      final gap = source.isEmpty
+
+    pending.removeWhere((_, value) => value == null);
+    if (pending.isNotEmpty) {
+      edits.add(_insertFields(anchor, pending));
+    }
+    return _checked(spliceConfig(source, edits));
+  }
+
+  ConfigEdit _insertFields(_Expression? anchor, Map<String, Object?> fields) {
+    final newline = lineEnding(source);
+    if (anchor == null) {
+      final offset = _syntax.isEmpty
+          ? source.length
+          : _lineStart(_syntax.first.token.start);
+      final gap = offset == 0 || source.codeUnitAt(offset - 1) == 0x0a
           ? ''
-          : source.endsWith('\n')
-          ? newline
-          : '$newline$newline';
-      return _checked('$source$gap${_table(value, newline)}$newline');
-    }
-    final first = _syntax.first;
-    final existing = first.value;
-    if (_equals(first.path, _server) && existing != null) {
-      return _checked(
-        source.replaceRange(existing.start, existing.stop, _inline(value)),
+          : newline;
+      return (
+        start: offset,
+        end: offset,
+        text: '$gap${_table(fields, newline)}$newline',
       );
     }
-    final replacement = switch (first.value) {
-      null => _table(value, lineEnding(source)),
-      _ =>
-        '${_server.skip(first.section.length).join('.')} = ${_inline(value)}',
-    };
-    return _checked(
-      _splice([
-        (start: first.token.start, end: first.token.stop, text: replacement),
-        for (final expression in _syntax.skip(1))
-          (start: expression.token.start, end: expression.token.stop, text: ''),
-      ]),
-    );
+    final header = anchor.value == null;
+    final prefix = header
+        ? ''
+        : '${_server.skip(anchor.section.length).join('.')}.';
+    final block = StringBuffer();
+    final newlineAfter = header ? source.indexOf('\n', anchor.token.stop) : -1;
+    final offset = header
+        ? (newlineAfter < 0 ? source.length : newlineAfter + 1)
+        : _lineStart(anchor.token.start);
+    if (header && newlineAfter < 0) block.write(newline);
+    for (final field in fields.entries) {
+      block.write('$prefix${field.key} = ${_literal(field.value)}$newline');
+    }
+    return (start: offset, end: offset, text: block.toString());
   }
+
+  int _lineStart(int position) =>
+      position == 0 ? 0 : source.lastIndexOf('\n', position - 1) + 1;
 
   @override
   String repair(String command) {
@@ -143,50 +186,60 @@ final class TomlConfig implements ConfigDocument {
     return null;
   }
 
-  String _replaceInlineMember(
+  void _editInlineSelection(
     Token<TomlValue> token,
-    Map<String, Object?> value,
+    List<String> prefix,
+    Map<String, Object?> patch,
+    List<ConfigEdit> edits,
   ) {
-    final entries = _inlinePairs(token).toList();
-    final owned = [
-      for (var i = 0; i < entries.length; i++)
-        if (_parts(entries[i].pair.value.key).first == _server.last) i,
-    ];
-    final replacement = '${_server.last} = ${_inline(value)}';
-    if (owned.isEmpty) {
-      if (entries.isEmpty) {
-        return source.replaceRange(
-          token.start + 1,
-          token.start + 1,
-          replacement,
-        );
+    final pending = Map.of(patch);
+    int? lastEnd;
+    int? lastComma;
+    for (final (pair: pair, comma: comma) in _inlinePairs(token)) {
+      final path = _parts(pair.value.key);
+      if (prefix.isNotEmpty && _equals(path, prefix)) {
+        final nested = _valueToken.parse(source, start: pair.start).value.$2;
+        _editInlineSelection(nested, const [], patch, edits);
+        return;
       }
-      final last = entries.last.pair.stop;
-      return source.replaceRange(last, last, ', $replacement');
-    }
-    final removed = owned.skip(1).toSet();
-    var lastRetained = entries.length - 1;
-    while (removed.contains(lastRetained)) {
-      lastRetained--;
-    }
-    final edits = <_Edit>[];
-    for (var i = 0; i < entries.length; i++) {
-      final entry = entries[i];
-      final remove = removed.contains(i);
-      if (i == owned.first || remove) {
-        edits.add((
-          start: entry.pair.start,
-          end: entry.pair.stop,
-          text: remove ? '' : replacement,
-        ));
+      if (_startsWith(path, prefix)) {
+        final key = path[prefix.length];
+        if (patch.containsKey(key)) {
+          final next = patch[key];
+          if (next != null && path.length == prefix.length + 1) {
+            final value = _valueToken.parse(source, start: pair.start).value.$2;
+            edits.add((
+              start: value.start,
+              end: value.stop,
+              text: _literal(next),
+            ));
+            pending.remove(key);
+          } else {
+            edits.add((start: pair.start, end: pair.stop, text: ''));
+            if (comma != null) {
+              edits.add((start: comma, end: comma + 1, text: ''));
+            }
+            continue;
+          }
+        }
       }
-      final comma = entry.comma;
-      if (comma != null &&
-          (remove || i == lastRetained && i != entries.length - 1)) {
-        edits.add((start: comma, end: comma + 1, text: ''));
-      }
+      lastEnd = pair.stop;
+      lastComma = comma;
     }
-    return _splice(edits);
+
+    pending.removeWhere((_, value) => value == null);
+    if (lastComma != null) {
+      edits.add((start: lastComma, end: lastComma + 1, text: ''));
+    }
+    if (pending.isEmpty) return;
+    final offset = lastEnd ?? token.start + 1;
+    final separator = lastEnd == null ? '' : ', ';
+    final path = prefix.isEmpty ? '' : '${prefix.join('.')}.';
+    final added = [
+      for (final field in pending.entries)
+        '$path${field.key} = ${_literal(field.value)}',
+    ].join(', ');
+    edits.add((start: offset, end: offset, text: '$separator$added'));
   }
 
   Iterable<({Token<TomlKeyValuePair> pair, int? comma})> _inlinePairs(
@@ -206,18 +259,6 @@ final class TomlConfig implements ConfigDocument {
       yield (pair: pair, comma: comma);
       if (comma == null) return;
     }
-  }
-
-  String _splice(List<_Edit> edits) {
-    final output = StringBuffer();
-    var offset = 0;
-    for (final edit in edits) {
-      output.write(source.substring(offset, edit.start));
-      output.write(edit.text);
-      offset = edit.end;
-    }
-    output.write(source.substring(offset));
-    return output.toString();
   }
 
   static String _checked(String candidate) => TomlConfig(candidate).source;
@@ -251,9 +292,6 @@ String _table(Map<String, Object?> value, String newline) => [
   '[${_server.join('.')}]',
   for (final field in value.entries) '${field.key} = ${_literal(field.value)}',
 ].join(newline);
-
-String _inline(Map<String, Object?> value) =>
-    '{ ${[for (final field in value.entries) '${field.key} = ${_literal(field.value)}'].join(', ')} }';
 
 String _literal(Object? value) =>
     jsonEncode(value).replaceAll('\u007f', r'\u007F');

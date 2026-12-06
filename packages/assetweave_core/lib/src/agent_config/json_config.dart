@@ -5,19 +5,27 @@ import 'config_file.dart';
 const _server = 'assetweave';
 const _serversKey = 'mcpServers';
 
-typedef _Range = ({int start, int end});
+typedef _Member = ({int key, int start, int end, int? comma});
 
 /// The JSON decoder validates syntax. Scan only keys and value boundaries in
 /// the three relevant objects so unselected values stay byte-for-byte intact.
 final class JsonConfig implements ConfigDocument {
-  JsonConfig._(this.source, this._root, this._servers, this.entry);
+  JsonConfig._(
+    this.source,
+    this._root,
+    this._servers,
+    this._selected,
+    this.entry,
+  );
 
   factory JsonConfig(String source) {
     final decoded = jsonDecode(source);
     if (decoded is! Map<String, Object?>) throw invalidConfig;
     final root = _JsonObject(source, _space(source, 0));
     final serversRange = root.members[_serversKey];
-    if (serversRange == null) return JsonConfig._(source, root, null, null);
+    if (serversRange == null) {
+      return JsonConfig._(source, root, null, null, null);
+    }
     final servers = decoded[_serversKey];
     if (servers is! Map<String, Object?>) throw invalidConfig;
     final object = _JsonObject(source, serversRange.start);
@@ -26,13 +34,12 @@ final class JsonConfig implements ConfigDocument {
         selected is! Map<String, Object?>) {
       throw invalidConfig;
     }
-    if (object.members[_server] case final range?) {
-      _JsonObject(source, range.start); // Reject duplicate fields in our entry.
-    }
+    final range = object.members[_server];
     return JsonConfig._(
       source,
       root,
       object,
+      range == null ? null : _JsonObject(source, range.start),
       selected as Map<String, Object?>?,
     );
   }
@@ -40,24 +47,23 @@ final class JsonConfig implements ConfigDocument {
   final String source;
   final _JsonObject _root;
   final _JsonObject? _servers;
+  final _JsonObject? _selected;
   @override
   final Map<String, Object?>? entry;
 
   @override
-  String register(Map<String, Object?> entry) {
-    final String candidate;
-    if (_servers case final servers?) {
-      candidate = servers.set(_server, entry);
-    } else {
-      candidate = _root.set(_serversKey, {_server: entry});
-    }
+  String register(Map<String, Object?> patch) {
+    final candidate = switch ((_servers, _selected)) {
+      (_, final selected?) => selected.patch(patch),
+      (final servers?, null) => servers.set(_server, patch),
+      _ => _root.set(_serversKey, {_server: patch}),
+    };
     return JsonConfig(candidate).source;
   }
 
   @override
   String repair(String command) {
-    final server = _servers!.members[_server]!;
-    final candidate = _JsonObject(source, server.start).set('command', command);
+    final candidate = _selected!.set('command', command);
     return JsonConfig(candidate).source;
   }
 }
@@ -66,24 +72,29 @@ final class _JsonObject {
   _JsonObject(this._source, this._start) {
     var index = _space(_source, _start + 1);
     while (_source.codeUnitAt(index) != 0x7d) {
+      final key = index;
       final nameEnd = _endString(_source, index);
       final name = jsonDecode(_source.substring(index, nameEnd)) as String;
       if (members.containsKey(name)) throw invalidConfig;
       _first ??= index;
       final start = _space(_source, _space(_source, nameEnd) + 1);
       final end = _endValue(_source, start);
-      members[name] = (start: start, end: end);
+      final delimiter = _space(_source, end);
+      final comma = _source.codeUnitAt(delimiter) == 0x7d ? null : delimiter;
+      members[name] = (key: key, start: start, end: end, comma: comma);
       _endOfLast = end;
-      index = _space(_source, end);
-      if (_source.codeUnitAt(index) == 0x7d) break;
-      index = _space(_source, index + 1);
+      if (comma == null) {
+        index = delimiter;
+        break;
+      }
+      index = _space(_source, comma + 1);
     }
     _close = index;
   }
 
   final String _source;
   final int _start;
-  final members = <String, _Range>{};
+  final members = <String, _Member>{};
   int? _first;
   int? _endOfLast;
   late final int _close;
@@ -119,6 +130,51 @@ final class _JsonObject {
       return _source.replaceRange(_start + 1, _start + 1, '$prefix$suffix');
     }
     return _source.replaceRange(_start + 1, _start + 1, formatted);
+  }
+
+  String patch(Map<String, Object?> change) {
+    final edits = <ConfigEdit>[];
+    _Member? lastRetained;
+    for (final MapEntry(key: name, value: member) in members.entries) {
+      if (!change.containsKey(name) || change[name] != null) {
+        lastRetained = member;
+      }
+    }
+    for (final MapEntry(key: name, value: member) in members.entries) {
+      final remove = change.containsKey(name) && change[name] == null;
+      if (remove) {
+        edits.add((start: member.key, end: member.end, text: ''));
+      } else if (change[name] case final value?) {
+        edits.add((
+          start: member.start,
+          end: member.end,
+          text: jsonEncode(value),
+        ));
+      }
+      if (member.comma case final comma?
+          when remove || member == lastRetained) {
+        edits.add((start: comma, end: comma + 1, text: ''));
+      }
+    }
+    final missing = [
+      for (final MapEntry(key: name, value: value) in change.entries)
+        if (value != null && !members.containsKey(name))
+          '${jsonEncode(name)}: ${jsonEncode(value)}',
+    ];
+    if (missing.isNotEmpty) {
+      final end = lastRetained?.end ?? _start + 1;
+      final nextLine = _source.indexOf('\n', _start);
+      final separator = nextLine >= 0 && nextLine < _close
+          ? '${lineEnding(_source)}${_indentAt(_source, _first ?? _start) ?? _indentUnit(_source)}'
+          : ' ';
+      final prefix = lastRetained != null ? ',$separator' : separator;
+      edits.add((
+        start: end,
+        end: end,
+        text: '$prefix${missing.join(',$separator')}',
+      ));
+    }
+    return spliceConfig(_source, edits);
   }
 
   bool get _emptyRoot =>

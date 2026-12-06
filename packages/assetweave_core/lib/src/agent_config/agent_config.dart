@@ -10,6 +10,33 @@ import 'toml_config.dart';
 
 export 'config_file.dart' show ConfigPublishPhase;
 
+const _unsupported = 'Agent configuration is supported only on Windows.';
+
+const _jsonRemoteFields = {
+  'url',
+  'serverUrl',
+  'httpUrl',
+  'sseUrl',
+  'headers',
+  'headersHelper',
+  'auth',
+  'authProviderType',
+  'oauth',
+};
+
+const _codexRemoteFields = {
+  'url',
+  'auth',
+  'bearer_token_env_var',
+  'http_headers',
+  'env_http_headers',
+  'http_headers_helper',
+  'http_headers_helper_env_vars',
+  'oauth',
+  'oauth_resource',
+  'scopes',
+};
+
 enum AgentClient {
   claudeCode('.mcp.json'),
   omp('.omp/mcp.json'),
@@ -55,6 +82,7 @@ final class AgentConfigRequest {
   final bool ignoreProjectConfigs;
 
   String? _validate() {
+    if (!Platform.isWindows) return _unsupported;
     if (!absoluteConfigPath(projectFolder) ||
         !absoluteConfigPath(libraryPath) ||
         !absoluteConfigPath(executablePath)) {
@@ -109,7 +137,7 @@ final class AgentConfigWriter {
       results[client] = reason == null
           ? await _write(() async {
               final target = scope._file(client, request.projectFolder);
-              final before = await target.read();
+              final before = await target.read(forEdit: true);
               final doc = _config(client, before.text);
               final entry = doc.entry;
               if (scope._userPath != null &&
@@ -119,19 +147,15 @@ final class AgentConfigWriter {
                   'AssetWeave is already configured for another project or library, or the existing binding is missing.',
                 );
               }
-              final desired = <String, Object?>{
-                if (client == AgentClient.claudeCode) 'type': 'stdio',
-                'command': request.executablePath,
-                'args': args,
-                if (client == AgentClient.codex) 'startup_timeout_sec': 20,
-                if (entry != null && entry['enabled'] is bool)
-                  'enabled': entry['enabled'],
-                if (entry != null && entry['disabled'] is bool)
-                  'disabled': entry['disabled'],
-              };
-              final output = _matchesEntry(entry, desired)
+              final patch = _registrationPatch(
+                client,
+                entry,
+                request.executablePath,
+                args,
+              );
+              final output = patch.isEmpty
                   ? null
-                  : before.encode(doc.register(desired));
+                  : before.encode(doc.register(patch));
               if (scope._userPath == null && request.ignoreProjectConfigs) {
                 await _ensureIgnored(
                   request.projectFolder,
@@ -190,7 +214,7 @@ final class AgentConfigWriter {
       results[client] = reason == null
           ? await _write(() async {
               final target = scope._file(client, request.projectFolder);
-              final before = await target.read();
+              final before = await target.read(forEdit: true);
               final doc = _config(client, before.text);
               final entry = doc.entry;
               if (entry == null) {
@@ -201,12 +225,6 @@ final class AgentConfigWriter {
               final command = _boundCommand(entry, request);
               if (sameLaunchPath(command, request.executablePath)) return false;
               final output = before.encode(doc.repair(request.executablePath));
-              if (scope._userPath == null && request.ignoreProjectConfigs) {
-                await _ensureIgnored(
-                  request.projectFolder,
-                  client._projectPath,
-                );
-              }
               await target.publish(before, output, _hook);
               return true;
             })
@@ -220,11 +238,12 @@ final class AgentConfigWriter {
     AgentNoteFile file, {
     required bool present,
   }) => _write(() async {
+    if (!Platform.isWindows) throw const ConfigFailure(_unsupported);
     if (!absoluteConfigPath(projectFolder)) {
       throw const ConfigFailure('The project path must be absolute.');
     }
     final target = ConfigFile.project(projectFolder, file._path);
-    final before = await target.read();
+    final before = await target.read(forEdit: true);
     final text = before.text ?? '';
     final updated = _editNote(text, present);
     if (updated == text) return false;
@@ -235,13 +254,18 @@ final class AgentConfigWriter {
   Future<void> _ensureIgnored(String project, String relative) async {
     try {
       final target = ConfigFile.project(project, '.gitignore');
-      final before = await target.read();
+      final before = await target.read(forEdit: true);
       final text = before.text ?? '';
-      final pending = {'/$relative', stagingIgnoreRule};
+      final required = {'/$relative', stagingIgnoreRule};
+      final pending = {...required};
       for (final line in const LineSplitter().convert(text)) {
-        pending.remove(line);
-        if (pending.isEmpty) return;
+        if (line.startsWith('!')) {
+          pending.addAll(required);
+        } else {
+          pending.remove(line);
+        }
       }
+      if (pending.isEmpty) return;
       final newline = lineEnding(text);
       final separator = text.isEmpty || text.endsWith('\n') ? '' : newline;
       await target.publish(
@@ -297,26 +321,45 @@ String _boundCommand(Map<String, Object?> entry, AgentConfigRequest request) {
   throw invalidConfig;
 }
 
-bool _matchesEntry(Map<String, Object?>? entry, Map<String, Object?> desired) {
-  if (entry == null ||
-      entry.containsKey('url') ||
-      entry.containsKey('serverUrl') ||
-      entry.containsKey('httpUrl') ||
-      (entry['type'] != null && entry['type'] != 'stdio')) {
-    return false;
+Map<String, Object?> _registrationPatch(
+  AgentClient client,
+  Map<String, Object?>? entry,
+  String command,
+  List<String> args,
+) {
+  final fields = <String, Object?>{
+    'command': command,
+    'args': args,
+    if (client == AgentClient.claudeCode ||
+        (client == AgentClient.omp && entry?.containsKey('type') == true))
+      'type': 'stdio',
+    if (client == AgentClient.antigravity &&
+        entry?.containsKey('type') == true &&
+        entry!['type'] != 'stdio')
+      'type': null,
+    if (client == AgentClient.codex &&
+        entry?.containsKey('startup_timeout_sec') != true &&
+        entry?.containsKey('startup_timeout_ms') != true)
+      'startup_timeout_sec': 20,
+  };
+  if (entry == null) return fields;
+  final remoteKeys = client == AgentClient.codex
+      ? _codexRemoteFields
+      : _jsonRemoteFields;
+  for (final key in remoteKeys) {
+    if (entry.containsKey(key)) fields[key] = null;
   }
-  for (final field in desired.entries) {
-    final actual = entry[field.key];
-    if (field.value case final List<String> expected) {
-      if (actual is! List || actual.length != expected.length) return false;
-      for (var i = 0; i < expected.length; i++) {
-        if (actual[i] != expected[i]) return false;
-      }
-    } else if (actual != field.value) {
-      return false;
+  fields.removeWhere((key, value) {
+    if (value == null) return false;
+    final actual = entry[key];
+    if (value is! List<String>) return actual == value;
+    if (actual is! List || actual.length != value.length) return false;
+    for (var i = 0; i < value.length; i++) {
+      if (actual[i] != value[i]) return false;
     }
-  }
-  return true;
+    return true;
+  });
+  return fields;
 }
 
 Future<({T? value, String? reason})> _guard<T>(

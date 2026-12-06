@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
@@ -10,6 +11,8 @@ import 'package:win32/win32.dart';
 
 import '../windows_library_probe.dart';
 
+part 'windows_config_file.dart';
+
 const _maxBytes = 4 * 1024 * 1024;
 const _stagingPrefix = '.assetweave-';
 const _stagingSuffix = '.tmp';
@@ -17,7 +20,9 @@ const stagingIgnoreRule = '$_stagingPrefix*$_stagingSuffix';
 
 abstract interface class ConfigDocument {
   Map<String, Object?>? get entry;
-  String register(Map<String, Object?> entry);
+
+  /// Values update or insert launcher fields; null removes a transport field.
+  String register(Map<String, Object?> patch);
   String repair(String command);
 }
 
@@ -31,7 +36,7 @@ const invalidConfig = ConfigFailure(
   'The agent config is invalid or ambiguous.',
 );
 const _unsafePath = ConfigFailure(
-  'The config location is not a plain file or directory.',
+  'Use a plain file and directory. A symbolic link or junction cannot be used.',
 );
 const _changed = ConfigFailure('The file changed during the edit. Try again.');
 const _oversize = ConfigFailure('The file exceeds the 4 MiB limit.');
@@ -44,7 +49,6 @@ bool absoluteConfigPath(String path) =>
     p.isAbsolute(path) && !p.isRootRelative(path) && !path.contains('\u0000');
 
 bool sameLaunchPath(String a, String b) {
-  if (!Platform.isWindows) return a == b;
   String spelling(String path) {
     final slash = path.replaceAll('/', r'\');
     var end = slash.length;
@@ -64,9 +68,11 @@ String lineEnding(String text) {
 }
 
 final class ConfigSnapshot {
-  ConfigSnapshot(this.bytes) : text = bytes == null ? null : utf8.decode(bytes);
+  ConfigSnapshot._(this.bytes, this._security)
+    : text = bytes == null ? null : utf8.decode(bytes);
 
   final Uint8List? bytes;
+  final _FileSecurity? _security;
   final String? text;
 
   bool get _hasBom {
@@ -104,7 +110,13 @@ final class ConfigFile {
     return p.normalize(value);
   }
 
-  Future<ConfigSnapshot> read() async => ConfigSnapshot(await _readBytes());
+  Future<ConfigSnapshot> read({bool forEdit = false}) async {
+    final bytes = await _readBytes();
+    return ConfigSnapshot._(
+      bytes,
+      bytes != null && forEdit ? _securityDescriptor(path) : null,
+    );
+  }
 
   Future<Uint8List?> _readBytes() async {
     if (!await _checkParents(create: false) || !_checkFile()) return null;
@@ -154,31 +166,40 @@ final class ConfigFile {
     ConfigPublishHook? hook,
   ) async {
     await _checkParents(create: true);
-    final staged = File(
-      p.join(
-        p.dirname(path),
-        '$_stagingPrefix${const Uuid().v4()}$_stagingSuffix',
-      ),
+    final security = before._security;
+    if (security != null && security.links != 1) throw _hardLinked;
+    final staged = p.join(
+      p.dirname(path),
+      '$_stagingPrefix${const Uuid().v4()}$_stagingSuffix',
     );
-    await staged.create(exclusive: true);
+    final handle = _createStage(staged, preserveSecurity: security != null);
     var published = false;
     try {
-      await staged.writeAsBytes(output, flush: true);
+      if (security != null) _protectStage(handle, security);
+      _writeStage(handle, output);
       if (hook != null) await hook(path, ConfigPublishPhase.beforeRecheck);
       if (!_sameBytes(before.bytes, await _readBytes())) throw _changed;
       if (hook != null) await hook(path, ConfigPublishPhase.afterRecheck);
-      await _publish(staged, path, replace: before.bytes != null);
+      if (security != null &&
+          (!security.matches(_securityDescriptor(path)) ||
+              !security.matches(
+                using((arena) => _readSecurity(handle, arena)),
+              ))) {
+        throw _changed;
+      }
+      _publish(handle, path, replace: before.bytes != null);
       published = true;
     } finally {
-      if (!published) await staged.delete();
+      try {
+        if (!published) _discardStage(handle);
+      } finally {
+        CloseHandle(handle);
+      }
     }
   }
 }
 
 FileSystemEntityType _kind(String path) {
-  if (!Platform.isWindows) {
-    return FileSystemEntity.typeSync(path, followLinks: false);
-  }
   final attributes = windowsEntryAttributes(_windowsPath(path));
   if (attributes == null) return FileSystemEntityType.notFound;
   if (attributes.has(FILE_ATTRIBUTE_REPARSE_POINT)) {
@@ -193,53 +214,6 @@ FileSystemEntityType _kind(String path) {
 String _windowsPath(String path) =>
     path.startsWith(r'\\') ? r'UNC\' + path.substring(2) : path;
 
-Future<void> _publish(
-  File staged,
-  String target, {
-  required bool replace,
-}) async {
-  if (Platform.isWindows) {
-    final result = using(
-      (arena) => MoveFileEx(
-        windowsNativePath(_windowsPath(staged.path), arena),
-        windowsNativePath(_windowsPath(target), arena),
-        replace ? MOVEFILE_REPLACE_EXISTING : const MOVE_FILE_FLAGS(0),
-      ),
-    );
-    if (result.value) return;
-    if (!replace &&
-        (result.error == ERROR_FILE_EXISTS ||
-            result.error == ERROR_ALREADY_EXISTS)) {
-      throw _changed;
-    }
-    throw const ConfigFailure(
-      'The file could not be published. Check that it is writable and not in use.',
-    );
-  }
-  if (replace) {
-    await staged.rename(target);
-  } else {
-    // POSIX rename would replace a destination created after the source check.
-    final linked = using(
-      (arena) => _link(
-        staged.path.toNativeUtf8(allocator: arena),
-        target.toNativeUtf8(allocator: arena),
-      ),
-    );
-    if (linked != 0) {
-      if (_kind(target) != FileSystemEntityType.notFound) throw _changed;
-      throw const ConfigFailure('The file could not be published.');
-    }
-    await staged.delete();
-  }
-}
-
-final _link = DynamicLibrary.process()
-    .lookupFunction<
-      Int Function(Pointer<Utf8>, Pointer<Utf8>),
-      int Function(Pointer<Utf8>, Pointer<Utf8>)
-    >('link');
-
 bool _sameBytes(Uint8List? before, Uint8List? after) {
   if (before == null || after == null) return before == after;
   if (before.length != after.length) return false;
@@ -247,4 +221,22 @@ bool _sameBytes(Uint8List? before, Uint8List? after) {
     if (before[i] != after[i]) return false;
   }
   return true;
+}
+
+typedef ConfigEdit = ({int start, int end, String text});
+
+String spliceConfig(String source, List<ConfigEdit> edits) {
+  edits.sort((a, b) {
+    final byStart = a.start.compareTo(b.start);
+    return byStart == 0 ? a.end.compareTo(b.end) : byStart;
+  });
+  final output = StringBuffer();
+  var offset = 0;
+  for (final edit in edits) {
+    output.write(source.substring(offset, edit.start));
+    output.write(edit.text);
+    offset = edit.end;
+  }
+  output.write(source.substring(offset));
+  return output.toString();
 }

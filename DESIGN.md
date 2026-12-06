@@ -1010,8 +1010,9 @@ If the sync roots cannot be read, the wizard warns and lets the user go on
 
 ### 9.4 Content checks (PROF-8, CS-11)
 
-AssetWeave writes no DACL and reads no ACL (ADR-010). The default location
-inherits the ACL of `%LOCALAPPDATA%`. When the user picks a custom location,
+For the library, AssetWeave writes no DACL and reads no ACL (ADR-010).
+Agent config edits keep each existing file's DACL (§19.2). The default
+library location inherits the ACL of `%LOCALAPPDATA%`. For a custom location,
 the wizard says that AssetWeave does not set permissions on it.
 
 **At open:** the library root, `staging/`, and `artwork/` must not be reparse
@@ -1884,16 +1885,23 @@ override before calling the writer. Each client keeps one user-level
 `assetweave` entry. If it already points to another project or library, the
 writer refuses to change it.
 
-**Merge-write rules:**
+**Config edits (Windows only):**
 
-- **JSON:** parse the file, preserving key order. Replace or insert only the
-  `mcpServers.assetweave` entry, and reuse the file's indentation.
-- **TOML:** edit only the `[mcp_servers.assetweave]` table, by span. Other
-  tables are kept byte-for-byte.
-- **Write:** stage and flush a temporary file beside the target, then publish
-  it atomically. Keep an invalid file or a detected intervening edit intact.
-  Add selected project config names and `.assetweave-*.tmp` to `.gitignore`
-  by default. Never change approval or trust settings.
+- **Entry:** Change `command` and `args` in the `assetweave` entry and set
+  the client's stdio transport. Remove remote URLs, HTTP headers, and remote
+  authentication settings from that entry. Keep other settings, including
+  environment variables, timeouts, and enablement. If neither Codex startup
+  timeout is set, add `startup_timeout_sec = 20`. Never change trust or approval.
+- **Write:** Stage and flush beside the target, then publish atomically. Keep an
+  invalid file or a detected intervening edit intact. Refuse a symbolic link
+  or junction, a file with multiple hard links, or an owner that differs from
+  the stage. Preserve the existing DACL before putting content in the stage,
+  or refuse the edit. Replacement does not copy other metadata, such as file
+  attributes or alternate data streams.
+- **Git:** By default, add each selected project config rule and
+  `.assetweave-*.tmp` after the last unescaped negation in the root
+  `.gitignore`. This does not untrack files. The caller must check tracking
+  and any nested `.gitignore` that can override the root rules.
 
 **Agent note.** The note sits between `<!-- assetweave:begin -->` and
 `<!-- assetweave:end -->`. It says:
@@ -1906,6 +1914,7 @@ writer refuses to change it.
 **Repair (ONB-12).** `mcp-config-writer` checks the supplied registrations
 without writing. When asked to repair a stale registration, it checks that
 the project and library still match and replaces only the executable path.
+Repair does not edit `.gitignore`.
 `game-project-registry` owns the saved targets. `first-run-wizard` checks
 those targets at app startup, shows the repair banner, and calls the core
 when the user chooses to repair them.
