@@ -927,18 +927,14 @@ void main() {
 
     final db = sqlite3.open(childPath(Directory(library), 'catalog.sqlite'));
     try {
-      db.execute('''
-        PRAGMA foreign_keys = ON;
-        CREATE TABLE artifacts (
-          id TEXT PRIMARY KEY, asset_id TEXT NOT NULL, project_id TEXT NOT NULL,
-          FOREIGN KEY (asset_id, project_id) REFERENCES assets(id, project_id)
-        ) STRICT;
-      ''');
-      db.execute('INSERT INTO artifacts VALUES (?, ?, ?)', [
-        _unknownId,
-        asset.id,
-        project.id,
-      ]);
+      db.execute(
+        '''
+        INSERT INTO artifacts
+          (id, operation_id, asset_id, project_id, kind, name, captured_at, recorded_by)
+          VALUES (?, ?, ?, ?, 'opaque', 'Fixture artwork', ?, 'app')
+        ''',
+        [_unknownId, _unknownId, asset.id, project.id, asset.createdAt],
+      );
     } finally {
       db.close();
     }

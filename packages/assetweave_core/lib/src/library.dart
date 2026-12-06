@@ -10,6 +10,7 @@ import 'library_security.dart';
 import 'store/migration.dart';
 import 'store/migrations/0001_v1.dart';
 import 'store/migrations/0002_catalog.dart';
+import 'store/migrations/0003_capture.dart';
 import 'store/startup_wait.dart';
 import 'store/transaction.dart';
 import 'windows_library_probe.dart' show sameWindowsDirectory;
@@ -129,7 +130,7 @@ final class _OwnerFound implements Exception {
 const _invalidPointer = AssetWeaveError.unavailable(
   'The library settings file is unreadable or has an invalid library path.',
 );
-const _migrations = [schemaV1, schemaV2];
+const _migrations = [schemaV1, schemaV2, schemaV3];
 
 final class Library {
   Library._(this.database, this.location, this._engine, this._catalogPath);
@@ -545,15 +546,21 @@ int _checkSchema(Database db, String path, int supportedVersion) {
     // user_version is not exclusive to AssetWeave. Do not configure a
     // writable database until its expected tables exist.
     final hasAssetCatalog = version >= 2;
+    final hasCapture = version >= 3;
     final tables = db.select('''
       SELECT count(*) AS present FROM sqlite_schema WHERE type = 'table' AND name IN (
         'mutation_clock', 'authorities', 'audit_events', 'projects', 'project_revisions'
         ${hasAssetCatalog ? ''',
         'assets', 'asset_revisions', 'slots', 'slot_revisions', 'candidates', 'candidate_revisions'
         ''' : ''}
+        ${hasCapture ? ''',
+        'artifacts', 'artifact_revisions', 'content_members', 'capture_receipts',
+        'provenance_assertions', 'provenance_revisions', 'input_edges', 'input_edge_revisions'
+        ''' : ''}
       )
     ''').single['present'];
-    if (tables != (hasAssetCatalog ? 11 : 5)) throw _unsupportedCatalog;
+    final expected = hasCapture ? 19 : (hasAssetCatalog ? 11 : 5);
+    if (tables != expected) throw _unsupportedCatalog;
   }
   return version;
 }

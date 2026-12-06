@@ -880,6 +880,31 @@ alternative, and the cost of reversing it.
 - **Reversal cost.** Medium. Desktop versions must agree on the coordination
   files, and future migrations depend on the open and close order.
 
+### ADR-029 — Check capture references before copy and verify durable replay
+
+- **Decision.** Before a new capture reads a source or stages files, check
+  its asset, project, optional slot, and input artifacts. Repeat the checks
+  inside registration. A receipt is the last domain row in that mutation.
+- Check a durable receipt before lock state. Only a confirmed writer reports
+  `in-progress`; shared status probes can delay exclusive acquisition for at
+  most eight attempts before the contender returns `SERVICE_UNAVAILABLE`.
+- On replay, compare the submitted fingerprint with the durable receipt or
+  the orphan manifest before verifying the preserved bytes. Fail closed if
+  an unregistered manifest cannot be inspected due to an I/O error. Flush
+  the artwork parent again before registering a matching orphan.
+- In the Windows MCP console, run the recovery report after opening the
+  library. Catalog tools do not wait for the report. Keep counts and
+  failures on stderr, before the startup banner.
+- **Why.** Invalid references should not strand published files. A process
+  can die after rename but before the directory flush, and a lock probe
+  does not prove a writer exists. A recovery walk grows with the library
+  and is not required for catalog reads.
+- **Rejected.** Validate associations only after publication, report every
+  lock conflict as a writer, register any visible orphan without another
+  flush, or make tools wait for startup diagnostics.
+- **Reversal cost.** Medium. These choices determine which errors a caller
+  sees on retry and which catalog records can survive an interruption.
+
 ---
 
 # Part II — Detailed design
@@ -1225,12 +1250,19 @@ CREATE TABLE artifacts (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, asset_id 
   kind TEXT NOT NULL CHECK (length(trim(kind)) > 0),
   name TEXT NOT NULL CHECK (length(trim(name)) > 0), notes TEXT NOT NULL DEFAULT '',
   captured_at TEXT NOT NULL, recorded_by TEXT NOT NULL,
+  hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
   UNIQUE (id, asset_id, project_id), UNIQUE (operation_id, id),
   FOREIGN KEY (asset_id, project_id) REFERENCES assets(id, project_id),
   FOREIGN KEY (request_id, asset_id, project_id) REFERENCES requests(id, asset_id, project_id)) STRICT;
 CREATE INDEX artifacts_asset_capture ON artifacts(asset_id, captured_at DESC, id);
 CREATE INDEX artifacts_request ON artifacts(request_id);
 CREATE INDEX artifacts_kind ON artifacts(kind, captured_at DESC);
+CREATE TABLE artifact_revisions (artifact_id TEXT NOT NULL REFERENCES artifacts(id),
+  revision INTEGER NOT NULL CHECK (revision > 0),
+  hidden INTEGER NOT NULL CHECK (hidden IN (0, 1)),
+  audit_event_id INTEGER NOT NULL UNIQUE REFERENCES audit_events(id) DEFERRABLE INITIALLY DEFERRED,
+  PRIMARY KEY (artifact_id, revision)) STRICT;
 CREATE TABLE content_members (artifact_id TEXT NOT NULL REFERENCES artifacts(id),
   ordinal INTEGER NOT NULL CHECK (ordinal BETWEEN 0 AND 127),
   source_name TEXT NOT NULL, byte_count INTEGER NOT NULL CHECK (byte_count > 0),
@@ -1239,8 +1271,12 @@ CREATE TABLE content_members (artifact_id TEXT NOT NULL REFERENCES artifacts(id)
 -- stored name is derived: printf('%04d.bin', ordinal)
 CREATE TABLE capture_receipts (operation_id TEXT PRIMARY KEY, artifact_id TEXT NOT NULL UNIQUE,
   fingerprint TEXT NOT NULL CHECK (length(fingerprint) = 64), recorded_at TEXT NOT NULL,
-  FOREIGN KEY (operation_id, artifact_id) REFERENCES artifacts(operation_id, id)) STRICT;
--- artifacts, content_members, capture_receipts, proposed_inputs: no UPDATE, no DELETE, no REPLACE
+  candidate_id TEXT,
+  FOREIGN KEY (operation_id, artifact_id) REFERENCES artifacts(operation_id, id),
+  FOREIGN KEY (candidate_id, artifact_id) REFERENCES candidates(id, artifact_id)) STRICT;
+-- artifacts: only hidden and revision may change; no DELETE or REPLACE
+-- artifact_revisions, content_members, capture_receipts, proposed_inputs: no UPDATE, DELETE or REPLACE
+-- request_id and its index and constraint are added in M6
 
 -- Clips & playback ---------------------------------------------------------------
 CREATE TABLE clips (id TEXT PRIMARY KEY, artifact_id TEXT NOT NULL REFERENCES artifacts(id),
@@ -1463,7 +1499,9 @@ Operations:
 - `stage(artifactId, operationId)` creates `staging/<id>/` exclusively and
   writes `operation.json`.
 - `writeMember(n)` creates `NNNN.bin` exclusively with inherited permissions
-  (ADR-010), hashes the bytes it writes, and flushes the file.
+  (ADR-010). It checks each asynchronously read chunk against the pre-hash
+  byte count and the remaining budget before writing. It verifies the final
+  digest before flushing a complete file.
 - `writeDescriptor` writes `manifest.json`:
   `{schema: 1, artifactId, operationId, fingerprint, metadata, members:[{ordinal, storedName, sourceName, byteCount, sha256, mediaType?}]}`.
 - `reserve(id)` creates the `artwork/.reserve-<id>` directory exclusively.
@@ -1487,55 +1525,51 @@ Operations:
   streamed SHA-256.
 - `reconcile()` reports incomplete stages and reservations, published
   orphans, and unavailable registered content without changing the library
-  (CS-12). The caller supplies registered artifact and operation IDs. A scan
-  checks the manifest, file safety, presence, and size; it does not read
-  member bytes. Explicit verification and original reads still hash them.
+  (CS-12). The caller supplies registered artifact IDs, operation IDs, and
+  fingerprints. The scan verifies the manifest against those facts and
+  checks file safety, presence, and size. It does not hash members.
 
 Every path operation first runs the cheap security checks (ADR-010).
 
 ### 13.2 Capture (CAP-1..36)
 
-```
-capture(metadata, sources: List<CaptureSource>)       // core; both channels
-  validate metadata (strict; limits; png-sequence ≥2 else ==1; distinct names & claim fields)
-  if receipt(operationId) exists → compare fingerprint → committed receipt or CONFLICT
-  lock = tryLock(locks/capture-<operationId>.lock) → fails → return receipt{in-progress}
-  try:
-    if receipt(operationId) exists → compare fingerprint → committed receipt or CONFLICT
-      # re-checked under the lock: another process may have committed in between
-    orphans = published artwork dirs whose validated manifest.json names operationId
-      >1 → CONFLICT; 1 → verify descriptor fingerprint == computed → register(orphan id)
-    pre-hash every source (stability snapshot: volume serial + file index, size, mtime)
-    artifactId = uuid(); stage; copy each source → NNNN.bin re-hashing; re-check stability
-    write descriptor; reserve; publish
-    register in one mutate(): asset/project → request → artifact → members → claims
-      → inputs (acyclic) → gaps → optional slot placement → receipt
-  finally: unlock
-```
+1. Validate metadata and ordered file labels before opening sources. A
+   `FileSource` names an explicit file and can supply a `sourceName` and
+   `mediaType`. Only the label is stored. Claims use the manifest's binary64
+   number rules, and validation rejects non-finite numbers, invalid Unicode
+   and values with more than 64 levels of nesting. The metadata and claim
+   correction limits are each 256 KiB of canonical UTF-8 JSON.
+2. Read the durable receipt, then check the per-operation lock
+   (`locks/capture-<operationId>.lock`). Recheck the receipt after a lock
+   attempt. A confirmed writer without a receipt reports `in-progress`;
+   a shared reader never does (ADR-029).
+3. If there is no receipt or writer, look for a validated unregistered
+   manifest that names the operation. Two matches return `CONFLICT`.
+   Receipt lookup returns `orphan` on verified contents, `unavailable` if
+   identified contents do not verify, or `absent` if nothing matches.
+   Lookup also returns `unavailable` when a durable receipt's contents do
+   not verify. A genuine I/O failure reading a plausible orphan stops the
+   scan rather than proving absence.
+4. For a new operation, check catalog references. Hash all sources before
+   staging, then asynchronously copy and check each member against its
+   pre-hash. A stalled read fails without accepting late bytes. The
+   file-handle identity, size, and mtime checks land in `capture-sources`.
+5. For replay, hash the submitted files and compare the fingerprint before
+   reading the preserved members. A mismatch returns `CONFLICT`. A match
+   requires the members to verify. Return the committed receipt unchanged,
+   or flush the artwork parent and register the preserved orphan ID.
+6. Publish before writing catalog records. In one `mutate()`, check the
+   asset/project and references again, write the artifact, members and
+   initial visibility revision, record claims and artifact-level inputs,
+   place a candidate if requested, and insert the receipt last. Requests
+   and gaps land in M6; clip pins land in M5. Release the operation lock
+   on success or failure.
 
-- **CaptureSource** is a `FileSource(path, sourceName?, mediaType?)`. The app
-  builds it from picker or drop results, and `capture_files` builds it from
-  explicit paths. There is no byte-stream source, because nothing uploads.
-- **Replays.** The prototype computed the fingerprint from the declared
-  members before reading. Here the declared hashes come from the pre-hash
-  pass. A replay with a committed receipt therefore reads the sources only
-  to hash them and writes nothing (CAP-11).
-- **Messages.** The exact `INCOMPLETE_CAPTURE` texts come from
-  `capture-files.ts`, with "upload" replaced by "copy".
-- **No pending operations in the app (CAP-31..33, ADR-023).** The app keeps
-  the operation id in memory while it copies. If the app dies mid-capture,
-  the orphan or incomplete staging shows in the recovery report, and
-  capturing the same files again is safe.
-- **Claims and inputs at capture.** The app's prompt and model fields become
-  `known` claims with source `{kind: "app"}`; the producer comes from a
-  picker. The "made from" picker adds artifact-level input edges. All of them
-  are registered in the capture's transaction (AUD-6).
-- **Receipt states** (CAP-15) are checked in the prototype's order:
-  1. a committed receipt row;
-  2. the capture lock is held → in progress;
-  3. a matching published orphan → orphan;
-  4. a receipt whose content fails verification → unavailable;
-  5. otherwise → absent.
+The app's prompt and model fields will create `known` claims with source
+`{kind: "app"}`. Its producer and "made from" pickers record a claim and
+artifact-level inputs in the capture transaction. The app does not store a
+pending operation or expose a replay panel (ADR-023); published or incomplete
+copies are visible in the recovery report.
 
 ## 14. Media
 
@@ -1720,14 +1754,14 @@ The command line is
 **Startup:**
 
 1. Resolve the library (§9.2) and start one open with channel `agent`.
-2. Serve discovery on stdio while startup is pending. Tool calls wait for
-   the startup result.
+2. Serve discovery on stdio while the library opens. Tool calls wait for
+   the library open result, not for reconciliation (ADR-029).
 3. Print any location warning to stderr. On Windows, after a successful
-   open, run reconciliation. Print non-zero counts or a scan failure to
-   stderr without paths or IDs. A scan failure leaves the catalog
-   available. The desktop notice comes with the capture UI.
-4. Print the stderr banner "AssetWeave MCP ready on stdio." after startup,
-   even if the library could not open.
+   open, start reconciliation independently of tool readiness. Print
+   non-zero counts or a scan failure to stderr without paths or IDs. The
+   desktop notice comes with the capture UI.
+4. Print the stderr banner "AssetWeave MCP ready on stdio." after the
+   startup diagnostics, even if the library could not open.
 
 **Failure to open the library.** Discovery stays available. Every tool
 returns `SERVICE_UNAVAILABLE` with a plain reason and no path. After

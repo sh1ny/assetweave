@@ -20,7 +20,8 @@ enum CatalogTable {
   project('projects', 'Project'),
   asset('assets', 'Asset'),
   slot('slots', 'Slot'),
-  candidate('candidates', 'Candidate');
+  candidate('candidates', 'Candidate'),
+  artifact('artifacts', 'Artifact');
 
   const CatalogTable(this.table, this.label);
 

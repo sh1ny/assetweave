@@ -67,9 +67,9 @@ Core test paths in this table are relative to `packages/assetweave_core`; MCP pa
 
 ## 1. Add the capture schema
 
-- [ ] 1.1 Add `capture_schema_test.dart` for a v2 upgrade, preserved existing catalog and audit rows, and refusal of a v3 catalog without its tables. Run it before adding v3.
-- [ ] 1.2 Record ADR-029 and C6 in `DESIGN.md`. Align the capture references, receipt ordering, provenance numbers and duplicate behavior, M3 exit test, and MCP startup wording in `DESIGN.md` and `ROADMAP.md`. Run `openspec validate capture-core --strict`.
-- [ ] 1.3 Add and guard v3 tables; update schema recognition and candidate placement. Update older fixture inserts and version checks. Verify `capture_schema_test.dart`, `library_test.dart`, `candidates_test.dart`, changed coordination cases, and the MCP placement test.
+- [x] 1.1 Add `capture_schema_test.dart` for a v2 upgrade, preserved existing catalog and audit rows, and refusal of a v3 catalog without its tables. Run it before adding v3.
+- [x] 1.2 Record ADR-029 and C6 in `DESIGN.md`. Align the capture references, receipt ordering, provenance numbers and duplicate behavior, M3 exit test, and MCP startup wording in `DESIGN.md` and `ROADMAP.md`. Run `openspec validate capture-core --strict`.
+- [x] 1.3 Add and guard v3 tables; update schema recognition and candidate placement. Update older fixture inserts and version checks. Verify `capture_schema_test.dart`, `library_test.dart`, `candidates_test.dart`, changed coordination cases, and the MCP placement test.
 
 ## 2. Bound staging and verify the store
 

@@ -255,8 +255,8 @@ with deep links (UI-5).
 |---|---|---|
 | `catalog-assets-slots` | Core assets, slots with NFKC-normalised name identity, whole-artifact candidate placement without review or selection, paged history, and candidate hide and unhide (ADR-018). Register the six catalog mutation MCP tools. Artifact metadata and visibility land in `capture-core`, catalog MCP reads in `media-and-viewer`, and clip placement in M5. No app UI in this change. | CAT-3..CAT-10 (whole-artifact placement), CAT-12..CAT-20, AUD-4, MCP-T (6 tools) |
 | `content-store` | Staging, reservation, publish, and immutable artwork directories. `NNNN.bin` members. Manifest with canonical-JSON fingerprint. fsync of files, plus the parent directory on publish (an improvement on the prototype). Verification on read. Reparse-point and hard-link checks on content paths. Reconciliation report. | CS-1..CS-15, PROF-8, SEC-3, SEC-10, INT-2 |
-| `capture-core` | Capture command: metadata validation, ordered members, limits, hashing, idempotent operation receipts, orphan replay, registration order, and a cross-process in-progress state (a staging lock per operation). Add the artifact metadata table and artifact hide and unhide (ADR-018). Write prompt, model, and producer claims and "made from" input edges in the same transaction as the artifact. Recovery report. Every receipt state. | CAP-1..CAP-30, CAT-14 (artifacts), PRV-1..PRV-7, LIN-1..LIN-4, AUD-6, ERR-5, SEC-4..SEC-7, SEC-17 |
-| `capture-sources` | App: file picker, Explorer drag-and-drop, reorder and remove, prompt and model fields, a "made from" picker, validation messages. No durable pending-operation panel (ADR-023). MCP: `capture_files`, `capture_operation`, `capture_artifact`, `capture_artifacts`, `capture_recovery`. Source-file stability checks (file identity, size, mtime, re-hash while copying). | CAP-34..CAP-36, UI-40..UI-52, MCP-T (5 tools) |
+| `capture-core` | Capture command: metadata validation, ordered local files, bounded copy and hashing, operation receipts, orphan replay, registration and a cross-process operation lock. Add artifact metadata and visibility (ADR-018), claims and artifact-level inputs in the artifact transaction, claim reads and correction, and registered-content reconciliation. | CAP-1..CAP-28 (CAP-27: copy digest), CAT-14 (artifacts), PRV-1..PRV-7, LIN-1..LIN-4, AUD-6, ERR-5, SEC-4, SEC-6, SEC-7 (capture bounds), SEC-17 |
+| `capture-sources` | App: file picker, Explorer drag-and-drop, reorder and remove, prompt and model fields, a "made from" picker, validation messages, and the startup recovery notice. No durable pending-operation panel (ADR-023). MCP: `capture_files`, `capture_operation`, `capture_artifact`, `capture_artifacts`, `capture_recovery`. Check source file-handle identity, size, and mtime around the existing capture reads. | CAP-27 (file stability), CAP-29..CAP-30, CAP-34..CAP-36, CS-13 (desktop notice), SEC-5, UI-40..UI-52, MCP-T (5 tools) |
 | `media-and-viewer` | Format inference, decoder budgets checked before allocation, strict decode, an isolate pool (2 active, 16 queued, 8 s deadline), a validated-decode cache, `describe`/`thumbnail`/`preview`, and the reason codes, for PNG and GIF. Slot candidate grid with review and selection badges, lazy thumbnails, the Fit and 1:1 viewer with pan, the facts and placement tabs, and read-only prompt, model, and "made from" lists with a simple correction. MCP: the six catalog read tools, `media_describe`, `media_original`, `media_preview`, the original and preview resource templates, and the provenance and lineage tools v1 needs. | MED-1..MED-5, MED-8..MED-12, MED-15..MED-22, SEC-8, SEC-9, MCP-R1, MCP-R2, MCP-7, MCP-8, UI-2, UI-4, UI-7, UI-10..UI-12, UI-20..UI-35 (v1 part), UI-80..UI-98 (viewer part), UI-99, UI-100..UI-109 (v1 part), UI-125, UI-126, PRV-8..PRV-12 (v1 part), MCP-T (12 tools) |
 
 The four changes form two tracks that can run in parallel: the catalog, and
@@ -279,8 +279,9 @@ the content store with capture. `media-and-viewer` needs both.
   operation reports `orphan`, and an exact replay commits under the orphan's
   artifact id.
 - (agent) A capture with a prompt claim and one input artwork commits the
-  artifact, the claim, and the edge in one audit event. A cycle among inputs
-  returns `CONFLICT` and writes nothing.
+  artifact, the claim, and the edge in one audit event. The lineage
+  mutation test attempts a reverse edge between captured artifacts and
+  verifies that the cycle returns `CONFLICT` and writes nothing.
 - (user) Drag a generated PNG from Explorer onto the gear asset, type its prompt
   and model, and pick the base body as "made from". Capture it, then capture
   the same file again with an agent through `capture_files`. Two distinct
@@ -536,7 +537,7 @@ rows, apart from the open questions in Appendix D.
 | CS-10 | Verifying a member checks a regular file, a single link, the exact size, and a streamed SHA-256. | `:224-247` | M3 |
 | CS-11 | Symlinks, junctions, and hard links in the content store make the content unavailable, never followed. | `:21-37` | M3 |
 | CS-12 | Reconciliation is a read-only walk. It reports incomplete staging (leftover reservations included), published orphans (non-UUID names included, and corrupt ones with no operation id), and unavailable registered content. It never repairs anything. | `reconcile.ts` | M3 |
-| CS-13 | Windows MCP startup runs reconciliation and reports non-zero counts on stderr without paths or IDs. The desktop startup notice ships with the capture UI. | `capture.service.ts:60-67` | M3 |
+| CS-13 | Windows MCP startup runs reconciliation and reports non-zero counts on stderr without paths or IDs. Tool calls do not wait for the report (ADR-029). The desktop startup notice ships with the capture UI. | `capture.service.ts:60-67` | M3 |
 | CS-14 | Every read of original bytes re-verifies the byte count and SHA-256 before returning them. | `client.ts:190-210` | M3 |
 | CS-15 | *changed (ADR-011):* the fingerprint is SHA-256 of an RFC 8785 canonical JSON descriptor that excludes `artifactId` and `fingerprint`. | `content-store.ts:47-83` | M3 |
 | CS-16 | Exports never feed back into the store. Files in game projects are derived copies. | new | M4 |
@@ -545,9 +546,9 @@ rows, apart from the open questions in Appendix D.
 
 | ID | Behaviour | Ref | M |
 |---|---|---|---|
-| CAP-1 | Metadata: `operationId`, `projectId`, `assetId`, `kind`, `name`, plus optional `notes`, `requestId`, `slotId`, `claims[≤128]`, `inputs[≤128]`, `gaps[≤128]`, and `members[1..128]`. | `contracts/capture.ts` | M3 |
+| CAP-1 | Metadata: `operationId`, `projectId`, `assetId`, `kind`, `name`, optional `notes` and `slotId`, up to 128 claims and 128 artifact-level inputs, and 1–128 ordered members. Requests and gaps wait for M6. | `contracts/capture.ts` | M3 |
 | CAP-2 | Limits: 32 MiB per member, 128 MiB in total, 128 members, 256 KiB of metadata. | `capture.ts:5-11` | M3 |
-| CAP-3 | *changed:* the 120 s transfer deadline becomes a copy deadline that runs while the source is stable, and a stalled source read aborts. | `:10` | M3 |
+| CAP-3 | *changed:* a source read that stalls for more than 120 seconds aborts capture without accepting late bytes. | `:10` | M3 |
 | CAP-4 | `png-sequence` needs at least 2 members; every other kind exactly 1. | `:41-46` | M3 |
 | CAP-5 | `sourceName` is trimmed and 1–200 characters, with no `\ / :`, no control characters, and not dots only. Member names are distinct. | `:14-16` | M3 |
 | CAP-6 | `mediaType` is optional, 1–100 characters, and matches the `type/subtype` token pattern. | `:22` | M3 |
@@ -555,23 +556,23 @@ rows, apart from the open questions in Appendix D.
 | CAP-8 | Claim fields are distinct within one capture. | — | M3 |
 | CAP-9 | The kind vocabulary is `png`, `png-spritesheet`, `irregular-atlas`, `gif`, `png-sequence`, `opaque`. Free text is allowed. `irregular-atlas` forbids grid clips. | `CaptureForm.svelte:287` | M3 |
 | CAP-10 | The operation id is the idempotency key. The same operation with the same fingerprint returns the committed receipt. The same operation with a different fingerprint returns `CONFLICT` "The operation already identifies different bytes or context." | `capture.service.ts:257-267` | M3 |
-| CAP-11 | A replay writes no bytes; it only hashes and counts. | `:240` | M3 |
-| CAP-12 | Replaying a published orphan registers the preserved descriptor under the orphan's artifact id. | `:257-267` | M3 |
-| CAP-13 | Registration order inside one transaction: asset and project check, request association, artifact, members, claims, inputs (acyclic), gaps, optional slot placement, receipt last. | `:167-192` | M3 |
+| CAP-11 | A replay hashes the submitted files but never rewrites preserved artwork. | `:240` | M3 |
+| CAP-12 | A matching orphan replay verifies preserved content, flushes the artwork parent, then registers the saved descriptor under the orphan's artifact ID (ADR-029). | `:257-267` | M3 |
+| CAP-13 | Check references before copying. Registration rechecks them and writes the artifact, members, claims, inputs, optional placement and receipt in one transaction. Requests and gaps wait for M6 (ADR-029). | `:167-192` | M3 |
 | CAP-14 | A failure after publish leaves a published orphan and no database rows. | `02` §1.3 | M3 |
 | CAP-15 | Receipt states: `absent`, `in-progress`, `orphan`, `committed`, `unavailable`. A durable receipt row is checked before the in-progress state. | `:155-166,288-307` | M3 |
 | CAP-16 | *changed (ADR-004):* in-progress is visible across processes, so a capture started by the MCP exe shows as in progress in the app. | `:50,234` | M3 |
 | CAP-17 | A duplicate concurrent capture of the same operation returns `in-progress` without consuming its sources. | K1 | M3 |
 | CAP-18 | Two orphan directories claiming one operation return `CONFLICT`. | `:146` | M3 |
 | CAP-19 | Capture never reviews, selects, or changes a request outcome. | parity `:61` | M3 |
-| CAP-20 | Capture record: `{id, operationId, projectId, assetId, requestId, kind, name, notes, capturedAt, recordedBy, members, content, candidateId}`, where content is `available` or `unavailable` after full verification. | `capture.service.ts:86-108` | M3 |
+| CAP-20 | Artifact detail returns immutable capture facts, ordered members, visibility and revision, and the capture's candidate ID when it exists. Content is `available` or `unavailable` after full verification. | `capture.service.ts:86-108` | M3 |
 | CAP-21 | The artifact list per asset is ordered by `capturedAt desc, id asc`. Content is `not-checked`, and each row carries `candidateCount` and `candidateId` when the count is 1. | `:109-130` | M3 |
-| CAP-22 | The recovery report has the shape `{incompleteStaging[], publishedOrphans[], unavailableContent[]}`. | `reconcile.ts` | M3 |
+| CAP-22 | Recovery reports incomplete staging, published orphans and unavailable registered content without changing the catalog or files. | `reconcile.ts` | M3 |
 | CAP-23 | Downloading or exporting an original whose content is unavailable returns `CONTENT_UNAVAILABLE`. | — | M3 |
 | CAP-24 | Capture errors: `INCOMPLETE_CAPTURE` for truncation, a missing or extra member, a hash or size mismatch, or an abort; `INVALID_REQUEST` for bad metadata. | `:272-279` | M3 |
 | CAP-25 | Explicit-path capture: only the listed files are read. Paths are never stored, logged, or returned; only the `sourceName` label is kept. | `capture-files.ts:11,126` | M3 |
 | CAP-26 | Each source file is a non-empty regular file within the limits. The aggregate limit is enforced while reading. | `:50-92` | M3 |
-| CAP-27 | Stability: file identity (volume serial plus file index), size, and mtime are checked before and after hashing and around the copy. The file is re-hashed during the copy. Growth, truncation, or replacement aborts with `INCOMPLETE_CAPTURE`. *changed:* the messages may be reworded for a desktop copy. | `:32-120` | M3 |
+| CAP-27 | Capture core compares the copy's digest and streamed byte count with the pre-hash. Capture-sources checks the file-handle identity (volume serial plus file index), size, and mtime before and after each read. A failed check returns `INCOMPLETE_CAPTURE`. | `:32-120` | M3 |
 | CAP-28 | All files are hashed before any staging write. | `:50-92` | M3 |
 | CAP-29 | `capture_files` returns `{receipt, artifact, link}`. *changed (ADR-007):* `browserLink` becomes an `assetweave://` link. | `:140-150` | M3 |
 | CAP-30 | `capture_operation` reads the receipt and, when committed, the artifact plus a link derived from the candidate's slot. | `tools.ts:110-133` | M3 |
@@ -708,11 +709,11 @@ rows, apart from the open questions in Appendix D.
 | ID | Behaviour | Ref | M |
 |---|---|---|---|
 | PRV-1 | Each artifact has one assertion per field. The field is free text of 1–200 characters. The standard fields are `producer`, `productionTime`, `model`, `prompt`, `negativePrompt`, `seed`, `parameters`, and `context`. | `provenance.service.ts` | M3 |
-| PRV-2 | A claim is `known` (with any JSON value), `unknown`, or `absent`, and always has a `source {kind, detail?}`. | — | M3 |
+| PRV-2 | A claim is `known` (with a JSON value under the manifest's finite binary64 and Unicode rules), `unknown`, or `absent`, and always has a `source {kind, detail?}`. | — | M3 |
 | PRV-3 | `not-recorded` is never stored. It is synthesized on read when the artifact exists. | `:39-46` | M3 |
-| PRV-4 | Adding claims is atomic per batch. A duplicate field, including one earlier in the same batch, returns `CONFLICT`. | `:76-96` | M3 |
+| PRV-4 | Initial claims are recorded atomically with capture. Repeated trimmed fields return `INVALID_REQUEST` at capture validation; v1 does not expose a standalone batch-add operation. | `:76-96` | M3 |
 | PRV-5 | A correction may change the state and the source but not the field. It needs `expectedRevision` and appends a revision. | `:97-112` | M3 |
-| PRV-6 | A known value round-trips exactly. `source.detail` is left out when absent. | — | M3 |
+| PRV-6 | A known value round-trips after binary64 normalization. `source.detail` is omitted when absent. | — | M3 |
 | PRV-7 | The claim list is ordered by `(field, id)`; history by revision. | — | M3 |
 | PRV-8..12 | The app sources tab shows a state per standard field, a claim form with JSON validation, and correction with adopt-on-conflict. *changed:* v1 shows prompt, model, and producer read-only on the facts tab with a simple correction; the JSON form is backlog. | `ArtifactInspector.svelte` | M3; rest backlog (M6) |
 
@@ -862,7 +863,7 @@ rows, apart from the open questions in Appendix D.
 | SEC-2 | Database open sequence: check, then read-only schema check, then check again, then open, migrate, and check. | `database.service.ts:67-105` | M2 |
 | SEC-3 | Content store link and reparse rules (CS-11). | — | M3 |
 | SEC-4 | Explicit-path capture only, with no path persisted (CAP-25). | — | M3 |
-| SEC-5 | Source stability and TOCTOU checks (CAP-27). | — | M3 |
+| SEC-5 | Capture-sources checks file-handle identity, size, and mtime around the existing capture reads (CAP-27). | — | M3 |
 | SEC-6 | Label and media type validation (CAP-5, CAP-6). | — | M3 |
 | SEC-7 | Size limits for capture, MCP preview, and MCP original. The MCP stdin line length is capped (new). | — | M3 |
 | SEC-8 | Decoder budgets, isolates, and deadlines (MED-3..9). | — | M3 |

@@ -49,23 +49,17 @@ void main() {
     slot = core.createSlot(owner.id, CreateCatalogInput(name: 'Portrait'));
   });
 
-  void createArtifactParent() => db.execute('''
-    CREATE TABLE artifacts (
-      id TEXT PRIMARY KEY,
-      asset_id TEXT NOT NULL,
-      project_id TEXT NOT NULL,
-      FOREIGN KEY (asset_id, project_id) REFERENCES assets(id, project_id)
-    ) STRICT;
-  ''');
-
   void artifact(Database connection, String id, AssetRecord parent) =>
       connection.execute(
-        'INSERT INTO artifacts (id, asset_id, project_id) VALUES (?, ?, ?)',
-        [id, parent.id, parent.projectId],
+        '''
+        INSERT INTO artifacts
+          (id, operation_id, asset_id, project_id, kind, name, captured_at, recorded_by)
+          VALUES (?, ?, ?, ?, 'opaque', 'Fixture artwork', ?, 'app')
+        ''',
+        [id, id, parent.id, parent.projectId, parent.createdAt],
       );
 
   void register(List<String> ids, [AssetRecord? parent]) {
-    createArtifactParent();
     for (final id in ids) {
       artifact(db, id, parent ?? owner);
     }
@@ -392,7 +386,6 @@ void main() {
   test(
     'can compose artifact registration and placement in one mutation',
     () async {
-      createArtifactParent();
       final library = await Library.open(ref.path);
       addTearDown(library.close);
       final mutation = MutationEngine(
