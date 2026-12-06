@@ -77,7 +77,7 @@ void main() {
     await legacy.close();
     final opened = await Library.open(root.path);
     addTearDown(opened.close);
-    expect(opened.database.userVersion, 2);
+    expect(opened.database.userVersion, 3);
     expect(opened.watermark, 0);
   }, timeout: _hangGuard);
 
@@ -138,14 +138,14 @@ void main() {
     ], cleanUp: (library) => library.close());
     for (final library in opened) {
       addTearDown(library.close);
-      expect(library.database.userVersion, 2);
+      expect(library.database.userVersion, 3);
       expect(
         library.database
             .select(
-              "SELECT name FROM sqlite_schema WHERE name='candidate_revisions'",
+              "SELECT name FROM sqlite_schema WHERE name='capture_receipts'",
             )
             .single['name'],
-        'candidate_revisions',
+        'capture_receipts',
       );
     }
   }, timeout: _hangGuard);
@@ -197,7 +197,7 @@ void main() {
         resume.complete();
         final opened = await opening;
         addTearDown(opened.close);
-        expect(opened.database.userVersion, 2);
+        expect(opened.database.userVersion, 3);
       } finally {
         await owner.close();
       }
@@ -240,7 +240,7 @@ void main() {
       );
       addTearDown(app.close);
       final legacy = await _child('legacy', catalog.path);
-      await legacy.expectReady('ready 2');
+      await legacy.expectReady('ready 3');
       final agent = await AssetWeave.open(
         ref,
         channel: Channel.agent,
@@ -276,7 +276,7 @@ void main() {
       final opened = await Library.open(root.path, wait: wait);
       addTearDown(opened.close);
       expect(stopped, isTrue);
-      expect(opened.database.userVersion, 2);
+      expect(opened.database.userVersion, 3);
     } finally {
       if (!stopped) busy.close();
     }

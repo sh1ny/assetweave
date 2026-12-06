@@ -10,7 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
-const _catalogVersion = 2;
+const _catalogVersion = 3;
 const _fixtureProjectId = '40128321-d4df-436b-a17a-9af7a31d2b63';
 const _fixtureTime = '2026-12-05T00:00:00.000Z';
 
@@ -530,8 +530,9 @@ void main() {
       INSERT INTO slots (id, asset_id, name, normalized_name, created_at, updated_at)
         VALUES ('slot', 'asset', 'Slot', 'slot', 'at', 'at'),
                ('other-slot', 'asset', 'Other slot', 'other-slot', 'at', 'at');
-      CREATE TABLE artifacts (id TEXT PRIMARY KEY) STRICT;
-      INSERT INTO artifacts VALUES ('artifact');
+      INSERT INTO artifacts
+        (id, operation_id, asset_id, project_id, kind, name, captured_at, recorded_by)
+        VALUES ('artifact', 'operation', 'asset', 'project', 'opaque', 'Art', 'at', 'app');
       INSERT INTO candidates (id, slot_id, artifact_id, placed_at)
         VALUES ('candidate', 'slot', 'artifact', 'at');
       INSERT INTO audit_events (id, actor, recorded_at, target_type, target_id, before_json, after_json)

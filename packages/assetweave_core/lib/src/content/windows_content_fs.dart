@@ -122,45 +122,79 @@ T readContentFile<T>(
   }
 });
 
-T writeNewContentFile<T>(
-  String path,
-  T Function(Uint8List buffer, void Function(int count) write) fill,
-) => using((arena) {
-  final handle = _handle(
-    CreateFile(
-      windowsNativePath(path, arena),
-      GENERIC_WRITE,
-      const FILE_SHARE_MODE(0),
-      null,
-      CREATE_NEW,
-      FILE_FLAG_OPEN_REPARSE_POINT,
-      null,
-    ),
-    path,
-  );
+void writeNewContentFile(String path, Uint8List bytes) => using((arena) {
+  final file = _NewContentFile(path, arena);
   try {
-    final native = arena<Uint8>(_chunkSize);
-    final written = arena<Uint32>();
-    final result = fill(native.asTypedList(_chunkSize), (count) {
+    file.write(bytes);
+    file.flush();
+  } finally {
+    file.close();
+  }
+});
+
+// ffi 2.2.0's using retains the arena until the returned Future completes,
+// after the copy and the handle close have both finished.
+Future<T> writeNewContentStream<T>(
+  String path,
+  Future<T> Function(void Function(List<int>)) fill,
+) => using((arena) async {
+  final file = _NewContentFile(path, arena);
+  try {
+    final result = await fill(file.write);
+    file.flush();
+    return result;
+  } finally {
+    file.close();
+  }
+});
+
+final class _NewContentFile {
+  _NewContentFile(this.path, Arena arena)
+    : _native = arena<Uint8>(_chunkSize),
+      _written = arena<Uint32>(),
+      _file = _handle(
+        CreateFile(
+          windowsNativePath(path, arena),
+          GENERIC_WRITE,
+          const FILE_SHARE_MODE(0),
+          null,
+          CREATE_NEW,
+          FILE_FLAG_OPEN_REPARSE_POINT,
+          null,
+        ),
+        path,
+      );
+
+  final String path;
+  final Pointer<Uint8> _native;
+  final Pointer<Uint32> _written;
+  final HANDLE _file;
+  late final Uint8List _buffer = _native.asTypedList(_chunkSize);
+
+  void write(List<int> bytes) {
+    for (var start = 0; start < bytes.length;) {
+      final count = math.min(bytes.length - start, _buffer.length);
+      _buffer.setRange(0, count, bytes, start);
       var offset = 0;
       while (offset < count) {
         _require(
-          WriteFile(handle, native + offset, count - offset, written, null),
+          WriteFile(_file, _native + offset, count - offset, _written, null),
           'WriteFile',
           path,
         );
-        if (written.value == 0) {
+        if (_written.value == 0) {
           throw FileSystemException('Incomplete write', path);
         }
-        offset += written.value;
+        offset += _written.value;
       }
-    });
-    _require(FlushFileBuffers(handle), 'FlushFileBuffers', path);
-    return result;
-  } finally {
-    CloseHandle(handle);
+      start += count;
+    }
   }
-});
+
+  void flush() => _require(FlushFileBuffers(_file), 'FlushFileBuffers', path);
+
+  void close() => CloseHandle(_file);
+}
 
 BY_HANDLE_FILE_INFORMATION _information(
   HANDLE handle,

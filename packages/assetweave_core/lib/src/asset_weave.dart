@@ -1,8 +1,14 @@
+import 'dart:typed_data';
+
 import 'asset_slot_catalog.dart';
 import 'candidates.dart';
+import 'capture/artifact_catalog.dart';
+import 'capture/capture_input.dart';
+import 'capture/capture_lineage.dart';
+import 'capture/capture_service.dart';
+import 'capture/provenance_catalog.dart';
 import 'catalog_records.dart';
 import 'content/content_recovery.dart';
-import 'content/content_store.dart';
 import 'library.dart';
 import 'library_security.dart';
 import 'mutation/mutation.dart';
@@ -17,6 +23,7 @@ final class AssetWeave {
     this._projects,
     this._assetsAndSlots,
     this._candidates,
+    this._capture,
   );
 
   static Future<AssetWeave> open(
@@ -38,6 +45,7 @@ final class AssetWeave {
       ProjectCatalog(library, mutation),
       AssetSlotCatalog(library, mutation),
       CandidateCatalog(library, mutation),
+      CaptureService(library, mutation),
     );
   }
 
@@ -45,6 +53,7 @@ final class AssetWeave {
   final ProjectCatalog _projects;
   final AssetSlotCatalog _assetsAndSlots;
   final CandidateCatalog _candidates;
+  final CaptureService _capture;
 
   LibraryLocation get location => _library.location;
 
@@ -137,11 +146,64 @@ final class AssetWeave {
     PageInput input = PageInput.defaults,
   ]) => _candidates.history(candidateId, input);
 
-  /// Windows startup can report these findings without changing the catalog.
-  /// The desktop notice belongs to the capture UI. Catalog schema 2 has no
-  /// registered artifacts; capture supplies registration facts when it lands.
-  Future<ContentRecovery> reconcileContent() =>
-      ContentStore(_library.location.path).reconcile();
+  Future<CaptureReceipt> captureFiles(CaptureInput input) =>
+      _capture.capture(input);
+
+  Future<CaptureReceipt> captureOperation(String operationId) =>
+      _capture.status(operationId);
+
+  ArtifactRecord getArtifact(String artifactId) =>
+      _capture.artifacts.get(artifactId);
+
+  Uint8List readArtifactOriginal(String artifactId, int ordinal) =>
+      _capture.artifacts.readOriginal(artifactId, ordinal);
+
+  QueryPage<ArtifactSummary> listArtifacts(
+    String assetId, {
+    bool includeHidden = false,
+    PageInput input = PageInput.defaults,
+  }) => _capture.artifacts.list(assetId, includeHidden, input);
+
+  ArtifactSnapshot setArtifactHidden(
+    String artifactId, {
+    required int expectedRevision,
+    required bool hidden,
+  }) => _capture.artifacts.setHidden(artifactId, expectedRevision, hidden);
+
+  QueryPage<CatalogHistoryEntry<ArtifactSnapshot>> artifactHistory(
+    String artifactId, [
+    PageInput input = PageInput.defaults,
+  ]) => _capture.artifacts.history(artifactId, input);
+
+  QueryPage<ArtifactInputRecord> listArtifactInputs(
+    String artifactId, [
+    PageInput input = PageInput.defaults,
+  ]) => _capture.lineage.list(artifactId, input);
+
+  ProvenanceRecord getProvenanceClaim(String assertionId) =>
+      _capture.provenance.get(assertionId);
+
+  ProvenanceField readProvenanceField(String artifactId, String field) =>
+      _capture.provenance.readField(artifactId, field);
+
+  QueryPage<ProvenanceRecord> listProvenance(
+    String artifactId, {
+    PageInput input = PageInput.defaults,
+  }) => _capture.provenance.list(artifactId, input);
+
+  QueryPage<ProvenanceRecord> provenanceHistory(
+    String assertionId, [
+    PageInput input = PageInput.defaults,
+  ]) => _capture.provenance.history(assertionId, input);
+
+  ProvenanceRecord correctProvenance(
+    String assertionId, {
+    required int expectedRevision,
+    required ProvenanceClaim claim,
+  }) => _capture.provenance.correct(assertionId, expectedRevision, claim);
+
+  /// Report startup findings without repairing the catalog or artwork.
+  Future<ContentRecovery> reconcileContent() => _capture.artifacts.reconcile();
 
   void close() => _library.close();
 }

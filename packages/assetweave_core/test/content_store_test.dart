@@ -1,11 +1,13 @@
 @TestOn('windows')
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:assetweave_core/src/content/content_store.dart';
+import 'package:crypto/crypto.dart';
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -58,36 +60,50 @@ void main() {
     source = File(p.join(root.path, 'source.png'))..writeAsStringSync('member');
   });
 
-  ContentMember member(ContentStage stage, [int ordinal = 0]) =>
-      store.writeMember(
-        stage,
-        ordinal,
-        source,
+  Future<ContentMember> member(ContentStage stage, [int ordinal = 0]) {
+    final bytes = source.readAsBytesSync();
+    return store.writeMember(
+      stage,
+      ContentMember(
+        ordinal: ordinal,
         sourceName: 'source.png',
+        byteCount: bytes.length,
+        sha256: sha256.convert(bytes).toString(),
         mediaType: 'image/png',
-      );
+      ),
+      source.openRead(),
+      remainingBytes: bytes.length,
+    );
+  }
 
-  ContentStage prepare(String id, {Map<String, Object?> metadata = const {}}) {
+  Future<ContentStage> prepare(
+    String id, {
+    Map<String, Object?> metadata = const {},
+  }) async {
     final stage = store.stage(id, _operation);
-    store.writeManifest(stage, metadata: metadata, members: [member(stage)]);
+    store.writeManifest(
+      stage,
+      metadata: metadata,
+      members: [await member(stage)],
+    );
     return stage;
   }
 
-  ContentManifest publish(
+  Future<ContentManifest> publish(
     String id, {
     Map<String, Object?> metadata = const {},
-  }) {
-    final stage = prepare(id, metadata: metadata);
+  }) async {
+    final stage = await prepare(id, metadata: metadata);
     store.publish(stage, store.reserve(id));
     return store.readManifest(id);
   }
 
-  test('stages equal bytes separately and records ordered digests', () {
+  test('stages equal bytes separately and records ordered digests', () async {
     final first = store.stage(_a, _operation);
     final second = store.stage(_b, '20000000-0000-4000-8000-000000000002');
-    final start = member(first);
-    final end = member(first, 1);
-    final other = member(second);
+    final start = await member(first);
+    final end = await member(first, 1);
+    final other = await member(second);
     expect((start.storedName, end.storedName), ('0000.bin', '0001.bin'));
     expect(
       [start, end, other].map((item) => (item.byteCount, item.sha256)),
@@ -101,14 +117,68 @@ void main() {
     );
   });
 
-  test('refuses to overwrite an existing stage, member or manifest', () {
+  test('refuses a copy chunk past each byte budget', () async {
+    const expected = ContentMember(
+      ordinal: 0,
+      sourceName: 'source.png',
+      byteCount: 6,
+      sha256: _digest,
+    );
+    for (final (id, budget, last) in [(_a, 5, 'mber'), (_b, 10, 'mber!')]) {
+      final stage = store.stage(id, _operation);
+      await expectLater(
+        store.writeMember(
+          stage,
+          expected,
+          Stream.fromIterable(['me'.codeUnits, last.codeUnits]),
+          remainingBytes: budget,
+        ),
+        _incomplete,
+      );
+      expect(staged(id, '0000.bin').readAsStringSync(), 'me');
+      expect(published(id, '0000.bin').existsSync(), isFalse);
+    }
+  });
+
+  test('stops a staged copy at the injected deadline', () async {
+    const expected = ContentMember(
+      ordinal: 0,
+      sourceName: 'source.png',
+      byteCount: 6,
+      sha256: _digest,
+    );
     final stage = store.stage(_a, _operation);
-    final first = member(stage);
+    final chunks = StreamController<List<int>>();
+    final waiting = Completer<void>();
+    final expired = Completer<bool>();
+    final copy = store.writeMember(
+      stage,
+      expected,
+      chunks.stream,
+      remainingBytes: 6,
+      waitForRead: (read) {
+        waiting.complete();
+        return Future.any([read, expired.future]);
+      },
+    );
+    final failure = expectLater(copy, _incomplete);
+    await waiting.future;
+    expired.completeError(TimeoutException('injected read deadline'));
+    await failure;
+    chunks.add('member'.codeUnits);
+    await chunks.close();
+    expect(staged(_a, '0000.bin').lengthSync(), 0);
+    expect(published(_a, '0000.bin').existsSync(), isFalse);
+  });
+
+  test('refuses to overwrite an existing stage, member or manifest', () async {
+    final stage = store.stage(_a, _operation);
+    final first = await member(stage);
     store.writeManifest(stage, metadata: {'title': 'first'}, members: [first]);
     final before = staged(_a, 'manifest.json').readAsBytesSync();
     source.writeAsStringSync('different');
     expect(() => store.stage(_a, _operation), _incomplete);
-    expect(() => member(stage), _incomplete);
+    await expectLater(member(stage), _incomplete);
     expect(
       () => store.writeManifest(
         stage,
@@ -127,7 +197,7 @@ void main() {
     () async {
       final bytes = List<int>.generate(160000, (i) => i % 251);
       source.writeAsBytesSync(bytes);
-      final manifest = publish(_a);
+      final manifest = await publish(_a);
       expect(manifest.operationId, _operation);
       expect(published(_a, 'operation.json').existsSync(), isFalse);
       expect(reserved(_a).existsSync(), isFalse);
@@ -144,27 +214,30 @@ void main() {
     },
   );
 
-  test('one contender reserves and no contender replaces a destination', () {
-    final stage = prepare(_a);
-    final winner = store.reserve(_a);
-    final contender = ContentStore(library);
-    expect(() => contender.reserve(_a), _incomplete);
-    final existing = published(_a, 'keep')..parent.createSync();
-    existing.writeAsStringSync('first publication');
-    expect(() => store.publish(stage, winner), _incomplete);
-    expect(existing.readAsStringSync(), 'first publication');
-    expect(staged(_a, '0000.bin').readAsStringSync(), 'member');
-    store.release(winner);
-    expect(reserved(_a).existsSync(), isFalse);
-    expect(existing.readAsStringSync(), 'first publication');
-    expect(staged(_a, 'manifest.json').existsSync(), isTrue);
-  });
+  test(
+    'one contender reserves and no contender replaces a destination',
+    () async {
+      final stage = await prepare(_a);
+      final winner = store.reserve(_a);
+      final contender = ContentStore(library);
+      expect(() => contender.reserve(_a), _incomplete);
+      final existing = published(_a, 'keep')..parent.createSync();
+      existing.writeAsStringSync('first publication');
+      expect(() => store.publish(stage, winner), _incomplete);
+      expect(existing.readAsStringSync(), 'first publication');
+      expect(staged(_a, '0000.bin').readAsStringSync(), 'member');
+      store.release(winner);
+      expect(reserved(_a).existsSync(), isFalse);
+      expect(existing.readAsStringSync(), 'first publication');
+      expect(staged(_a, 'manifest.json').existsSync(), isTrue);
+    },
+  );
 
   for (final fault in ['absent', 'wrong size', 'hard link', 'wrong name']) {
     test(
       'refuses unpublishable stages before removing the marker: $fault',
       () async {
-        final stage = prepare(_a);
+        final stage = await prepare(_a);
         final bin = staged(_a, '0000.bin');
         final manifest = staged(_a, 'manifest.json');
         switch (fault) {
@@ -193,7 +266,7 @@ void main() {
     test(
       'refuses surplus staged members and unrelated entries: $extra',
       () async {
-        final stage = prepare(_a);
+        final stage = await prepare(_a);
         final path = switch (extra) {
           'omitted member' => staged(_a, '0001.bin').path,
           'stray file' => staged(_a, 'unlisted.txt').path,
@@ -201,7 +274,7 @@ void main() {
         };
         switch (extra) {
           case 'omitted member':
-            member(stage, 1);
+            await member(stage, 1);
           case 'stray file':
             File(path).writeAsStringSync('keep');
           case 'junction':
@@ -227,8 +300,8 @@ void main() {
     );
   }
 
-  test('revalidates the markerless stage on explicit retry', () {
-    final stage = prepare(_a);
+  test('revalidates the markerless stage on explicit retry', () async {
+    final stage = await prepare(_a);
     final reservation = store.reserve(_a);
     _whileDirectoryCannotMove(staged(_a, 'manifest.json').parent.path, () {
       expect(() => store.publish(stage, reservation), _incomplete);
@@ -245,26 +318,29 @@ void main() {
     expect(utf8.decode(store.readOriginal(_a, 0)), 'member');
   });
 
-  test('retains moved content and reservation on parent flush failure', () {
-    store = ContentStore(
-      library,
-      flushArtwork: (_) {
-        throw const FileSystemException('Injected directory flush failure');
-      },
-    );
-    final stage = prepare(_a);
-    final reservation = store.reserve(_a);
-    expect(() => store.publish(stage, reservation), _incomplete);
-    expect(reserved(_a).existsSync(), isTrue);
-    expect(staged(_a, 'manifest.json').existsSync(), isFalse);
-    expect(published(_a, 'operation.json').existsSync(), isFalse);
-    expect(utf8.decode(store.readOriginal(_a, 0)), 'member');
-  });
+  test(
+    'retains moved content and reservation on parent flush failure',
+    () async {
+      store = ContentStore(
+        library,
+        flushArtwork: (_) {
+          throw const FileSystemException('Injected directory flush failure');
+        },
+      );
+      final stage = await prepare(_a);
+      final reservation = store.reserve(_a);
+      expect(() => store.publish(stage, reservation), _incomplete);
+      expect(reserved(_a).existsSync(), isTrue);
+      expect(staged(_a, 'manifest.json').existsSync(), isFalse);
+      expect(published(_a, 'operation.json').existsSync(), isFalse);
+      expect(utf8.decode(store.readOriginal(_a, 0)), 'member');
+    },
+  );
 
-  test('accepts equivalent manifests with a JCS fixture fingerprint', () {
+  test('accepts equivalent manifests with a JCS fixture fingerprint', () async {
     const expected =
         '09ce7c12cbf6a73e9054ef3ba6e6c0f5a0be2dae1106c6c5a3fb0b64441f443c';
-    final manifest = publish(
+    final manifest = await publish(
       _a,
       metadata: {
         'z': [
@@ -293,11 +369,11 @@ void main() {
     expect(store.readManifest(_b).members.single.storedName, '0000.bin');
   });
 
-  test('canonicalizes large metadata numbers as binary64', () {
+  test('canonicalizes large metadata numbers as binary64', () async {
     const expected =
         '25e24b5bb32280b366a301d8ccfa30fc418deb51076c797120231549a17419b5';
     expect(
-      publish(_a, metadata: {'large': 9007199254740993}).fingerprint,
+      (await publish(_a, metadata: {'large': 9007199254740993})).fingerprint,
       expected,
     );
     final file = published(_a, 'manifest.json');
@@ -310,8 +386,8 @@ void main() {
     expect(store.readManifest(_a).fingerprint, expected);
   });
 
-  test('refuses oversized, malformed or changed manifests', () {
-    publish(_a);
+  test('refuses oversized, malformed or changed manifests', () async {
+    await publish(_a);
     final file = published(_a, 'manifest.json');
     final good = file.readAsStringSync();
     for (final tampered in [
@@ -332,7 +408,7 @@ void main() {
   });
 
   test('refuses linked, absent and corrupted originals', () async {
-    publish(_a);
+    await publish(_a);
     final bin = published(_a, '0000.bin');
     bin.writeAsStringSync('change');
     expect(() => store.readOriginal(_a, 0), _unavailable);
@@ -353,7 +429,7 @@ void main() {
   });
 
   test('reads the operation ID of an interrupted markerless stage', () async {
-    final stage = prepare(_a);
+    final stage = await prepare(_a);
     final reservation = store.reserve(_a);
     _whileDirectoryCannotMove(staged(_a, 'manifest.json').parent.path, () {
       expect(() => store.publish(stage, reservation), _incomplete);
@@ -377,10 +453,10 @@ void main() {
     const missing = '10000000-0000-4000-8000-000000000005';
     const wrongIdentity = '10000000-0000-4000-8000-000000000006';
     const differentOperation = '20000000-0000-4000-8000-000000000006';
-    publish(_a);
-    publish(_b);
-    publish(orphan);
-    publish(wrongIdentity);
+    final first = await publish(_a);
+    final second = await publish(_b);
+    await publish(orphan);
+    final wrong = await publish(wrongIdentity);
     published(_b, '0000.bin').deleteSync();
     store.stage(stagedId, _operation);
     store.reserve(stagedId);
@@ -396,10 +472,13 @@ void main() {
     final before = snapshot();
     final report = await store.reconcile(
       registered: {
-        _a: _operation,
-        _b: _operation,
-        missing: _operation,
-        wrongIdentity: differentOperation,
+        _a: (operationId: _operation, fingerprint: first.fingerprint),
+        _b: (operationId: _operation, fingerprint: second.fingerprint),
+        missing: (operationId: _operation, fingerprint: _digest),
+        wrongIdentity: (
+          operationId: differentOperation,
+          fingerprint: wrong.fingerprint,
+        ),
       },
     );
     expect(
@@ -421,6 +500,20 @@ void main() {
     expect(snapshot(), before);
   });
 
+  test(
+    'refuses registered content under a different valid fingerprint',
+    () async {
+      await publish(_a, metadata: {'title': 'preserved manifest'});
+      final report = await store.reconcile(
+        registered: {_a: (operationId: _operation, fingerprint: _digest)},
+      );
+      expect(report.publishedOrphans, isEmpty);
+      expect(report.unavailableRegistered, [
+        (name: _a, operationId: _operation),
+      ]);
+    },
+  );
+
   test('reports a moved orphan and its leftover reservation in separate categories', () async {
     store = ContentStore(
       library,
@@ -428,7 +521,7 @@ void main() {
         throw const FileSystemException('Injected directory flush failure');
       },
     );
-    final stage = prepare(_a);
+    final stage = await prepare(_a);
     final reservation = store.reserve(_a);
     expect(() => store.publish(stage, reservation), _incomplete);
     final report = await store.reconcile();
@@ -443,7 +536,7 @@ void main() {
     () async {
       const corrupt = '10000000-0000-4000-8000-000000000003';
       const strayOperation = '20000000-0000-4000-8000-000000000008';
-      publish(_a);
+      await publish(_a);
       published(
         _a,
         'operation.json',
@@ -479,9 +572,13 @@ void main() {
   test(
     'leaves same-size edits to explicit verification and original reads',
     () async {
-      publish(_a);
+      final manifest = await publish(_a);
       published(_a, '0000.bin').writeAsStringSync('change');
-      final report = await store.reconcile(registered: {_a: _operation});
+      final report = await store.reconcile(
+        registered: {
+          _a: (operationId: _operation, fingerprint: manifest.fingerprint),
+        },
+      );
       expect(report.publishedOrphans, isEmpty);
       expect(report.unavailableRegistered, isEmpty);
       expect(() => store.verifyMember(_a, 0), _unavailable);

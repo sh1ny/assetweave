@@ -101,20 +101,7 @@ final class CandidateCatalog {
     required String artifactId,
   }) {
     CatalogTable.slot.requireId(_db, slotId);
-    // Catalogs on this schema may not have had the capture migration yet.
-    if (_db
-            .select(
-              "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'artifacts'",
-            )
-            .isEmpty ||
-        _db.select('SELECT 1 FROM artifacts WHERE id = ?', [
-          artifactId,
-        ]).isEmpty) {
-      throw const AssetWeaveError(
-        AssetWeaveErrorCode.notFound,
-        'Artifact was not found.',
-      );
-    }
+    CatalogTable.artifact.requireId(_db, artifactId);
     final duplicate = _db.select(
       'SELECT * FROM candidates WHERE slot_id = ? AND artifact_id = ?',
       [slotId, artifactId],

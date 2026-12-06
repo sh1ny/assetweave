@@ -5,12 +5,15 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
+import 'package:win32/win32.dart'
+    show ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND;
 
 import '../errors.dart';
 import '../windows_library_probe.dart';
 import 'canonical_json.dart';
 import 'content_manifest.dart';
 import 'content_recovery.dart';
+import 'member_transfer.dart';
 import 'windows_content_fs.dart';
 
 export 'content_manifest.dart' show ContentManifest, ContentMember;
@@ -24,11 +27,12 @@ const _contentUnavailable = AssetWeaveError(
   AssetWeaveErrorCode.contentUnavailable,
   'Preserved content is unavailable.',
 );
-const _incompleteCapture = AssetWeaveError(
-  AssetWeaveErrorCode.incompleteCapture,
-  'The artwork could not be preserved. Incomplete files were kept.',
+const _orphanScanUnavailable = AssetWeaveError.unavailable(
+  'AssetWeave could not inspect published capture manifests. Try again when the files are accessible.',
 );
 const _invalidContent = FormatException('Invalid content');
+
+typedef RegisteredContent = ({String operationId, String fingerprint});
 
 final class ContentStage {
   ContentStage._(this._owner, this.artifactId, this.operationId);
@@ -47,6 +51,9 @@ final class ContentReservation {
   bool _markerRemoved = false;
   bool _moved = false;
   bool _active = true;
+
+  /// A moved reservation is evidence if flushing the artwork parent fails.
+  bool get wasMoved => _moved;
 }
 
 /// Filesystem layer for an open Windows library, independent of registration.
@@ -62,55 +69,51 @@ final class ContentStore {
     _requireId(operationId);
     final directory = p.join(_root('staging', create: true), artifactId);
     createContentDirectory(directory);
-    _writeSmall(
+    writeNewContentFile(
       p.join(directory, _markerName),
       utf8.encode(jsonEncode({'operationId': operationId})),
     );
     return ContentStage._(this, artifactId, operationId);
   });
 
-  ContentMember writeMember(
+  Future<ContentMember> writeMember(
     ContentStage stage,
-    int ordinal,
-    File source, {
-    required String sourceName,
-    String? mediaType,
-  }) => _write(() {
-    final destination = p.join(_stageDirectory(stage), memberName(ordinal));
-    final input = source.openSync();
+    ContentMember expected,
+    Stream<List<int>> source, {
+    required int remainingBytes,
+    ReadDeadline waitForRead = waitForCaptureRead,
+  }) async {
     try {
-      return writeNewContentFile(destination, (buffer, write) {
-        final digest = _DigestSink();
-        final hashing = sha256.startChunkedConversion(digest);
-        var byteCount = 0;
-        while (true) {
-          final count = input.readIntoSync(buffer);
-          if (count == 0) break;
-          byteCount += count;
-          if (byteCount > memberLimit) throw _invalidContent;
-          write(count);
-          hashing.addSlice(buffer, 0, count, false);
-        }
-        hashing.close();
-        return ContentMember(
-          ordinal: ordinal,
-          sourceName: sourceName,
-          byteCount: byteCount,
-          sha256: digest.value.toString(),
-          mediaType: mediaType,
+      final destination = p.join(_stageDirectory(stage), expected.storedName);
+      return await writeNewContentStream(destination, (write) async {
+        final copied = await hashMember(
+          source,
+          maxBytes: math.min(
+            remainingBytes,
+            math.min(expected.byteCount, memberLimit),
+          ),
+          waitForRead: waitForRead,
+          write: write,
         );
+        if (copied.byteCount != expected.byteCount ||
+            copied.sha256 != expected.sha256) {
+          throw incompleteCapture;
+        }
+        return expected;
       });
-    } finally {
-      input.closeSync();
+    } on FileSystemException {
+      throw incompleteCapture;
+    } on FormatException {
+      throw incompleteCapture;
     }
-  });
+  }
 
   void writeManifest(
     ContentStage stage, {
     required Map<String, Object?> metadata,
     required List<ContentMember> members,
   }) => _write(() {
-    _writeSmall(
+    writeNewContentFile(
       p.join(_stageDirectory(stage), _manifestName),
       ContentManifest.encode(
         artifactId: stage.artifactId,
@@ -131,7 +134,7 @@ final class ContentStore {
     return ContentReservation._(this, artifactId);
   });
 
-  void publish(ContentStage stage, ContentReservation reservation) =>
+  ContentManifest publish(ContentStage stage, ContentReservation reservation) =>
       _write(() {
         if (stage.artifactId != reservation.artifactId || reservation._moved) {
           throw _invalidContent;
@@ -155,6 +158,7 @@ final class ContentStore {
         reservation._moved = true;
         _flushArtwork(artwork);
         _release(reservation, hold);
+        return manifest;
       });
 
   void release(ContentReservation reservation) => _write(() {
@@ -183,10 +187,78 @@ final class ContentStore {
     return _readMember(directory, member, keepBytes: true)!;
   });
 
+  /// Checks each member against one previously validated manifest. Keep only
+  /// the requested member's bytes, and never return them on partial success.
+  Uint8List? verifyPublished(
+    ContentManifest manifest, {
+    int? originalOrdinal,
+  }) => _read(() {
+    final directory = _publishedDirectory(manifest.artifactId);
+    if (originalOrdinal != null &&
+        (originalOrdinal < 0 || originalOrdinal >= manifest.members.length)) {
+      throw _invalidContent;
+    }
+    Uint8List? original;
+    for (final member in manifest.members) {
+      final bytes = _readMember(
+        directory,
+        member,
+        keepBytes: member.ordinal == originalOrdinal,
+      );
+      if (bytes != null) original = bytes;
+    }
+    return original;
+  });
+
+  void flushPublishedParent() => _write(() => _flushArtwork(_root('artwork')));
+
+  /// Find at most two manifests. With two, the caller cannot choose which
+  /// artifact owns the operation. An unreadable plausible manifest is not
+  /// proof that the operation is absent.
+  Future<List<(ContentManifest, T)>> findPublishedOperation<T extends Object>(
+    String operationId, {
+    required bool Function(String) isRegistered,
+    required T? Function(ContentManifest) validate,
+  }) async {
+    try {
+      _checkLibrary();
+      final artwork = p.join(_library, 'artwork');
+      if (!windowsContentDirectoryExists(artwork)) return const [];
+      final matches = <(ContentManifest, T)>[];
+      await for (final entry in Directory(artwork).list(followLinks: false)) {
+        if (entry is! Directory) continue;
+        final id = p.basename(entry.path);
+        if (!isContentId(id) || isRegistered(id)) continue;
+        try {
+          final manifest = _manifestAt(_plainDirectory(entry.path), id);
+          if (manifest.operationId != operationId) continue;
+          final metadata = validate(manifest);
+          if (metadata == null) continue;
+          matches.add((manifest, metadata));
+          if (matches.length == 2) break;
+        } on FormatException {
+          continue;
+        } on FileSystemException catch (error) {
+          final code = error.osError?.errorCode;
+          if (code != null &&
+              code != ERROR_FILE_NOT_FOUND &&
+              code != ERROR_PATH_NOT_FOUND) {
+            rethrow;
+          }
+        }
+      }
+      return matches;
+    } on FileSystemException {
+      throw _orphanScanUnavailable;
+    } on FormatException {
+      throw _orphanScanUnavailable;
+    }
+  }
+
   /// Report without repairing. Capture owns registration and must supply a
   /// catalog snapshot here only after publishing and flushing its members.
   Future<ContentRecovery> reconcile({
-    Map<String, String> registered = const {},
+    Map<String, RegisteredContent> registered = const {},
   }) async {
     try {
       _checkLibrary();
@@ -230,10 +302,10 @@ final class ContentStore {
           }
         }
       }
-      for (final MapEntry(key: id, value: operation) in registered.entries) {
+      for (final MapEntry(key: id, value: record) in registered.entries) {
         if (!hasArtwork ||
-            _inspect(() => _checkRegistered(artwork, id, operation)) != true) {
-          unavailable.add((name: id, operationId: operation));
+            _inspect(() => _checkRegistered(artwork, id, record)) != true) {
+          unavailable.add((name: id, operationId: record.operationId));
         }
       }
       return ContentRecovery(
@@ -256,11 +328,14 @@ final class ContentStore {
         : _readMarker(marker);
   }
 
-  bool _checkRegistered(String artwork, String id, String operation) {
+  bool _checkRegistered(String artwork, String id, RegisteredContent record) {
     _requireId(id);
     final directory = _plainDirectory(p.join(artwork, id));
     final manifest = _manifestAt(directory, id);
-    if (manifest.operationId != operation) return false;
+    if (manifest.operationId != record.operationId ||
+        manifest.fingerprint != record.fingerprint) {
+      return false;
+    }
     for (final member in manifest.members) {
       _checkMemberLength(
         p.join(directory, member.storedName),
@@ -386,7 +461,7 @@ Uint8List? _readMember(
   return readContentFile(p.join(directory, member.storedName), (length, read) {
     if (length != member.byteCount) throw _invalidContent;
     final bytes = keepBytes ? Uint8List(length) : null;
-    final digest = _DigestSink();
+    final digest = DigestSink();
     final hashing = sha256.startChunkedConversion(digest);
     var offset = 0;
     read((buffer, count) {
@@ -412,19 +487,8 @@ Uint8List _readSmall(String path, int maxLength) =>
       return bytes;
     });
 
-void _writeSmall(String path, Uint8List bytes) =>
-    writeNewContentFile(path, (buffer, write) {
-      var offset = 0;
-      while (offset < bytes.length) {
-        final count = math.min(bytes.length - offset, buffer.length);
-        buffer.setRange(0, count, bytes, offset);
-        write(count);
-        offset += count;
-      }
-    });
-
 T _read<T>(T Function() run) => _protect(run, _contentUnavailable);
-T _write<T>(T Function() run) => _protect(run, _incompleteCapture);
+T _write<T>(T Function() run) => _protect(run, incompleteCapture);
 
 T _protect<T>(T Function() run, AssetWeaveError error) {
   try {
@@ -434,14 +498,4 @@ T _protect<T>(T Function() run, AssetWeaveError error) {
   } on FormatException {
     throw error;
   }
-}
-
-final class _DigestSink implements Sink<Digest> {
-  late final Digest value;
-
-  @override
-  void add(Digest digest) => value = digest;
-
-  @override
-  void close() {}
 }

@@ -7,7 +7,7 @@ import 'canonical_json.dart';
 
 const manifestLimit = 384 * 1024;
 const memberLimit = 32 * 1024 * 1024;
-const _totalLimit = 128 * 1024 * 1024;
+const captureByteLimit = 128 * 1024 * 1024;
 const memberCountLimit = 128;
 
 final _id = RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$');
@@ -64,7 +64,7 @@ final class ContentMember {
     throw _invalid;
   }
 
-  Map<String, Object?> _json() => {
+  Map<String, Object?> toJson() => {
     'ordinal': ordinal,
     'storedName': storedName,
     'sourceName': sourceName,
@@ -95,13 +95,7 @@ final class ContentManifest {
     required Map<String, Object?> metadata,
     required List<ContentMember> members,
   }) {
-    _checkMembers(members);
-    final body = <String, Object?>{
-      'schema': 1,
-      'operationId': operationId,
-      'metadata': metadata,
-      'members': [for (final member in members) member._json()],
-    };
+    final body = _descriptorBody(operationId, metadata, members);
     final fingerprint = _fingerprint(body);
     final bytes = utf8.encode(
       canonicalContentJson({
@@ -113,6 +107,12 @@ final class ContentManifest {
     if (bytes.length > manifestLimit) throw _invalid;
     return bytes;
   }
+
+  static String fingerprintOf({
+    required String operationId,
+    required Map<String, Object?> metadata,
+    required List<ContentMember> members,
+  }) => _fingerprint(_descriptorBody(operationId, metadata, members));
 
   static ContentManifest decode(Uint8List bytes, String expectedId) {
     final document = decodeContentJson(utf8.decode(bytes));
@@ -153,6 +153,20 @@ final class ContentManifest {
   }
 }
 
+Map<String, Object?> _descriptorBody(
+  String operationId,
+  Map<String, Object?> metadata,
+  List<ContentMember> members,
+) {
+  _checkMembers(members);
+  return {
+    'schema': 1,
+    'operationId': operationId,
+    'metadata': metadata,
+    'members': [for (final member in members) member.toJson()],
+  };
+}
+
 String _fingerprint(Map<String, Object?> body) =>
     sha256.convert(utf8.encode(canonicalContentJson(body))).toString();
 
@@ -170,6 +184,6 @@ void _checkMembers(List<ContentMember> members) {
       throw _invalid;
     }
     total += member.byteCount;
-    if (total > _totalLimit) throw _invalid;
+    if (total > captureByteLimit) throw _invalid;
   }
 }
