@@ -6,7 +6,7 @@ M2 needs to register the bundled MCP executable without overwriting existing age
 
 ## What changes
 
-- Configure Claude Code, OMP, Codex, and Antigravity for a selected project. Add or replace only the `assetweave` entry and write the config atomically. Each client returns its own result.
+- Configure Claude Code, OMP, Codex, and Antigravity on Windows. Add the `assetweave` entry or update just its launch fields. Preserve existing settings and file permissions. Each client returns its own result.
 - Keep project config out of Git by default. Allow the caller to keep it eligible for commit or register it in the client's user config instead. User scope keeps one `assetweave` entry per client and does not change it to point at another project.
 - Add or remove the marked AssetWeave section in `AGENTS.md` or `CLAUDE.md` without editing text outside it.
 - Check known registrations for a stale executable path without writing. Repair selected stale registrations only when requested.
@@ -24,6 +24,7 @@ Adds a file-writing interface to the Dart core. No database migration, new MCP t
 ## Branch gate
 
 The [manual linked-worktree check](https://github.com/sh1ny/specwright/issues/258) applied. The repo-local branch `feat/mcp-config-writer` was clean, matched fetched `origin/main` at `282a1a2`, and had no existing or archived change of the same name.
+The branch was later rebased onto merged capture-core at `178e066`.
 
 ## Decision Making
 
@@ -40,7 +41,7 @@ DECISION_MAKING: important
 
 ### S2: Keep one stable server name in either scope
 
-- **Choice:** Use `assetweave` in both scopes. In user scope, refuse to change an entry bound to another project and return a path-free reason.
+- **Choice:** Use `assetweave` in both scopes. In user scope, refuse to change an entry bound to another project or library and return a path-free reason.
 - **Rejected:** Use a project ID in the user-level server name; doing so changes tool names across projects.
 - **Reversal cost:** Medium. Changing the name would affect discovery and existing registrations.
 - **Important:** Yes. Sets the name and collision behavior users see.

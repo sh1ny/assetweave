@@ -16,6 +16,15 @@ The core SHALL accept a project folder, a project UUID, an absolute library and 
 - **AND** Claude Code's entry declares `type: stdio`; Codex's `[mcp_servers.assetweave]` sets `startup_timeout_sec` to `20`; both formats decode Windows backslashes, spaces, non-ASCII characters, and apostrophes back to the supplied path
 - **AND** the core does not alter any client's approval, trust, or enablement settings
 
+#### Scenario: Preserve options on an existing AssetWeave entry
+- **WHEN** a selected entry already carries environment variables, timeouts, enablement, or tool settings
+- **THEN** registration changes only the launcher and fields incompatible with its stdio transport, and preserves those settings and their bytes
+- **AND** Codex uses the 20-second startup timeout only if no timeout has already been set
+- **AND** Claude Code gets an explicit `type: "stdio"`, OMP updates a declared `type` to `"stdio"`, and Antigravity removes a non-stdio `type`
+- **AND** JSON registration removes remote URL, HTTP header, and authentication fields: `url`, `serverUrl`, `httpUrl`, `sseUrl`, `headers`, `headersHelper`, `auth`, `authProviderType`, and `oauth`
+- **AND** Codex registration removes `url`, `auth`, `bearer_token_env_var`, `http_headers`, `env_http_headers`, `http_headers_helper`, `http_headers_helper_env_vars`, `oauth`, `oauth_resource`, and `scopes`. It preserves either `startup_timeout_sec` or `startup_timeout_ms`
+- **AND** repeating the request with the retained options returns `already present`
+
 #### Scenario: Stop one client without stopping the rest
 - **WHEN** one selected client cannot write its config and another can
 - **THEN** the first returns `failed` with a reason and the second returns its own successful result
@@ -42,9 +51,21 @@ The core SHALL write user config only for clients selected at user scope. It SHA
 - **WHEN** a client's supplied user config path is relative, root-relative, or contains NUL
 - **THEN** that client's operation fails with a path-free reason without writing its config, and the other clients report their own outcomes
 
+### Requirement: Limit agent configuration to Windows
+
+The core SHALL support config registration, inspection, repair, and note edits on Windows. On other platforms it SHALL report `failed` with a path-free unsupported reason, without reading or writing target files.
+
+#### Scenario: Operate on a supported platform
+- **WHEN** the caller requests a valid registration on Windows
+- **THEN** the core can register it and report it as current on inspection
+
+#### Scenario: Refuse operations on another platform
+- **WHEN** the caller requests any agent config operation outside Windows
+- **THEN** it reports `failed` without reading or changing the target
+
 ### Requirement: Preserve unrelated config bytes
 
-The core SHALL validate an existing config and edit only the `assetweave` entry and syntax needed to insert it. The core SHALL preserve unrelated entries and their formatting byte-for-byte, publish each changed file atomically, and leave an already matching config unchanged. Invalid or ambiguous config SHALL remain unchanged.
+The core SHALL validate config and change only the selected entry's affected fields and necessary syntax. It SHALL preserve unrelated bytes, publish atomically, and leave matching, invalid, or ambiguous config unchanged. It SHALL preserve each existing file's DACL or refuse. Before staging contents and at recheck, it SHALL refuse replacement if the file has multiple hard links or a different owner from the stage.
 
 #### Scenario: Merge and repeat without reformatting
 - **WHEN** valid JSON and TOML files contain other servers, unrelated settings, and existing formatting
@@ -57,24 +78,40 @@ The core SHALL validate an existing config and edit only the `assetweave` entry 
 - **AND** it does not leave a partial config at the target path
 
 #### Scenario: Refuse a config changed during the edit
-- **WHEN** another writer changes the selected config or creates it where none existed, after the core reads it and before it verifies the source for publication
+- **WHEN** another writer changes the selected config, `.gitignore`, or note, or creates it where none existed, after the core reads it and before it verifies the source for publication
 - **THEN** that client reports `failed`, the other writer's bytes remain at the target, and no staged file remains
 
 #### Scenario: Do not replace a late first write
-- **WHEN** another writer creates a previously missing config after the source check and before publication
+- **WHEN** another writer creates a previously missing config, `.gitignore`, or note after the source check and before publication
 - **THEN** the core does not replace the new file and reports that client's operation as failed
 
 #### Scenario: Refuse an oversized file
 - **WHEN** an input or proposed output for a selected config, `.gitignore`, or note exceeds 4 MiB
 - **THEN** that operation reports `failed` with a path-free reason and that file is unchanged
 
+#### Scenario: Keep existing Windows file permissions
+- **WHEN** an existing config, `.gitignore`, or note has a DACL that differs from the directory's default
+- **THEN** both the stage and replacement keep that DACL, or the operation fails without writing content to an unprotected stage or changing the target
+
+#### Scenario: Refuse a file whose permissions changed during the edit
+- **WHEN** another writer changes the target's DACL after the initial read and before the publication recheck
+- **THEN** the operation reports `failed`, retains the target's bytes and new DACL, and removes the staged file
+
+#### Scenario: Refuse unsafe replacement
+- **WHEN** an existing config, `.gitignore`, or note has multiple hard links or a different owner from the staged file
+- **THEN** the operation reports `failed` before writing content to the stage, leaves the target unchanged, and removes any stage
+
 ### Requirement: Ignore machine-local project configs by default
 
-The core SHALL add a root-relative `.gitignore` rule for each selected project config unless the caller opts out. It SHALL also add `.assetweave-*.tmp` so Git ignores files left by interrupted publication. It SHALL preserve other rules and SHALL NOT publish a project config if it cannot first ensure both rules exist. It SHALL NOT change the Git index.
+The core SHALL ensure a root-relative `.gitignore` rule for each selected project config, and `.assetweave-*.tmp`, unless the caller opts out. A required rule SHALL appear after the last line of the root `.gitignore` that starts with an unescaped `!`, or be appended. The core SHALL preserve other rules and SHALL NOT publish a project config if it cannot ensure both rules. It SHALL NOT change the Git index. Ignore rules do not untrack files already in Git.
 
 #### Scenario: Add only selected project ignore rules
 - **WHEN** selected project registrations use the default ignore policy
 - **THEN** the core adds only the corresponding root-relative rules and `.assetweave-*.tmp`, once each, without editing existing rules
+
+#### Scenario: Reinstate rules after negations
+- **WHEN** either required rule precedes a line starting with an unescaped `!` in root `.gitignore`, even if the negation does not match that rule
+- **THEN** registration appends the affected rule before publishing, leaves earlier lines untouched, and adds nothing on repeat
 
 #### Scenario: Leave ignore handling to the caller
 - **WHEN** the caller opts out of ignore rules
@@ -102,12 +139,12 @@ The core SHALL add or remove a note between `<!-- assetweave:begin -->` and `<!-
 
 ### Requirement: Detect and explicitly repair stale executable paths
 
-The core SHALL inspect only supplied registrations and identify stale executable paths without writing. Explicit repair SHALL recheck each registration's project and library binding, change only its stale executable path, and return a per-client result. It SHALL NOT recreate a missing entry or modify an entry that no longer has the supplied binding.
+The core SHALL inspect only supplied registrations and identify stale executable paths without writing. Explicit repair SHALL recheck each registration's project and library binding, change only its stale executable path, and return a per-client result. It SHALL NOT recreate a missing entry, modify a rebound entry, or edit Git rules.
 
 #### Scenario: Inspect and repair after an install move
 - **WHEN** a known registration still points to an old install and uses the supplied project and library
 - **THEN** inspection reports it as stale with no file change
-- **AND** explicit repair changes only the executable path to the current installed executable; unrelated settings, other servers, and the launch arguments are unchanged
+- **AND** explicit repair changes only the executable path to the current installed executable; unrelated settings, other servers, launch arguments and `.gitignore` are unchanged
 - **AND** inspecting again reports the registration as current
 
 #### Scenario: Inspect a missing or invalid registration

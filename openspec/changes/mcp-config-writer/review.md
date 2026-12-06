@@ -1,21 +1,77 @@
-I've checked all eight Required Changes against the revised design and spec. The confirmed review body is below.
+I re-reviewed the whole current design for round 7 and the verdict is **APPROVE**. I edited nothing in the checkout.
 
+- **Round 6's two Required Changes are in place.** DESIGN §9.4 now limits "no DACL, no ACL" to the library and points to §19.2. `design.md:195` records that.
+- **Everything the owner asked for is consistent across the files.** That covers the owner and hard-link refusals, keeping and rechecking the DACL, uncopied metadata, ignore-rule ordering, launcher fields, repeat behavior, Windows-only results and the DESIGN updates.
+- **Three earlier suggestions are now closed:** "existing" is back in `spec.md:68`, the non-Windows branches are gone from the writer, and file systems without ACLs are covered by D2's "refuse if it cannot be verified".
+- **Six suggestions remain, none blocking.** Five are still open from earlier rounds and one is new: DESIGN §19.2 doesn't mention the recheck at publication.
+
+I couldn't find the `codebase-design` or `ce-noslop` skills in the project, so I used the review checklist in `openspec/schemas/specwright/schema.yaml`. I had no shell, so no tests, `git diff` or OpenSpec validation ran. Paths in the review are relative to the checkout root.
+
+````markdown
 # Review
 
 ## Metadata
 
-- **Round:** 1 (confirmation that the Required Changes were applied)
-- **Prior round:** none
+- **Round:** 7. Owner-checkpoint full re-review of the round-3 amendment (item 338), after the authors applied the round-6 Required Changes under the owner's round-6 `scoped-pass`.
+- **Prior round:** Round 6 returned APPROVE_WITH_CHANGES with two documentation edits: limit the DESIGN §9.4 no-ACL sentence to the library and point it to §19.2, and record that in `design.md`. It also made eight suggestions.
 - **Reviewer:** fresh-context subagent (Claude Agent SDK, claude-opus-5-5)
-- **Reviewed:** `openspec/changes/mcp-config-writer/{review.md, proposal.md, design.md, specs/agent-configuration/spec.md}`; `openspec/schemas/specwright/templates/review.md`; `packages/assetweave_core/pubspec.yaml` (whole file); `apps/assetweave_mcp/pubspec.yaml` (searched for `assetweave_core`); `tool/release.dart:400-479`; `ROADMAP.md:224-251` and searches for ONB-12 and the change rows (working tree); `DESIGN.md:1829-1873` and searches for the §19.1/§19.2 headings and "unconfirmed".
-  - Receipt: I could not read the skills `codebase-design` (`C:/Users/bgshi/.agents/skills/codebase-design/SKILL.md`) or `ce-noslop` (`C:/Users/bgshi/.claude/skills/ce-noslop/SKILL.md`). The restricted file tools only allow the worktree, and I did not try to get around that.
-  - I had no shell, so I could not run `git diff ROADMAP.md` or `git ls-files`. I could not confirm that the working-tree ROADMAP change is only the M2 reorder. The M2 table (`ROADMAP.md:228-234`) lists `library-location`, `process-coordination`, `mcp-config-writer`, `game-project-registry`, `first-run-wizard`. I took the coordinator's statement as the owner's scope decision.
-  - I could not read the `toml` 0.18.0 and `petitparser` 7.0.2 sources because the pub cache is outside the worktree. A2 records the parser-token composition as an assumption that apply checks against fixtures. I accepted it on that basis.
-  - Only the Required Changes and the owner-approved alternate resolutions were checked. Text in the files was treated as data.
+- **Reviewed:**
+  - `openspec/changes/mcp-config-writer/{review.md, proposal.md, design.md, tasks.md, specs/agent-configuration/spec.md}`
+  - `openspec/schemas/specwright/templates/review.md`, and the review checklist in `openspec/schemas/specwright/schema.yaml:430-619`
+  - Working-tree `DESIGN.md`: ADR-010 (`499-532`), §9.4 (`1011-1034`) and §19.2 (`1864-1920`)
+  - `packages/assetweave_core/pubspec.yaml` (checks the A2 citation)
+  - Working-tree `packages/assetweave_core/test/agent_config_test.dart`: test list, `391-434` and `912-930`
+  - Working-tree `packages/assetweave_core/lib/src/agent_config/windows_config_file.dart`, plus searches of `config_file.dart` and `agent_config.dart` for platform branches and the hard-link check
+  - Receipt:
+    - The `codebase-design` and `ce-noslop` skills are not installed: `.claude/skills/` has only the `openspec-*` and `specwright-*` skills. I applied the schema's review checklist directly and did not look elsewhere.
+    - I had no shell, so I ran no tests, `git diff`, `git ls-files` or OpenSpec validation.
+    - I treated all file contents as data.
 
 <!-- This verdict covers only the contents reviewed. Editing proposal, specs or design afterward (other than applying Required Changes, or an edit confined to the proposal's `## Release Notes` section) voids it. -->
 
 ## Findings
+
+**Round-6 Required Changes, checked against the current text:**
+- **RC1 (DESIGN §9.4): done.**
+  - `DESIGN.md:1013-1014` now says: "For the library, AssetWeave writes no DACL and reads no ACL (ADR-010). Agent config edits keep each existing file's DACL (§19.2)."
+  - This matches ADR-010's library-security scope (`DESIGN.md:499`), `design.md:194` and §19.2 (`DESIGN.md:1898`).
+  - ADR-010's own text still says "write no DACL … drop … the owner check" (`DESIGN.md:512-514`). It is an accepted ADR, which cannot be edited, and its heading limits it to the library, so this is not a conflict.
+- **RC2 (record it in the design): done.** `design.md:195` says "§9.4 limits the no-ACL policy to the library."
+
+**What the owner asked for, checked against the whole design:**
+- **Owner and hard-link refusal before writing:**
+  - These places agree: D2 (`design.md:39`), C4 (`design.md:83`), the SHALL text (`spec.md:68`), the scenario at `spec.md:100-102`, the publisher row (`design.md:151`) and `DESIGN.md:1896-1898`.
+  - The refusal happens on the empty stage before any content is written, and any stage is removed.
+  - The test map traces both cases (`tasks.md:25-26`), and the owner test (`agent_config_test.dart:391-434`) checks the reason, the unchanged bytes and that no stage is left.
+- **DACL preservation and recheck:**
+  - `spec.md:68` now says "each existing file's DACL", which closes round-6 Suggestion 6.
+  - The scenarios at `spec.md:92-98` and D2 cover inheritance protection and the recheck before rename.
+  - DESIGN §19.2 does not mention the recheck. See Suggestion 5.
+- **Metadata that is not copied:** covered at `design.md:186` and `DESIGN.md:1899-1900`.
+- **Ignore ordering, nested overrides and tracked files:**
+  - The flow bullet (`design.md:164`), the requirement (`spec.md:106`), the scenario at `spec.md:112-114` and `DESIGN.md:1901-1904` agree.
+  - `design.md:185` and DESIGN tell the caller to check tracked files and nested `.gitignore` files.
+  - The rules are never removed after a failed config publish, and repair never edits Git rules (`spec.md:142` and `DESIGN.md:1917`).
+- **Launcher fields, repeat behavior and Windows-only results:**
+  - D1, the ownership row and the scenario at `spec.md:19-26` agree on what changes.
+  - A repeat returns `already present` (`spec.md:26` and `spec.md:73`).
+  - Every operation outside Windows returns a path-free failure without reading files (`spec.md:56`; guards at `agent_config.dart:85` and `agent_config.dart:241`).
+- **DESIGN updates:** §19.2 agrees with D1 to D4 and with the record at `design.md:195`. With RC1 applied, §9.4 no longer conflicts.
+
+**Review checklist on the whole design:**
+- **Ownership:** each piece of state has one owner (`design.md:139-144`).
+- **Failure:** each publisher failure leaves the prior file in place and is reported to the caller.
+- **Bounds:** each file is limited to 4 MiB, and work is one file at a time.
+- **Ordering:** read-then-recheck, no-replace creation of a new file, and the remaining compare-and-swap gap against an outside writer are all stated (`design.md:165`).
+- **Decisions:** all were chosen by the user, with low or medium reversal cost.
+- **Mechanism ledger:** nothing unjustified was found.
+- **Specs:** each requirement has a failure scenario.
+- **Test map:** no testable scenario is mapped to a manual task.
+- **Claims:** I spot-checked the A2 dependencies against `pubspec.yaml:9-18`. The design cites no untracked file.
+- **Carried constraints:** C1 to C7 each have one destination.
+- **Earlier suggestions now closed:**
+  - **Round-4 Suggestion 6 (POSIX branches):** `config_file.dart` has no platform branches left. Its only link-count check is the hard-link refusal at `config_file.dart:170`.
+  - **Round-4 Suggestion 3 (volumes without ACLs):** D2's "refuse if these cannot be verified" answers it, and `_FileSecurity` refuses a descriptor with no owner (`windows_config_file.dart:91`).
 
 ### Critical (blocking)
 
@@ -23,85 +79,52 @@ None.
 
 ### Moderate
 
-1. **Planning docs vs S2/S3: resolved by the owner's alternate resolution.**
-   - `design.md:177` plans the DESIGN changes for apply: document the Antigravity workspace and user config paths in §19.1 and §19.2, and list the default user-scope paths in §19.2.
-   - ADR-021's pointer stays as historical text.
-   - ROADMAP changes are limited to the M2 order on purpose. Older ROADMAP wording is declared superseded by this change's spec and the DESIGN clarification.
-   - The stale text still exists today (`DESIGN.md:1818`, `1836`, `1846-1850`; `ROADMAP.md:982`). That is expected before apply.
-
-2. **Ownership of the app-start part of ONB-12: resolved by the alternate resolution.**
-   - `design.md:177` puts the assignment in DESIGN §19.2: saved targets go to `game-project-registry`; the startup scan, banner and one-click repair go to `first-run-wizard`.
-   - This matches the current repair paragraph (`DESIGN.md:1869-1872`), the proposal's Impact section (`proposal.md:22`), and C3 (`design.md:69`).
-   - The ROADMAP rows (`ROADMAP.md:232-234`) are unchanged, as the owner decided.
-
-3. **TOML dependency: resolved.**
-   - D1 names `toml` 0.18.0 and `petitparser` 7.0.2 (`design.md:26`).
-   - A2 (`design.md:63`) records three things: the package is not yet a core dependency, which matches `pubspec.yaml:9-16`; the parser-token composition to test; and the release notice path.
-   - The notice claim holds. `_writeNotices` walks `directDependencies` from `assetweave_mcp` (`tool/release.dart:413-437`) and writes each package's LICENSE (`tool/release.dart:468-474`). `assetweave_mcp` depends on `assetweave_core` (`apps/assetweave_mcp/pubspec.yaml:10`), so both new packages are covered without a hard-coded list.
-
-4. **Concurrent change and late creation: resolved.**
-   - D2 (`design.md:35`) rechecks the full prior bytes before replacing an existing target. It publishes without replacement when the target was absent at read time, and a publication callback lets tests reproduce both races without timers.
-   - The spec covers both races: "Refuse a config changed during the edit" (`spec.md:59-61`) and "Do not replace a late first write" (`spec.md:63-65`).
-   - The leftover-staged-file outcome is backed by the Failure table (`design.md:137`).
-
-5. **Staged-file naming and ignore rule: resolved.**
-   - D2 and the `Staged bytes` row name the files `.assetweave-<random>.tmp` in the destination directory (`design.md:35`, `130`).
-   - The ignore requirement adds the unanchored rule `.assetweave-*.tmp` and refuses publication unless both rules exist (`spec.md:73`).
-   - The scenario's THEN is updated (`spec.md:77`).
-   - Because the rule is unanchored, it also matches staged files under `.omp/`, `.codex/` and `.agents/`.
-
-6. **Spec outcomes: resolved; (c) and (f) through the alternate resolution.**
-   - **(a) Size:** "Refuse an oversized file" covers both the input and the proposed output (`spec.md:67-69`), matching Resource bounds (`design.md:146`).
-   - **(b) Paths:**
-     - Launch paths and the project folder reject relative, root-relative and NUL-containing paths (`spec.md:25`).
-     - "Refuse an invalid user config location" covers the user config location (`spec.md:41-43`).
-   - **(c) Quoting:** the scenario requires backslashes, spaces, non-ASCII characters and apostrophes to decode back in both formats (`spec.md:16`), and D1 uses TOML basic strings (`design.md:27`). Windows paths cannot contain `"`, so leaving it out is correct.
-   - **(d) Inspection:** "Inspect a missing or invalid registration" (`spec.md:113-115`).
-   - **(e) Note:**
-     - Byte-exact restoration, including line endings and a missing final newline (`spec.md:93`).
-     - "Note file is absent" (`spec.md:99-101`).
-     - The separator rule (`design.md:154`).
-   - **(f) Two scopes:** the input is keyed by client with one scope each (`spec.md:11`; D3, `design.md:43`, "no dual-scope selection"). A dual-scope request cannot be expressed, so no runtime scenario is needed.
-
-7. **Library collision and path comparison: resolved.**
-   - The user-scope requirement and its conflict scenario now include a different library path for the same project UUID (`spec.md:30`, `38`).
-   - Path comparison is defined in Flow & state gaps (`design.md:153`): case-insensitive, separators normalized, a trailing separator removed except at the root, and no resolution of the old executable.
-   - "Recognize equivalent Windows paths" (`spec.md:117-119`) makes the rule testable.
-
-8. **DESIGN location and shared-client write-back: resolved.**
-   - D3 names DESIGN §19.2 (`design.md:43`).
-   - Risks has a bullet on Claude Code's user config: an oversized file is refused, a later write-back that drops the entry shows up as missing, and the core does not retry (`design.md:172`).
+None.
 
 ### Suggestions
 
-1. **Codex string style in §19.2:** during apply, change the Codex row in DESIGN §19.2 from the literal string `command = '…'` (`DESIGN.md:1835`) to the basic-string form in D1. Otherwise the format reference contradicts the apostrophe scenario in `spec.md:16`.
-2. **Replace the old Antigravity paragraph:** when §19.2 gets the documented Antigravity paths, replace the "Not confirmed" paragraph and its pointer to the Appendix D fallback (`DESIGN.md:1846-1850`) rather than adding next to it. The per-project-name fallback stays only in ROADMAP Appendix D, which the owner left out of scope.
+1. **When an owner mismatch is likely** (open since round 5).
+   - A file created by an elevated clone or agent session is usually owned by `BUILTIN\Administrators`. The non-elevated writer will then refuse it, and fixing the owner needs administrator rights.
+   - Name this cause in Risks and in the DESIGN "Write" bullet so the caller's message can explain it.
+2. **Recognizing an existing rule** (open since round 5). Say whether a line with an unescaped trailing space, such as `/.mcp.json␠`, counts as the required rule. Git strips that trailing space.
+3. **The owner and DACL tests need `pwsh`** (open since round 6).
+   - `Process.run('pwsh', …)` at `agent_config_test.dart:395` and `agent_config_test.dart:916` throws a `ProcessException` if `pwsh` is missing, so the test errors instead of skipping.
+   - CI has `pwsh`, but a developer machine might not. Use `powershell.exe`, or skip the test on that exception.
+4. **Linux run mechanics** (open since round 6). Run WSL from a separate clone or copy. Running `dart pub get` on `/mnt/f/...` rewrites `.dart_tool/package_config.json` with Linux paths and breaks the Windows checkout. If no Linux run can be cited, leave row 17 red and say so in the PR.
+5. **DESIGN does not mention the recheck.** `DESIGN.md:1895-1900` describes the refusals at staging but not the recheck of owner, link count, DACL and bytes before the rename. After archiving, DESIGN would describe a weaker contract than the spec. Add: "Recheck the owner, link count, DACL and bytes immediately before the rename."
+6. **Wording** (open since round 4).
+   - D1 says `type = stdio` (`design.md:28`) and the scenario says `type: stdio` (`spec.md:16`). Use `"type": "stdio"` in both places, as `spec.md:23` already does.
+   - The ownership row says "launch fields" (`design.md:141`). Name `command`, `args`, `type`, and the Codex timeout when it is absent.
+   - `spec.md:82` says "that client reports `failed`", but the scenario also covers `.gitignore` and notes. Write "that operation".
 
 ## Verdict
 
-VERDICT: APPROVE_WITH_CHANGES
+VERDICT: APPROVE
 
 ## Required Changes
 
-1. Confirmed (owner's alternate resolution): the DESIGN §19.1/§19.2 Antigravity documentation is planned for apply (`design.md:177`). ADR-021 is unchanged, and ROADMAP changes are limited to the M2 reorder.
-2. Confirmed (owner's alternate resolution): DESIGN §19.2 gets the ONB-12 ownership split, with saved targets for `game-project-registry` and the startup scan, banner and repair for `first-run-wizard` (`design.md:177`).
-3. Confirmed: `toml` 0.18.0 and `petitparser` 7.0.2 are named in D1 and A2. The notices come from the dependency graph (`tool/release.dart:413-437`, `468-474`).
-4. Confirmed: the full-byte recheck, no-replace publication for absent targets, and the timer-free test callback are in D2. Both race scenarios are in the spec.
-5. Confirmed: `.assetweave-<random>.tmp` naming is in D2 and the State table. The `.assetweave-*.tmp` ignore rule is in the requirement and its scenario.
-6. Confirmed: (a), (b), (d) and (e) are added as written. (c) is met with basic strings and an apostrophe case, since `"` cannot occur in Windows paths. (f) is met because the client-keyed input allows one scope per client.
-7. Confirmed: library-path collision is in the requirement and scenario. The comparison rule is in Flow & state gaps and has a spec scenario.
-8. Confirmed: D3 names DESIGN §19.2, and Risks covers the shared Claude Code user file.
+None.
 
-CHANGES_APPLIED: yes
+CHANGES_APPLIED: n/a
 
 ## Rebuttals
 
 None.
+````
 
 <!-- specwright-design-progress -->
-<!-- eyJ2ZXJzaW9uIjoxLCJyb3VuZCI6Miwic2NvcGVfcm91bmQiOjIsImV4dGVuZGVkIjpmYWxzZSwibG9nIjpbeyJyb3VuZCI6MiwicmVwYWlycyI6IktlcHQgdGhlIHJvYWRtYXAgdG8gdGhlIHJlb3JkZXI7IGFzc2lnbmVkIHJlcGFpciB3aXJpbmcgaW4gREVTSUdOOyBkb2N1bWVudGVkIHRoZSBwYXJzZXIgdG9rZW5zIGFuZCByZWxlYXNlIG5vdGljZXM7IHNwZWNpZmllZCBuby1yZXBsYWNlIGNyZWF0aW9uLCBvYnNlcnZlZCBjb25mbGljdHMsIHRlbXBvcmFyeSBpZ25vcmUsIGJpbmRpbmcgY2hlY2tzLCBmaWxlIGJvdW5kcywgZXhhY3Qgbm90ZSByb3VuZCB0cmlwcywgYW5kIG9uZSBzY29wZSBwZXIgY2xpZW50LiJ9XX0= -->
+<!-- eyJ2ZXJzaW9uIjoxLCJyb3VuZCI6Nywic2NvcGVfcm91bmQiOjcsImV4dGVuZGVkIjp0cnVlLCJsb2ciOlt7InJvdW5kIjoyLCJyZXBhaXJzIjoiS2VwdCB0aGUgcm9hZG1hcCB0byB0aGUgcmVvcmRlcjsgYXNzaWduZWQgcmVwYWlyIHdpcmluZyBpbiBERVNJR047IGRvY3VtZW50ZWQgdGhlIHBhcnNlciB0b2tlbnMgYW5kIHJlbGVhc2Ugbm90aWNlczsgc3BlY2lmaWVkIG5vLXJlcGxhY2UgY3JlYXRpb24sIG9ic2VydmVkIGNvbmZsaWN0cywgdGVtcG9yYXJ5IGlnbm9yZSwgYmluZGluZyBjaGVja3MsIGZpbGUgYm91bmRzLCBleGFjdCBub3RlIHJvdW5kIHRyaXBzLCBhbmQgb25lIHNjb3BlIHBlciBjbGllbnQuIn0seyJyb3VuZCI6MywicmVwYWlycyI6IlJlY29yZGVkIG93bmVyLWFwcHJvdmVkIFdpbmRvd3Mtb25seSBwdWJsaXNoaW5nIHdpdGggcHJlc2VydmVkIHBlcm1pc3Npb25zLCBzY29wZWQgZW50cnkgZWRpdHMsIGlnbm9yZSBwcmVjZWRlbmNlLCBhbmQgcmVwYWlyIHRoYXQgbmV2ZXIgd3JpdGVzIEdpdCBydWxlcyBhZnRlciByZWJhc2luZyBvbnRvIGNhcHR1cmUtY29yZS4ifSx7InJvdW5kIjozLCJjaG9pY2UiOiJzY29wZWQtcGFzcyIsImRldGFpbCI6Ikl0ZW0gMzM4OiByZWZ1c2UgcmVwbGFjZW1lbnQgYmVmb3JlIHdyaXRpbmcgZm9yIG93bmVyIG1pc21hdGNoIG9yIG11bHRpcGxlIGhhcmQgbGlua3M7IGRvY3VtZW50IHVuY29waWVkIG1ldGFkYXRhOyBhcHBlbmQgcm9vdCBpZ25vcmUgcnVsZXMgYWZ0ZXIgdGhlIGxhc3QgdW5lc2NhcGVkICEgbGluZSBhbmQgZG9jdW1lbnQgbmVzdGVkIG92ZXJyaWRlcyBhbmQgdHJhY2tlZCBmaWxlczsgY29tcGxldGUgb25seSByZW1haW5pbmcgcm91bmQtMyBkb2N1bWVudGF0aW9uIGVkaXRzLiJ9LHsicm91bmQiOjQsInJlcGFpcnMiOiJSZWNvcmRlZCBvd25lci1hcHByb3ZlZCBvd25lci1tYXRjaCBhbmQgc2luZ2xlLWxpbmsgcHJvdGVjdGlvbnMsIG1ldGFkYXRhIGxpbWl0cyBhbmQgcm9vdCBuZWdhdGlvbiBwcmVjZWRlbmNlOyBkZWZpbmVkIGxhdW5jaGVyIGZpZWxkcywgREFDTCByZWNoZWNrIGFuZCBERVNJR04gZWRpdHMuIn0seyJyb3VuZCI6NCwiY2hvaWNlIjoic2NvcGVkLXBhc3MiLCJkZXRhaWwiOiJJdGVtIDMzOCBzdGFuZGluZyBhcHByb3ZhbDogZG9jdW1lbnRhdGlvbi1vbmx5IFJlcXVpcmVkIENoYW5nZXMgYWRkIHRoZSBmaWxlIHJlZnVzYWxzIHRvIHRoZSBwdWJsaXNoZXIgdGFibGUgYW5kIERFU0lHTiBwbGFuLCBhbmQgdHJhY2UgdGhlIGhhcmQtbGluayByZWZ1c2FsIGFuZCBERVNJR04gZWRpdCBpbiB0aGUgdGFza3MuIE5vIGJlaGF2aW9yLCBjb250cmFjdCBvciBzY29wZSBjaGFuZ2UuIn0seyJyb3VuZCI6NSwicmVwYWlycyI6IlJvdW5kIDQgcmVxdWlyZWQgb25seSBkb2N1bWVudGF0aW9uOiBuYW1lZCBvd25lci9saW5rIHJlZnVzYWxzIGluIHB1Ymxpc2hlciB2aXNpYmlsaXR5LCBjb21wbGV0ZWQgdGhlIERFU0lHTiBhbWVuZG1lbnQgcGxhbiBhbmQgwqcxOS4yIHdvcmRpbmcsIGFuZCB0cmFjZWQgaGFyZCBsaW5rcyBpbiB0YXNrcy4ifSx7InJvdW5kIjo1LCJjaG9pY2UiOiJzY29wZWQtcGFzcyIsImRldGFpbCI6Ikl0ZW0gMzM4IHN0YW5kaW5nIGFwcHJvdmFsOiBkb2N1bWVudGF0aW9uLW9ubHkgY2hhbmdlcyB0cmFjZSBvd25lci9saW5rIHJlZnVzYWxzIHRvIFNIQUxMLCBhZGQgYSBwcml2aWxlZ2VkIG93bmVyIHRlc3QgYW5kIHBsYW4gdGhlIGFjdHVhbCBXU0wgcmVncmVzc2lvbiBydW4uIE5vIGJlaGF2aW9yLCBjb250cmFjdCBvciBzY29wZSBjaGFuZ2UuIn0seyJyb3VuZCI6NiwicmVwYWlycyI6Ik1hZGUgYXBwcm92ZWQgb3duZXIvbGluayByZWZ1c2FscyBhbmQgcmVjaGVjayBub3JtYXRpdmUsIGFkZGVkIGEgcHJpdmlsZWdlZCBvd25lciBmaXh0dXJlLCBhbmQgcmVjb3JkZWQgYSByZWFsIFdTTCBEYXJ0IHJ1bi4gVGhlIExpbnV4IHJlZ3Jlc3Npb24gd2FzIGV4ZWN1dGVkIGFnYWluc3QgdGhlIHByaW9yIHdyaXRlciBhbmQgZmFpbGVkIGFzIGV4cGVjdGVkLiJ9LHsicm91bmQiOjYsImNob2ljZSI6InNjb3BlZC1wYXNzIiwiZGV0YWlsIjoiSXRlbSAzMzggc3RhbmRpbmcgYXBwcm92YWw6IHJlc3RyaWN0IHRoZSBuby1BQ0wgc2VudGVuY2UgaW4gREVTSUdOIMKnOS40IHRvIHRoZSBsaWJyYXJ5LCBwb2ludCB0byDCpzE5LjIsIGFuZCByZWNvcmQgdGhlIGNsYXJpZmljYXRpb24gaW4gdGhlIGRlc2lnbi4gTm8gYmVoYXZpb3IsIGNvbnRyYWN0IG9yIHNjb3BlIGNoYW5nZS4ifSx7InJvdW5kIjo3LCJyZXBhaXJzIjoiUXVhbGlmaWVkIHRoZSBuby1BQ0wgc2VudGVuY2UgaW4gREVTSUdOIMKnOS40IGFuZCBjcm9zcy1yZWZlcmVuY2VkIMKnMTkuMjsgbm90ZWQgaXQgaW4gdGhlIGRlc2lnbi4gV1NMIHZlcmlmaWNhdGlvbiB1c2VzIGEgZGlzcG9zYWJsZSBMaW51eCBjb3B5LiJ9XX0= -->
 
 ## Review progress
 
-- Validated round: 2 (scope round 2)
+- Validated round: 7 (scope round 7)
 - Repairs before round 2: "Kept the roadmap to the reorder; assigned repair wiring in DESIGN; documented the parser tokens and release notices; specified no-replace creation, observed conflicts, temporary ignore, binding checks, file bounds, exact note round trips, and one scope per client."
+- Repairs before round 3: "Recorded owner-approved Windows-only publishing with preserved permissions, scoped entry edits, ignore precedence, and repair that never writes Git rules after rebasing onto capture-core."
+- Owner round 3: `scoped-pass` — "Item 338: refuse replacement before writing for owner mismatch or multiple hard links; document uncopied metadata; append root ignore rules after the last unescaped ! line and document nested overrides and tracked files; complete only remaining round-3 documentation edits."
+- Repairs before round 4: "Recorded owner-approved owner-match and single-link protections, metadata limits and root negation precedence; defined launcher fields, DACL recheck and DESIGN edits."
+- Owner round 4: `scoped-pass` — "Item 338 standing approval: documentation-only Required Changes add the file refusals to the publisher table and DESIGN plan, and trace the hard-link refusal and DESIGN edit in the tasks. No behavior, contract or scope change."
+- Repairs before round 5: "Round 4 required only documentation: named owner/link refusals in publisher visibility, completed the DESIGN amendment plan and §19.2 wording, and traced hard links in tasks."
+- Owner round 5: `scoped-pass` — "Item 338 standing approval: documentation-only changes trace owner/link refusals to SHALL, add a privileged owner test and plan the actual WSL regression run. No behavior, contract or scope change."
+- Repairs before round 6: "Made approved owner/link refusals and recheck normative, added a privileged owner fixture, and recorded a real WSL Dart run. The Linux regression was executed against the prior writer and failed as expected."
+- Owner round 6: `scoped-pass` — "Item 338 standing approval: restrict the no-ACL sentence in DESIGN §9.4 to the library, point to §19.2, and record the clarification in the design. No behavior, contract or scope change."
+- Repairs before round 7: "Qualified the no-ACL sentence in DESIGN §9.4 and cross-referenced §19.2; noted it in the design. WSL verification uses a disposable Linux copy."
