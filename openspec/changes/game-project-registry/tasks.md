@@ -26,11 +26,11 @@ The file paths in the table are relative to `packages/assetweave_core` for regis
 | Report a disconnected saved path without changing it | Notice a move and relink explicitly | `test/game_project_registry_test.dart` | Notice a rename and audit an explicit relink | green |
 | Report a disconnected saved path without changing it | Restore a saved folder or reject an unsafe replacement | `test/game_project_registry_test.dart` | Restoring the saved folder reconnects without a write | green |
 | Report a disconnected saved path without changing it | Notice redirection of a saved canonical path | `test/game_project_registry_test.dart` | A replacement parent cannot redirect the saved folder | green |
-| Keep successful agent config targets for repair | Read saved targets after relinking | `test/game_project_registry_test.dart` | Save and read a batch of repair targets | red |
-| Keep successful agent config targets for repair | Ignore failed targets and reject invalid batches | `test/game_project_registry_test.dart` | Save successes but never replace a target with a failure | red |
-| Keep successful agent config targets for repair | Reject a target batch after relinking | `test/game_project_registry_test.dart` | A relink rejects a stale registration batch | red |
-| Keep successful agent config targets for repair | Repair only a saved, matching registration after an install move | `test/game_project_registry_test.dart` | Repair only a matching recorded config after an install move | red |
-| Keep successful agent config targets for repair | Continue reading saved targets across pages | `test/game_project_registry_test.dart` | Page through every saved target once | red |
+| Keep successful agent config targets for repair | Read saved targets after relinking | `test/game_project_agent_targets_test.dart` | Persist successful targets and retarget project scope on relink | green |
+| Keep successful agent config targets for repair | Ignore failed targets and reject invalid batches | `test/game_project_agent_targets_test.dart` | Skip failures and reject invalid successful batches atomically | green |
+| Keep successful agent config targets for repair | Reject a target batch after relinking | `test/game_project_agent_targets_test.dart` | Reject a batch written at an older game link revision | green |
+| Keep successful agent config targets for repair | Repair only a saved, matching registration after an install move | `test/game_project_agent_targets_test.dart` | Only a matching saved target is repaired | green |
+| Keep successful agent config targets for repair | Continue reading saved targets across pages | `test/game_project_agent_targets_test.dart` | Page all targets in link and client order | green |
 | Report the launched workspace without changing it | Report a bound, connected game project | `test/stdio_test.dart` | workspace_info reports the bound game without local paths | red |
 | Report the launched workspace without changing it | Retain a disconnected game project in the response | `test/stdio_test.dart` | workspace_info observes a move without writing | red |
 | Report the launched workspace without changing it | Distinguish an omitted binding from a known unlinked project | `test/stdio_test.dart` | workspace_info distinguishes absent and unlinked bindings | red |
@@ -52,8 +52,8 @@ The file paths in the table are relative to `packages/assetweave_core` for regis
 
 ## 3. Saved agent config targets
 
-- [ ] 3.1 Write and run failing registry tests for the repair target scenarios. Exercise the existing config writer against temporary project and user files.
-- [ ] 3.2 Implement the audited batch and target paging. Verify C3 and C7 with the registry tests. Run `agent_config_test.dart` to verify the writer still inspects and repairs only the requested targets. Mark the corresponding rows green.
+- [x] 3.1 Write and run failing registry tests for the repair target scenarios. Exercise the existing config writer against temporary project and user files.
+- [x] 3.2 Implement the audited batch and target paging. Verify C3 and C7 with the registry tests. Run `agent_config_test.dart` to verify the writer still inspects and repairs only the requested targets. Mark the corresponding rows green.
 
 ## 4. Workspace information
 

@@ -65,7 +65,7 @@ export 'src/errors.dart'
 export 'src/game_project_paths.dart'
     show GameEngine, GameExportRootPreview, GameFolderPreview;
 export 'src/game_project_registry.dart'
-    show GameProjectRecord, GameProjectStatus;
+    show GameProjectAgentTarget, GameProjectRecord, GameProjectStatus;
 export 'src/library.dart' show ChangeWatcher, LibraryRef, PlatformPaths;
 export 'src/library_security.dart' show LibraryLocation;
 export 'src/mutation/mutation.dart' show Channel, Clock;

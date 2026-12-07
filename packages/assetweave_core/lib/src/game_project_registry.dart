@@ -1,6 +1,10 @@
+import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:uuid/uuid.dart';
 
+import 'agent_config/agent_config.dart';
+import 'agent_config/config_file.dart';
+import 'catalog_store.dart';
 import 'errors.dart';
 import 'game_project_paths.dart';
 import 'library.dart';
@@ -52,6 +56,55 @@ final class GameProjectRecord implements JsonRecord {
 
 typedef GameProjectStatus = ({GameProjectRecord link, bool connected});
 
+/// One saved target, attached to the game's current folder even after relink.
+final class GameProjectAgentTarget implements JsonRecord {
+  const GameProjectAgentTarget._({
+    required this.gameProjectId,
+    required this.projectId,
+    required this.gameFolder,
+    required this.client,
+    required this.userConfigPath,
+  });
+
+  final String gameProjectId;
+  final String projectId;
+  final String gameFolder;
+  final AgentClient client;
+  final String? userConfigPath;
+
+  AgentConfigRequest request({
+    required String libraryPath,
+    required String executablePath,
+  }) => AgentConfigRequest(
+    projectFolder: gameFolder,
+    libraryPath: libraryPath,
+    executablePath: executablePath,
+    projectId: projectId,
+    clients: {
+      client: switch (userConfigPath) {
+        final path? => AgentConfigScope.user(path),
+        null => const AgentConfigScope.project(),
+      },
+    },
+  );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'gameProjectId': gameProjectId,
+    'projectId': projectId,
+    'gameFolder': gameFolder,
+    'client': client.name,
+    'userConfigPath': userConfigPath,
+  };
+}
+
+typedef _TargetKey = ({String id, String client});
+typedef _TargetUpdate = ({
+  GameProjectRecord link,
+  Map<String, String?> targets,
+  Map<String, String?> changed,
+});
+
 /// The registry owns links and target metadata, but never edits agent configs.
 /// C5 (ADR-030): one link per project and canonical root, with no unlink or
 /// transfer. Only an explicit, revision-checked relink frees a root claim.
@@ -88,12 +141,7 @@ final class GameProjectRegistry {
     required int? expectedRevision,
   }) {
     _validateProjectId(projectId);
-    if (expectedRevision != null && expectedRevision <= 0) {
-      throw AssetWeaveError.invalidField(
-        'expectedRevision',
-        'Use a positive revision.',
-      );
-    }
+    if (expectedRevision != null) _validatePositiveRevision(expectedRevision);
     _projects.get(projectId);
     final previous = protectStorage(() => find(projectId));
     _checkRevision(previous, expectedRevision);
@@ -167,6 +215,137 @@ final class GameProjectRegistry {
     );
   }
 
+  GameProjectRecord saveAgentTargets(
+    String projectId, {
+    required int expectedRevision,
+    required Map<AgentClient, AgentConfigScope> scopes,
+    required Map<AgentClient, AgentConfigResult> results,
+  }) {
+    _validateProjectId(projectId);
+    _validatePositiveRevision(expectedRevision);
+    final link = protectStorage(() => _requireLink(projectId));
+    _checkRevision(link, expectedRevision);
+    if (scopes.length != results.length ||
+        !results.keys.every(scopes.containsKey)) {
+      throw AssetWeaveError.invalidField(
+        'results',
+        'Provide the scopes and results from the same registration call.',
+      );
+    }
+    final accepted = <String, String?>{};
+    for (final MapEntry(key: client, value: result) in results.entries) {
+      if (result.status == AgentConfigStatus.failed) continue;
+      final path = userConfigPathOf(scopes[client]!);
+      if (path != null && !absoluteConfigPath(path)) {
+        throw AssetWeaveError.invalidField(
+          'scopes.${client.name}',
+          'Use the resolved absolute user config path.',
+        );
+      }
+      accepted[client.name] = path == null ? null : p.windows.normalize(path);
+    }
+    return _mutation.mutate<GameProjectRecord, _TargetUpdate>(
+      targetType: 'game-project',
+      targetId: link.id,
+      checkRevisions: () {
+        final current = _requireLink(projectId);
+        _checkRevision(current, expectedRevision);
+        final targets = <String, String?>{
+          for (final row in _db.select(
+            '''
+            SELECT client, user_config_path FROM game_project_agent_targets
+            WHERE game_project_id = ? ORDER BY client
+          ''',
+            [current.id],
+          ))
+            row['client'] as String: row['user_config_path'] as String?,
+        };
+        final changed = <String, String?>{
+          for (final MapEntry(key: client, value: path) in accepted.entries)
+            if (!targets.containsKey(client) ||
+                !_sameTarget(targets[client], path))
+              client: path,
+        };
+        return (link: current, targets: targets, changed: changed);
+      },
+      unchanged: (observed) => observed!.changed.isEmpty ? observed.link : null,
+      write: (context, observed) {
+        final (:link, :targets, :changed) = observed!;
+        for (final MapEntry(key: client, value: path) in changed.entries) {
+          _db.execute(
+            '''
+            INSERT INTO game_project_agent_targets (game_project_id, client, user_config_path)
+            VALUES (?, ?, ?)
+            ON CONFLICT (game_project_id, client) DO UPDATE SET user_config_path = excluded.user_config_path
+          ''',
+            [link.id, client, path],
+          );
+        }
+        _db.execute(
+          '''
+          UPDATE game_projects SET revision = revision + 1, updated_at = ? WHERE id = ?
+        ''',
+          [context.at, link.id],
+        );
+        final updated = _requireLink(projectId);
+        return MutationChange(
+          before: {...link.toJson(), 'agentTargets': targets},
+          after: {
+            ...updated.toJson(),
+            'agentTargets': {...targets, ...changed},
+          },
+          result: updated,
+        );
+      },
+    );
+  }
+
+  QueryPage<GameProjectAgentTarget> agentTargets(PageInput input) {
+    final cursor = KeysetCursor<_TargetKey>(
+      'game-project-agent-targets',
+      input,
+      decodeKey: (data) => switch (data) {
+        [String id, String client]
+            when isProjectId(id) &&
+                AgentClient.values.any((value) => value.name == client) =>
+          (id: id, client: client),
+        _ => null,
+      },
+      encodeKey: (key) => [key.id, key.client],
+    );
+    return catalogPage(
+      _library,
+      cursor,
+      (key, limit) => _db.select(
+        '''
+        SELECT t.game_project_id, t.client, t.user_config_path, g.project_id, g.root_path
+        FROM game_project_agent_targets t JOIN game_projects g ON g.id = t.game_project_id
+        ${key == null ? '' : 'WHERE (t.game_project_id, t.client) > (?, ?)'}
+        ORDER BY t.game_project_id, t.client LIMIT ?
+      ''',
+        [
+          if (key != null) ...[key.id, key.client],
+          limit,
+        ],
+      ),
+      (row) => GameProjectAgentTarget._(
+        gameProjectId: row['game_project_id'] as String,
+        projectId: row['project_id'] as String,
+        gameFolder: row['root_path'] as String,
+        client: AgentClient.values.byName(row['client'] as String),
+        userConfigPath: row['user_config_path'] as String?,
+      ),
+      (target) => (id: target.gameProjectId, client: target.client.name),
+    );
+  }
+
+  GameProjectRecord _requireLink(String projectId) =>
+      find(projectId) ??
+      (throw const AssetWeaveError(
+        AssetWeaveErrorCode.notFound,
+        'Game link was not found.',
+      ));
+
   void _checkClaim(String projectId, String canonical) {
     final statement = _db.prepare(
       'SELECT project_id, root_path FROM game_projects WHERE project_id <> ?',
@@ -186,6 +365,18 @@ final class GameProjectRegistry {
     } finally {
       statement.close();
     }
+  }
+}
+
+bool _sameTarget(String? old, String? next) =>
+    old == null || next == null ? old == next : sameLaunchPath(old, next);
+
+void _validatePositiveRevision(int revision) {
+  if (revision <= 0) {
+    throw AssetWeaveError.invalidField(
+      'expectedRevision',
+      'Use a positive revision.',
+    );
   }
 }
 

@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'agent_config/agent_config.dart';
 import 'asset_slot_catalog.dart';
 import 'candidates.dart';
 import 'capture/artifact_catalog.dart';
@@ -110,6 +111,22 @@ final class AssetWeave {
     exportRoot: exportRoot,
     expectedRevision: expectedRevision,
   );
+
+  GameProjectRecord saveGameProjectAgentTargets(
+    String projectId, {
+    required int expectedRevision,
+    required Map<AgentClient, AgentConfigScope> scopes,
+    required Map<AgentClient, AgentConfigResult> results,
+  }) => _gameProjects.saveAgentTargets(
+    projectId,
+    expectedRevision: expectedRevision,
+    scopes: scopes,
+    results: results,
+  );
+
+  QueryPage<GameProjectAgentTarget> listGameProjectAgentTargets([
+    PageInput input = PageInput.defaults,
+  ]) => _gameProjects.agentTargets(input);
 
   QueryPage<ProjectRecord> listProjects([
     PageInput input = PageInput.defaults,

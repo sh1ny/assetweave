@@ -64,6 +64,8 @@ final class AgentConfigScope {
   }
 }
 
+String? userConfigPathOf(AgentConfigScope scope) => scope._userPath;
+
 final class AgentConfigRequest {
   AgentConfigRequest({
     required this.projectFolder,
