@@ -347,6 +347,11 @@ String? _readMarker(String path) => using((arena) {
   final handle = opened.value;
   if (!handle.isValid) {
     if (opened.error == ERROR_FILE_NOT_FOUND) return null;
+    if (opened.error == ERROR_SHARING_VIOLATION) {
+      throw _invalidFolder(
+        'project.godot is in use. Try again when the file is closed.',
+      );
+    }
     throw _unreadableMarker;
   }
   try {

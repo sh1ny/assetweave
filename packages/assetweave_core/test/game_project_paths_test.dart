@@ -142,6 +142,28 @@ void main() {
     expect(() => paths.inspect(game.path), throwsA(_invalid));
   });
 
+  test('Report a marker in use', () {
+    final game = dir('Game');
+    marker(game, 'config_version=5\n');
+    final file = File(p.join(game.path, 'project.godot'));
+    final writer = file.openSync(mode: FileMode.append);
+    try {
+      expect(
+        () => paths.inspect(game.path),
+        throwsA(
+          _invalid.having(
+            (error) => error.issues!.single.message,
+            'reason',
+            'project.godot is in use. Try again when the file is closed.',
+          ),
+        ),
+      );
+    } finally {
+      writer.closeSync();
+    }
+    expect(paths.inspect(game.path).engine, GameEngine.godot);
+  });
+
   test('Refuse cloud markers without reading their content', () {
     final cloud = CloudSources.open(root);
     addTearDown(cloud.close);
