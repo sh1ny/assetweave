@@ -21,6 +21,58 @@ typedef SourceFacts = ({
   int tag,
 });
 
+abstract interface class CaptureSourceReader {
+  Stream<List<int>> read(
+    String path, {
+    SourceFacts? expected,
+    void Function(SourceFacts)? onOpen,
+  });
+  void close();
+  Future<void> get closed;
+  void detach();
+}
+
+/// A console keeps timed-out readers counted until their handles really close.
+final class CaptureReaderPool {
+  CaptureReaderPool({
+    required int limit,
+    CaptureSourceReader Function() open = WindowsCaptureReader.new,
+    this.waitForRead = waitForCaptureRead,
+  }) : _limit = limit,
+       _open = open;
+
+  final int _limit;
+  final CaptureSourceReader Function() _open;
+  final ReadDeadline waitForRead;
+  final _active = <CaptureSourceReader>{};
+
+  CaptureSourceReader acquire() {
+    if (_active.length >= _limit) {
+      throw const AssetWeaveError(
+        AssetWeaveErrorCode.serviceUnavailable,
+        'Other captures are still reading files. Try again.',
+        retryable: true,
+      );
+    }
+    final reader = _open();
+    _active.add(reader);
+    unawaited(
+      reader.closed.then((_) {
+        _active.remove(reader);
+      }),
+    );
+    return reader;
+  }
+
+  /// Drop supervision only after the console has closed its library and is
+  /// about to exit. In-flight native reads remain fenced from tool requests.
+  void detachClosing() {
+    for (final reader in _active) {
+      reader.detach();
+    }
+  }
+}
+
 const _unreadable = SourceReadFailure(CaptureFailureReason.unreadable);
 const _changed = SourceReadFailure(CaptureFailureReason.changed);
 const _pull = 0;
@@ -29,7 +81,7 @@ const _chunkSize = 64 * 1024;
 
 /// One pull at a time; the reading isolate owns the handle and its native
 /// buffer. Closing a consumer never waits for a pending Windows call.
-final class WindowsCaptureReader {
+final class WindowsCaptureReader implements CaptureSourceReader {
   WindowsCaptureReader() {
     _events.handler = (Object? event) {
       switch (event) {
@@ -58,6 +110,7 @@ final class WindowsCaptureReader {
   final _closed = Completer<void>();
   SendPort? _pending;
 
+  @override
   Future<void> get closed => _closed.future;
 
   void _finish() {
@@ -67,6 +120,7 @@ final class WindowsCaptureReader {
     _closed.complete();
   }
 
+  @override
   Stream<List<int>> read(
     String path, {
     SourceFacts? expected,
@@ -97,6 +151,7 @@ final class WindowsCaptureReader {
     }
   }
 
+  @override
   void close() {
     unawaited(
       _connected.future.then<void>(
@@ -105,6 +160,9 @@ final class WindowsCaptureReader {
       ),
     );
   }
+
+  @override
+  void detach() => _events.close();
 }
 
 Future<void> _serveReader((SendPort, SendPort) ports) async {

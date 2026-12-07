@@ -48,6 +48,7 @@ final class AssetWeaveError implements Exception {
     this.alternativesQuery,
     this.watermark,
     this.captureFailure,
+    this.retryable = false,
   });
 
   AssetWeaveError.invalidField(String path, String message)
@@ -82,6 +83,7 @@ final class AssetWeaveError implements Exception {
   final Map<String, Object?>? alternativesQuery;
   final int? watermark;
   final ({int memberOrdinal, CaptureFailureReason reason})? captureFailure;
+  final bool retryable;
 
   Map<String, Object?> toJson() => {
     'code': code.wireName,
@@ -96,6 +98,7 @@ final class AssetWeaveError implements Exception {
     'alternativesTruncated': ?alternativesTruncated,
     'alternativesQuery': ?alternativesQuery,
     'watermark': ?watermark,
+    if (retryable) 'retryable': true,
     if (captureFailure case final member?) ...{
       'memberOrdinal': member.memberOrdinal,
       'reason': member.reason.wireName,

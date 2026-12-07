@@ -7,6 +7,7 @@ import 'capture/capture_input.dart';
 import 'capture/capture_lineage.dart';
 import 'capture/capture_service.dart';
 import 'capture/provenance_catalog.dart';
+import 'capture/windows_capture_reader.dart';
 import 'catalog_records.dart';
 import 'content/content_recovery.dart';
 import 'library.dart';
@@ -30,6 +31,7 @@ final class AssetWeave {
     LibraryRef ref, {
     required Channel channel,
     Clock clock = DateTime.now,
+    CaptureReaderPool? captureReaders,
   }) async {
     final library = await Library.open(
       ref.path,
@@ -45,7 +47,7 @@ final class AssetWeave {
       ProjectCatalog(library, mutation),
       AssetSlotCatalog(library, mutation),
       CandidateCatalog(library, mutation),
-      CaptureService(library, mutation),
+      CaptureService(library, mutation, readerPool: captureReaders),
     );
   }
 

@@ -31,6 +31,12 @@ export 'src/capture/capture_service.dart'
         CaptureStatus;
 export 'src/capture/provenance_catalog.dart'
     show ProvenanceField, ProvenanceRecord, UnrecordedClaim;
+export 'src/capture/windows_capture_reader.dart'
+    show
+        CaptureReaderPool,
+        CaptureSourceReader,
+        SourceFacts,
+        WindowsCaptureReader;
 export 'src/catalog_operations.dart' show CatalogOperation, catalogOperations;
 export 'src/catalog_records.dart'
     show

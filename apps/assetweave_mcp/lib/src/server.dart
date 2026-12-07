@@ -7,10 +7,14 @@ typedef OpenedLibrary = ({AssetWeave core, String? warning});
 // library refusal on each call, even if the caller starts after stdin EOF.
 typedef CoreReady = Future<AssetWeave Function()>;
 
-Future<OpenedLibrary> _openLibrary(String? path) async {
+Future<OpenedLibrary> _openLibrary(
+  String? path,
+  CaptureReaderPool? readers,
+) async {
   final core = await AssetWeave.open(
     LibraryRef.resolve(explicitPath: path),
     channel: Channel.agent,
+    captureReaders: readers,
   );
   return (core: core, warning: core.location.warning);
 }
@@ -22,13 +26,15 @@ Future<void> serveMcp(
   String? path, {
   required void Function(String) diagnostic,
   required Future<void> Function(CoreReady) serve,
-  Future<OpenedLibrary> Function(String?) open = _openLibrary,
+  Future<OpenedLibrary> Function(String?)? open,
+  CaptureReaderPool? captureReaders,
   Future<ContentRecovery> Function(AssetWeave) reconcile = _reconcile,
 }) async {
   AssetWeave? library;
   Future<AssetWeave Function()> openOnce() async {
     try {
-      final opened = await open(path);
+      final opened =
+          await (open?.call(path) ?? _openLibrary(path, captureReaders));
       library = opened.core;
       if (opened.warning case final warning?) diagnostic(warning);
       return () => opened.core;
@@ -61,6 +67,15 @@ Future<void> serveMcp(
       library?.close();
     }
   }
+}
+
+/// Call only after serving has drained replies and closed the library.
+Future<Never> finishConsole(CaptureReaderPool? readers) async {
+  await stdout.flush();
+  await stderr.flush();
+  readers?.detachClosing();
+  // The kernel closes any handles still inside an abandoned native read.
+  exit(exitCode);
 }
 
 Future<void> _reportContent(

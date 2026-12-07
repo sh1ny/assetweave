@@ -125,12 +125,12 @@ final class CaptureReceipt implements JsonRecord {
   final ArtifactRecord? artifact;
 
   @override
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson({bool includeArtifact = true}) => {
     'status': status.wireName,
     'operationId': operationId,
     'artifactId': ?artifactId,
     'fingerprint': ?fingerprint,
-    'artifact': ?artifact?.toJson(),
+    if (includeArtifact) 'artifact': ?artifact?.toJson(),
   };
 }
 
@@ -142,6 +142,7 @@ final class CaptureService {
     this._mutation, {
     ContentStore? store,
     Stream<List<int>> Function(String)? openSource,
+    this.readerPool,
     this.waitForRead = waitForCaptureRead,
     Future<void> Function()? yieldProbe,
     this.afterPublish,
@@ -153,6 +154,7 @@ final class CaptureService {
   final MutationEngine _mutation;
   final ContentStore _store;
   final Stream<List<int>> Function(String)? _openSource;
+  final CaptureReaderPool? readerPool;
   final Future<void> Function() _yieldProbe;
   final ReadDeadline waitForRead;
   final Future<void> Function(ContentManifest)? afterPublish;
@@ -186,12 +188,21 @@ final class CaptureService {
       control,
       waitForRead,
       sources.length,
+      readerPool,
     );
     reads.progress(CapturePhase.checking);
+    var abandonRead = false;
     try {
       return await _capture(operationId, metadata, sources, descriptor, reads);
+    } on CaptureStopped {
+      abandonRead = true;
+      rethrow;
+    } on AssetWeaveError catch (error) {
+      abandonRead =
+          error.captureFailure?.reason == CaptureFailureReason.stalled;
+      rethrow;
     } finally {
-      reads.close();
+      await reads.close(wait: !abandonRead);
     }
   }
 
@@ -350,7 +361,7 @@ final class CaptureService {
         member,
         reads.open(sources[index], index, copying: true),
         remainingBytes: remaining,
-        waitForRead: waitForRead,
+        waitForRead: reads.wait,
         onBytes: reads.observing
             ? (count) => reads.progress(
                 CapturePhase.copying,
@@ -565,13 +576,20 @@ void _matchFingerprint(
 Future<void> _yieldEvent() => Future<void>.delayed(Duration.zero);
 
 final class _CaptureReads {
-  _CaptureReads(this._injected, this.control, this._deadline, this._count);
+  _CaptureReads(
+    this._injected,
+    this.control,
+    this._deadline,
+    this._count,
+    this._pool,
+  );
 
   final Stream<List<int>> Function(String)? _injected;
   final CaptureControl? control;
   final ReadDeadline _deadline;
   final int _count;
-  WindowsCaptureReader? _native;
+  final CaptureReaderPool? _pool;
+  CaptureSourceReader? _native;
   List<SourceFacts?>? _facts;
 
   bool get observing => control?.onProgress != null;
@@ -586,7 +604,7 @@ final class _CaptureReads {
   }) {
     if (_injected case final injected?) return injected(source.path);
     if (!Platform.isWindows) return _regularFile(source.path);
-    final reader = _native ??= WindowsCaptureReader();
+    final reader = _native ??= _pool?.acquire() ?? WindowsCaptureReader();
     final facts = _facts ??= List<SourceFacts?>.filled(_count, null);
     return reader.read(
       source.path,
@@ -602,8 +620,10 @@ final class _CaptureReads {
     );
   }
 
-  Future<bool> wait(Future<bool> read) =>
-      control?._wait(read, _deadline) ?? _deadline(read);
+  Future<bool> wait(Future<bool> read) {
+    final deadline = _pool?.waitForRead ?? _deadline;
+    return control?._wait(read, deadline) ?? deadline(read);
+  }
 
   void progress(
     CapturePhase phase, {
@@ -621,7 +641,12 @@ final class _CaptureReads {
     memberTotal: memberTotal,
   ));
 
-  void close() => _native?.close();
+  Future<void> close({required bool wait}) async {
+    if (_native case final reader?) {
+      reader.close();
+      if (wait) await reader.closed;
+    }
+  }
 }
 
 Stream<List<int>> _regularFile(String path) async* {

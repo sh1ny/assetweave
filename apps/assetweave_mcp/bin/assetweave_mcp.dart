@@ -24,6 +24,10 @@ Future<void> main(List<String> arguments) async {
     return;
   }
 
+  final captureReaders = !options.selfTest && Platform.isWindows
+      ? CaptureReaderPool(limit: 2)
+      : null;
+
   try {
     if (options.selfTest) {
       await runSelfTest();
@@ -33,6 +37,7 @@ Future<void> main(List<String> arguments) async {
         options.libraryPath,
         diagnostic: stderr.writeln,
         serve: serveStdio,
+        captureReaders: captureReaders,
       );
     }
   } catch (_) {
@@ -43,6 +48,7 @@ Future<void> main(List<String> arguments) async {
     );
     exitCode = 1;
   }
+  if (!options.selfTest) await finishConsole(captureReaders);
 }
 
 final class _Options {

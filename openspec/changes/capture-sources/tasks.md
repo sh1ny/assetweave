@@ -17,19 +17,19 @@
 | Stop desktop capture before copying | Finish saving once copy begins | `packages/assetweave_core/test/capture_sources_test.dart` | does not stop once copying starts | green |
 | Finish requests before closing stdio | Client closes stdin right after requests | `apps/assetweave_mcp/test/stdio_test.dart` | drains complete requests and discards the unfinished frame at EOF | green |
 | Finish requests before closing stdio | Client leaves an unfinished frame | `apps/assetweave_mcp/test/stdio_test.dart` | drains complete requests and discards the unfinished frame at EOF | green |
-| Finish requests before closing stdio | Client closes stdin during capture | `apps/assetweave_mcp/test/stdio_test.dart` | drains a capture reply after client EOF | red |
-| Finish requests before closing stdio | Exit while a source reader is still closing | `apps/assetweave_mcp/test/stdio_test.dart` | exits at EOF while a stalled native read is still closing | red |
-| Register strict tool contracts | List schemas and annotations | `apps/assetweave_mcp/test/stdio_test.dart` | advertises catalog and capture tools with strict schemas | red |
-| Register strict tool contracts | Reject invalid tool arguments without a write | `apps/assetweave_mcp/test/stdio_test.dart` | rejects invalid arguments without writing | red |
-| Capture and look up an operation over MCP | Capture exact bytes and look up the result | `apps/assetweave_mcp/test/stdio_test.dart` | captures ordered files and looks up the committed link | red |
-| Capture and look up an operation over MCP | Do not present an uncommitted operation as captured | `apps/assetweave_mcp/test/stdio_test.dart` | returns noncommitted receipts without artifact or link | red |
-| Capture and look up an operation over MCP | Report a source failure without leaking its path | `apps/assetweave_mcp/test/stdio_test.dart` | returns the source ordinal and reason without paths | red |
-| Capture and look up an operation over MCP | Report the nested field that was rejected | `apps/assetweave_mcp/test/stdio_test.dart` | rejects invalid arguments without writing | red |
-| Bound active and abandoned MCP source reads | Allow independent captures within available slots | `apps/assetweave_mcp/test/stdio_test.dart` | limits capture readers without delaying reads or serializing available slots | red |
-| Bound active and abandoned MCP source reads | Keep a still-closing reader counted | `apps/assetweave_mcp/test/stdio_test.dart` | limits capture readers without delaying reads or serializing available slots | red |
-| Read artifact details, pages and recovery over MCP | List and inspect committed artwork | `apps/assetweave_mcp/test/stdio_test.dart` | pages captures and verifies a single artifact | red |
-| Read artifact details, pages and recovery over MCP | Inspect leftover and damaged material without repair | `apps/assetweave_mcp/test/stdio_test.dart` | reports three recovery categories without repair | red |
-| Read artifact details, pages and recovery over MCP | Reject out-of-scope read arguments | `apps/assetweave_mcp/test/stdio_test.dart` | rejects missing artifact and mismatched capture cursors | red |
+| Finish requests before closing stdio | Client closes stdin during capture | `apps/assetweave_mcp/test/stdio_test.dart` | drains a capture reply after client EOF | green |
+| Finish requests before closing stdio | Exit while a source reader is still closing | `apps/assetweave_mcp/test/stdio_test.dart` | exits at EOF while a stalled native read is still closing | green |
+| Register strict tool contracts | List schemas and annotations | `apps/assetweave_mcp/test/stdio_test.dart` | advertises catalog and capture tools with strict schemas | green |
+| Register strict tool contracts | Reject invalid tool arguments without a write | `apps/assetweave_mcp/test/stdio_test.dart` | rejects invalid arguments without writing | green |
+| Capture and look up an operation over MCP | Capture exact bytes and look up the result | `apps/assetweave_mcp/test/stdio_test.dart` | captures exact bytes and returns the original placement link | green |
+| Capture and look up an operation over MCP | Do not present an uncommitted operation as captured | `apps/assetweave_mcp/test/stdio_test.dart` | reports nested validation and source failures without source paths; keeps a still-closing reader counted without blocking reads; pages artwork and inspects recovery without repairing | green |
+| Capture and look up an operation over MCP | Report a source failure without leaking its path | `apps/assetweave_mcp/test/stdio_test.dart` | reports nested validation and source failures without source paths | green |
+| Capture and look up an operation over MCP | Report the nested field that was rejected | `apps/assetweave_mcp/test/stdio_test.dart` | reports nested validation and source failures without source paths | green |
+| Bound active and abandoned MCP source reads | Allow independent captures within available slots | `apps/assetweave_mcp/test/stdio_test.dart` | keeps a still-closing reader counted without blocking reads | green |
+| Bound active and abandoned MCP source reads | Keep a still-closing reader counted | `apps/assetweave_mcp/test/stdio_test.dart` | keeps a still-closing reader counted without blocking reads | green |
+| Read artifact details, pages and recovery over MCP | List and inspect committed artwork | `apps/assetweave_mcp/test/stdio_test.dart` | pages artwork and inspects recovery without repairing | green |
+| Read artifact details, pages and recovery over MCP | Inspect leftover and damaged material without repair | `apps/assetweave_mcp/test/stdio_test.dart` | pages artwork and inspects recovery without repairing | green |
+| Read artifact details, pages and recovery over MCP | Reject out-of-scope read arguments | `apps/assetweave_mcp/test/stdio_test.dart` | pages artwork and inspects recovery without repairing | green |
 | Lay out the Windows workbench | Resize across the approved breakpoints | `apps/assetweave_app/test/workbench_test.dart` | sizes panes at 1279, 1280, 1679 and 1680 | green |
 | Lay out the Windows workbench | Close the compact inspector with Escape | `apps/assetweave_app/test/workbench_test.dart` | closes compact inspector and restores focus | green |
 | Lay out the Windows workbench | Open a project with markup in its notes | `apps/assetweave_app/test/workbench_test.dart` | opens project details as plain text and sets the title | green |
@@ -66,8 +66,8 @@
 
 ## 2. Capture tools and stdio lifecycle
 
-- [ ] 2.1 Add failing stdio tests for discovery, exact captures and links, nested input errors, recovery, reader permits and EOF. Keep the existing complete-frame and unfinished-frame checks. Run affected cases in `stdio_test.dart` and record red outcomes.
-- [ ] 2.2 Register the five tools with shared capture validation, typed envelopes, result links and annotations. Bound Windows capture readers as in C8. Drain accepted work and terminate after shutdown as in C7. Run `stdio_test.dart`, including capture, read and EOF cases. Carry C5, C7 and C8; update DESIGN §18.
+- [x] 2.1 Add failing stdio tests for discovery, exact captures and links, nested input errors, recovery, reader permits and EOF. Keep the existing complete-frame and unfinished-frame checks. Run affected cases in `stdio_test.dart` and record red outcomes.
+- [x] 2.2 Register the five tools with shared capture validation, typed envelopes, result links and annotations. Bound Windows capture readers as in C8. Drain accepted work and terminate after shutdown as in C7. Run `stdio_test.dart`, including capture, read and EOF cases. Carry C5, C7 and C8; update DESIGN §18.
 
 ## 3. Desktop capture host and startup check
 

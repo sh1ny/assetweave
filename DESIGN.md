@@ -1778,8 +1778,9 @@ reads a project. It checks FTS5 and the SQLite version, prints `ok` to
 stderr, and exits 0. It does not open a configured library. Capture is out
 of the M1 self-test.
 
-**stdin EOF.** Flush replies to complete requests before closing the library.
-Discard any unfinished frame.
+**stdin EOF.** Discard unfinished frames. Finish accepted asynchronous tool
+calls, write their replies, flush stdout, and close the library before
+exiting. A timed-out native source read cannot delay process exit.
 
 **stdout.** Only JSON-RPC goes to stdout. `print` is forbidden by a lint plus
 a test that fails on any non-JSON byte. Messages are capped at 4 MiB.
@@ -1792,10 +1793,11 @@ The tools come from the operation catalogue (§5.1):
 - **Output schema.** Exactly one object-valued field, `data` or `error`.
   Other top-level fields are not allowed.
 - **Annotations.** `readOnlyHint` is true for queries; `capture_files` also
-  has `idempotentHint`.
-- **Descriptions.** The prototype's descriptions verbatim (Appendix B). The 65
-  generated tools get the untrusted-evidence suffix; the five hand-written
-  ones do not.
+  has `idempotentHint`. Windows MCP keeps at most two source readers, including
+  readers that are still closing. The next capture that needs a reader returns
+  retryable `SERVICE_UNAVAILABLE`. Discovery and reads do not need a reader.
+- **Descriptions.** Catalog and capture read tools use the untrusted-evidence
+  suffix, except `capture_operation`. `capture_files` has no suffix.
 - **Results.**
   - Success: the text content is `jsonEncode(value)`, plus
     `structuredContent: {data: value}`.
