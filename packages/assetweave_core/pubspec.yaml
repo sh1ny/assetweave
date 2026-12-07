@@ -10,8 +10,8 @@ dependencies:
   crypto: 3.0.8
   ffi: 2.2.0
   path: 1.9.1
-  petitparser: 7.0.2
-  sqlite3: 3.9.2
+  petitparser: 7.3.0
+  sqlite3: 3.9.3
   toml: 0.18.0
   unorm_dart: 0.3.4
   uuid: 4.6.0

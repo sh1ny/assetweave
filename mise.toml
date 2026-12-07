@@ -2,7 +2,7 @@
 npm.package_manager = "npm"
 
 [tools]
-node = "24.15.0"
+node = "24.23.0"
 "npm:@fission-ai/openspec" = { version = "1.16.0", npm_args = "--min-release-age=7" }
 flutter = "3.50.1"
 
