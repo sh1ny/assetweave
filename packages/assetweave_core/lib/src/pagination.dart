@@ -73,6 +73,10 @@ abstract interface class JsonRecord {
 final class QueryPage<T extends JsonRecord> {
   const QueryPage._(this.items, this.nextCursor, this.watermark);
 
+  const QueryPage.empty({required this.watermark})
+    : items = const [],
+      nextCursor = null;
+
   final List<T> items;
   final String? nextCursor;
   final int watermark;

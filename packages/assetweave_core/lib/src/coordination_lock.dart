@@ -73,8 +73,14 @@ Future<Directory?> coordinationDirectory(
   throw coordinationUnavailable;
 }
 
+abstract interface class CoordinationLease {
+  Future<bool> tryAcquire(FileLock mode);
+  Future<void> unlock();
+  Future<void> close();
+}
+
 /// An empty local file. The kernel's byte lock, not the file, confers ownership.
-final class CoordinationLock {
+final class CoordinationLock implements CoordinationLease {
   CoordinationLock._(this._handle);
 
   static Future<CoordinationLock?> open(
@@ -120,6 +126,7 @@ final class CoordinationLock {
 
   final RandomAccessFile _handle;
 
+  @override
   Future<bool> tryAcquire(FileLock mode) async {
     try {
       await _handle.lock(mode, 0, 1);
@@ -130,6 +137,7 @@ final class CoordinationLock {
     }
   }
 
+  @override
   Future<void> unlock() async {
     try {
       await _handle.unlock(0, 1);
@@ -138,6 +146,7 @@ final class CoordinationLock {
     }
   }
 
+  @override
   Future<void> close() async {
     try {
       await _handle.close();

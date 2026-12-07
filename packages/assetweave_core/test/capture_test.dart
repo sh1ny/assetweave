@@ -7,8 +7,6 @@ import 'dart:typed_data';
 
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:assetweave_core/src/capture/capture_lineage.dart';
-import 'package:assetweave_core/src/content/content_manifest.dart'
-    show memberLimit;
 import 'package:assetweave_core/src/mutation/mutation.dart'
     show MutationChange, MutationEngine;
 import 'package:path/path.dart' as p;
@@ -21,9 +19,6 @@ void main() {
   setUp(() async => f = await CaptureFixture.open());
 
   final invalid = throwsA(captureError(AssetWeaveErrorCode.invalidRequest));
-  final incomplete = throwsA(
-    captureError(AssetWeaveErrorCode.incompleteCapture),
-  );
   final missing = throwsA(captureError(AssetWeaveErrorCode.notFound));
 
   test('preserves members in submission order', () async {
@@ -202,13 +197,13 @@ void main() {
           sources: [...files, FileSource(p.join(f.root.path, 'extra.bin'))],
         ),
       ),
-      incomplete,
+      sourceFailure('too-large', 4),
     );
     expect(f.hasStaging, isFalse);
     extra = true;
     await expectLater(
       service.capture(f.input(sources: [files.first])),
-      incomplete,
+      sourceFailure('too-large', 0),
     );
     expect(f.hasStaging, isFalse);
     extra = false;
@@ -227,60 +222,84 @@ void main() {
     );
   }, timeout: captureHangGuard);
 
-  test('refuses invalid files and abandons a stalled source', () async {
-    for (final path in [
-      p.join(f.root.path, 'missing.png'),
-      f.file('empty.png', '').path,
-      f.root.path,
-    ]) {
-      await expectLater(
-        f.core.captureFiles(
-          f.input(sources: [FileSource(path, sourceName: 'source.png')]),
-        ),
-        incomplete,
+  test(
+    'reports source limits, unavailable files and deadline by ordinal',
+    () async {
+      for (final path in [
+        p.join(f.root.path, 'missing.png'),
+        f.file('empty.png', '').path,
+        f.root.path,
+      ]) {
+        await expectLater(
+          f.core.captureFiles(
+            f.input(
+              kind: 'png-sequence',
+              sources: [
+                FileSource(f.source.path),
+                FileSource(path, sourceName: 'missing-member.png'),
+              ],
+            ),
+          ),
+          sourceFailure('unreadable', 1),
+        );
+      }
+      final library = await f.connect();
+      final chunks = StreamController<List<int>>();
+      final readStarted = Completer<void>();
+      final elapsed = Completer<bool>();
+      final service = f.service(
+        library,
+        openSource: (_) => chunks.stream,
+        waitForRead: (read) {
+          readStarted.complete();
+          return Future.any([read, elapsed.future]);
+        },
       );
-    }
-    final library = await f.connect();
-    final chunks = StreamController<List<int>>();
-    final readStarted = Completer<void>();
-    final elapsed = Completer<bool>();
-    final service = f.service(
-      library,
-      openSource: (_) => chunks.stream,
-      waitForRead: (read) {
-        readStarted.complete();
-        return Future.any([read, elapsed.future]);
-      },
-    );
-    final fails = expectLater(service.capture(f.input()), incomplete);
-    await readStarted.future;
-    elapsed.completeError(TimeoutException('injected read deadline'));
-    await fails;
-    chunks.add([42]);
-    await chunks.close();
-    expect(f.hasStaging, isFalse);
-    expect(
-      (await f.core.captureOperation(operationId(1))).status,
-      CaptureStatus.absent,
-    );
-  }, timeout: captureHangGuard);
+      final fails = expectLater(
+        service.capture(f.input()),
+        sourceFailure('stalled', 0),
+      );
+      await readStarted.future;
+      elapsed.completeError(TimeoutException('injected read deadline'));
+      await fails;
+      chunks.add([42]);
+      await chunks.close();
+      expect(f.hasStaging, isFalse);
+      expect(
+        (await f.core.captureOperation(operationId(1))).status,
+        CaptureStatus.absent,
+      );
+    },
+    timeout: captureHangGuard,
+  );
 
-  test('rejects a same-size edit between the two file passes', () async {
-    final library = await f.connect();
-    var reads = 0;
-    final service = f.service(
-      library,
-      openSource: (_) =>
-          Stream.value((reads++ == 0 ? 'before' : 'edited').codeUnits),
-    );
-    await expectLater(service.capture(f.input()), incomplete);
-    expect(f.hasStaging, isTrue);
-    expect(f.hasArtwork, isFalse);
-    expect(
-      (await f.core.captureOperation(operationId(1))).status,
-      CaptureStatus.absent,
-    );
-  });
+  test(
+    'rejects a same-size edit or overrun between the two file passes',
+    () async {
+      final library = await f.connect();
+      for (final (operation, next) in [
+        (1, 'edited'),
+        (2, 'longer than before'),
+      ]) {
+        var reads = 0;
+        final service = f.service(
+          library,
+          openSource: (_) =>
+              Stream.value((reads++ == 0 ? 'before' : next).codeUnits),
+        );
+        await expectLater(
+          service.capture(f.input(operation: operation)),
+          sourceFailure('changed', 0),
+        );
+        expect(f.hasStaging, isTrue);
+        expect(f.hasArtwork, isFalse);
+        expect(
+          (await f.core.captureOperation(operationId(operation))).status,
+          CaptureStatus.absent,
+        );
+      }
+    },
+  );
 
   test(
     'commits artifact, claims, inputs, and foreign placement in one event',

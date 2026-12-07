@@ -16,6 +16,17 @@ String operationId(int n) => '60000000-0000-4000-8000-${'$n'.padLeft(12, '0')}';
 TypeMatcher<AssetWeaveError> captureError(AssetWeaveErrorCode code) =>
     isA<AssetWeaveError>().having((error) => error.code, 'code', code);
 
+Matcher sourceFailure(String reason, int ordinal) => throwsA(
+  captureError(AssetWeaveErrorCode.incompleteCapture).having(
+    (error) => error.toJson(),
+    'member failure',
+    allOf(
+      containsPair('reason', reason),
+      containsPair('memberOrdinal', ordinal),
+    ),
+  ),
+);
+
 final class CaptureFixture {
   CaptureFixture._(this.root, this.ref, this.core, this.asset, this.slot);
 

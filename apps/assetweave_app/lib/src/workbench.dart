@@ -1,9 +1,14 @@
 import 'dart:async';
 
 import 'package:assetweave_core/assetweave_core.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport, RenderBox;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'capture_form.dart';
+import 'capture_io.dart';
+import 'capture_panels.dart';
+import 'capture_workbench.dart';
 import 'catalog_session.dart';
 import 'controls.dart';
 import 'preferences.dart';
@@ -53,7 +58,7 @@ final class _Workbench extends StatefulWidget {
 
 final class _WorkbenchState extends State<_Workbench> {
   static const _rowHeight = 48.0;
-  static const _futureRowHeight = 36.0;
+  static const _treeRowHeight = 36.0;
   final _new = FocusNode(debugLabel: 'New project');
   final _inspector = FocusNode(debugLabel: 'Inspector toggle');
   final _list = FocusNode(debugLabel: 'Project list');
@@ -71,6 +76,19 @@ final class _WorkbenchState extends State<_Workbench> {
   );
   final _scroll = ScrollController();
   final _form = GlobalKey<ProjectFormState>();
+  var _captureForm = GlobalKey<ArtworkCaptureFormState>();
+  (String, String?)? _shownDraft;
+  final _captureButton = FocusNode(debugLabel: 'Capture artwork');
+  final _io = WindowsCaptureIo();
+  final _regions = <String, (GlobalKey, CaptureDropRefusal?)>{};
+  CaptureHover? _hover;
+  CaptureDestination? _focusedTarget;
+  bool _publishingRegions = false;
+  bool _clipInspector = false;
+  bool _pickOpen = false;
+  bool _checkDismissed = false;
+  bool _checkExpanded = false;
+  double _previousTreeHeight = _treeRowHeight;
   List<ProjectRecord> _previousRows = const [];
   String? _previousSelected;
   bool _compactInspector = false;
@@ -81,6 +99,15 @@ final class _WorkbenchState extends State<_Workbench> {
   List<String> _above = const [];
 
   CatalogSession get _session => widget.session;
+  CaptureWorkbench get _captures => _session.captureWorkbench;
+
+  double get _treeHeight => _captures.assets.isEmpty
+      ? _treeRowHeight
+      : _treeRowHeight *
+            (_captures.assets.length +
+                _captures.slots.length +
+                (_captures.hasMoreAssets ? 1 : 0) +
+                (_captures.hasMoreSlots ? 1 : 0));
 
   @override
   void initState() {
@@ -88,6 +115,11 @@ final class _WorkbenchState extends State<_Workbench> {
     _previousRows = _session.projects;
     _previousSelected = _session.selected?.id;
     _session.addListener(_changed);
+    _captures.addListener(_captureChanged);
+    _scroll.addListener(_scheduleRegions);
+    _io.listen((hover) {
+      if (mounted) setState(() => _hover = hover);
+    }, _drop);
     _updateTitle();
   }
 
@@ -116,7 +148,7 @@ final class _WorkbenchState extends State<_Workbench> {
           _previousRows.length - 1,
         );
         if (oldSelected >= 0 && anchorIndex > oldSelected) {
-          anchorIndex = ((offset - _futureRowHeight) ~/ _rowHeight).clamp(
+          anchorIndex = ((offset - _previousTreeHeight) ~/ _rowHeight).clamp(
             oldSelected,
             _previousRows.length - 1,
           );
@@ -124,7 +156,9 @@ final class _WorkbenchState extends State<_Workbench> {
         final anchor = _previousRows[anchorIndex].id;
         final current = rows.indexWhere((row) => row.id == anchor);
         if (current != -1) {
-          final intraRowOffset = offset - _top(anchorIndex, oldSelected);
+          final intraRowOffset =
+              offset -
+              _top(anchorIndex, oldSelected, treeHeight: _previousTreeHeight);
           final selectedIndex = rows.indexWhere((row) => row.id == selected);
           _above = [
             for (var index = 0; index < current; index++)
@@ -139,13 +173,165 @@ final class _WorkbenchState extends State<_Workbench> {
     if (_session.arrivals.isEmpty) _above = const [];
     _previousRows = rows;
     _previousSelected = selected;
+    _previousTreeHeight = _treeHeight;
     _updateTitle();
     setState(() {});
   }
 
-  double _top(int index, int selectedIndex) =>
+  double _top(int index, int selectedIndex, {double? treeHeight}) =>
       index * _rowHeight +
-      (selectedIndex >= 0 && index > selectedIndex ? _futureRowHeight : 0);
+      (selectedIndex >= 0 && index > selectedIndex
+          ? treeHeight ?? _treeHeight
+          : 0);
+
+  void _captureChanged() {
+    if (!mounted) return;
+    final draft = _captures.draft?.destination.key;
+    if (draft != _shownDraft) {
+      _shownDraft = draft;
+      _captureForm = GlobalKey<ArtworkCaptureFormState>();
+    }
+    _previousTreeHeight = _treeHeight;
+    _scheduleRegions();
+    setState(() {});
+  }
+
+  Future<void> _pick([CaptureDestination? target]) async {
+    final destination =
+        target ?? _captures.draft?.destination ?? _captures.destination;
+    if (destination == null ||
+        _captures.running ||
+        !_session.available ||
+        _pickOpen) {
+      return;
+    }
+    _pickOpen = true;
+    try {
+      final filter = _captures.draft?.destination.key == destination.key
+          ? _captures.draft!.kind.filter
+          : CaptureFilter.detect;
+      final files = await _io.pick(filter);
+      if (!mounted || files == null) return;
+      await _openFiles(destination, files);
+    } on PlatformException {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('AssetWeave could not open the file picker.'),
+        ),
+      );
+    } finally {
+      _pickOpen = false;
+    }
+  }
+
+  Future<void> _openFiles(
+    CaptureDestination target,
+    CaptureFiles selection,
+  ) async {
+    if (!_session.available || _captures.running || _captures.closing) return;
+    final files = await selection.inspect();
+    if (!mounted ||
+        !_session.available ||
+        _captures.running ||
+        _captures.closing ||
+        _session.selected?.id != target.asset.projectId) {
+      return;
+    }
+    if (_formVisible) setState(() => _formVisible = false);
+    _captures.addFiles(target, files);
+    _afterFrame(() => _captureForm.currentState?.focusFiles());
+  }
+
+  void _backToAsset() {
+    _captures.showAsset();
+    _afterFrame(_captureButton.requestFocus);
+  }
+
+  void _cancelCapture() {
+    _captures.cancelDraft();
+    _afterFrame(_captureButton.requestFocus);
+  }
+
+  Future<void> _drop(String region, CaptureFiles files) async {
+    if (region == 'content') {
+      if (_captures.draft?.destination ?? _captures.destination
+          case final target?) {
+        await _openFiles(target, files);
+      }
+      return;
+    }
+    for (final asset in _captures.assets) {
+      final target = CaptureDestination(asset);
+      if (target.region == region) {
+        await _openFiles(target, files);
+        return;
+      }
+    }
+    if (_captures.destination?.asset case final asset?) {
+      for (final slot in _captures.slots) {
+        final target = CaptureDestination(asset, slot);
+        if (target.region == region) {
+          await _openFiles(target, files);
+          return;
+        }
+      }
+    }
+  }
+
+  Widget _dropBox(String region, Widget child, {CaptureDropRefusal? refusal}) {
+    if (!_session.available || _formVisible) return child;
+    final key = _regions[region]?.$1 ?? GlobalKey();
+    _regions[region] = (key, refusal);
+    return KeyedSubtree(key: key, child: child);
+  }
+
+  void _scheduleRegions() {
+    if (_publishingRegions || !mounted) return;
+    _publishingRegions = true;
+    _afterFrame(() {
+      _publishingRegions = false;
+      _regions.removeWhere((_, region) => region.$1.currentContext == null);
+      final zones = <CaptureDropRegion>[];
+      if (_session.available && !_formVisible) {
+        for (final MapEntry(key: id, value: (key, refusal))
+            in _regions.entries) {
+          final object = key.currentContext?.findRenderObject();
+          if (object is! RenderBox || !object.hasSize) continue;
+          var bounds = object.localToGlobal(Offset.zero) & object.size;
+          if (RenderAbstractViewport.maybeOf(object)
+              case final RenderBox viewport) {
+            bounds = bounds.intersect(
+              viewport.localToGlobal(Offset.zero) & viewport.size,
+            );
+          }
+          if (id == 'content' && _clipInspector) {
+            bounds = Rect.fromLTRB(
+              bounds.left,
+              bounds.top,
+              bounds.right - 320,
+              bounds.bottom,
+            );
+          }
+          if (!bounds.isEmpty) {
+            zones.add(CaptureDropRegion(id, bounds, refusal: refusal));
+          }
+        }
+      }
+      unawaited(_setDropRegions(zones));
+    });
+  }
+
+  Future<void> _setDropRegions(List<CaptureDropRegion> zones) async {
+    try {
+      await _io.setRegions(
+        zones,
+        blocked: _captures.running || _captures.closing,
+      );
+    } on MissingPluginException {
+      // The widget test runner has no Windows shell.
+    }
+  }
 
   void _jump(double pixels) {
     if (!_scroll.hasClients) return;
@@ -178,7 +364,12 @@ final class _WorkbenchState extends State<_Workbench> {
   }
 
   void _showForm() {
-    if (_session.state == CatalogState.opening || !_session.available) return;
+    if (_session.state == CatalogState.opening ||
+        !_session.available ||
+        _captures.running ||
+        _captures.closing) {
+      return;
+    }
     setState(() => _formVisible = true);
     _updateTitle();
     _afterFrame(() => _form.currentState?.focusName());
@@ -191,8 +382,9 @@ final class _WorkbenchState extends State<_Workbench> {
   }
 
   void _select(ProjectRecord row, {bool scroll = false}) {
-    if (_form.currentState?.saving ?? false) return;
+    if ((_form.currentState?.saving ?? false) || _captures.running) return;
     setState(() => _formVisible = false);
+    _captures.showProject();
     _session.select(row);
     _updateTitle();
     _list.requestFocus();
@@ -259,6 +451,9 @@ final class _WorkbenchState extends State<_Workbench> {
 
   @override
   void dispose() {
+    _captures.removeListener(_captureChanged);
+    _io.dispose();
+    _captureButton.dispose();
     _session.removeListener(_changed);
     _new.dispose();
     _inspector.dispose();
@@ -283,6 +478,8 @@ final class _WorkbenchState extends State<_Workbench> {
         _ => (240.0, 320.0, true),
       };
       final inspectorVisible = compact ? _compactInspector : _dockedInspector;
+      _clipInspector = compact && inspectorVisible;
+      _scheduleRegions();
       final palette = AwPalette.of(context);
       final backdrop =
           _session.backdrop ??
@@ -312,13 +509,21 @@ final class _WorkbenchState extends State<_Workbench> {
                           ]
                         : null,
                   ),
-                  child: InspectorPane(
-                    project: details,
-                    backdrop: backdrop,
-                    close: compact ? () => _toggleInspector(true) : null,
-                    chooseBackdrop: (value) =>
-                        unawaited(_session.chooseBackdrop(value)),
-                  ),
+                  child: !_formVisible && _captures.draft != null
+                      ? CaptureInspector(
+                          draft: _captures.draft!,
+                          slots: _captures.slots,
+                          onClose: compact
+                              ? () => _toggleInspector(true)
+                              : null,
+                        )
+                      : InspectorPane(
+                          project: details,
+                          backdrop: backdrop,
+                          close: compact ? () => _toggleInspector(true) : null,
+                          chooseBackdrop: (value) =>
+                              unawaited(_session.chooseBackdrop(value)),
+                        ),
                 ),
               ),
             )
@@ -329,6 +534,10 @@ final class _WorkbenchState extends State<_Workbench> {
               _showForm,
           const SingleActivator(LogicalKeyboardKey.keyI, control: true): () =>
               _toggleInspector(compact),
+          if (!_formVisible &&
+              (_captures.destination != null || _captures.assets.isNotEmpty))
+            const SingleActivator(LogicalKeyboardKey.keyO, control: true): () =>
+                unawaited(_pick(_focusedTarget)),
           const SingleActivator(LogicalKeyboardKey.f6): () =>
               _cyclePanes(1, inspectorVisible),
           const SingleActivator(LogicalKeyboardKey.f6, shift: true): () =>
@@ -339,14 +548,25 @@ final class _WorkbenchState extends State<_Workbench> {
               control: true,
             ): () =>
                 unawaited(_form.currentState!.submit()),
-          if (_formVisible || (compact && inspectorVisible))
+          if (!_formVisible && _captures.draft != null)
+            const SingleActivator(
+              LogicalKeyboardKey.enter,
+              control: true,
+            ): () =>
+                unawaited(_captureForm.currentState!.submit()),
+          if (_formVisible ||
+              _captures.draft != null ||
+              (compact && inspectorVisible))
             const SingleActivator(LogicalKeyboardKey.escape): () {
               if (compact &&
                   inspectorVisible &&
-                  (!_formVisible || _inspectorScope.hasFocus)) {
+                  (_inspectorScope.hasFocus ||
+                      (!_formVisible && _captures.draft == null))) {
                 _toggleInspector(true);
-              } else {
+              } else if (_formVisible) {
                 _form.currentState?.cancel();
+              } else {
+                _captureForm.currentState?.escape();
               }
             },
         },
@@ -361,6 +581,20 @@ final class _WorkbenchState extends State<_Workbench> {
                     _toolbar(context, inspectorVisible, compact),
                     if (_session.settingsError case final error?)
                       AwAlert('Library settings', error),
+                    if (!_checkDismissed &&
+                        (_session.libraryCheck == LibraryCheck.findings ||
+                            _session.libraryCheck == LibraryCheck.failed))
+                      StartupLibraryNotice(
+                        state: _session.libraryCheck,
+                        counts: _session.recoveryCounts,
+                        expanded: _checkExpanded,
+                        onDetails: () =>
+                            setState(() => _checkExpanded = !_checkExpanded),
+                        onDismiss: () => setState(() {
+                          _checkDismissed = true;
+                          _checkExpanded = false;
+                        }),
+                      ),
                     Expanded(
                       child: Stack(
                         children: [
@@ -382,12 +616,11 @@ final class _WorkbenchState extends State<_Workbench> {
                                       children: [
                                         ExcludeFocus(
                                           excluding: _formVisible,
-                                          child: details == null
-                                              ? _emptyContent(context)
-                                              : ProjectDetail(
-                                                  project: details,
-                                                  backdrop: backdrop,
-                                                ),
+                                          child: _captureContent(
+                                            context,
+                                            details,
+                                            backdrop,
+                                          ),
                                         ),
                                         ExcludeFocus(
                                           excluding: !_formVisible,
@@ -457,7 +690,13 @@ final class _WorkbenchState extends State<_Workbench> {
 
   Widget _toolbar(BuildContext context, bool inspectorVisible, bool compact) {
     final palette = AwPalette.of(context);
-    final crumb = _formVisible ? 'New project' : _session.selected?.name;
+    final crumb = _formVisible
+        ? 'New project'
+        : [
+            ?_session.selected?.name,
+            ?_captures.destination?.asset.name,
+            if (_captures.draft != null) 'Capture artwork',
+          ].join(' › ');
     return Container(
       height: 44,
       padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -469,14 +708,14 @@ final class _WorkbenchState extends State<_Workbench> {
         children: [
           const SizedBox(width: 8),
           Text('Projects', style: TextStyle(color: palette[AwColor.muted])),
-          if (crumb != null) ...[
+          if (crumb.isNotEmpty) ...[
             const SizedBox(width: 4),
             Icon(Icons.chevron_right, size: 16, color: palette[AwColor.muted]),
             const SizedBox(width: 4),
           ],
           Expanded(
             child: Text(
-              crumb ?? '',
+              crumb,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontWeight: FontWeight.w600),
@@ -696,65 +935,26 @@ final class _WorkbenchState extends State<_Workbench> {
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
-                                    _ProjectRow(
-                                      record: row,
-                                      meta: meta,
-                                      selected: selected,
-                                      focused: focused,
-                                      isNew: isNew,
-                                      tinted: _session.tinted.contains(row.id),
-                                      arrivalVersion: _arrivalVersion,
-                                      onTap: () => _select(row),
-                                    ),
-                                    if (selected)
-                                      SizedBox(
-                                        height: _futureRowHeight,
-                                        child: Padding(
-                                          padding: const EdgeInsets.only(
-                                            left: 12,
-                                            top: 2,
-                                            bottom: 6,
-                                          ),
-                                          child: DashedFrame(
-                                            radius: 4,
-                                            child: Padding(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 12,
-                                                  ),
-                                              child: Row(
-                                                children: [
-                                                  Icon(
-                                                    Icons.photo_outlined,
-                                                    size: 14,
-                                                    color:
-                                                        palette[AwColor.subtle],
-                                                  ),
-                                                  const SizedBox(width: 8),
-                                                  Flexible(
-                                                    child: Text(
-                                                      'Assets and slots',
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: Theme.of(context)
-                                                          .textTheme
-                                                          .bodySmall!
-                                                          .copyWith(
-                                                            color:
-                                                                palette[AwColor
-                                                                    .subtle],
-                                                          ),
-                                                    ),
-                                                  ),
-                                                  const SizedBox(width: 8),
-                                                  const MilestoneTag('M3'),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
+                                    _dropBox(
+                                      'project:${row.id}',
+                                      _ProjectRow(
+                                        record: row,
+                                        meta: meta,
+                                        selected: selected,
+                                        focused: focused,
+                                        isNew: isNew,
+                                        tinted: _session.tinted.contains(
+                                          row.id,
                                         ),
+                                        arrivalVersion: _arrivalVersion,
+                                        onTap: () => _select(row),
+                                        dropRefusal: _hoverFor(
+                                          'project:${row.id}',
+                                        )?.refusal,
                                       ),
+                                      refusal: CaptureDropRefusal.noDestination,
+                                    ),
+                                    if (selected) ..._assetTree(context),
                                   ],
                                 );
                               },
@@ -916,6 +1116,39 @@ final class _WorkbenchState extends State<_Workbench> {
             ),
           ),
           const SizedBox(width: 16),
+          if (_session.libraryCheck == LibraryCheck.checking)
+            const Padding(
+              padding: EdgeInsets.only(right: 12),
+              child: Text('Checking library…', style: awCaption),
+            ),
+          if (_session.libraryCheck == LibraryCheck.findings ||
+              _session.libraryCheck == LibraryCheck.failed)
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: AwButton(
+                quiet: true,
+                size: 24,
+                label: _session.recoveryCounts == null
+                    ? 'Library check could not finish. Show details.'
+                    : 'Library check found ${_session.recoveryCounts!.total} items. Show details.',
+                onPressed: () => setState(() {
+                  _checkDismissed = false;
+                  _checkExpanded = true;
+                }),
+                child: Text(
+                  _session.recoveryCounts == null
+                      ? 'Library check'
+                      : 'Library check: ${_session.recoveryCounts!.total} found',
+                  style: awCaption,
+                ),
+              ),
+            ),
+          if (_captures.announcement case final announcement?)
+            Semantics(
+              liveRegion: true,
+              label: announcement,
+              child: const SizedBox(width: 1, height: 1),
+            ),
           Semantics(
             liveRegion: true,
             child: Row(
@@ -939,6 +1172,191 @@ final class _WorkbenchState extends State<_Workbench> {
       ),
     );
   }
+
+  List<Widget> _assetTree(BuildContext context) => [
+    if (_captures.assets.isEmpty)
+      const SizedBox(
+        height: _treeRowHeight,
+        child: Padding(
+          padding: EdgeInsets.only(left: 20),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text('No assets yet.', style: awCaption),
+          ),
+        ),
+      ),
+    for (final asset in _captures.assets) ...[
+      _treeRow(CaptureDestination(asset)),
+      if (_captures.destination?.asset.id == asset.id) ...[
+        for (final slot in _captures.slots)
+          _treeRow(CaptureDestination(asset, slot)),
+        if (_captures.hasMoreSlots)
+          SizedBox(
+            height: _treeRowHeight,
+            child: AwButton(
+              quiet: true,
+              onPressed: () => unawaited(_captures.loadMoreSlots()),
+              child: const Text('Load more slots'),
+            ),
+          ),
+      ],
+    ],
+    if (_captures.hasMoreAssets)
+      SizedBox(
+        height: _treeRowHeight,
+        child: AwButton(
+          quiet: true,
+          onPressed: () => unawaited(_captures.loadMoreAssets()),
+          child: const Text('Load more assets'),
+        ),
+      ),
+  ];
+
+  Widget _treeRow(CaptureDestination target) => _dropBox(
+    target.region,
+    CaptureTreeRow(
+      key: ValueKey(target.key),
+      target: target,
+      selected: _captures.destination?.key == target.key,
+      arrivals: target.slot == null ? _captures.newOn(target.asset.id) : 0,
+      hover: _hoverFor(target.region),
+      enabled: _session.available && !_captures.running && !_captures.closing,
+      onSelected: () {
+        if (_formVisible) setState(() => _formVisible = false);
+        unawaited(_captures.select(target.asset, target.slot));
+      },
+      onPick: () => unawaited(_pick(target)),
+      onFocused: (value) {
+        if (value) {
+          _focusedTarget = target;
+        } else if (_focusedTarget?.key == target.key) {
+          _focusedTarget = null;
+        }
+      },
+    ),
+  );
+
+  Widget _captureContent(
+    BuildContext context,
+    ProjectRecord? details,
+    StageBackdrop backdrop,
+  ) {
+    final target = _captures.destination;
+    final hover = _hoverFor('content');
+    final content = switch ((target, _captures.draft)) {
+      (_, final draft?) => KeyedSubtree(
+        key: ValueKey(draft.destination.key),
+        child: ArtworkCaptureForm(
+          key: _captureForm,
+          draft: draft,
+          capture: _captures,
+          onPick: () => unawaited(_pick()),
+          onBack: _backToAsset,
+          onCancel: _cancelCapture,
+        ),
+      ),
+      (final destination?, _) => ArtworkPane(
+        key: ValueKey(destination.asset.id),
+        capture: _captures,
+        onPick: () => unawaited(_pick()),
+        pickFocus: _captureButton,
+      ),
+      _ =>
+        details == null
+            ? _emptyContent(context)
+            : ProjectDetail(project: details, backdrop: backdrop),
+    };
+    return _dropBox(
+      'content',
+      Stack(
+        fit: StackFit.expand,
+        children: [
+          content,
+          if (hover != null)
+            Positioned.fill(child: _dropOverlay(context, hover, target)),
+        ],
+      ),
+      refusal: target == null ? CaptureDropRefusal.noDestination : null,
+    );
+  }
+
+  CaptureHover? _hoverFor(String region) {
+    final hover = _hover;
+    if (hover == null || hover.region != region || !_session.available) {
+      return null;
+    }
+    return _captures.running
+        ? (region: region, refusal: CaptureDropRefusal.busy)
+        : hover;
+  }
+
+  Widget _dropOverlay(
+    BuildContext context,
+    CaptureHover hover,
+    CaptureDestination? target,
+  ) {
+    final palette = AwPalette.of(context);
+    final refused = hover.refusal != null;
+    final (title, body) = switch (hover.refusal) {
+      CaptureDropRefusal.busy => (
+        'Wait for this capture to finish',
+        'Then drop the files again.',
+      ),
+      CaptureDropRefusal.noDestination => (
+        'Pick an asset first',
+        'Drop the files on an asset or a slot in the list on the left.',
+      ),
+      null when target != null => (
+        'Drop to capture to ${target.label}',
+        'The files open in the form first. Nothing is saved yet.',
+      ),
+      null => (
+        'Pick an asset first',
+        'Drop the files on an asset or a slot in the list on the left.',
+      ),
+    };
+    final edge = palette[refused ? AwColor.errorEdge : AwColor.selectionEdge];
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: ColoredBox(
+          color: palette[refused ? AwColor.errorFill : AwColor.accentFill]
+              .withValues(alpha: .92),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: DashedFrame(
+              color: edge,
+              strokeWidth: 2,
+              child: Center(
+                child: DefaultTextStyle(
+                  style: TextStyle(
+                    color:
+                        palette[refused ? AwColor.errorInk : AwColor.accentInk],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        refused
+                            ? Icons.block_outlined
+                            : Icons.file_download_outlined,
+                        color: edge,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        title,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      Text(body),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 final class _ProjectRow extends StatelessWidget {
@@ -951,6 +1369,7 @@ final class _ProjectRow extends StatelessWidget {
     required this.tinted,
     required this.arrivalVersion,
     required this.onTap,
+    this.dropRefusal,
   });
   final ProjectRecord record;
   final String meta;
@@ -960,12 +1379,15 @@ final class _ProjectRow extends StatelessWidget {
   final bool tinted;
   final int arrivalVersion;
   final VoidCallback onTap;
+  final CaptureDropRefusal? dropRefusal;
 
   @override
   Widget build(BuildContext context) {
     final palette = AwPalette.of(context);
     final type = Theme.of(context).textTheme;
-    final background = selected
+    final background = dropRefusal != null
+        ? palette[AwColor.errorFill]
+        : selected
         ? palette[AwColor.selectionFill]
         : Colors.transparent;
     final body = InkWell(
@@ -1035,7 +1457,13 @@ final class _ProjectRow extends StatelessWidget {
                       ],
                     ),
                     Text(
-                      meta,
+                      switch (dropRefusal) {
+                        CaptureDropRefusal.busy =>
+                          'Wait for this capture to finish',
+                        CaptureDropRefusal.noDestination =>
+                          'Drop on an asset or a slot',
+                        null => meta,
+                      },
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: awCaption.copyWith(

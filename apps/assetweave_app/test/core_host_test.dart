@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:assetweave_app/src/catalog_session.dart';
 import 'package:assetweave_app/src/core_host.dart';
@@ -82,4 +84,79 @@ void main() {
       await expectLater(host.poll(), throwsA(isA<CoreHostLost>()));
     },
   );
+
+  test(
+    'an exited host releases the operation lease for same-ID retry',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'assetweave-lease-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final ref = LibraryRef(directory.uri.resolve('library').toFilePath());
+      final now = DateTime.utc(2026, 12, 4);
+      final app = await AssetWeave.open(
+        ref,
+        channel: Channel.app,
+        clock: () => now,
+      );
+      addTearDown(app.close);
+      final project = app.createProject(CreateProjectInput(name: 'Harbor'));
+      final asset = app.createAsset(
+        project.id,
+        CreateCatalogInput(name: 'Gate'),
+      );
+      final member = File.fromUri(directory.uri.resolve('gate.png'))
+        ..writeAsBytesSync([5, 0, 3]);
+      final input = CaptureInput(
+        operationId: 'aa5bd1a2-c48c-4121-be50-735566619490',
+        projectId: project.id,
+        assetId: asset.id,
+        kind: 'png',
+        name: 'Gate',
+        sources: [FileSource(member.path)],
+      );
+      final entered = ReceivePort();
+      addTearDown(entered.close);
+      final first = await IsolateCoreHost.open(
+        ref: ref,
+        fixedTime: now,
+        captureReaders: _pauseReads(entered.sendPort),
+      );
+      addTearDown(first.close);
+      final lost = expectLater(
+        first.capture(input),
+        throwsA(isA<CoreHostLost>()),
+      );
+      await entered.first;
+      expect(
+        (await app.captureOperation(input.operationId)).status,
+        CaptureStatus.inProgress,
+      );
+      first.worker.kill(priority: Isolate.immediate);
+      await lost;
+      expect(
+        (await app.captureOperation(input.operationId)).status,
+        CaptureStatus.absent,
+      );
+      final second = await IsolateCoreHost.open(ref: ref, fixedTime: now);
+      addTearDown(second.close);
+      final success = await second.capture(input);
+      expect(success.status, CaptureStatus.committed);
+      expect(app.readArtifactOriginal(success.artifactId!, 0), [5, 0, 3]);
+      expect(
+        app.listArtifacts(asset.id).items.single.operationId,
+        input.operationId,
+      );
+    },
+    skip: !Platform.isWindows,
+  );
 }
+
+CaptureReaderPool _pauseReads(SendPort entered) => CaptureReaderPool(
+  limit: 1,
+  waitForRead: (read) {
+    read.ignore();
+    entered.send(null);
+    return Completer<bool>().future;
+  },
+);

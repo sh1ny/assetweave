@@ -4,10 +4,13 @@ import 'dart:io';
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:flutter/foundation.dart';
 
+import 'capture_workbench.dart';
 import 'core_host.dart';
 import 'preferences.dart';
 
 enum CatalogState { opening, ready, refreshing, busy, unavailable }
+
+enum LibraryCheck { notStarted, checking, clean, findings, failed }
 
 typedef Schedule = VoidCallback Function(Duration, Future<void> Function());
 
@@ -67,6 +70,11 @@ final class CatalogSession extends ChangeNotifier {
   String? libraryPath;
   ThemeChoice theme = ThemeChoice.system;
   StageBackdrop? backdrop;
+  int contentVersion = 0;
+  LibraryCheck libraryCheck = LibraryCheck.notStarted;
+  CaptureWorkbench? _capture;
+  CaptureWorkbench get captureWorkbench => _capture ??= CaptureWorkbench(this);
+  RecoveryCounts? recoveryCounts;
 
   bool get available => _host != null;
   bool get working => _work != null;
@@ -102,6 +110,11 @@ final class CatalogSession extends ChangeNotifier {
         }
         _refreshPending = false;
         state = CatalogState.ready;
+        contentVersion++;
+        if (libraryCheck == LibraryCheck.notStarted) {
+          libraryCheck = LibraryCheck.checking;
+          unawaited(_checkLibrary(host));
+        }
       } on CoreBusy {
         _unavailable('The library is busy; nothing was changed.');
       } on AssetWeaveError catch (error) {
@@ -113,6 +126,33 @@ final class CatalogSession extends ChangeNotifier {
       }
     });
   }
+
+  Future<void> _checkLibrary(CoreHost host) async {
+    try {
+      final counts = await host.reconcileContent();
+      recoveryCounts = counts;
+      libraryCheck = counts.total == 0
+          ? LibraryCheck.clean
+          : LibraryCheck.findings;
+    } on Exception {
+      libraryCheck = LibraryCheck.failed;
+    }
+    _signal();
+  }
+
+  Future<T> withHost<T>(Future<T> Function(CoreHost) call) async {
+    final host = _host;
+    if (host == null || _closed) throw const CoreHostLost();
+    try {
+      return await call(host);
+    } on CoreHostLost {
+      await _loseHost(host);
+      _signal();
+      rethrow;
+    }
+  }
+
+  void stopCapture() => _host?.stopCapture();
 
   Future<void> _run(
     Future<void> Function() operation, {
@@ -161,12 +201,15 @@ final class CatalogSession extends ChangeNotifier {
       () async {
         try {
           final changed = await host.poll();
-          if (changed != null || _refreshPending) {
+          if (changed != null ||
+              _refreshPending ||
+              _capture?.loadError != null) {
             changedView = true;
             _refreshPending = true;
             state = CatalogState.refreshing;
             _signal();
             await _refresh(host);
+            contentVersion++;
             _refreshPending = false;
             lastChange = clock();
           }
@@ -348,6 +391,7 @@ final class CatalogSession extends ChangeNotifier {
   }
 
   Future<void> _loseHost(CoreHost host) async {
+    if (!identical(_host, host)) return;
     _host = null;
     _preferences = null;
     _unavailable('AssetWeave could not read the library.');
@@ -400,12 +444,14 @@ final class CatalogSession extends ChangeNotifier {
   Future<void> close() => _closing ??= _close();
 
   Future<void> _close() async {
+    await _capture?.close();
     _closed = true;
     _cancelPoll?.call();
     _cancelArrival?.call();
     await _work?.future;
     await _writing;
     await _host?.close();
+    _capture?.dispose();
   }
 
   @override

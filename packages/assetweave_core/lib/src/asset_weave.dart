@@ -7,6 +7,7 @@ import 'capture/capture_input.dart';
 import 'capture/capture_lineage.dart';
 import 'capture/capture_service.dart';
 import 'capture/provenance_catalog.dart';
+import 'capture/windows_capture_reader.dart';
 import 'catalog_records.dart';
 import 'content/content_recovery.dart';
 import 'library.dart';
@@ -30,6 +31,8 @@ final class AssetWeave {
     LibraryRef ref, {
     required Channel channel,
     Clock clock = DateTime.now,
+    CaptureReaderPool? captureReaders,
+    OpenCaptureLease openLease = openCaptureLease,
   }) async {
     final library = await Library.open(
       ref.path,
@@ -45,7 +48,12 @@ final class AssetWeave {
       ProjectCatalog(library, mutation),
       AssetSlotCatalog(library, mutation),
       CandidateCatalog(library, mutation),
-      CaptureService(library, mutation),
+      CaptureService(
+        library,
+        mutation,
+        readerPool: captureReaders,
+        openLease: openLease,
+      ),
     );
   }
 
@@ -146,8 +154,10 @@ final class AssetWeave {
     PageInput input = PageInput.defaults,
   ]) => _candidates.history(candidateId, input);
 
-  Future<CaptureReceipt> captureFiles(CaptureInput input) =>
-      _capture.capture(input);
+  Future<CaptureReceipt> captureFiles(
+    CaptureInput input, {
+    CaptureControl? control,
+  }) => _capture.capture(input, control: control);
 
   Future<CaptureReceipt> captureOperation(String operationId) =>
       _capture.status(operationId);
@@ -163,6 +173,12 @@ final class AssetWeave {
     bool includeHidden = false,
     PageInput input = PageInput.defaults,
   }) => _capture.artifacts.list(assetId, includeHidden, input);
+
+  Set<String> agentArtifactsCreatedAfter(int watermark, List<String> ids) =>
+      _capture.artifacts.agentCreatedAfter(watermark, ids);
+
+  List<String> producerSuggestions(String assetId) =>
+      _capture.artifacts.producerSuggestions(assetId);
 
   ArtifactSnapshot setArtifactHidden(
     String artifactId, {

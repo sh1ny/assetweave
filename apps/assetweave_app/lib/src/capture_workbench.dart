@@ -1,0 +1,765 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:assetweave_core/assetweave_core.dart';
+import 'package:flutter/foundation.dart';
+
+import 'capture_draft.dart';
+import 'capture_io.dart';
+import 'catalog_session.dart';
+import 'core_host.dart';
+
+export 'capture_draft.dart';
+
+const _pageSize = 50;
+
+/// The asset view and its drafts are session state, not catalog mutations.
+final class CaptureWorkbench extends ChangeNotifier {
+  CaptureWorkbench(this.catalog) {
+    catalog.addListener(_catalogChanged);
+    _catalogChanged();
+  }
+
+  final CatalogSession catalog;
+  final _drafts = <(String, String?), CaptureDraft>{};
+  final _unseen = <String, Set<String>>{};
+  final newArtwork = <String>{};
+  final tintedArtwork = <String>{};
+  final _unannounced = <ArtifactSummary>[];
+  String? _announceAsset;
+  int _catalogVersion = -1;
+  String? _projectId;
+  int _viewRevision = 0;
+  int? _artworkWatermark;
+  String? _assetsCursor;
+  String? _slotCursor;
+  String? _artworkCursor;
+  int _assetsDepth = 1;
+  int _slotDepth = 1;
+  int _artworkDepth = 1;
+  Future<void>? _refreshing;
+  bool _refreshAgain = false;
+  VoidCallback? _fade;
+  VoidCallback? _announce;
+  VoidCallback? _reveal;
+  VoidCallback? _wait;
+  Future<void>? _attempt;
+  bool _paused = false;
+  bool _disposed = false;
+
+  List<AssetRecord> assets = const [];
+  List<SlotRecord> slots = const [];
+  List<ArtifactSummary> artworks = const [];
+  List<String> producers = const [];
+  CaptureDestination? destination;
+  CaptureDraft? draft;
+  String? loadError;
+  String? announcement;
+  int announcementVersion = 0;
+  String? locallySaved;
+  bool running = false;
+  bool closing = false;
+  bool showProgress = false;
+  bool waiting = false;
+  double fraction = 0;
+  CaptureProgress? progress;
+  int batchPosition = 1;
+  int batchCount = 1;
+  int _attemptBytes = 0;
+  DateTime? _lastProgressNotification;
+
+  bool get canStop =>
+      running &&
+      (progress?.phase.index ?? 0) < CapturePhase.copying.index &&
+      !_paused;
+  bool get hasMoreAssets => _assetsCursor != null;
+  bool get hasMoreSlots => _slotCursor != null;
+  bool get hasMoreArtwork => _artworkCursor != null;
+  int newOn(String assetId) => _unseen[assetId]?.length ?? 0;
+
+  void _signal() {
+    if (!_disposed) notifyListeners();
+  }
+
+  void _catalogChanged() {
+    final projectId = catalog.selected?.id;
+    if (_projectId != projectId) {
+      _projectId = projectId;
+      _viewRevision++;
+      destination = null;
+      draft = null;
+      assets = const [];
+      slots = const [];
+      _assetsCursor = _slotCursor = null;
+      _assetsDepth = _slotDepth = 1;
+      _resetArtworks();
+      _signal();
+      _catalogVersion = catalog.contentVersion;
+      unawaited(refresh());
+    } else if (_catalogVersion != catalog.contentVersion) {
+      _catalogVersion = catalog.contentVersion;
+      unawaited(refresh());
+    }
+  }
+
+  void _resetArtworks() {
+    artworks = const [];
+    newArtwork.clear();
+    tintedArtwork.clear();
+    _artworkCursor = null;
+    _artworkDepth = 1;
+    _artworkWatermark = null;
+  }
+
+  Future<void> refresh() {
+    if (_refreshing case final current?) {
+      _refreshAgain = true;
+      return current;
+    }
+    return _refreshing = _refresh().whenComplete(() => _refreshing = null);
+  }
+
+  Future<void> _refresh() async {
+    do {
+      _refreshAgain = false;
+      final projectId = _projectId;
+      if (projectId == null || !catalog.available || closing || _disposed) {
+        return;
+      }
+      final revision = _viewRevision;
+      try {
+        final (assetPage, assetData) = await catalog.withHost((host) async {
+          final assetPage = await _window(
+            _assetsDepth,
+            (input) => host.assets(projectId, input),
+          );
+          final asset = destination?.asset;
+          if (asset == null || revision != _viewRevision) {
+            return (assetPage, null);
+          }
+          final slotPage = await _window(
+            _slotDepth,
+            (input) => host.slots(asset.id, input),
+          );
+          final artworkPage = await _window(
+            _artworkDepth,
+            (input) => host.artworks(asset.id, input),
+          );
+          final baseline = _artworkWatermark;
+          final arrivals = <ArtifactSummary>[];
+          if (baseline != null) {
+            final before = {for (final item in artworks) item.id};
+            final fresh = artworkPage.items.where(
+              (item) =>
+                  item.actor == Channel.agent && !before.contains(item.id),
+            );
+            final chunk = <ArtifactSummary>[];
+            Future<void> collect() async {
+              if (chunk.isEmpty) return;
+              final ids = await host.agentArtworksCreatedAfter(baseline, [
+                for (final item in chunk) item.id,
+              ]);
+              for (final item in chunk) {
+                if (ids.contains(item.id)) arrivals.add(item);
+              }
+              chunk.clear();
+            }
+
+            for (final item in fresh) {
+              chunk.add(item);
+              if (chunk.length == _pageSize) await collect();
+            }
+            await collect();
+          }
+          return (
+            assetPage,
+            (slots: slotPage, artworks: artworkPage, arrivals: arrivals),
+          );
+        });
+        if (revision != _viewRevision || _disposed) continue;
+        assets = assetPage.items;
+        _assetsCursor = assetPage.cursor;
+        if (assetData != null) {
+          slots = assetData.slots.items;
+          _slotCursor = assetData.slots.cursor;
+          artworks = assetData.artworks.items;
+          _artworkCursor = assetData.artworks.cursor;
+          _artworkWatermark = assetData.artworks.watermark;
+          _showArrivals(assetData.arrivals);
+        }
+        loadError = null;
+      } on CoreHostLost {
+        loadError = 'The library is unavailable.';
+      } on CoreBusy {
+        loadError = 'The library is busy; nothing was changed.';
+      } on AssetWeaveError {
+        loadError = 'AssetWeave could not refresh the artwork.';
+      }
+      _signal();
+    } while (_refreshAgain);
+  }
+
+  static Future<({List<T> items, String? cursor, int watermark})> _window<
+    T extends JsonRecord
+  >(int depth, Future<QueryPage<T>> Function(PageInput) fetch) async {
+    final first = await fetch(PageInput(limit: _pageSize));
+    var cursor = first.nextCursor;
+    if (depth == 1 || cursor == null) {
+      return (items: first.items, cursor: cursor, watermark: first.watermark);
+    }
+    final items = <T>[...first.items];
+    for (var page = 1; page < depth && cursor != null; page++) {
+      final next = await fetch(PageInput(limit: _pageSize, cursor: cursor));
+      items.addAll(next.items);
+      cursor = next.nextCursor;
+    }
+    return (items: items, cursor: cursor, watermark: first.watermark);
+  }
+
+  void _showArrivals(List<ArtifactSummary> added) {
+    if (added.isEmpty) return;
+    final asset = destination!.asset;
+    for (final item in added) {
+      newArtwork.add(item.id);
+      tintedArtwork.add(item.id);
+      if (draft != null) (_unseen[asset.id] ??= {}).add(item.id);
+    }
+    _fade?.call();
+    _fade = catalog.schedule(CatalogSession.arrivalDuration, () async {
+      tintedArtwork.clear();
+      _signal();
+    });
+    if (_announceAsset != asset.id) {
+      _announce?.call();
+      _announce = null;
+      _unannounced.clear();
+      _announceAsset = asset.id;
+    }
+    _unannounced.addAll(added);
+    _announce ??= catalog.schedule(const Duration(seconds: 2), () async {
+      announcement = _unannounced.length == 1
+          ? 'An agent captured ${_unannounced.single.name} to ${asset.name}.'
+          : 'An agent captured ${_unannounced.length} artworks to ${asset.name}.';
+      _unannounced.clear();
+      _announce = null;
+      announcementVersion++;
+      _signal();
+    });
+  }
+
+  Future<void> loadMoreAssets() async {
+    final cursor = _assetsCursor;
+    final projectId = _projectId;
+    if (cursor == null || projectId == null) return;
+    final page = await _pageOrError(
+      (host) =>
+          host.assets(projectId, PageInput(limit: _pageSize, cursor: cursor)),
+    );
+    if (page == null || _projectId != projectId || _assetsCursor != cursor) {
+      return;
+    }
+    final ids = {for (final row in assets) row.id};
+    assets = [
+      ...assets,
+      for (final row in page.items)
+        if (ids.add(row.id)) row,
+    ];
+    _assetsCursor = page.nextCursor;
+    _assetsDepth++;
+    _signal();
+  }
+
+  Future<void> loadMoreSlots() async {
+    final cursor = _slotCursor;
+    final asset = destination?.asset;
+    if (cursor == null || asset == null) return;
+    final page = await _pageOrError(
+      (host) =>
+          host.slots(asset.id, PageInput(limit: _pageSize, cursor: cursor)),
+    );
+    if (page == null ||
+        destination?.asset.id != asset.id ||
+        _slotCursor != cursor) {
+      return;
+    }
+    final ids = {for (final row in slots) row.id};
+    slots = [
+      ...slots,
+      for (final row in page.items)
+        if (ids.add(row.id)) row,
+    ];
+    _slotCursor = page.nextCursor;
+    _slotDepth++;
+    _signal();
+  }
+
+  Future<void> loadMoreArtwork() async {
+    final cursor = _artworkCursor;
+    final asset = destination?.asset;
+    if (cursor == null || asset == null) return;
+    final page = await _pageOrError(
+      (host) =>
+          host.artworks(asset.id, PageInput(limit: _pageSize, cursor: cursor)),
+    );
+    if (page == null ||
+        destination?.asset.id != asset.id ||
+        _artworkCursor != cursor) {
+      return;
+    }
+    final ids = {for (final row in artworks) row.id};
+    artworks = [
+      ...artworks,
+      for (final row in page.items)
+        if (ids.add(row.id)) row,
+    ];
+    _artworkCursor = page.nextCursor;
+    _artworkDepth++;
+    _signal();
+  }
+
+  Future<T?> _pageOrError<T>(Future<T> Function(CoreHost) request) async {
+    try {
+      return await catalog.withHost(request);
+    } on Exception {
+      loadError = 'AssetWeave could not refresh the artwork.';
+      _signal();
+      return null;
+    }
+  }
+
+  Future<void> select(AssetRecord asset, [SlotRecord? slot]) {
+    if (running || closing) return Future<void>.value();
+    final target = CaptureDestination(asset, slot);
+    _select(target);
+    _signal();
+    if (draft != null) unawaited(_loadProducers(asset.id));
+    return refresh();
+  }
+
+  void _select(CaptureDestination target) {
+    if (destination?.asset.id != target.asset.id) {
+      _viewRevision++;
+      slots = const [];
+      _slotCursor = null;
+      _slotDepth = 1;
+      _resetArtworks();
+      producers = const [];
+    }
+    destination = target;
+    draft = _drafts[target.key];
+    if (draft == null) _unseen.remove(target.asset.id);
+  }
+
+  void addFiles(CaptureDestination target, CaptureFiles selection) {
+    if (running || closing || !catalog.available) return;
+    _select(target);
+    final current = draft = _drafts.putIfAbsent(
+      target.key,
+      () => CaptureDraft(target),
+    );
+    current.append(selection);
+    _signal();
+    unawaited(refresh());
+    unawaited(_loadProducers(target.asset.id));
+  }
+
+  void showAsset() {
+    if (running) return;
+    if (destination case final target?) _unseen.remove(target.asset.id);
+    draft = null;
+    _signal();
+  }
+
+  void cancelDraft() {
+    if (running || closing) return;
+    if (draft?.destination.key case final key?) _drafts.remove(key);
+    showAsset();
+  }
+
+  void showProject() {
+    if (running) return;
+    _viewRevision++;
+    destination = null;
+    draft = null;
+    slots = const [];
+    _slotCursor = null;
+    _slotDepth = 1;
+    _resetArtworks();
+    _signal();
+  }
+
+  void details(CaptureField field, String value) =>
+      _edit((draft) => draft.setField(field, value));
+  void setSlot(String? value) => _edit((draft) => draft.slotId = value);
+  void setKind(ArtworkKind choice) => _edit((draft) {
+    draft.kind = choice;
+    if (choice == ArtworkKind.sequence) draft.separate = false;
+  });
+  void rename(int ordinal, String value) =>
+      _edit((draft) => draft.members[ordinal].label = value);
+  void remove(int ordinal) => _edit((draft) => draft.members.removeAt(ordinal));
+  void move(int ordinal, int delta) => _edit((draft) {
+    final moved = draft.members.removeAt(ordinal);
+    draft.members.insert(ordinal + delta, moved);
+  });
+
+  void toggleInput({
+    required ArtifactSummary artifact,
+    required AssetRecord asset,
+    required ProjectRecord project,
+  }) => _edit((draft) {
+    final index = draft.inputs.indexWhere(
+      (item) => item.artifact.id == artifact.id,
+    );
+    if (index < 0) {
+      draft.inputs.add(MadeFrom(artifact, asset, project));
+    } else {
+      draft.inputs.removeAt(index);
+    }
+  });
+
+  void setRole(String artifactId, String role) => _edit((draft) {
+    draft.inputs.firstWhere((item) => item.artifact.id == artifactId).role =
+        role;
+  });
+
+  void clearRetained() => _edit((draft) => draft.clearRetained());
+
+  void _edit(void Function(CaptureDraft) change) {
+    final current = draft;
+    if (current == null || running || closing) return;
+    final recheck = current.issues.isNotEmpty;
+    current.edited();
+    change(current);
+    if (recheck) current.validate(_draftValidationId, batch: current.separate);
+    _signal();
+  }
+
+  Future<void> _loadProducers(String assetId) async {
+    final results = await _pageOrError(
+      (host) => host.producerSuggestions(assetId),
+    );
+    if (results == null || destination?.asset.id != assetId) return;
+    producers = results;
+    _signal();
+  }
+
+  Future<ProjectWindow> inputProjects(String? cursor) => catalog.withHost(
+    (host) => cursor == null ? host.window(1, null) : host.page(cursor),
+  );
+
+  Future<QueryPage<AssetRecord>> inputAssets(
+    String projectId,
+    String? cursor,
+  ) => catalog.withHost(
+    (host) =>
+        host.assets(projectId, PageInput(limit: _pageSize, cursor: cursor)),
+  );
+
+  Future<QueryPage<ArtifactSummary>> inputArtworks(
+    String assetId, {
+    required bool hidden,
+    String? cursor,
+  }) => catalog.withHost(
+    (host) => host.artworks(
+      assetId,
+      PageInput(cursor: cursor),
+      includeHidden: hidden,
+    ),
+  );
+
+  Future<void> submit({bool separate = false, bool asNew = false}) {
+    final current = draft;
+    if (current == null || running || closing) return Future<void>.value();
+    final batch = separate || current.separate;
+    if (!current.validate(_draftValidationId, batch: batch)) {
+      current.notice = const CaptureNotice(
+        'Check the capture details',
+        'Nothing was added to the library.',
+      );
+      _signal();
+      return Future<void>.value();
+    }
+    if (asNew) current.retryId = null;
+    current.separate = batch;
+    current.notice = null;
+    running = true;
+    _paused = false;
+    showProgress = waiting = false;
+    progress = null;
+    fraction = 0;
+    batchPosition = batch ? current.savedInBatch + 1 : 1;
+    _lastProgressNotification = null;
+    batchCount = batch ? current.members.length + current.savedInBatch : 1;
+    _reveal = catalog.schedule(const Duration(milliseconds: 400), () async {
+      showProgress = true;
+      _signal();
+    });
+    _signal();
+    return _attempt = _submit(current).whenComplete(() => _attempt = null);
+  }
+
+  Future<void> _submit(CaptureDraft current) async {
+    try {
+      do {
+        _attemptBytes = current.separate
+            ? current.members.first.file.byteCount ?? 0
+            : current.totalBytes;
+        final command = current.command(
+          current.retryId ??= CaptureInput.newOperationId(),
+          single: current.separate ? current.members.first : null,
+        );
+        final result = await catalog.withHost(
+          (host) => host.capture(command, onProgress: _onProgress),
+        );
+        if (result.status == CaptureStatus.inProgress) {
+          current.notice = CaptureNotice(
+            'This capture is already running.',
+            'The artwork appears on ${current.destination.asset.name} when it finishes; you don’t need to capture it again.',
+            kind: CaptureNoticeKind.neutral,
+            actions: const [CaptureAction.back],
+          );
+          break;
+        }
+        if (result.status != CaptureStatus.committed) {
+          _unavailable(current);
+          break;
+        }
+        final saved = result.artifact!;
+        locallySaved = saved.id;
+        if (current.separate) {
+          current.members.removeAt(0);
+          current.savedInBatch++;
+          current.retryId = null;
+          if (current.members.isNotEmpty) {
+            if (_paused || closing) break;
+            batchPosition++;
+            progress = null;
+            continue;
+          }
+        }
+        final title = current.separate
+            ? 'Captured ${current.savedInBatch} artworks to ${_placement(current)}.'
+            : 'Captured ${saved.name} to ${_placement(current)}.';
+        current.clearedAfterSave();
+        current.notice = CaptureNotice(
+          title,
+          'Kept the slot, kind, model, producer and made-from artwork for the next capture.',
+          kind: CaptureNoticeKind.success,
+          actions: const [CaptureAction.clear, CaptureAction.back],
+        );
+        break;
+      } while (!closing);
+    } on CaptureStopped {
+      current.notice = const CaptureNotice(
+        'Stopped',
+        'Nothing was added by this attempt. Your files and details are still here.',
+        kind: CaptureNoticeKind.neutral,
+        actions: [CaptureAction.retry],
+      );
+    } on CoreHostLost {
+      current.notice = const CaptureNotice(
+        'The capture outcome is unknown.',
+        'AssetWeave lost its connection to the library. Reconnect and try again without changing the files or details to avoid saving a duplicate.',
+        kind: CaptureNoticeKind.warning,
+        actions: [CaptureAction.retry],
+      );
+    } on CoreBusy {
+      _busy(current);
+    } on AssetWeaveError catch (error) {
+      _failed(current, error);
+    } finally {
+      _reveal?.call();
+      _wait?.call();
+      _reveal = _wait = null;
+      running = showProgress = waiting = false;
+      _signal();
+      if (!closing) unawaited(refresh());
+    }
+  }
+
+  String _placement(CaptureDraft current) {
+    final slotName = slots
+        .where((slot) => slot.id == current.slotId)
+        .firstOrNull
+        ?.name;
+    return slotName == null
+        ? current.destination.asset.name
+        : '${current.destination.asset.name} › $slotName';
+  }
+
+  void _busy(CaptureDraft current) {
+    current.notice = const CaptureNotice(
+      'Nothing was captured.',
+      'The library is busy right now; nothing was changed. Try again in a moment. Your files and details are still here.',
+      actions: [CaptureAction.retry],
+    );
+  }
+
+  void _unavailable(CaptureDraft current) {
+    current.notice = const CaptureNotice(
+      'The earlier copy of this capture is damaged.',
+      'Its stored files no longer match what was saved. Nothing was changed, and the damaged copy stays as it is. Capture it as new artwork.',
+      kind: CaptureNoticeKind.warning,
+      actions: [CaptureAction.asNew],
+    );
+  }
+
+  void _failed(CaptureDraft current, AssetWeaveError error) {
+    if (error.captureFailure case final issue?) {
+      final ordinal = issue.memberOrdinal;
+      final label = current.members[ordinal].label;
+      final (title, body, mark, actions) = switch (issue.reason) {
+        CaptureFailureReason.changed => (
+          '$label changed while it was being captured.',
+          'Nothing was added. If another program is saving the file, wait for it to finish, then capture again.',
+          'Changed while it was being captured.',
+          [CaptureAction.retry],
+        ),
+        CaptureFailureReason.unreadable => (
+          '$label can’t be read any more.',
+          'Nothing was added. If it’s a cloud file, make it available on this device. If it moved, remove it and add it again.',
+          'Can’t read this file.',
+          [CaptureAction.remove, CaptureAction.add],
+        ),
+        CaptureFailureReason.stalled => (
+          '$label stopped responding.',
+          'No data arrived for 2 minutes. Nothing was added. Wake the drive or make the file available locally, then try again.',
+          'Stopped responding.',
+          [CaptureAction.retry],
+        ),
+        CaptureFailureReason.tooLarge => (
+          '$label exceeds the size limit.',
+          'Nothing was added. Remove the file or replace it with a smaller one.',
+          'Over the size limit.',
+          [CaptureAction.remove],
+        ),
+      };
+      current.issues['members.$ordinal'] = mark;
+      current.notice = CaptureNotice(
+        title,
+        body,
+        reason: issue.reason,
+        memberOrdinal: ordinal,
+        actions: actions,
+      );
+      return;
+    }
+    switch (error.code) {
+      case AssetWeaveErrorCode.conflict:
+        current.notice = error.ambiguousCapture
+            ? const CaptureNotice(
+                'This capture can’t be finished automatically.',
+                'Two stored copies claim it, and AssetWeave won’t pick one for you. Nothing was changed. Capture it as new artwork.',
+                kind: CaptureNoticeKind.warning,
+                actions: [CaptureAction.asNew],
+              )
+            : const CaptureNotice(
+                'These files don’t match the first attempt.',
+                'A file or detail changed since this capture was first tried. Nothing was changed. Capture it as new artwork instead.',
+                kind: CaptureNoticeKind.warning,
+                actions: [CaptureAction.asNew],
+              );
+      case AssetWeaveErrorCode.contentUnavailable:
+        _unavailable(current);
+      case AssetWeaveErrorCode.serviceUnavailable:
+        _busy(current);
+      case AssetWeaveErrorCode.invalidRequest:
+        for (final issue in error.issues ?? const <ValidationIssue>[]) {
+          current.issues[issue.path] = issue.message;
+        }
+        current.notice = current.issues.containsKey('metadata')
+            ? const CaptureNotice(
+                'The details are too long to save.',
+                'The details add up to more than 256 KiB. Nothing was added. Shorten the prompt or the notes.',
+              )
+            : const CaptureNotice(
+                'Check the capture details',
+                'Nothing was added to the library.',
+              );
+      case AssetWeaveErrorCode.notFound:
+        current.issues['slotId'] = 'Pick the slot again.';
+        current.notice = const CaptureNotice(
+          'Something this capture points to wasn’t found.',
+          'The slot or a made-from artwork is no longer in the library. Nothing was added. Pick them again, then capture.',
+        );
+      default:
+        current.notice = const CaptureNotice(
+          'Nothing was captured.',
+          'AssetWeave could not preserve the artwork. Your files and details are still here.',
+          actions: [CaptureAction.retry],
+        );
+    }
+  }
+
+  void _onProgress(CaptureProgress value) {
+    final previous = progress;
+    progress = value;
+    final total = value.totalBytes ?? _attemptBytes;
+    final data = total == 0
+        ? 0.0
+        : (value.bytes / total).clamp(0, 1).toDouble();
+    final position = switch (value.phase) {
+      CapturePhase.checking => 0.0,
+      CapturePhase.reading => data / 2,
+      CapturePhase.copying => (1 + data) / 2,
+      CapturePhase.saving => 1.0,
+    };
+    fraction = math.max(fraction, (batchPosition - 1 + position) / batchCount);
+    if (value.phase != previous?.phase ||
+        value.memberOrdinal != previous?.memberOrdinal ||
+        value.bytes != previous?.bytes) {
+      waiting = false;
+      _wait?.call();
+      _wait = switch (value.phase) {
+        CapturePhase.reading || CapturePhase.copying => catalog.schedule(
+          const Duration(seconds: 5),
+          () async {
+            waiting = true;
+            _signal();
+          },
+        ),
+        _ => null,
+      };
+    }
+    final last = _lastProgressNotification;
+    final now = catalog.clock();
+    if (previous?.phase != value.phase ||
+        (showProgress &&
+            (last == null ||
+                now.difference(last) >= const Duration(milliseconds: 32)))) {
+      _lastProgressNotification = now;
+      _signal();
+    }
+  }
+
+  void stop() {
+    if (!canStop) return;
+    _paused = true;
+    catalog.stopCapture();
+    _signal();
+  }
+
+  Future<void> close() async {
+    closing = true;
+    if (running) {
+      catalog.stopCapture();
+      _signal();
+      await _attempt;
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    catalog.removeListener(_catalogChanged);
+    _announce?.call();
+    _fade?.call();
+    _reveal?.call();
+    _wait?.call();
+    super.dispose();
+  }
+}
+
+// The form validates without reserving or persisting an operation ID.
+const _draftValidationId = '00000000-0000-4000-8000-000000000000';

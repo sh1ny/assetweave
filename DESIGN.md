@@ -310,8 +310,8 @@ prototype returned `browserLink` (ADR-007).
 | Newer or unversioned schema | Store at open | same screen, "This library was created by a newer AssetWeave" | `SERVICE_UNAVAILABLE` | yes |
 | Stale revision | Mutation engine | Draft kept, conflict banner with "Use latest" / "Adopt revision N" | `CONFLICT` + `current` | no |
 | Malformed cursor, or a cursor from another query or limit | Pagination | The list reloads from the first page | `INVALID_REQUEST` "Invalid continuation cursor." | no |
-| Capture interrupted | Capture | The receipt state on the capture form; capturing the same files again is safe (CAP-10, ADR-023) | receipt `in-progress` / `orphan` / `absent` | stderr / log |
-| Orphans, incomplete staging, unavailable content | Reconcile at start and on demand | Notice with counts plus the recovery view | `capture_recovery` | counts only |
+| Capture interrupted | Capture | Keeps the draft. Stop is available before copying; closing during copying waits for that attempt. If the reply was lost, retry unchanged to reuse the operation ID. | `capture_operation` reports the receipt state | No source paths |
+| Orphans, incomplete staging, unavailable content | Reconcile at start and on demand | Startup notice with counts only; amber only for damaged artwork. No recovery view. | `capture_recovery` | Counts only in startup diagnostics |
 | Content verification failure on read | Content store | "Preserved content is unavailable" in place of the viewer; original download disabled | `CONTENT_UNAVAILABLE` | yes |
 | Decode failure or budget | Media | Explicit reason text per member; the original is still available | `preview: unavailable` + reason | no |
 | Export blocked (hand-edited target) | Export writer | Export status "Changed in the game project", with "Overwrite" / "Keep theirs" | `export.status = blocked-modified` in the decision result and `export_status` | no |
@@ -1553,8 +1553,13 @@ Every path operation first runs the cheap security checks (ADR-010).
    scan rather than proving absence.
 4. For a new operation, check catalog references. Hash all sources before
    staging, then asynchronously copy and check each member against its
-   pre-hash. A stalled read fails without accepting late bytes. The
-   file-handle identity, size, and mtime checks land in `capture-sources`.
+   pre-hash. On Windows, compare volume, file identity, size and last-write
+   time on the same handle before and after each pass and between passes.
+   Read regular disk files through a no-follow handle. Allow locally readable,
+   hydrated cloud files; refuse other reparse points and partial or unavailable
+   placeholders without asking the provider to fetch them. Stop before copy
+   and read timeouts discard late bytes. Source failures report a path-free
+   reason and zero-based member ordinal; staging and publication failures do not.
 5. For replay, hash the submitted files and compare the fingerprint before
    reading the preserved members. A mismatch returns `CONFLICT`. A match
    requires the members to verify. Return the committed receipt unchanged,
@@ -1566,11 +1571,20 @@ Every path operation first runs the cheap security checks (ADR-010).
    and gaps land in M6; clip pins land in M5. Release the operation lock
    on success or failure.
 
-The app's prompt and model fields will create `known` claims with source
-`{kind: "app"}`. Its producer and "made from" pickers record a claim and
-artifact-level inputs in the capture transaction. The app does not store a
-pending operation or expose a replay panel (ADR-023); published or incomplete
-copies are visible in the recovery report.
+The Windows app starts capture from an asset or slot through the file picker
+or Explorer. The picker opens a form; it never starts a capture. Each opening
+row keeps its own draft in memory, even if the draft's Slot field points to
+another slot. Back to the asset keeps the draft; Cancel or Escape discards it.
+Nonblank prompt, model and producer fields create `known` claims with source
+`{kind: "app"}`. Suggestions come from recent artwork on the destination asset.
+The made-from picker pages projects, assets and artwork, and can include hidden
+artwork. A separate-file batch stops at the first failure and does not repeat
+files it already saved. The app persists neither drafts nor retry IDs
+(ADR-023).
+
+The workbench lists agent captures only after commit. Its startup check
+reports counts without changing the catalog or artwork. Agents can inspect
+the entries through `capture_recovery`; the app has no recovery view.
 
 ## 14. Media
 
@@ -1773,8 +1787,9 @@ reads a project. It checks FTS5 and the SQLite version, prints `ok` to
 stderr, and exits 0. It does not open a configured library. Capture is out
 of the M1 self-test.
 
-**stdin EOF.** Flush replies to complete requests before closing the library.
-Discard any unfinished frame.
+**stdin EOF.** Discard unfinished frames. Finish accepted asynchronous tool
+calls, write their replies, flush stdout, and close the library before
+exiting. A timed-out native source read cannot delay process exit.
 
 **stdout.** Only JSON-RPC goes to stdout. `print` is forbidden by a lint plus
 a test that fails on any non-JSON byte. Messages are capped at 4 MiB.
@@ -1787,10 +1802,11 @@ The tools come from the operation catalogue (§5.1):
 - **Output schema.** Exactly one object-valued field, `data` or `error`.
   Other top-level fields are not allowed.
 - **Annotations.** `readOnlyHint` is true for queries; `capture_files` also
-  has `idempotentHint`.
-- **Descriptions.** The prototype's descriptions verbatim (Appendix B). The 65
-  generated tools get the untrusted-evidence suffix; the five hand-written
-  ones do not.
+  has `idempotentHint`. Windows MCP keeps at most two source readers, including
+  readers that are still closing. The next capture that needs a reader returns
+  retryable `SERVICE_UNAVAILABLE`. Discovery and reads do not need a reader.
+- **Descriptions.** Catalog and capture read tools use the untrusted-evidence
+  suffix, except `capture_operation`. `capture_files` has no suffix.
 - **Results.**
   - Success: the text content is `jsonEncode(value)`, plus
     `structuredContent: {data: value}`.

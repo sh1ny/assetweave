@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -18,6 +19,7 @@ import 'artifact_catalog.dart';
 import 'capture_input.dart';
 import 'capture_lineage.dart';
 import 'provenance_catalog.dart';
+import 'windows_capture_reader.dart';
 
 const _operationChanged = AssetWeaveError(
   AssetWeaveErrorCode.conflict,
@@ -26,11 +28,76 @@ const _operationChanged = AssetWeaveError(
 const _ambiguousOperation = AssetWeaveError(
   AssetWeaveErrorCode.conflict,
   'More than one published artifact identifies this operation.',
+  ambiguousCapture: true,
 );
 const _captureBusy = AssetWeaveError.unavailable(
   'AssetWeave could not acquire the capture lock. Try the operation again.',
 );
 const _lockAttempts = 8;
+
+enum CapturePhase { checking, reading, copying, saving }
+
+typedef CaptureProgress = ({
+  CapturePhase phase,
+  int bytes,
+  int? totalBytes,
+  int? memberOrdinal,
+  int memberBytes,
+  int? memberTotal,
+});
+
+/// One attempt's observation and pre-copy stop signal. The core seals it at
+/// the first write or preserved-content verification, whichever comes first.
+final class CaptureControl {
+  CaptureControl({this.onProgress});
+
+  final void Function(CaptureProgress)? onProgress;
+  bool _sealed = false;
+  bool _stopped = false;
+  void Function()? _interrupt;
+
+  void stop() {
+    if (_sealed || _stopped) return;
+    _stopped = true;
+    _interrupt?.call();
+  }
+
+  void _check() {
+    if (_stopped) throw const CaptureStopped();
+  }
+
+  void _seal() {
+    _check();
+    _sealed = true;
+  }
+
+  Future<bool> _wait(Future<bool> read, ReadDeadline deadline) async {
+    if (_sealed) return deadline(read);
+    if (_stopped) {
+      read.ignore();
+      throw const CaptureStopped();
+    }
+    final pending = Completer<bool>();
+    _interrupt = () {
+      if (!pending.isCompleted) pending.completeError(const CaptureStopped());
+    };
+    unawaited(
+      read.then<void>(
+        (value) {
+          if (!pending.isCompleted) pending.complete(value);
+        },
+        onError: (Object error, StackTrace stack) {
+          if (!pending.isCompleted) pending.completeError(error, stack);
+        },
+      ),
+    );
+    try {
+      return await deadline(pending.future);
+    } finally {
+      _interrupt = null;
+    }
+  }
+}
 
 enum CaptureStatus {
   absent('absent'),
@@ -59,34 +126,56 @@ final class CaptureReceipt implements JsonRecord {
   final ArtifactRecord? artifact;
 
   @override
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson({bool includeArtifact = true}) => {
     'status': status.wireName,
     'operationId': operationId,
     'artifactId': ?artifactId,
     'fingerprint': ?fingerprint,
-    'artifact': ?artifact?.toJson(),
+    if (includeArtifact) 'artifact': ?artifact?.toJson(),
   };
 }
 
 typedef _Orphan = (ContentManifest, CaptureMetadata);
+
+typedef OpenCaptureLease = Future<CoordinationLease?> Function(
+  String library,
+  String operationId, {
+  required bool create,
+});
+
+Future<CoordinationLease?> openCaptureLease(
+  String library,
+  String operationId, {
+  required bool create,
+}) {
+  validateOperationId(operationId);
+  return CoordinationLock.open(
+    library,
+    'capture-$operationId.lock',
+    create: create,
+  );
+}
 
 final class CaptureService {
   CaptureService(
     this._library,
     this._mutation, {
     ContentStore? store,
-    Stream<List<int>> Function(String)? openSource,
+    this._openSource,
+    this.readerPool,
+    this.openLease = openCaptureLease,
     this.waitForRead = waitForCaptureRead,
     Future<void> Function()? yieldProbe,
     this.afterPublish,
   }) : _store = store ?? ContentStore(_library.location.path),
-       _openSource = openSource ?? _regularFile,
        _yieldProbe = yieldProbe ?? _yieldEvent;
 
   final Library _library;
   final MutationEngine _mutation;
   final ContentStore _store;
-  final Stream<List<int>> Function(String) _openSource;
+  final Stream<List<int>> Function(String)? _openSource;
+  final CaptureReaderPool? readerPool;
+  final OpenCaptureLease openLease;
   final Future<void> Function() _yieldProbe;
   final ReadDeadline waitForRead;
   final Future<void> Function(ContentManifest)? afterPublish;
@@ -105,34 +194,71 @@ final class CaptureService {
     _mutation,
   );
 
-  Future<CaptureReceipt> capture(CaptureInput input) async {
+  Future<CaptureReceipt> capture(
+    CaptureInput input, {
+    CaptureControl? control,
+  }) async {
+    control?._check();
     final operationId = input.operationId;
     validateOperationId(operationId);
     final metadata = CaptureMetadata.fromInput(input);
     final sources = prepareSources(metadata.kind, input.sources);
     final descriptor = metadata.toJson();
+    final reads = _CaptureReads(
+      _openSource,
+      control,
+      waitForRead,
+      sources.length,
+      readerPool,
+    );
+    reads.progress(CapturePhase.checking);
+    var abandonRead = false;
+    try {
+      return await _capture(operationId, metadata, sources, descriptor, reads);
+    } on CaptureStopped {
+      abandonRead = true;
+      rethrow;
+    } on AssetWeaveError catch (error) {
+      abandonRead =
+          error.captureFailure?.reason == CaptureFailureReason.stalled;
+      rethrow;
+    } finally {
+      await reads.close(wait: !abandonRead);
+    }
+  }
+
+  Future<CaptureReceipt> _capture(
+    String operationId,
+    CaptureMetadata metadata,
+    List<PreparedSource> sources,
+    Map<String, Object?> descriptor,
+    _CaptureReads reads,
+  ) async {
     final receipt = artifacts.receipt(operationId);
-    if (receipt != null) return _replay(receipt, sources, descriptor);
+    if (receipt != null) return _replay(receipt, sources, descriptor, reads);
 
     final lock = (await _openLock(operationId, create: true))!;
     try {
       for (var attempt = 0; attempt < _lockAttempts; attempt++) {
         final exclusive = await lock.tryAcquire(FileLock.exclusive);
         final receipt = artifacts.receipt(operationId);
-        if (receipt != null) return await _replay(receipt, sources, descriptor);
+        if (receipt != null) {
+          return await _replay(receipt, sources, descriptor, reads);
+        }
         if (exclusive) {
           return await _captureUnderLock(
             operationId,
             metadata,
             sources,
             descriptor,
+            reads,
           );
         }
         final shared = await lock.tryAcquire(FileLock.shared);
         final concurrent = artifacts.receipt(operationId);
         if (shared) await lock.unlock();
         if (concurrent != null) {
-          return await _replay(concurrent, sources, descriptor);
+          return await _replay(concurrent, sources, descriptor, reads);
         }
         if (!shared) {
           return CaptureReceipt._(CaptureStatus.inProgress, operationId);
@@ -141,7 +267,7 @@ final class CaptureService {
       }
       final concurrent = artifacts.receipt(operationId);
       if (concurrent != null) {
-        return await _replay(concurrent, sources, descriptor);
+        return await _replay(concurrent, sources, descriptor, reads);
       }
       throw _captureBusy;
     } finally {
@@ -206,45 +332,68 @@ final class CaptureService {
         : null;
   }
 
-  Future<CoordinationLock?> _openLock(
+  Future<CoordinationLease?> _openLock(
     String operationId, {
     required bool create,
-  }) => CoordinationLock.open(
-    _library.location.path,
-    'capture-$operationId.lock',
-    create: create,
-  );
+  }) => openLease(_library.location.path, operationId, create: create);
 
   Future<CaptureReceipt> _captureUnderLock(
     String operationId,
     CaptureMetadata metadata,
     List<PreparedSource> sources,
     Map<String, Object?> descriptor,
+    _CaptureReads reads,
   ) async {
     final orphan = _singleOrphan(await _findOrphans(operationId));
     if (orphan == null) artifacts.checkReferences(metadata);
-    final members = await _hashSources(sources);
+    final members = await _hashSources(sources, reads);
+    reads.control?._seal();
+    final total = reads.observing
+        ? members.fold<int>(0, (sum, member) => sum + member.byteCount)
+        : null;
 
     if (orphan != null) {
       final (manifest, preserved) = orphan;
       _matchFingerprint(operationId, descriptor, members, manifest.fingerprint);
+      reads.progress(CapturePhase.saving, bytes: total ?? 0, totalBytes: total);
       _store.verifyPublished(manifest);
       _store.flushPublishedParent();
       return _register(manifest, preserved);
     }
 
+    reads.progress(CapturePhase.copying, totalBytes: total);
     final stage = _store.stage(const Uuid().v4(), operationId);
     var remaining = captureByteLimit;
+    var copied = 0;
     for (final (index, member) in members.indexed) {
+      reads.progress(
+        CapturePhase.copying,
+        bytes: copied,
+        totalBytes: total,
+        ordinal: index,
+        memberTotal: member.byteCount,
+      );
       await _store.writeMember(
         stage,
         member,
-        _openSource(sources[index].path),
+        reads.open(sources[index], index, copying: true),
         remainingBytes: remaining,
-        waitForRead: waitForRead,
+        waitForRead: reads.wait,
+        onBytes: reads.observing
+            ? (count) => reads.progress(
+                CapturePhase.copying,
+                bytes: copied + count,
+                totalBytes: total,
+                ordinal: index,
+                memberBytes: count,
+                memberTotal: member.byteCount,
+              )
+            : null,
       );
       remaining -= member.byteCount;
+      copied += member.byteCount;
     }
+    reads.progress(CapturePhase.saving, bytes: copied, totalBytes: total);
     _store.writeManifest(stage, metadata: descriptor, members: members);
     final reservation = _store.reserve(stage.artifactId);
     final ContentManifest manifest;
@@ -263,14 +412,17 @@ final class CaptureService {
     StoredReceipt receipt,
     List<PreparedSource> sources,
     Map<String, Object?> descriptor,
+    _CaptureReads reads,
   ) async {
-    final members = await _hashSources(sources);
+    final members = await _hashSources(sources, reads);
+    reads.control?._seal();
     _matchFingerprint(
       receipt.operationId,
       descriptor,
       members,
       receipt.fingerprint,
     );
+    reads.progress(CapturePhase.saving);
     final result = _registeredResult(receipt);
     if (result.status == CaptureStatus.unavailable) throw unavailableArtwork;
     return result;
@@ -321,14 +473,31 @@ final class CaptureService {
     _ => throw _ambiguousOperation,
   };
 
-  Future<List<ContentMember>> _hashSources(List<PreparedSource> sources) async {
+  Future<List<ContentMember>> _hashSources(
+    List<PreparedSource> sources,
+    _CaptureReads reads,
+  ) async {
     final members = <ContentMember>[];
     var remaining = captureByteLimit;
     for (final (ordinal, source) in sources.indexed) {
+      reads.control?._check();
+      final offset = captureByteLimit - remaining;
+      final limit = math.min(memberLimit, remaining);
+      reads.progress(CapturePhase.reading, bytes: offset, ordinal: ordinal);
       final digest = await hashMember(
-        _openSource(source.path),
-        maxBytes: math.min(memberLimit, remaining),
-        waitForRead: waitForRead,
+        reads.open(source, ordinal, maxBytes: limit),
+        ordinal: ordinal,
+        maxBytes: limit,
+        waitForRead: reads.wait,
+        onBytes: reads.observing
+            ? (count) => reads.progress(
+                CapturePhase.reading,
+                bytes: offset + count,
+                ordinal: ordinal,
+                memberBytes: count,
+                memberTotal: reads.size(ordinal),
+              )
+            : null,
       );
       members.add(
         ContentMember(
@@ -423,10 +592,84 @@ void _matchFingerprint(
 
 Future<void> _yieldEvent() => Future<void>.delayed(Duration.zero);
 
+final class _CaptureReads {
+  _CaptureReads(
+    this._injected,
+    this.control,
+    this._deadline,
+    this._count,
+    this._pool,
+  );
+
+  final Stream<List<int>> Function(String)? _injected;
+  final CaptureControl? control;
+  final ReadDeadline _deadline;
+  final int _count;
+  final CaptureReaderPool? _pool;
+  CaptureSourceReader? _native;
+  List<SourceFacts?>? _facts;
+
+  bool get observing => control?.onProgress != null;
+
+  int? size(int ordinal) => _facts?[ordinal]?.size;
+
+  Stream<List<int>> open(
+    PreparedSource source,
+    int ordinal, {
+    bool copying = false,
+    int? maxBytes,
+  }) {
+    if (_injected case final injected?) return injected(source.path);
+    if (!Platform.isWindows) return _regularFile(source.path);
+    final reader = _native ??= _pool?.acquire() ?? WindowsCaptureReader();
+    final facts = _facts ??= List<SourceFacts?>.filled(_count, null);
+    return reader.read(
+      source.path,
+      expected: copying ? facts[ordinal] : null,
+      onOpen: copying
+          ? null
+          : (info) {
+              if (info.size > maxBytes!) {
+                throw const SourceReadFailure(CaptureFailureReason.tooLarge);
+              }
+              facts[ordinal] = info;
+            },
+    );
+  }
+
+  Future<bool> wait(Future<bool> read) {
+    final deadline = _pool?.waitForRead ?? _deadline;
+    return control?._wait(read, deadline) ?? deadline(read);
+  }
+
+  void progress(
+    CapturePhase phase, {
+    int bytes = 0,
+    int? totalBytes,
+    int? ordinal,
+    int memberBytes = 0,
+    int? memberTotal,
+  }) => control?.onProgress?.call((
+    phase: phase,
+    bytes: bytes,
+    totalBytes: totalBytes,
+    memberOrdinal: ordinal,
+    memberBytes: memberBytes,
+    memberTotal: memberTotal,
+  ));
+
+  Future<void> close({required bool wait}) async {
+    if (_native case final reader?) {
+      reader.close();
+      if (wait) await reader.closed;
+    }
+  }
+}
+
 Stream<List<int>> _regularFile(String path) async* {
   if (await FileSystemEntity.type(path, followLinks: false) !=
       FileSystemEntityType.file) {
-    throw incompleteCapture;
+    throw const SourceReadFailure(CaptureFailureReason.unreadable);
   }
   yield* File(path).openRead();
 }

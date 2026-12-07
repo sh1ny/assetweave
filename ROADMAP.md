@@ -561,7 +561,7 @@ rows, apart from the open questions in Appendix D.
 | CAP-13 | Check references before copying. Registration rechecks them and writes the artifact, members, claims, inputs, optional placement and receipt in one transaction. Requests and gaps wait for M6 (ADR-029). | `:167-192` | M3 |
 | CAP-14 | A failure after publish leaves a published orphan and no database rows. | `02` §1.3 | M3 |
 | CAP-15 | Receipt states: `absent`, `in-progress`, `orphan`, `committed`, `unavailable`. A durable receipt row is checked before the in-progress state. | `:155-166,288-307` | M3 |
-| CAP-16 | *changed (ADR-004):* in-progress is visible across processes, so a capture started by the MCP exe shows as in progress in the app. | `:50,234` | M3 |
+| CAP-16 | *changed (ADR-004):* agents can query in-progress receipts. The app shows captures from other processes only after they commit; it shows progress for its own attempt. | `:50,234` | M3 |
 | CAP-17 | A duplicate concurrent capture of the same operation returns `in-progress` without consuming its sources. | K1 | M3 |
 | CAP-18 | Two orphan directories claiming one operation return `CONFLICT`. | `:146` | M3 |
 | CAP-19 | Capture never reviews, selects, or changes a request outcome. | parity `:61` | M3 |

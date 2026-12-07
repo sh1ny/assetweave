@@ -33,6 +33,8 @@ enum AwColor {
   rejectedInk,
   undecidedFill,
   undecidedInk,
+  warningEdge,
+  successEdge,
   scrim,
   shadow,
 }
@@ -75,6 +77,8 @@ final class AwPalette extends ThemeExtension<AwPalette> {
     AwColor.rejectedInk: Color(0xfff1b7b3),
     AwColor.undecidedFill: Color(0xff3b3221),
     AwColor.undecidedInk: Color(0xffedd69d),
+    AwColor.warningEdge: Color(0xffa88a47),
+    AwColor.successEdge: Color(0xff4f8a62),
     AwColor.scrim: Color(0xa3000000),
     AwColor.shadow: Color(0x80000000),
   });
@@ -112,6 +116,8 @@ final class AwPalette extends ThemeExtension<AwPalette> {
     AwColor.rejectedInk: Color(0xff892b24),
     AwColor.undecidedFill: Color(0xfff4eacf),
     AwColor.undecidedInk: Color(0xff694b10),
+    AwColor.warningEdge: Color(0xff9a7623),
+    AwColor.successEdge: Color(0xff4e9a68),
     AwColor.scrim: Color(0x521a1b1f),
     AwColor.shadow: Color(0x291a1b1f),
   });

@@ -10,6 +10,11 @@ const incompleteCapture = AssetWeaveError(
   'The artwork could not be preserved. Incomplete files were kept.',
 );
 
+final class SourceReadFailure implements Exception {
+  const SourceReadFailure(this.reason);
+  final CaptureFailureReason reason;
+}
+
 typedef ReadDeadline = Future<bool> Function(Future<bool> read);
 
 Future<bool> waitForCaptureRead(Future<bool> read) =>
@@ -17,9 +22,13 @@ Future<bool> waitForCaptureRead(Future<bool> read) =>
 
 Future<({int byteCount, String sha256})> hashMember(
   Stream<List<int>> source, {
+  required int ordinal,
   required int maxBytes,
   ReadDeadline waitForRead = waitForCaptureRead,
   void Function(List<int>)? write,
+  CaptureFailureReason overrun = CaptureFailureReason.tooLarge,
+  CaptureFailureReason empty = CaptureFailureReason.unreadable,
+  void Function(int count)? onBytes,
 }) async {
   final chunks = StreamIterator(source);
   final digest = DigestSink();
@@ -27,26 +36,45 @@ Future<({int byteCount, String sha256})> hashMember(
   var count = 0;
   var abandoned = false;
   try {
-    while (await waitForRead(chunks.moveNext())) {
+    while (true) {
+      try {
+        if (!await waitForRead(chunks.moveNext())) break;
+      } on SourceReadFailure catch (error) {
+        throw AssetWeaveError.incompleteSource(ordinal, error.reason);
+      } on FileSystemException {
+        throw AssetWeaveError.incompleteSource(
+          ordinal,
+          CaptureFailureReason.unreadable,
+        );
+      }
       final chunk = chunks.current;
       count += chunk.length;
-      if (count > maxBytes) throw incompleteCapture;
+      if (count > maxBytes) {
+        throw AssetWeaveError.incompleteSource(ordinal, overrun);
+      }
       hash.addSlice(chunk, 0, chunk.length, false);
       write?.call(chunk);
+      onBytes?.call(count);
     }
-    if (count == 0) throw incompleteCapture;
+    if (count == 0) throw AssetWeaveError.incompleteSource(ordinal, empty);
     hash.close();
     return (byteCount: count, sha256: digest.value.toString());
   } on TimeoutException {
     abandoned = true;
-    // dart:io closes a stream's handle when its in-flight read settles.
-    // Cancel delivery now without waiting for a stalled OS read to return.
-    chunks.cancel().ignore();
-    throw incompleteCapture;
-  } on FileSystemException {
-    throw incompleteCapture;
+    throw AssetWeaveError.incompleteSource(
+      ordinal,
+      CaptureFailureReason.stalled,
+    );
+  } on CaptureStopped {
+    abandoned = true;
+    rethrow;
   } finally {
-    if (!abandoned) await chunks.cancel();
+    if (abandoned) {
+      // Discard delivery without waiting for a blocked OS read to settle.
+      chunks.cancel().ignore();
+    } else {
+      await chunks.cancel();
+    }
   }
 }
 

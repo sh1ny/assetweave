@@ -23,12 +23,14 @@ Future<void> serveStdio(CoreReady core) async {
   final drained = stdout.addStream(
     outgoing.stream.map((line) => '$line\n').transform(utf8.encoder),
   );
+  final pending = _PendingTools();
   final server = _Server(
     StreamChannel.withCloseGuarantee(
-      _frames(stdin, () => outgoing.add(_parseError), core),
+      _frames(stdin, () => outgoing.add(_parseError), pending.drain),
       outgoing.sink,
     ),
     core,
+    pending,
   );
   try {
     await Future.wait([server.done, drained], eagerError: true);
@@ -38,8 +40,29 @@ Future<void> serveStdio(CoreReady core) async {
   }
 }
 
+final class _PendingTools {
+  final _running = <Future<CallToolResult>>{};
+
+  Future<CallToolResult> handle(Future<CallToolResult> result) async {
+    _running.add(result);
+    try {
+      return await result;
+    } finally {
+      _running.remove(result);
+    }
+  }
+
+  Future<void> drain() async {
+    // Let the pinned JSON-RPC peer deliver the last complete frame.
+    await Future<void>(() {});
+    await Future.wait(_running);
+    // The peer must write settled replies before its EOF handler closes it.
+    await Future<void>(() {});
+  }
+}
+
 final class _Server extends MCPServer with ToolsSupport {
-  _Server(super.channel, CoreReady core)
+  _Server(super.channel, CoreReady core, _PendingTools pending)
     : super.fromStreamChannel(
         implementation: Implementation(name: 'assetweave', version: '0.1.0'),
       ) {
@@ -63,12 +86,16 @@ final class _Server extends MCPServer with ToolsSupport {
       registerTool(
         Tool(
           name: operation.name,
-          description: '${operation.description}$_evidence',
+          description:
+              '${operation.description}${operation.evidence ? _evidence : ''}',
           inputSchema: ObjectSchema.fromMap(operation.inputSchema),
           outputSchema: output,
-          annotations: ToolAnnotations(readOnlyHint: operation.readOnly),
+          annotations: ToolAnnotations(
+            readOnlyHint: operation.readOnly,
+            idempotentHint: operation.idempotent ? true : null,
+          ),
         ),
-        (request) => _call(core, operation, request),
+        (request) => pending.handle(_call(core, operation, request)),
         validateArguments: false,
       );
     }
@@ -92,7 +119,7 @@ Future<CallToolResult> _call(
 ) async {
   try {
     final library = (await core)();
-    final data = operation.invoke(library, _arguments(request));
+    final data = await operation.invoke(library, _arguments(request));
     return CallToolResult(
       content: [TextContent(text: jsonEncode(data))],
       structuredContent: {'data': data},
@@ -130,7 +157,7 @@ CallToolResult _failure(AssetWeaveError error) {
 Stream<String> _frames(
   Stream<List<int>> input,
   void Function() reject,
-  CoreReady core,
+  Future<void> Function() drain,
 ) async* {
   final frame = BytesBuilder(copy: false);
   var oversized = false;
@@ -174,9 +201,5 @@ Stream<String> _frames(
       start = lf + 1;
     }
   }
-  // The pinned JSON-RPC peer drops unsent replies on EOF. After the shared
-  // open settles, tool work is synchronous; let the SDK's reply microtasks
-  // finish before closing the stream on the next event-loop turn.
-  await core;
-  await Future<void>(() {});
+  await drain();
 }

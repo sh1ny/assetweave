@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'asset_weave.dart';
+import 'capture/capture_input.dart';
+import 'capture/capture_service.dart';
 import 'catalog_records.dart';
 import 'catalog_store.dart' show catalogIdMessage;
 import 'errors.dart';
@@ -12,19 +16,73 @@ final class CatalogOperation {
     this.description,
     this.readOnly,
     this._input,
-    this.invoke,
-  );
+    this.invoke, {
+    this.idempotent = false,
+    this.evidence = true,
+  });
 
   final String name;
   final String description;
   final bool readOnly;
   final OperationInput _input;
-  final Map<String, Object?> Function(AssetWeave, Map<String, Object?>) invoke;
+  final FutureOr<Map<String, Object?>> Function(
+    AssetWeave,
+    Map<String, Object?>,
+  )
+  invoke;
+  final bool idempotent;
+  final bool evidence;
 
   Map<String, Object?> get inputSchema => _input.toJsonSchema();
 }
 
-const catalogOperations = [
+final catalogOperations = List<CatalogOperation>.unmodifiable([
+  ..._catalogOperations,
+  CatalogOperation._(
+    'capture_files',
+    'Capture ordered explicitly named local files. Opens and hashes every '
+        'path before copying it into the library. No file read is inferred '
+        'from prompts or records; uncommitted receipt is not a captured artifact.',
+    false,
+    captureFilesSchema,
+    _captureFiles,
+    idempotent: true,
+    evidence: false,
+  ),
+  const CatalogOperation._(
+    'capture_operation',
+    'Read the explicit idempotency operation receipt after a lost or '
+        'interrupted response. A noncommitted state is not successful capture.',
+    true,
+    _captureOperationInput,
+    _captureOperation,
+    evidence: false,
+  ),
+  const CatalogOperation._(
+    'capture_artifact',
+    'Get a captured result and ordered preserved member digests.',
+    true,
+    _captureArtifactInput,
+    _captureArtifact,
+  ),
+  CatalogOperation._(
+    'capture_artifacts',
+    'List capture summaries for one asset, without pretending content was checked.',
+    true,
+    _captureArtifactsInput,
+    _captureArtifacts,
+  ),
+  const CatalogOperation._(
+    'capture_recovery',
+    'Inspect incomplete staging, published orphans and unavailable registered '
+        'content; nothing is auto-repaired.',
+    true,
+    OperationInput({}),
+    _captureRecovery,
+  ),
+]);
+
+const _catalogOperations = [
   CatalogOperation._(
     'catalog_projects',
     'List projects by ASCII lowercase name, then original name and ID, '
@@ -126,6 +184,22 @@ const _placeCandidateInput = OperationInput(
   {_slotId: _uuid, _artifactId: _uuid},
   required: [_slotId, _artifactId],
 );
+const _captureOperationInput = OperationInput(
+  {'operationId': captureOperationIdField},
+  required: ['operationId'],
+);
+const _captureArtifactInput = OperationInput(
+  {_artifactId: _uuid},
+  required: [_artifactId],
+);
+final _captureArtifactsInput = OperationInput(
+  {
+    _assetId: _uuid,
+    'includeHidden': const {'type': 'boolean', 'default': false},
+    ...pageInputSchema.properties,
+  },
+  required: const [_assetId],
+);
 
 /// Pass the core page through unchanged. The transport does not sign, unwrap,
 /// or bind its cursor. Cursor validation stays in the catalog (ADR-024).
@@ -220,4 +294,103 @@ Map<String, Object?> _placeCandidate(
         readField<String>(input, _artifactId, catalogIdMessage),
       )
       .toJson();
+}
+
+Future<Map<String, Object?>> _captureFiles(
+  AssetWeave core,
+  Map<String, Object?> input,
+) async {
+  try {
+    return _captureResult(
+      core,
+      await core.captureFiles(CaptureInput.fromJson(input)),
+    );
+  } on AssetWeaveError catch (error) {
+    if (error.issues case [final issue]
+        when issue.path == 'members' || issue.path.startsWith('members.')) {
+      throw AssetWeaveError.invalidField(
+        'files${issue.path.substring('members'.length)}',
+        issue.message,
+      );
+    }
+    rethrow;
+  }
+}
+
+Future<Map<String, Object?>> _captureOperation(
+  AssetWeave core,
+  Map<String, Object?> input,
+) async {
+  rejectUnknownFields(input, _captureOperationInput.properties.keys);
+  final id = readField<String>(
+    input,
+    'operationId',
+    'Expected an operation ID.',
+  );
+  return _captureResult(core, await core.captureOperation(id));
+}
+
+Map<String, Object?> _captureResult(AssetWeave core, CaptureReceipt receipt) {
+  final artifact = receipt.artifact;
+  final candidate = artifact?.candidateId;
+  return {
+    'receipt': receipt.toJson(includeArtifact: false),
+    'artifact': artifact?.toJson(),
+    'link': artifact == null
+        ? null
+        : Uri(
+            scheme: 'assetweave',
+            host: 'open',
+            queryParameters: {
+              'project': artifact.projectId,
+              'asset': artifact.assetId,
+              if (candidate != null)
+                'slot': core.getCandidate(candidate).slotId,
+              'artifact': artifact.id,
+              'candidate': ?candidate,
+            },
+          ).toString(),
+  };
+}
+
+Map<String, Object?> _captureArtifact(
+  AssetWeave core,
+  Map<String, Object?> input,
+) {
+  rejectUnknownFields(input, _captureArtifactInput.properties.keys);
+  return core
+      .getArtifact(readField<String>(input, _artifactId, catalogIdMessage))
+      .toJson();
+}
+
+Map<String, Object?> _captureArtifacts(
+  AssetWeave core,
+  Map<String, Object?> input,
+) {
+  rejectUnknownFields(input, _captureArtifactsInput.properties.keys);
+  return core
+      .listArtifacts(
+        readField<String>(input, _assetId, catalogIdMessage),
+        includeHidden:
+            readOptionalField<bool>(
+              input,
+              'includeHidden',
+              'Expected true or false.',
+            ) ??
+            false,
+        input: PageInput.fromJson({
+          for (final field in pageInputSchema.properties.keys)
+            if (input.containsKey(field)) field: input[field],
+        }),
+      )
+      .toJson();
+}
+
+Future<Map<String, Object?>> _captureRecovery(
+  AssetWeave core,
+  Map<String, Object?> input,
+) async {
+  rejectUnknownFields(input, const []);
+  final report = await core.reconcileContent();
+  return report.toJson();
 }

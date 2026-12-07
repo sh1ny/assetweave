@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:path/path.dart' as p;
+import 'package:uuid/uuid.dart';
 
 import '../catalog_store.dart';
 import '../content/canonical_json.dart';
@@ -8,6 +9,7 @@ import '../content/content_manifest.dart';
 import '../errors.dart';
 import '../inputs.dart';
 import '../normalization/normalize_name.dart';
+import '../projects.dart' show projectIdPattern;
 
 const captureMetadataLimit = 256 * 1024;
 const _textLimit = 16384;
@@ -20,8 +22,69 @@ final _mediaType = RegExp(
   caseSensitive: false,
 );
 
-/// The core verifies byte count and hash across both reads. The capture
-/// sources change adds file-handle identity and timestamp checks.
+const captureOperationIdField = {'type': 'string', 'pattern': contentIdPattern};
+const _captureUuid = {'type': 'string', 'pattern': projectIdPattern};
+const _captureText = {'type': 'string', 'maxLength': _textLimit};
+const _claimSourceSchema = OperationInput(
+  {'kind': _captureText, 'detail': _captureText},
+  required: ['kind'],
+);
+final _claimSchema = OperationInput(
+  {
+    'field': _captureText,
+    'state': {
+      'type': 'string',
+      'enum': ['known', 'unknown', 'absent'],
+    },
+    'source': _claimSourceSchema.toJsonSchema(),
+    'value': <String, Object?>{},
+  },
+  required: ['field', 'state', 'source'],
+);
+const _artifactInputSchema = OperationInput(
+  {'artifactId': _captureUuid, 'role': _captureText},
+  required: ['artifactId'],
+);
+const _fileSourceSchema = OperationInput(
+  {
+    'path': {'type': 'string', 'minLength': 1},
+    'sourceName': _captureText,
+    'mediaType': {'type': 'string'},
+  },
+  required: ['path'],
+);
+
+final captureFilesSchema = OperationInput(
+  {
+    'operationId': captureOperationIdField,
+    'projectId': _captureUuid,
+    'assetId': _captureUuid,
+    'kind': _captureText,
+    'name': _captureText,
+    'files': {
+      'type': 'array',
+      'minItems': 1,
+      'maxItems': memberCountLimit,
+      'items': _fileSourceSchema.toJsonSchema(),
+    },
+    'notes': _captureText,
+    'slotId': _captureUuid,
+    'claims': {
+      'type': 'array',
+      'maxItems': _maxClaims,
+      'items': _claimSchema.toJsonSchema(),
+    },
+    'inputs': {
+      'type': 'array',
+      'maxItems': _maxInputs,
+      'items': _artifactInputSchema.toJsonSchema(),
+    },
+  },
+  required: ['operationId', 'projectId', 'assetId', 'kind', 'name', 'files'],
+);
+
+/// An explicit local source. Only its label reaches the manifest; capture
+/// checks the Windows handle facts as well as both passes' bytes.
 final class FileSource {
   const FileSource(this.path, {this.sourceName, this.mediaType});
 
@@ -45,6 +108,41 @@ final class CaptureInput {
     this.claims = const [],
     this.inputs = const [],
   });
+
+  factory CaptureInput.fromJson(Map<String, Object?> json) {
+    rejectUnknownFields(json, captureFilesSchema.properties.keys);
+    return CaptureInput(
+      operationId: readField<String>(
+        json,
+        'operationId',
+        'Expected an operation ID.',
+      ),
+      projectId: readField<String>(json, 'projectId', 'Expected a project ID.'),
+      assetId: readField<String>(json, 'assetId', 'Expected an asset ID.'),
+      kind: readField<String>(json, 'kind', 'Expected a kind.'),
+      name: readField<String>(json, 'name', 'Expected a name.'),
+      notes: readOptionalField<String>(json, 'notes', 'Expected text.') ?? '',
+      slotId: readOptionalField<String>(json, 'slotId', 'Expected a slot ID.'),
+      sources: _readList(
+        json,
+        'files',
+        _readFile,
+        max: memberCountLimit,
+        required: true,
+      ),
+      claims: _readList(json, 'claims', _readClaim, max: _maxClaims),
+      inputs: _readList(json, 'inputs', _readInput, max: _maxInputs),
+    );
+  }
+
+  static String newOperationId() => const Uuid().v4();
+
+  /// Validate a draft without opening a file or library.
+  void validate() {
+    validateOperationId(operationId);
+    final metadata = CaptureMetadata.fromInput(this);
+    prepareSources(metadata.kind, sources);
+  }
 
   final String operationId;
   final String projectId;
@@ -287,22 +385,20 @@ final class CaptureMetadata {
       name: readField<String>(json, 'name', 'Expected a name.'),
       notes: readField<String>(json, 'notes', 'Expected text.'),
       slotId: readOptionalField<String>(json, 'slotId', 'Expected a slot ID.'),
-      claims: [
-        for (final item in readField<List<Object?>>(
-          json,
-          'claims',
-          'Expected a list.',
-        ))
-          _readClaim(_object(item, 'claims')),
-      ],
-      inputs: [
-        for (final item in readField<List<Object?>>(
-          json,
-          'inputs',
-          'Expected a list.',
-        ))
-          _readInput(_object(item, 'inputs')),
-      ],
+      claims: _readList(
+        json,
+        'claims',
+        _readClaim,
+        max: _maxClaims,
+        required: true,
+      ),
+      inputs: _readList(
+        json,
+        'inputs',
+        _readInput,
+        max: _maxInputs,
+        required: true,
+      ),
     );
   }
 
@@ -422,23 +518,77 @@ Map<String, Object?> _object(Object? json, String field) =>
     ? json
     : throw AssetWeaveError.invalidField(field, 'Expected an object.');
 
-ArtifactInput _readInput(Map<String, Object?> json) {
-  rejectUnknownFields(json, const ['artifactId', 'role']);
-  return ArtifactInput(
-    readField<String>(json, 'artifactId', 'Expected an artifact ID.'),
-    role: readOptionalField<String>(json, 'role', 'Expected a role.'),
+List<T> _readList<T>(
+  Map<String, Object?> json,
+  String field,
+  T Function(Map<String, Object?>, String) read, {
+  required int max,
+  bool required = false,
+}) {
+  final values = required
+      ? readField<List<Object?>>(json, field, 'Expected a list.')
+      : readOptionalField<List<Object?>>(json, field, 'Expected a list.');
+  if (values == null) return <T>[];
+  if (values.length > max) {
+    throw AssetWeaveError.invalidField(field, 'Supply at most $max entries.');
+  }
+  return [
+    for (final (index, item) in values.indexed)
+      read(_object(item, '$field.$index'), '$field.$index'),
+  ];
+}
+
+FileSource _readFile(Map<String, Object?> json, String at) {
+  rejectUnknownFields(json, _fileSourceSchema.properties.keys, at: at);
+  return FileSource(
+    readField<String>(json, 'path', 'Expected a local path.', at: at),
+    sourceName: readOptionalField<String>(
+      json,
+      'sourceName',
+      'Expected a name.',
+      at: at,
+    ),
+    mediaType: readOptionalField<String>(
+      json,
+      'mediaType',
+      'Expected a media type.',
+      at: at,
+    ),
   );
 }
 
-ProvenanceClaim _readClaim(Map<String, Object?> json) {
-  rejectUnknownFields(json, const ['field', 'state', 'source', 'value']);
-  final sourceJson = _object(json['source'], 'source');
-  rejectUnknownFields(sourceJson, const ['kind', 'detail']);
-  final source = ClaimSource(
-    readField<String>(sourceJson, 'kind', 'Expected a source kind.'),
-    detail: readOptionalField<String>(sourceJson, 'detail', 'Expected text.'),
+ArtifactInput _readInput(Map<String, Object?> json, String at) {
+  rejectUnknownFields(json, _artifactInputSchema.properties.keys, at: at);
+  return ArtifactInput(
+    readField<String>(json, 'artifactId', 'Expected an artifact ID.', at: at),
+    role: readOptionalField<String>(json, 'role', 'Expected a role.', at: at),
   );
-  final field = readField<String>(json, 'field', 'Expected a field.');
+}
+
+ProvenanceClaim _readClaim(Map<String, Object?> json, String at) {
+  rejectUnknownFields(json, _claimSchema.properties.keys, at: at);
+  final sourceAt = '$at.source';
+  final sourceJson = _object(json['source'], sourceAt);
+  rejectUnknownFields(
+    sourceJson,
+    _claimSourceSchema.properties.keys,
+    at: sourceAt,
+  );
+  final source = ClaimSource(
+    readField<String>(
+      sourceJson,
+      'kind',
+      'Expected a source kind.',
+      at: sourceAt,
+    ),
+    detail: readOptionalField<String>(
+      sourceJson,
+      'detail',
+      'Expected text.',
+      at: sourceAt,
+    ),
+  );
+  final field = readField<String>(json, 'field', 'Expected a field.', at: at);
   final hasValue = json.containsKey('value');
   return switch (json['state']) {
     'known' when hasValue => ProvenanceClaim.known(
@@ -449,7 +599,7 @@ ProvenanceClaim _readClaim(Map<String, Object?> json) {
     'unknown' when !hasValue => ProvenanceClaim.unknown(field, source),
     'absent' when !hasValue => ProvenanceClaim.absent(field, source),
     _ => throw AssetWeaveError.invalidField(
-      'state',
+      '$at.state',
       'Expected a valid claim state and value.',
     ),
   };

@@ -315,7 +315,7 @@ _mount(
   return (session: session, host: host, ticks: ticks, titles: titles);
 }
 
-final class _WorkbenchHost implements CoreHost {
+final class _WorkbenchHost extends Fake implements CoreHost {
   _WorkbenchHost(this.path, this.rows);
   @override
   final String path;
@@ -324,6 +324,15 @@ final class _WorkbenchHost implements CoreHost {
   bool _polled = false;
   int saves = 0;
   Exception? writeFailure;
+
+  @override
+  Future<RecoveryCounts> reconcileContent() async => const RecoveryCounts();
+
+  @override
+  Future<QueryPage<AssetRecord>> assets(
+    String projectId,
+    PageInput input,
+  ) async => const QueryPage.empty(watermark: 0);
 
   @override
   Future<ProjectWindow> window(int depth, String? selectedId) async =>
