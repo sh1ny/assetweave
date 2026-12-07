@@ -4,7 +4,7 @@
 
 ### Requirement: Report the launched workspace without changing it
 
-`workspace_info` SHALL take no arguments and return `{library: {schemaVersion, watermark}, boundProject, gameProject, app: {version}}`. It SHALL report the launch binding or null if omitted. `gameProject` SHALL be null when unlinked, otherwise `{engine, name, connected, exportRoot}`. The tool SHALL disclose no absolute game, library, or config paths as metadata and SHALL write nothing. The launch binding follows `Open the selected library for the agent`.
+`workspace_info` SHALL take no arguments and return `{library:{schemaVersion,watermark},boundProject,gameProject,app:{version}}`. `boundProject` SHALL be the project selected by `--project`, or null if omitted. `gameProject` SHALL be `{engine,name,connected,exportRoot}` or null if unlinked. The tool SHALL write nothing and disclose no absolute game, library, or config paths as metadata. Other MCP tools SHALL NOT use `--project` as a default ID or an authorization check.
 
 #### Scenario: Report a bound, connected game project
 - **WHEN** MCP starts with a valid `--project` for a linked project and the client calls `workspace_info`
