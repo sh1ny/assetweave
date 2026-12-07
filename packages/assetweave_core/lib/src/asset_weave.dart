@@ -10,6 +10,8 @@ import 'capture/provenance_catalog.dart';
 import 'capture/windows_capture_reader.dart';
 import 'catalog_records.dart';
 import 'content/content_recovery.dart';
+import 'game_project_paths.dart';
+import 'game_project_registry.dart';
 import 'library.dart';
 import 'library_security.dart';
 import 'mutation/mutation.dart';
@@ -25,6 +27,7 @@ final class AssetWeave {
     this._assetsAndSlots,
     this._candidates,
     this._capture,
+    this._gameProjects,
   );
 
   static Future<AssetWeave> open(
@@ -43,9 +46,10 @@ final class AssetWeave {
       channel: channel,
       clock: clock,
     );
+    final projects = ProjectCatalog(library, mutation);
     return AssetWeave._(
       library,
-      ProjectCatalog(library, mutation),
+      projects,
       AssetSlotCatalog(library, mutation),
       CandidateCatalog(library, mutation),
       CaptureService(
@@ -54,6 +58,7 @@ final class AssetWeave {
         readerPool: captureReaders,
         openLease: openLease,
       ),
+      GameProjectRegistry(library, projects, mutation),
     );
   }
 
@@ -62,6 +67,7 @@ final class AssetWeave {
   final AssetSlotCatalog _assetsAndSlots;
   final CandidateCatalog _candidates;
   final CaptureService _capture;
+  final GameProjectRegistry _gameProjects;
 
   LibraryLocation get location => _library.location;
 
@@ -81,6 +87,29 @@ final class AssetWeave {
 
   ProjectRecord updateProject(String id, UpdateProjectInput input) =>
       _projects.update(id, input);
+
+  GameFolderPreview inspectGameFolder(String gameFolder) =>
+      _gameProjects.paths.inspect(gameFolder);
+
+  GameExportRootPreview inspectGameExportRoot(
+    String gameFolder, [
+    String exportRoot = defaultGameExportRoot,
+  ]) => _gameProjects.paths.inspectExportRoot(gameFolder, exportRoot);
+
+  GameProjectStatus? getGameProject(String projectId) =>
+      _gameProjects.status(projectId);
+
+  GameProjectRecord saveGameProject(
+    String projectId, {
+    required String gameFolder,
+    String? exportRoot,
+    int? expectedRevision,
+  }) => _gameProjects.save(
+    projectId,
+    gameFolder: gameFolder,
+    exportRoot: exportRoot,
+    expectedRevision: expectedRevision,
+  );
 
   QueryPage<ProjectRecord> listProjects([
     PageInput input = PageInput.defaults,

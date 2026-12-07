@@ -1,0 +1,312 @@
+@TestOn('windows')
+library;
+
+import 'dart:io';
+
+import 'package:assetweave_core/assetweave_core.dart';
+import 'package:assetweave_core/src/game_project_paths.dart';
+import 'package:assetweave_core/src/windows_library_probe.dart';
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+
+import 'fixtures/cloud_sources.dart';
+
+final _invalid = isA<AssetWeaveError>().having(
+  (error) => error.code,
+  'code',
+  AssetWeaveErrorCode.invalidRequest,
+);
+
+void main() {
+  late Directory root;
+  late Directory library;
+  late GameProjectPaths paths;
+
+  Directory dir(String name) =>
+      Directory(p.join(root.path, name))..createSync(recursive: true);
+
+  setUp(() {
+    root = Directory.systemTemp.createTempSync('assetweave game paths ');
+    addTearDown(() => root.deleteSync(recursive: true));
+    library = dir('library');
+    paths = GameProjectPaths(library.resolveSymbolicLinksSync());
+  });
+
+  void marker(Directory game, String text) =>
+      File(p.join(game.path, 'project.godot')).writeAsStringSync(text);
+
+  Directory junction(String name, Directory target) {
+    final entry = Directory(p.join(root.path, name));
+    final result = Process.runSync('cmd.exe', [
+      '/d',
+      '/c',
+      'mklink',
+      '/J',
+      entry.path,
+      target.path,
+    ]);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    addTearDown(entry.deleteSync);
+    return entry;
+  }
+
+  test('Detect Godot 4 and name generic folders', () {
+    final game = dir('Harbor');
+    marker(
+      game,
+      'config_version=5\n[other]\nconfig/name="Wrong"\n[application]\n; config/name="Comment"\nconfig/name="Harbor \\"Night\\""\n',
+    );
+    final detected = paths.inspect(game.path);
+    expect(detected.path, game.resolveSymbolicLinksSync());
+    expect(detected.engine, GameEngine.godot);
+    expect(detected.name, 'Harbor "Night"');
+    marker(game, 'config_version=5\n[other]\nconfig/name="Wrong"\n');
+    expect(paths.inspect(game.path).name, 'Harbor');
+    marker(game, 'config_version=4\n[application]\nconfig/name="Old game"\n');
+    expect(paths.inspect(game.path).engine, GameEngine.generic);
+    final generic = paths.inspect(dir('Plain game').path);
+    expect(generic.engine, GameEngine.generic);
+    expect(generic.name, 'Plain game');
+    expect(game.listSync().map((entry) => p.basename(entry.path)), [
+      'project.godot',
+    ]);
+  });
+
+  test('Keep Godot detection when its name is invalid', () {
+    final game = dir('Fallback');
+    for (final name in ['broken', '"bad\\nname"', '"${'😀' * 101}"']) {
+      marker(game, 'config_version=5\n[application]\nconfig/name=$name\n');
+      final detected = paths.inspect(game.path);
+      expect(detected.engine, GameEngine.godot);
+      expect(detected.name, 'Fallback');
+    }
+    marker(
+      game,
+      'config_version=5\n[application]\nconfig/name="${'😀' * 100}"\n',
+    );
+    expect(paths.inspect(game.path).name, '😀' * 100);
+  });
+
+  test('Refuse invalid game paths without writing', () {
+    final file = File(p.join(root.path, 'file'))..createSync();
+    for (final path in [
+      'relative',
+      '${root.path}\\${'x' * 32760}',
+      p.join(root.path, 'missing'),
+      file.path,
+    ]) {
+      expect(() => paths.inspect(path), throwsA(_invalid));
+    }
+    expect(Directory(p.join(root.path, 'missing')).existsSync(), isFalse);
+    final unreadable = GameProjectPaths(
+      library.path,
+      probe: _VolumeProbe(failResolve: true),
+    );
+    expect(() => unreadable.inspect(dir('Existing').path), throwsA(_invalid));
+  });
+
+  test('Reject non-local paths before opening them', () {
+    final game = dir('Game');
+    for (final path in [
+      r'\\invalid.example\share\game',
+      r'\\?\C:\game',
+      r'\\.\C:\game',
+    ]) {
+      expect(() => paths.inspect(path), throwsA(_invalid));
+    }
+    for (final probe in [
+      _VolumeProbe(fixed: false),
+      _VolumeProbe(resolved: r'\\invalid.example\share\game'),
+      _VolumeProbe(nonFixedVolume: true),
+    ]) {
+      expect(
+        () => GameProjectPaths(library.path, probe: probe).inspect(game.path),
+        throwsA(_invalid),
+      );
+    }
+  });
+
+  test('Refuse unsafe and oversized project markers', () {
+    final game = dir('Game');
+    final markerPath = p.join(game.path, 'project.godot');
+    Directory(markerPath).createSync();
+    expect(() => paths.inspect(game.path), throwsA(_invalid));
+    Directory(markerPath).deleteSync();
+    final file = File(markerPath)..writeAsStringSync('config_version=5\n');
+    final handle = file.openSync(mode: FileMode.append);
+    try {
+      handle.truncateSync(4 * 1024 * 1024 + 1);
+    } finally {
+      handle.closeSync();
+    }
+    expect(() => paths.inspect(game.path), throwsA(_invalid));
+  });
+
+  test('Resolve a linked parent but reject a linked leaf', () {
+    final parent = dir('Parent');
+    final game = dir('Parent/Game');
+    final alias = junction('alias', parent);
+    expect(
+      paths.inspect(p.join(alias.path, 'Game')).path,
+      game.resolveSymbolicLinksSync(),
+    );
+    expect(
+      () => paths.inspect(alias.path),
+      throwsA(
+        _invalid.having(
+          (e) => e.issues!.single.message,
+          'reason',
+          contains('reparse point'),
+        ),
+      ),
+    );
+  });
+
+  test('Refuse overlap in either direction', () {
+    final nested = dir('library/inside');
+    final alias = junction('alias', root);
+    for (final candidate in [
+      root.path,
+      library.path,
+      nested.path,
+      p.join(alias.path, 'library', 'inside'),
+    ]) {
+      expect(
+        () => paths.inspect(candidate),
+        throwsA(
+          _invalid.having(
+            (e) => e.issues!.single.message,
+            'reason',
+            contains('library'),
+          ),
+        ),
+      );
+    }
+    expect(paths.inspect(dir('library Other').path).name, 'library Other');
+  });
+
+  test('Refuse a real cloud placeholder before reading it', () {
+    late Directory plainChild;
+    final cloud = CloudSources.open(
+      root,
+      seedDirectoryTest: (syncRoot) {
+        Directory(p.join(syncRoot.path, 'Placeholder')).createSync();
+        plainChild = Directory(p.join(syncRoot.path, 'Plain Game'))
+          ..createSync();
+        marker(plainChild, 'config_version=4\n');
+        Directory(p.join(plainChild.path, 'Placeholder Export')).createSync();
+      },
+    );
+    addTearDown(cloud.close);
+    final placeholder = cloud.placeholderDirectory('Placeholder');
+    expect(
+      () => paths.inspect(placeholder.path),
+      throwsA(
+        _invalid.having(
+          (e) => e.issues!.single.message,
+          'reason',
+          contains('reparse point'),
+        ),
+      ),
+    );
+    expect(paths.connected(placeholder.path), isFalse);
+    cloud.placeholderDirectory(p.join('Plain Game', 'Placeholder Export'));
+    expect(
+      () => paths.inspectExportRoot(plainChild.path, 'Placeholder Export'),
+      throwsA(_invalid),
+    );
+    final selected = paths.inspect(plainChild.path);
+    expect(selected.name, 'Plain Game');
+    expect(paths.connected(selected.path), isTrue);
+  });
+
+  test('Preview an existing or future export root', () {
+    final game = dir('Game');
+    dir('Game/sprites');
+    expect(paths.inspectExportRoot(game.path, 'sprites').exists, isTrue);
+    final pending = paths.inspectExportRoot(game.path, r'new\Sprites');
+    expect(pending.relativePath, 'new/Sprites');
+    expect(pending.exists, isFalse);
+    expect(Directory(p.join(game.path, 'new')).existsSync(), isFalse);
+  });
+
+  test('Accept an absolute export pick through either spelling', () {
+    final parent = dir('Parent');
+    final game = dir('Parent/Game');
+    final export = dir('Parent/Game/Sprite Art');
+    final alias = junction('alias', parent);
+    final requested = p.join(alias.path, 'Game');
+    for (final candidate in [export.path, p.join(requested, 'Sprite Art')]) {
+      expect(
+        paths.inspectExportRoot(requested, candidate).relativePath,
+        'Sprite Art',
+      );
+    }
+    expect(paths.inspectExportRoot(game.path, export.path).exists, isTrue);
+  });
+
+  test('Refuse unsafe export roots without creating folders', () {
+    final game = dir('Game');
+    final other = dir('Game other');
+    File(p.join(game.path, 'file')).createSync();
+    junction('Game/alias', other);
+    for (final candidate in [
+      game.path,
+      other.path,
+      'res://art',
+      'new/${'x' * 32760}',
+      'art/../escape',
+      'NUL.txt',
+      'art/LPT¹',
+      'art:stream',
+      'alias/child',
+      'file/child',
+      '.GODOT/new',
+      'nested/.godot',
+    ]) {
+      expect(
+        () => paths.inspectExportRoot(game.path, candidate),
+        throwsA(_invalid),
+        reason: candidate.length < 100 ? candidate : 'oversize',
+      );
+    }
+    expect(
+      game.listSync().map((entry) => p.basename(entry.path)),
+      unorderedEquals(['file', 'alias']),
+    );
+  });
+}
+
+final class _VolumeProbe implements WindowsLocationProbe {
+  _VolumeProbe({
+    this.fixed = true,
+    this.resolved,
+    this.failResolve = false,
+    this.nonFixedVolume = false,
+  });
+  final bool fixed;
+  final String? resolved;
+  final bool failResolve;
+  final bool nonFixedVolume;
+  int _checks = 0;
+  static const _windows = Win32LocationProbe();
+
+  @override
+  bool isFixed(String root) => fixed && (!nonFixedVolume || _checks++ == 0);
+
+  @override
+  bool isReparsePoint(String path) => _windows.isReparsePoint(path);
+
+  @override
+  String? volumeRoot(String path) => _windows.volumeRoot(path);
+
+  @override
+  String? resolveDirectory(String path) {
+    if (failResolve) throw FileSystemException('Access denied', path);
+    return resolved ?? _windows.resolveDirectory(path);
+  }
+
+  @override
+  bool visitSyncRoots(void Function(String root) visit) =>
+      throw StateError('The registry must not scan sync roots');
+}

@@ -6,26 +6,26 @@ The file paths in the table are relative to `packages/assetweave_core` for regis
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| Inspect a game folder before linking it | Inspect Godot 4 and plain folders | `test/game_project_paths_test.dart` | Detect Godot 4 and name generic folders | red |
-| Inspect a game folder before linking it | Refuse unsafe or missing game folders | `test/game_project_paths_test.dart` | Refuse invalid game paths without writing | red |
-| Inspect a game folder before linking it | Do not guess the engine when the marker cannot be read | `test/game_project_paths_test.dart` | Refuse unsafe and oversized project markers | red |
-| Inspect a game folder before linking it | Use a folder name for a broken Godot name | `test/game_project_paths_test.dart` | Keep Godot detection when its name is invalid | red |
-| Keep the game folder on a fixed local volume | Accept a fixed local game folder | `test/game_project_paths_test.dart` | Detect Godot 4 and name generic folders | red |
-| Keep the game folder on a fixed local volume | Refuse unsafe path forms and volumes | `test/game_project_paths_test.dart` | Reject non-local paths before opening them | red |
-| Resolve linked parents without accepting a linked leaf | Resolve a permitted linked parent | `test/game_project_paths_test.dart` | Resolve a linked parent but reject a linked leaf | red |
-| Resolve linked parents without accepting a linked leaf | Refuse a linked leaf or library overlap | `test/game_project_paths_test.dart` | Resolve a linked parent but reject a linked leaf; Refuse overlap in either direction; Refuse a real cloud placeholder before reading it | red |
-| Confine the export root to the game folder | Use a new or existing safe export folder | `test/game_project_paths_test.dart`, `test/game_project_registry_test.dart` | Preview an existing or future export root; Save a link with one audit and retry it without writing | red |
-| Confine the export root to the game folder | Convert an absolute export selection to a relative root | `test/game_project_paths_test.dart` | Accept an absolute export pick through either spelling | red |
-| Confine the export root to the game folder | Refuse unsafe export folders | `test/game_project_paths_test.dart` | Refuse unsafe export roots without creating folders | red |
-| Confine the export root to the game folder | Preserve and revalidate an omitted export root on relink | `test/game_project_registry_test.dart` | Preserve a custom export root when relinking | red |
-| Link an existing project to one game folder | Save and read an audited link | `test/game_project_registry_test.dart` | Save a link with one audit and retry it without writing | red |
-| Link an existing project to one game folder | Refuse a stale update or duplicate canonical folder | `test/game_project_registry_test.dart` | Reject stale edits and identify a duplicate claimant | red |
-| Link an existing project to one game folder | Do not replace an existing link with a create-only save | `test/game_project_registry_test.dart` | Do not replace a link with a create-only save | red |
-| Link an existing project to one game folder | Refuse a missing project | `test/game_project_registry_test.dart` | Refuse a link for an unknown project | red |
-| Link an existing project to one game folder | Keep a wrong claim until the first project relinks | `test/game_project_registry_test.dart` | Only a relink frees a folder claim | red |
-| Report a disconnected saved path without changing it | Notice a move and relink explicitly | `test/game_project_registry_test.dart` | Notice a rename and audit an explicit relink | red |
-| Report a disconnected saved path without changing it | Restore a saved folder or reject an unsafe replacement | `test/game_project_registry_test.dart` | Restoring the saved folder reconnects without a write | red |
-| Report a disconnected saved path without changing it | Notice redirection of a saved canonical path | `test/game_project_registry_test.dart` | A replacement parent cannot redirect the saved folder | red |
+| Inspect a game folder before linking it | Inspect Godot 4 and plain folders | `test/game_project_paths_test.dart` | Detect Godot 4 and name generic folders | green |
+| Inspect a game folder before linking it | Refuse unsafe or missing game folders | `test/game_project_paths_test.dart` | Refuse invalid game paths without writing | green |
+| Inspect a game folder before linking it | Do not guess the engine when the marker cannot be read | `test/game_project_paths_test.dart` | Refuse unsafe and oversized project markers | green |
+| Inspect a game folder before linking it | Use a folder name for a broken Godot name | `test/game_project_paths_test.dart` | Keep Godot detection when its name is invalid | green |
+| Keep the game folder on a fixed local volume | Accept a fixed local game folder | `test/game_project_paths_test.dart` | Detect Godot 4 and name generic folders | green |
+| Keep the game folder on a fixed local volume | Refuse unsafe path forms and volumes | `test/game_project_paths_test.dart` | Reject non-local paths before opening them | green |
+| Resolve linked parents without accepting a linked leaf | Resolve a permitted linked parent | `test/game_project_paths_test.dart` | Resolve a linked parent but reject a linked leaf | green |
+| Resolve linked parents without accepting a linked leaf | Refuse a linked leaf or library overlap | `test/game_project_paths_test.dart` | Resolve a linked parent but reject a linked leaf; Refuse overlap in either direction; Refuse a real cloud placeholder before reading it | green |
+| Confine the export root to the game folder | Use a new or existing safe export folder | `test/game_project_paths_test.dart`, `test/game_project_registry_test.dart` | Preview an existing or future export root; Save a link with one audit and retry it without writing | green |
+| Confine the export root to the game folder | Convert an absolute export selection to a relative root | `test/game_project_paths_test.dart` | Accept an absolute export pick through either spelling | green |
+| Confine the export root to the game folder | Refuse unsafe export folders | `test/game_project_paths_test.dart` | Refuse unsafe export roots without creating folders | green |
+| Confine the export root to the game folder | Preserve and revalidate an omitted export root on relink | `test/game_project_registry_test.dart` | Preserve a custom export root when relinking | green |
+| Link an existing project to one game folder | Save and read an audited link | `test/game_project_registry_test.dart` | Save a link with one audit and retry it without writing | green |
+| Link an existing project to one game folder | Refuse a stale update or duplicate canonical folder | `test/game_project_registry_test.dart` | Reject stale edits and identify a duplicate claimant | green |
+| Link an existing project to one game folder | Do not replace an existing link with a create-only save | `test/game_project_registry_test.dart` | Do not replace a link with a create-only save | green |
+| Link an existing project to one game folder | Refuse a missing project | `test/game_project_registry_test.dart` | Refuse a link for an unknown project | green |
+| Link an existing project to one game folder | Keep a wrong claim until the first project relinks | `test/game_project_registry_test.dart` | Only a relink frees a folder claim | green |
+| Report a disconnected saved path without changing it | Notice a move and relink explicitly | `test/game_project_registry_test.dart` | Notice a rename and audit an explicit relink | green |
+| Report a disconnected saved path without changing it | Restore a saved folder or reject an unsafe replacement | `test/game_project_registry_test.dart` | Restoring the saved folder reconnects without a write | green |
+| Report a disconnected saved path without changing it | Notice redirection of a saved canonical path | `test/game_project_registry_test.dart` | A replacement parent cannot redirect the saved folder | green |
 | Keep successful agent config targets for repair | Read saved targets after relinking | `test/game_project_registry_test.dart` | Save and read a batch of repair targets | red |
 | Keep successful agent config targets for repair | Ignore failed targets and reject invalid batches | `test/game_project_registry_test.dart` | Save successes but never replace a target with a failure | red |
 | Keep successful agent config targets for repair | Reject a target batch after relinking | `test/game_project_registry_test.dart` | A relink rejects a stale registration batch | red |
@@ -47,8 +47,8 @@ The file paths in the table are relative to `packages/assetweave_core` for regis
 
 ## 2. Game folder, export root, and saved link
 
-- [ ] 2.1 Write and run the failing path and link tests in `game_project_paths_test.dart` and `game_project_registry_test.dart`. Use temporary folders, a real junction, a real Cloud Files placeholder, and an injected clock for catalog writes.
-- [ ] 2.2 Implement folder and export previews, audited saves, fixed local path validation, and no-follow status reads. Keep C5 beside the registry class. Cover C1, C2, C6, C8, C10, C11 and C12 at their spec destinations. Run the two test files and `mutation_test.dart` after implementing the optional unchanged result. Mark the matching rows green.
+- [x] 2.1 Write and run the failing path and link tests in `game_project_paths_test.dart` and `game_project_registry_test.dart`. Use temporary folders, a real junction, a real Cloud Files placeholder, and an injected clock for catalog writes.
+- [x] 2.2 Implement folder and export previews, audited saves, fixed local path validation, and no-follow status reads. Keep C5 beside the registry class. Cover C1, C2, C6, C8, C10, C11 and C12 at their spec destinations. Run the two test files and `mutation_test.dart` after implementing the optional unchanged result. Mark the matching rows green.
 
 ## 3. Saved agent config targets
 
