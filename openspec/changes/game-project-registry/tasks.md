@@ -40,10 +40,10 @@ The file paths in the table are relative to `packages/assetweave_core` for regis
 
 ## 1. Schema and ownership
 
-- [ ] 1.1 Verify A1 before writing the registry. Run the existing Windows path tests and a temporary real-directory probe for the resolver, including a parent junction and the short spelling if the test volume assigns one.
-- [ ] 1.2 Record C9 in ADR-030 in `DESIGN.md`, and update sections 3, 4 and 10 for registry ownership and the new tables. Verify that only the registry owns game links and agent targets, and that M4 overlap remains in ROADMAP.
-- [ ] 1.3 Add and run failing tests in `game_project_schema_test.dart` for a v3 upgrade, a v4 catalog missing registry tables, and attempts to change registry identities. Keep the fixtures independent of prose.
-- [ ] 1.4 Add the numbered v4 migration and catalog-shape check without rewriting v1–v3. Update current-version assertions. Run `game_project_schema_test.dart`, `capture_schema_test.dart`, `library_test.dart`, and `coordination_test.dart`.
+- [x] 1.1 Verify A1 before writing the registry. Run the existing Windows path tests and a temporary real-directory probe for the resolver, including a parent junction and the short spelling if the test volume assigns one.
+- [x] 1.2 Record C9 in ADR-030 in `DESIGN.md`, and update sections 3, 4 and 10 for registry ownership and the new tables. Verify that only the registry owns game links and agent targets, and that M4 overlap remains in ROADMAP.
+- [x] 1.3 Add and run failing tests in `game_project_schema_test.dart` for a v3 upgrade, a v4 catalog missing registry tables, and attempts to change registry identities. Keep the fixtures independent of prose.
+- [x] 1.4 Add the numbered v4 migration and catalog-shape check without rewriting v1–v3. Update current-version assertions. Run `game_project_schema_test.dart`, `capture_schema_test.dart`, `library_test.dart`, and `coordination_test.dart`.
 
 ## 2. Game folder, export root, and saved link
 
