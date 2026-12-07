@@ -124,10 +124,12 @@ final class ArtifactSummary extends ArtifactView {
   const ArtifactSummary(
     ArtifactSnapshot snapshot,
     String? candidateId,
-    this.candidateCount,
-  ) : super(snapshot, ArtifactContent.notChecked, candidateId);
+    this.candidateCount, {
+    this.capturedSlotName,
+  }) : super(snapshot, ArtifactContent.notChecked, candidateId);
 
   final int candidateCount;
+  final String? capturedSlotName;
 
   @override
   Map<String, Object?> toJson() => {
@@ -388,7 +390,9 @@ final class ArtifactCatalog {
         return _db.select(
           '''
           SELECT page.*, (SELECT count(*) FROM candidates c WHERE c.artifact_id = page.id) AS candidate_count,
-              (SELECT c.id FROM candidates c WHERE c.artifact_id = page.id LIMIT 1) AS one_candidate
+              (SELECT c.id FROM candidates c WHERE c.artifact_id = page.id LIMIT 1) AS one_candidate,
+              (SELECT s.name FROM capture_receipts r JOIN candidates c ON c.id = r.candidate_id
+               JOIN slots s ON s.id = c.slot_id WHERE r.artifact_id = page.id) AS captured_slot_name
           FROM (
             SELECT * FROM artifacts WHERE asset_id = ? ${includeHidden ? '' : 'AND hidden = 0'}
             ${after == null ? '' : 'AND (captured_at < ? OR (captured_at = ? AND id > ?))'}
@@ -408,6 +412,7 @@ final class ArtifactCatalog {
           _snapshot(row),
           count == 1 ? row['one_candidate'] as String : null,
           count,
+          capturedSlotName: row['captured_slot_name'] as String?,
         );
       },
       (item) => (at: item.capturedAt, id: item.id),

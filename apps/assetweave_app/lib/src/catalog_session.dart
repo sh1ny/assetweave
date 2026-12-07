@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:flutter/foundation.dart';
 
+import 'capture_workbench.dart';
 import 'core_host.dart';
 import 'preferences.dart';
 
@@ -71,6 +72,8 @@ final class CatalogSession extends ChangeNotifier {
   StageBackdrop? backdrop;
   int contentVersion = 0;
   LibraryCheck libraryCheck = LibraryCheck.notStarted;
+  CaptureWorkbench? _capture;
+  CaptureWorkbench get captureWorkbench => _capture ??= CaptureWorkbench(this);
   RecoveryCounts? recoveryCounts;
 
   bool get available => _host != null;
@@ -198,7 +201,9 @@ final class CatalogSession extends ChangeNotifier {
       () async {
         try {
           final changed = await host.poll();
-          if (changed != null || _refreshPending) {
+          if (changed != null ||
+              _refreshPending ||
+              _capture?.loadError != null) {
             changedView = true;
             _refreshPending = true;
             state = CatalogState.refreshing;
@@ -439,12 +444,14 @@ final class CatalogSession extends ChangeNotifier {
   Future<void> close() => _closing ??= _close();
 
   Future<void> _close() async {
+    await _capture?.close();
     _closed = true;
     _cancelPoll?.call();
     _cancelArrival?.call();
     await _work?.future;
     await _writing;
     await _host?.close();
+    _capture?.dispose();
   }
 
   @override

@@ -310,8 +310,8 @@ prototype returned `browserLink` (ADR-007).
 | Newer or unversioned schema | Store at open | same screen, "This library was created by a newer AssetWeave" | `SERVICE_UNAVAILABLE` | yes |
 | Stale revision | Mutation engine | Draft kept, conflict banner with "Use latest" / "Adopt revision N" | `CONFLICT` + `current` | no |
 | Malformed cursor, or a cursor from another query or limit | Pagination | The list reloads from the first page | `INVALID_REQUEST` "Invalid continuation cursor." | no |
-| Capture interrupted | Capture | The receipt state on the capture form; capturing the same files again is safe (CAP-10, ADR-023) | receipt `in-progress` / `orphan` / `absent` | stderr / log |
-| Orphans, incomplete staging, unavailable content | Reconcile at start and on demand | Notice with counts plus the recovery view | `capture_recovery` | counts only |
+| Capture interrupted | Capture | Keeps the draft. Stop is available before copying; closing during copying waits for that attempt. If the reply was lost, retry unchanged to reuse the operation ID. | `capture_operation` reports the receipt state | No source paths |
+| Orphans, incomplete staging, unavailable content | Reconcile at start and on demand | Startup notice with counts only; amber only for damaged artwork. No recovery view. | `capture_recovery` | Counts only in startup diagnostics |
 | Content verification failure on read | Content store | "Preserved content is unavailable" in place of the viewer; original download disabled | `CONTENT_UNAVAILABLE` | yes |
 | Decode failure or budget | Media | Explicit reason text per member; the original is still available | `preview: unavailable` + reason | no |
 | Export blocked (hand-edited target) | Export writer | Export status "Changed in the game project", with "Overwrite" / "Keep theirs" | `export.status = blocked-modified` in the decision result and `export_status` | no |
@@ -1571,11 +1571,18 @@ Every path operation first runs the cheap security checks (ADR-010).
    and gaps land in M6; clip pins land in M5. Release the operation lock
    on success or failure.
 
-The app's prompt and model fields will create `known` claims with source
-`{kind: "app"}`. Its producer and "made from" pickers record a claim and
-artifact-level inputs in the capture transaction. The app does not store a
-pending operation or expose a replay panel (ADR-023); published or incomplete
-copies are visible in the recovery report.
+The Windows app starts capture from an asset or slot through the file picker
+or Explorer. The picker opens a form; it never starts a capture. Each opening
+row keeps its own draft in memory, even if the draft's Slot field points to
+another slot. Nonblank prompt, model and producer fields create `known` claims
+with source `{kind: "app"}`. Made-from selections are artifact inputs, including
+hidden artwork when requested. A separate-file batch stops at the first
+failure and does not repeat files it already saved. The app persists neither
+drafts nor retry IDs (ADR-023).
+
+The workbench lists agent captures only after commit. Its startup check
+reports counts without changing the catalog or artwork. Agents can inspect
+the entries through `capture_recovery`; the app has no recovery view.
 
 ## 14. Media
 

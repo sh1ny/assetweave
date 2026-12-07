@@ -49,6 +49,7 @@ final class AssetWeaveError implements Exception {
     this.watermark,
     this.captureFailure,
     this.retryable = false,
+    this.ambiguousCapture = false,
   });
 
   AssetWeaveError.invalidField(String path, String message)
@@ -84,6 +85,7 @@ final class AssetWeaveError implements Exception {
   final int? watermark;
   final ({int memberOrdinal, CaptureFailureReason reason})? captureFailure;
   final bool retryable;
+  final bool ambiguousCapture;
 
   Map<String, Object?> toJson() => {
     'code': code.wireName,

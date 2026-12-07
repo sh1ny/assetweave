@@ -329,6 +329,12 @@ final class _WorkbenchHost extends Fake implements CoreHost {
   Future<RecoveryCounts> reconcileContent() async => const RecoveryCounts();
 
   @override
+  Future<QueryPage<AssetRecord>> assets(
+    String projectId,
+    PageInput input,
+  ) async => const QueryPage.empty(watermark: 0);
+
+  @override
   Future<ProjectWindow> window(int depth, String? selectedId) async =>
       ProjectWindow(
         rows,

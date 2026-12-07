@@ -48,7 +48,8 @@ export 'src/catalog_records.dart'
         CreateCatalogInput,
         SlotRecord,
         UpdateCatalogInput;
-export 'src/content/content_manifest.dart' show ContentMember;
+export 'src/content/content_manifest.dart'
+    show ContentMember, captureByteLimit, memberCountLimit, memberLimit;
 export 'src/content/content_recovery.dart'
     show ContentRecovery, ContentRecoveryEntry;
 export 'src/coordination_lock.dart' show CoordinationLease;

@@ -35,11 +35,10 @@ abstract interface class CaptureSourceReader {
 /// A console keeps timed-out readers counted until their handles really close.
 final class CaptureReaderPool {
   CaptureReaderPool({
-    required int limit,
-    CaptureSourceReader Function() open = WindowsCaptureReader.new,
+    required this._limit,
+    this._open = WindowsCaptureReader.new,
     this.waitForRead = waitForCaptureRead,
-  }) : _limit = limit,
-       _open = open;
+  });
 
   final int _limit;
   final CaptureSourceReader Function() _open;

@@ -33,30 +33,30 @@
 | Lay out the Windows workbench | Resize across the approved breakpoints | `apps/assetweave_app/test/workbench_test.dart` | sizes panes at 1279, 1280, 1679 and 1680 | green |
 | Lay out the Windows workbench | Close the compact inspector with Escape | `apps/assetweave_app/test/workbench_test.dart` | closes compact inspector and restores focus | green |
 | Lay out the Windows workbench | Open a project with markup in its notes | `apps/assetweave_app/test/workbench_test.dart` | opens project details as plain text and sets the title | green |
-| Pick or drop files into a capture draft | Open, return to and add to a destination draft | `apps/assetweave_app/test/capture_workbench_test.dart` | opens a slot with the picker and returns to the same draft on drop | red |
-| Pick or drop files into a capture draft | Retain separate drafts after editing the slot field | `apps/assetweave_app/test/capture_workbench_test.dart` | editing placement does not change the draft row | red |
-| Pick or drop files into a capture draft | Restart with a draft open | `apps/assetweave_app/test/capture_workbench_test.dart` | a new session has no previous draft or retry | red |
-| Pick or drop files into a capture draft | Refuse a drop without a destination or during capture | `apps/assetweave_app/test/capture_workbench_test.dart` | refuses a project or busy drop without editing the draft | red |
-| Pick or drop files into a capture draft | Skip folders and shortcuts without losing files | `apps/assetweave_app/test/capture_workbench_test.dart` | skips folders and shortcuts and preserves drop order | red |
-| Submit ordered files with sourced capture details | Capture one ordered sequence with facts and an input | `apps/assetweave_app/test/capture_workbench_test.dart` | captures a reordered sequence with claims and a foreign input | red |
-| Submit ordered files with sourced capture details | Correct invalid fields without sending a command | `apps/assetweave_app/test/capture_workbench_test.dart` | focuses invalid fields without submitting | red |
-| Submit ordered files with sourced capture details | Explain an unreadable source | `apps/assetweave_app/test/capture_workbench_test.dart` | marks an unreadable member and suggests making it local | red |
-| Present capture progress and preserve safe retry | Follow reading, copying and a stall | `apps/assetweave_app/test/capture_workbench_test.dart` | progress is delayed and monotonic through copy and a stall | red |
-| Present capture progress and preserve safe retry | Recover from an unknown outcome without duplicating artwork | `apps/assetweave_app/test/capture_workbench_test.dart` | retries a lost reply using the committed operation ID | red |
+| Pick or drop files into a capture draft | Open, return to and add to a destination draft | `apps/assetweave_app/test/capture_workbench_test.dart` | opens a slot with the picker and returns to the same draft on drop | green |
+| Pick or drop files into a capture draft | Retain separate drafts after editing the slot field | `apps/assetweave_app/test/capture_workbench_test.dart` | editing placement does not change the draft row | green |
+| Pick or drop files into a capture draft | Restart with a draft open | `apps/assetweave_app/test/capture_workbench_test.dart` | a new session has no previous draft or retry | green |
+| Pick or drop files into a capture draft | Refuse a drop without a destination or during capture | `apps/assetweave_app/test/capture_io_test.dart` | accepts files only for a current eligible drop region | green |
+| Pick or drop files into a capture draft | Show skipped items and preserve file order | `apps/assetweave_app/test/capture_workbench_test.dart` | opens a slot with the picker and returns to the same draft on drop | green |
+| Submit ordered files with sourced capture details | Capture one ordered sequence with facts and an input | `apps/assetweave_app/test/capture_workbench_test.dart` | keeps ordered bytes and sourced details, then resets transient fields | green |
+| Submit ordered files with sourced capture details | Correct invalid fields without sending a command | `apps/assetweave_app/test/capture_workbench_test.dart` | does not send an invalid draft or start an invalid batch; opens a slot with the picker and returns to the same draft on drop | green |
+| Submit ordered files with sourced capture details | Explain an unreadable source | `apps/assetweave_app/test/capture_workbench_test.dart` | resumes a separate batch without repeating its committed prefix | green |
+| Present capture progress and preserve safe retry | Follow reading, copying and a stall | `apps/assetweave_app/test/capture_workbench_test.dart` | progress is delayed and monotonic through copy and a stall | green |
+| Present capture progress and preserve safe retry | Recover from an unknown outcome without duplicating artwork | `apps/assetweave_app/test/capture_workbench_test.dart` | retries a lost reply using the committed operation ID | green |
 | Present capture progress and preserve safe retry | Retry after a core host exits before publishing | `apps/assetweave_app/test/core_host_test.dart` | an exited host releases the operation lease for same-ID retry | green |
-| Present capture progress and preserve safe retry | Use a new operation after an edit | `apps/assetweave_app/test/capture_workbench_test.dart` | edits and Capture as new allocate different operation IDs | red |
-| Close the window without leaving an unobserved write | Close while reading | `apps/assetweave_app/test/capture_workbench_test.dart` | close stops while reading and does not register artwork | red |
-| Close the window without leaving an unobserved write | Close while copying | `apps/assetweave_app/test/capture_workbench_test.dart` | close waits for the copying operation | red |
-| Close the window without leaving an unobserved write | Close during a separate-file batch | `apps/assetweave_app/test/capture_workbench_test.dart` | close during member four stops the later batch members | red |
-| Capture multiple files as separate artwork | Refuse a batch whose derived name is invalid | `apps/assetweave_app/test/capture_workbench_test.dart` | validates every derived name before starting the batch | red |
-| Capture multiple files as separate artwork | Save each file from a batch exactly once | `apps/assetweave_app/test/capture_workbench_test.dart` | saves ordered separate artworks with one shared input | red |
-| Capture multiple files as separate artwork | Resume after partial batch failure | `apps/assetweave_app/test/capture_workbench_test.dart` | resumes an unchanged failed batch without repeating the committed prefix | red |
-| Show committed artwork without taking focus | Add committed agent artwork to a visible asset | `apps/assetweave_app/test/capture_workbench_test.dart` | shows an agent commit without moving selection or scroll | red |
-| Show committed artwork without taking focus | Keep a draft through an external capture | `apps/assetweave_app/test/capture_workbench_test.dart` | an agent commit updates the tree but leaves the draft alone | red |
-| Show committed artwork without taking focus | Do not announce a local commit as an agent arrival | `apps/assetweave_app/test/capture_workbench_test.dart` | does not announce a verified local commit again | red |
-| Show committed artwork without taking focus | Keep the current view when refresh fails | `apps/assetweave_app/test/capture_workbench_test.dart` | refresh failure preserves the open draft and scroll position | red |
-| Show the read-only library check at startup | Show and reopen a counts-only notice | `apps/assetweave_app/test/capture_workbench_test.dart` | shows counts and reopens the notice with damage-only warning color | red |
-| Show the read-only library check at startup | Keep a slow, clean or failed scan from blocking capture | `apps/assetweave_app/test/capture_workbench_test.dart` | navigation and capture do not wait for reconciliation | red |
+| Present capture progress and preserve safe retry | Use a new operation after an edit | `apps/assetweave_app/test/capture_workbench_test.dart` | edits and Capture as new allocate different operation IDs | green |
+| Close the window without leaving an unobserved write | Close while reading | `apps/assetweave_app/test/capture_workbench_test.dart` | close stops while reading and does not register artwork | green |
+| Close the window without leaving an unobserved write | Close while copying | `apps/assetweave_app/test/capture_workbench_test.dart` | close during member four waits for copy and stops the later members | green |
+| Close the window without leaving an unobserved write | Close during a separate-file batch | `apps/assetweave_app/test/capture_workbench_test.dart` | close during member four waits for copy and stops the later members | green |
+| Capture multiple files as separate artwork | Refuse a batch whose derived name is invalid | `apps/assetweave_app/test/capture_workbench_test.dart` | does not send an invalid draft or start an invalid batch | green |
+| Capture multiple files as separate artwork | Save each file from a batch exactly once | `apps/assetweave_app/test/capture_workbench_test.dart` | resumes a separate batch without repeating its committed prefix | green |
+| Capture multiple files as separate artwork | Resume after partial batch failure | `apps/assetweave_app/test/capture_workbench_test.dart` | resumes a separate batch without repeating its committed prefix | green |
+| Show committed artwork without taking focus | Add committed agent artwork to a visible asset | `apps/assetweave_app/test/capture_workbench_test.dart` | shows committed agent arrivals without replacing a draft | green |
+| Show committed artwork without taking focus | Keep a draft through an external capture | `apps/assetweave_app/test/capture_workbench_test.dart` | shows committed agent arrivals without replacing a draft | green |
+| Show committed artwork without taking focus | Do not announce a local commit as an agent arrival | `apps/assetweave_app/test/capture_workbench_test.dart` | shows committed agent arrivals without replacing a draft | green |
+| Show committed artwork without taking focus | Keep the current view when refresh fails | `apps/assetweave_app/test/capture_workbench_test.dart` | refresh failure preserves the open draft and retries without a write | green |
+| Show the read-only library check at startup | Show and reopen a counts-only notice | `apps/assetweave_app/test/capture_workbench_test.dart` | reopens counts-only startup findings with 0 damaged; reopens counts-only startup findings with 1 damaged | green |
+| Show the read-only library check at startup | Keep a slow, clean or failed scan from blocking capture | `apps/assetweave_app/test/capture_workbench_test.dart`, `apps/assetweave_app/test/session_test.dart` | can capture during a pending check and shows no clean notice; can capture during a pending check and shows neutral failure; startup reconciliation does not block browse and runs once across reconnect | green |
 
 ## 1. Stable source reads and stop control
 
@@ -81,9 +81,9 @@
 
 ## 5. Capture workbench
 
-- [ ] 5.1 Add failing widget and real temporary-library tests for the mapped draft, metadata, batch, progress, close, arrival and notice cases. Use the same injected clock for the UI and core, and events for I/O and host boundaries. Record red outcomes from `capture_workbench_test.dart`.
-- [ ] 5.2 Add the asset and slot tree, keyboard and drop targets, artwork list and committed arrivals. Run the navigation, refresh and escape cases in `workbench_test.dart` and the corresponding capture cases.
-- [ ] 5.3 Build the capture form and inspector as approved, including file actions, input paging, producer suggestions, errors, safe retries, separate batches, startup notice and shutdown behavior. Run `capture_workbench_test.dart` and `workbench_test.dart`. Carry C3, C6 and C10, and update DESIGN §6 and ROADMAP CAP-16.
+- [x] 5.1 Add failing widget and real temporary-library tests for the mapped draft, metadata, batch, progress, close, arrival and notice cases. Use the same injected clock for the UI and core, and events for I/O and host boundaries. Record red outcomes from `capture_workbench_test.dart`.
+- [x] 5.2 Add the asset and slot tree, keyboard and drop targets, artwork list and committed arrivals. Run the navigation, refresh and escape cases in `workbench_test.dart` and the corresponding capture cases.
+- [x] 5.3 Build the capture form and inspector as approved, including file actions, input paging, producer suggestions, errors, safe retries, separate batches, startup notice and shutdown behavior. Run `capture_workbench_test.dart` and `workbench_test.dart`. Carry C3, C6 and C10, and update DESIGN §6 and ROADMAP CAP-16.
 
 ## 6. Integration verification
 

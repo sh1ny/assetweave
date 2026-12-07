@@ -347,7 +347,7 @@ Map<String, Object?> _captureResult(AssetWeave core, CaptureReceipt receipt) {
               if (candidate != null)
                 'slot': core.getCandidate(candidate).slotId,
               'artifact': artifact.id,
-              if (candidate != null) 'candidate': candidate,
+              'candidate': ?candidate,
             },
           ).toString(),
   };

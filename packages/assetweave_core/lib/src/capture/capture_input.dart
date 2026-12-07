@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:path/path.dart' as p;
+import 'package:uuid/uuid.dart';
 
 import '../catalog_store.dart';
 import '../content/canonical_json.dart';
@@ -132,6 +133,15 @@ final class CaptureInput {
       claims: _readList(json, 'claims', _readClaim, max: _maxClaims),
       inputs: _readList(json, 'inputs', _readInput, max: _maxInputs),
     );
+  }
+
+  static String newOperationId() => const Uuid().v4();
+
+  /// Validate a draft without opening a file or library.
+  void validate() {
+    validateOperationId(operationId);
+    final metadata = CaptureMetadata.fromInput(this);
+    prepareSources(metadata.kind, sources);
   }
 
   final String operationId;

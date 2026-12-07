@@ -28,6 +28,7 @@ const _operationChanged = AssetWeaveError(
 const _ambiguousOperation = AssetWeaveError(
   AssetWeaveErrorCode.conflict,
   'More than one published artifact identifies this operation.',
+  ambiguousCapture: true,
 );
 const _captureBusy = AssetWeaveError.unavailable(
   'AssetWeave could not acquire the capture lock. Try the operation again.',
@@ -160,14 +161,13 @@ final class CaptureService {
     this._library,
     this._mutation, {
     ContentStore? store,
-    Stream<List<int>> Function(String)? openSource,
+    this._openSource,
     this.readerPool,
     this.openLease = openCaptureLease,
     this.waitForRead = waitForCaptureRead,
     Future<void> Function()? yieldProbe,
     this.afterPublish,
   }) : _store = store ?? ContentStore(_library.location.path),
-       _openSource = openSource,
        _yieldProbe = yieldProbe ?? _yieldEvent;
 
   final Library _library;

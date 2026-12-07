@@ -218,35 +218,45 @@ final class AwAlert extends StatelessWidget {
 }
 
 final class DashedFrame extends StatelessWidget {
-  const DashedFrame({super.key, required this.child, this.radius = 8});
+  const DashedFrame({
+    super.key,
+    required this.child,
+    this.radius = 8,
+    this.color,
+    this.strokeWidth = 1,
+  });
   final Widget child;
   final double radius;
+  final Color? color;
+  final double strokeWidth;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
     foregroundPainter: _DashedBorder(
-      AwPalette.of(context)[AwColor.placeholderLine],
+      color ?? AwPalette.of(context)[AwColor.placeholderLine],
       radius,
+      strokeWidth,
     ),
     child: child,
   );
 }
 
 final class _DashedBorder extends CustomPainter {
-  const _DashedBorder(this.color, this.radius);
+  const _DashedBorder(this.color, this.radius, this.strokeWidth);
   final Color color;
   final double radius;
+  final double strokeWidth;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    final box = (Offset.zero & size).deflate(.5);
+    final box = (Offset.zero & size).deflate(strokeWidth / 2);
     final path = Path()
       ..addRRect(RRect.fromRectAndRadius(box, Radius.circular(radius)));
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
+      ..strokeWidth = strokeWidth;
     for (final metric in path.computeMetrics()) {
       for (var start = 0.0; start < metric.length; start += 6) {
         canvas.drawPath(metric.extractPath(start, start + 3), paint);
@@ -256,5 +266,7 @@ final class _DashedBorder extends CustomPainter {
 
   @override
   bool shouldRepaint(_DashedBorder oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.radius != radius;
+      oldDelegate.color != color ||
+      oldDelegate.radius != radius ||
+      oldDelegate.strokeWidth != strokeWidth;
 }
