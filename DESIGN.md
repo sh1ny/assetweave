@@ -174,7 +174,8 @@ flowchart LR
 | **Production history** | Requests and outcomes, provenance claims, input edges, gaps | history tables | Mutation engine |
 | **Search & projection** | Search documents and FTS5, artifact filters, text corpus, revision detail, lineage traversal | `search_documents`, `search_fts` | Store, Mutation engine (projection hook) |
 | **Context** | Fresh-agent context reconstruction | none (read-only) | Catalog, Decisions, History, Search |
-| **Export writer** | Writes selected originals into game projects; hash ledger; conflict detection | `game_projects`, `slot_export_targets`, `exports` | File system, Mutation engine |
+| **Game project registry** | Validates game folders and export roots, records links and repair targets, and checks whether a saved folder is connected | `game_projects`, `game_project_agent_targets` | File system, Mutation engine |
+| **Export writer** | Writes selected originals into game projects; hash ledger; conflict detection | `slot_export_targets`, `exports` | Game project registry, File system, Mutation engine |
 | **Agent config writer** | Merge-writes MCP configs and agent notes; detects a stale exe path | none (writes into game projects) | File system |
 | **Release tooling** (`tool/`) | Build both exes, assemble and smoke-test the zip | `dist/` | Flutter and Dart CLIs |
 
@@ -195,7 +196,8 @@ flowchart LR
 | Clips + playback revisions | Playback | tables | Media, Decisions, Lineage | pointer mutable, revisions immutable |
 | Requests, outcomes, claims, edges, gaps | Production history | tables | Search, Context, UI | pointer or outcome mutable, revisions immutable |
 | Search documents | Search projection (written inside each mutation) | `search_documents`, `search_fts` | Search | append + `current` flag flip |
-| Game projects, export targets | Export writer (via mutations) | tables | Export, MCP `workspace_info`, wizard | mutable, audited |
+| Game links and successful agent config targets | Game project registry (via mutations) | `game_projects`, `game_project_agent_targets` | Export, MCP `workspace_info`, wizard | mutable, audited |
+| Slot export targets | Export writer (via mutations) | `slot_export_targets` | Export and its status tools | mutable, audited |
 | Export ledger | Export writer | `exports` | UI status, MCP `export_status` | append-only |
 | Files in game projects | **the user** (we write derived copies) | the project folder | Godot | we only overwrite what we wrote and what is unchanged |
 | Library location pointer | App shell (wizard) | `%APPDATA%\AssetWeave\library.json` | both exes at start | user-editable |
@@ -905,6 +907,24 @@ alternative, and the cost of reversing it.
 - **Reversal cost.** Medium. These choices determine which errors a caller
   sees on retry and which catalog records can survive an interruption.
 
+### ADR-030 — Keep game folder claims and repair targets in the registry
+
+- **Decision.** A canonical game folder belongs to at most one project per
+  library. Distinct nested game folders may have separate links. A game
+  folder cannot overlap the library. A folder check never changes its link.
+  An explicit relink keeps the link ID and checks its revision.
+- The wizard records the successful agent targets from one config-writer
+  call in one audited batch at the link revision used for registration.
+  Project-scope targets follow the game folder. User-scope targets keep
+  their resolved config paths. Neither stores an executable path.
+- **Why.** Competing claims would let two projects target the same config
+  files. Saving a batch together prevents an intervening relink from
+  leaving only part of that setup recorded.
+- **Rejected.** Allow duplicate folder claims or save unsuccessful config
+  attempts as repair targets.
+- **Reversal cost.** Medium. The wizard and export writer rely on a stable
+  link ID and explicit changes to its destination.
+
 ---
 
 # Part II — Detailed design
@@ -1314,13 +1334,19 @@ CREATE VIRTUAL TABLE search_fts USING fts5(body, content='search_documents',
   content_rowid='id', tokenize='unicode61');
 -- AFTER INSERT trigger feeds search_fts; body is never updated; documents never deleted.
 
--- Game projects & export (new) -------------------------------------------------------
+-- Game project registry and export ---------------------------------------------------
 CREATE TABLE game_projects (id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL UNIQUE REFERENCES projects(id),
   root_path TEXT NOT NULL, engine TEXT NOT NULL CHECK (engine IN ('godot','generic')),
-  engine_name TEXT, export_root TEXT NOT NULL DEFAULT 'art',
+  engine_name TEXT NOT NULL, export_root TEXT NOT NULL DEFAULT 'art',
   on_clear TEXT NOT NULL DEFAULT 'keep' CHECK (on_clear IN ('keep','remove-unmodified')),
-  revision INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT;
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT;
+CREATE TABLE game_project_agent_targets (
+  game_project_id TEXT NOT NULL REFERENCES game_projects(id),
+  client TEXT NOT NULL CHECK (client IN ('claudeCode','omp','codex','antigravity')),
+  user_config_path TEXT CHECK (user_config_path IS NULL OR length(user_config_path) > 0),
+  PRIMARY KEY (game_project_id, client)) STRICT;
 CREATE TABLE slot_export_targets (slot_id TEXT PRIMARY KEY REFERENCES slots(id),
   relative_path TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL) STRICT;
 CREATE TABLE exports (id TEXT PRIMARY KEY, slot_id TEXT NOT NULL REFERENCES slots(id),
@@ -1341,10 +1367,10 @@ CREATE TABLE app_pending_captures (operation_id TEXT PRIMARY KEY, project_id TEX
 
 Notes:
 
-- **Game-project and export rows** are written through `mutate()`, so they
-  advance the watermark and are audited. Their `target_type`s are
-  `game-project`, `export-target`, and `export`. They have no search
-  documents.
+- **Game links, agent targets, and export rows** use `mutate()`. A changed
+  link or agent target batch records a `game-project` event for the link.
+  `export-target` and `export` are separate target types. These records have
+  no search documents.
 - **`app_pending_captures`** is backlog (ADR-023). If it comes back, it is
   written outside `mutate()`. It holds no
   history, and it carries file labels, sizes, hashes, and media types, never
@@ -1807,17 +1833,18 @@ The tools come from the operation catalogue (§5.1):
   retryable `SERVICE_UNAVAILABLE`. Discovery and reads do not need a reader.
 - **Descriptions.** Catalog and capture read tools use the untrusted-evidence
   suffix, except `capture_operation`. `capture_files` has no suffix.
+  `workspace_info` uses the suffix because the bound project can include notes.
 - **Results.**
   - Success: the text content is `jsonEncode(value)`, plus
     `structuredContent: {data: value}`.
   - Failure: `isError: true`, with the envelope in both the text and
     `structuredContent.error`.
 
-Additive tools are not part of parity and have no suffix:
+Additive tools are not part of parity. Other than `workspace_info`, they have no suffix:
 
 | Tool | Purpose |
 |---|---|
-| `workspace_info` | `{library: {schemaVersion, watermark}, boundProject: ProjectRecord\|null, gameProject: {engine, name, connected, exportRoot}\|null, app: {version}}`. No filesystem paths except the game project's export root as `res://…`. |
+| `workspace_info` | No arguments. Returns `{library: {schemaVersion, watermark}, boundProject: ProjectRecord\|null, gameProject: {engine, name, connected, exportRoot}\|null, app: {version}}`. `exportRoot` is `res://<root>/` for Godot and `<root>/` for other folders. The response includes no absolute paths as metadata. |
 | `export_status` | `{slotId}` → the latest export ledger entry, plus the derived state `in-sync`, `pending`, `blocked-modified`, `failed`, `stale-cleared`, or `not-connected`. |
 | `export_set_target` | `{slotId, expectedRevision, relativePath}`. This is a mutation. The path is validated (§20.1). |
 | `export_retry` | `{slotId, overwriteModified?: bool, instruction?}`. `overwriteModified: true` requires an instruction (`MISSING_AUTHORITY` otherwise), because it overwrites human work. |

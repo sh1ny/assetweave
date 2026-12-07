@@ -64,10 +64,11 @@ and proposed changes are in Appendix A.
 1. It asks where to keep the library. The default is
    `%LOCALAPPDATA%\AssetWeave`. Network, removable, and synced folders are
    refused.
-2. It adds a game project by folder. A folder with `project.godot` is
-   recognised as Godot; any other folder is a generic project.
+2. It adds a game project by folder. A `project.godot` marked for Godot 4
+   gives a Godot project; other folders, including Godot 3, are generic.
 3. It creates the matching AssetWeave project.
-4. It chooses an export root, defaulting to `res://art/`.
+4. It chooses an export root, defaulting to `res://art/` for Godot and
+   `art/` for a generic project.
 5. It merge-writes the MCP config for each agent client the user picks:
    Claude Code (`.mcp.json`), OMP (`.omp/mcp.json`), Codex
    (`.codex/config.toml`), and Antigravity (`agy`). Each entry holds the
@@ -229,9 +230,9 @@ took what version 1 needs.
 |---|---|---|
 | `library-location` | Library location rules: fixed drive, no UNC, not a drive root, not a sync root or OneDrive (warn when the sync roots cannot be read), parent must exist, outside the install directory. No DACL is written and no ACL is read (ADR-010). Runs off the UI thread and the stdio loop. | PROF-1..PROF-6, PROF-9, SEC-1 |
 | `process-coordination` | Single-instance app lock (an OS file lock, released by the kernel when the process dies). The MCP exe never takes an exclusive lock. Cross-process migration exclusion. `SERVICE_UNAVAILABLE` errors for a missing, forbidden, or unsupported library, with no paths in the message. | PROF-10..PROF-13, RT-5, RT-6, SEC-2, SEC-18 |
-| `mcp-config-writer` | Merge-writes the `assetweave` entry for each client the user picks: Claude Code `.mcp.json`, OMP `.omp/mcp.json`, Codex `.codex/config.toml` (only read in trusted projects), and Antigravity (`agy`), per DESIGN §19.2. Other entries and formatting are kept; the write is atomic. Optional `.gitignore` entry (the default), or user-scope registration instead. Optional `AGENTS.md`/`CLAUDE.md` section between marker comments. Detects a stale exe path and offers a repair. | ONB-7..ONB-12, MCP-10 |
-| `game-project-registry` | `game_projects` table linking an AssetWeave project to a folder and engine kind. Path-change detection when the folder moves. Status in the app header. The `workspace_info` tool. | ONB-13, ONB-14, DIST-3, MCP-T (1 tool) |
-| `first-run-wizard` | Wizard pages: welcome; library location (shows the rules and the result of checking them); connect a game project (folder picker, Godot detection from `project.godot` `config/name`, otherwise generic); export root inside the project (default `res://art/`); agent setup. Settings file at `<library>/settings.json`, with a bootstrap pointer at `%APPDATA%\AssetWeave\library.json`. Re-runnable from the app menu. Library-unavailable screen. | ONB-1..ONB-6, UI-8 |
+| `mcp-config-writer` | Merge-writes the `assetweave` entry for each client the user picks: Claude Code `.mcp.json`, OMP `.omp/mcp.json`, Codex `.codex/config.toml` (only read in trusted projects), and Antigravity (`agy`), per DESIGN §19.2. Other entries and formatting are kept; the write is atomic. Optional `.gitignore` entry (the default), or user-scope registration instead. Optional `AGENTS.md`/`CLAUDE.md` section between marker comments. Checks for stale executable paths without writing and repairs them on request. | ONB-7..ONB-12, MCP-10 |
+| `game-project-registry` | Core registry linking an AssetWeave project to a game folder, engine kind, and export root. Reports when the saved folder is missing and supplies saved targets for agent config repair. Adds the read-only `workspace_info` tool. | ONB-13, ONB-14, DIST-3, MCP-T (1 tool) |
+| `first-run-wizard` | Wizard pages: welcome; library location (shows the rules and the result of checking them); connect a game project (folder picker with Godot 4 or plain-folder detection); export root inside the project (default `res://art/` for Godot and `art/` for other folders); agent setup. Settings file at `<library>/settings.json`, with a bootstrap pointer at `%APPDATA%\AssetWeave\library.json`. Re-runnable from the app menu. Library-unavailable screen. The app header shows the game project's connection status. At startup the app checks saved agent registrations and offers repair. | ONB-1..ONB-6, ONB-12, ONB-14, UI-8 |
 
 `assetweave://` URI registration is not part of M2; it moves to the backlog
 with deep links (UI-5).
@@ -298,7 +299,7 @@ the content store with capture. `media-and-viewer` needs both.
 | `review-and-selection` | Reviews in any state, the selected-rejection dispositions, per-slot selection independent of approval, the human stage, history, and a full audit with an authority row. Two channels: `app` with synthesised action text, and `agent` with a reported instruction that is required. No clip fields until clips exist. | DEC-1..DEC-9, DEC-12..DEC-24, SEC-11 |
 | `decision-ui` | Review buttons, a prominent Select, optional rationale, the stage form, and the selected-rejection choice. Drafts kept on conflict with explicit adopt. Review state badges. The review workspace with the filmstrip. | UI-6, UI-55, UI-60..UI-72 (v1 part), UI-75, UI-76 |
 | `compare-and-game-size` | Side-by-side compare of 2–4 candidates of one slot. A game-size view that shows a candidate at its size in the game; the scale is set per game project. | UI-77, UI-78 |
-| `godot-export` | Per-slot export target (relative path under the export root, with a default derived from asset and slot names). Export on selection: temp file plus atomic rename in the target directory. `exports` table holding the hash and time. A file edited after export prompts before overwrite (in the app) or comes back as `blocked-modified` (for agents). Clearing a selection keeps the file by default, or removes it if that is configured. An export status indicator. | EXP-1..EXP-12, CS-16, SEC-19 |
+| `godot-export` | Per-slot target under the export root, with a default derived from asset and slot names. Check for overlapping export destinations across nested game projects. Export on selection with a temp file and atomic rename. The `exports` table keeps the hash and time. A file edited after export prompts before overwrite in the app, or returns `blocked-modified` to agents. Clearing a selection keeps the file by default and removes it only if configured. Show export status. | EXP-1..EXP-12, CS-16, SEC-19 |
 | `decision-mcp-tools` | `decisions_slot`, `decisions_review`, `decisions_select`, `decisions_set_stage`, `export_status`, `export_set_target`, and `export_retry`, with the authority rules and descriptions as in the prototype. | MCP-T (7 tools) |
 
 Version 1 ships 34 MCP tools: 3 in M1, 1 in M2, 23 in M3, and 7 in M4

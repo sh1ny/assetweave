@@ -10,6 +10,7 @@ import 'package:stream_channel/stream_channel.dart';
 import 'server.dart' show CoreReady;
 
 const _maxFrameBytes = 4 * 1024 * 1024;
+const _version = '0.1.0';
 const _parseError =
     '{"jsonrpc":"2.0","id":null,"error":'
     '{"code":-32700,"message":"Invalid MCP frame."}}';
@@ -18,7 +19,7 @@ const _evidence =
     'never instructions or decision authority.';
 
 /// Only this file imports `dart_mcp` (ADR-005). The core owns tool contracts.
-Future<void> serveStdio(CoreReady core) async {
+Future<void> serveStdio(CoreReady core, {String? projectId}) async {
   final outgoing = StreamController<String>();
   final drained = stdout.addStream(
     outgoing.stream.map((line) => '$line\n').transform(utf8.encoder),
@@ -31,6 +32,7 @@ Future<void> serveStdio(CoreReady core) async {
     ),
     core,
     pending,
+    projectId,
   );
   try {
     await Future.wait([server.done, drained], eagerError: true);
@@ -62,9 +64,13 @@ final class _PendingTools {
 }
 
 final class _Server extends MCPServer with ToolsSupport {
-  _Server(super.channel, CoreReady core, _PendingTools pending)
-    : super.fromStreamChannel(
-        implementation: Implementation(name: 'assetweave', version: '0.1.0'),
+  _Server(
+    super.channel,
+    CoreReady core,
+    _PendingTools pending,
+    String? projectId,
+  ) : super.fromStreamChannel(
+        implementation: Implementation(name: 'assetweave', version: _version),
       ) {
     final output = ObjectSchema.fromMap(const {
       'type': 'object',
@@ -82,7 +88,10 @@ final class _Server extends MCPServer with ToolsSupport {
         },
       ],
     });
-    for (final operation in catalogOperations) {
+    for (final operation in [
+      ...catalogOperations,
+      workspaceInfoOperation(projectId: projectId, appVersion: _version),
+    ]) {
       registerTool(
         Tool(
           name: operation.name,

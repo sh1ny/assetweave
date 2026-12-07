@@ -57,6 +57,21 @@ final class CloudSources {
     }
   }
 
+  Directory placeholderDirectory(String name) => using((arena) {
+    final folder = Directory(p.join(directory.path, name))..createSync();
+    final handle = _open(folder.path, arena, write: true, directory: true);
+    try {
+      final identity = arena<Uint8>()..value = 1;
+      _check(
+        'CfConvertToPlaceholder directory',
+        _convert(handle, identity, 1, 1, nullptr, nullptr),
+      );
+      return folder;
+    } finally {
+      handle.close();
+    }
+  });
+
   void _make(String path, {int? offset, int? length}) => using((arena) {
     File(path).writeAsBytesSync(bytes, flush: true);
     final handle = _open(path, arena, write: true);
@@ -120,7 +135,12 @@ final class CloudSources {
   });
 }
 
-HANDLE _open(String path, Arena arena, {bool write = false}) {
+HANDLE _open(
+  String path,
+  Arena arena, {
+  bool write = false,
+  bool directory = false,
+}) {
   final result = CreateFile(
     windowsNativePath(path, arena),
     write ? GENERIC_READ | GENERIC_WRITE : GENERIC_READ,
@@ -129,7 +149,9 @@ HANDLE _open(String path, Arena arena, {bool write = false}) {
         : FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
     null,
     OPEN_EXISTING,
-    FILE_FLAG_OPEN_REPARSE_POINT,
+    directory
+        ? FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS
+        : FILE_FLAG_OPEN_REPARSE_POINT,
     null,
   );
   if (!result.value.isValid) {

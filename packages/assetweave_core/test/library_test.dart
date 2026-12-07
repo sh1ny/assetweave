@@ -10,7 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
-const _catalogVersion = 3;
+const _catalogVersion = 4;
 const _fixtureProjectId = '40128321-d4df-436b-a17a-9af7a31d2b63';
 const _fixtureTime = '2026-12-05T00:00:00.000Z';
 

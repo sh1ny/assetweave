@@ -47,10 +47,12 @@ final class MutationEngine {
   /// Run revision checks inside the write lock and pass their observations to
   /// the domain write. The domain revision may reference the audit ID before
   /// the audit row exists because the foreign key is deferred until commit.
+  /// An unchanged result skips the clock and audit after the same checks.
   T mutate<T, R>({
     required String targetType,
     required String targetId,
     R Function()? checkRevisions,
+    T? Function(R? observed)? unchanged,
     String? authorityInstruction,
     bool requiresAuthority = false,
     String? rationale,
@@ -75,6 +77,8 @@ final class MutationEngine {
     return protectStorage(
       () => inTransaction(_db, 'BEGIN IMMEDIATE', () {
         final observed = checkRevisions?.call();
+        final same = unchanged?.call(observed);
+        if (same != null) return same;
         final eventId =
             _db.select('''
         UPDATE mutation_clock SET watermark = watermark + 1 WHERE id = 1

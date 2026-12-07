@@ -321,6 +321,7 @@ void main() {
         true,
       ),
       'capture_recovery': (<String>[], <String>[], true),
+      'workspace_info': (<String>[], <String>[], true),
     };
     expect(byName.keys, unorderedEquals(expected.keys));
     expect(tools, hasLength(expected.length));
@@ -365,6 +366,162 @@ void main() {
     expect(await client.stderr, contains(_banner));
     expect(await client.stderr, isNot(contains(directory.path)));
   }, timeout: hangGuard);
+
+  test(
+    'workspace_info reports the bound game without local paths',
+    () async {
+      final library = childPath(directory, 'Private Library');
+      final app = await openApp(library);
+      final godotFolder = await Directory(childPath(directory, 'Private Game'))
+          .create();
+      await File(childPath(godotFolder, 'project.godot')).writeAsString(
+        'config_version=5\n[application]\nconfig/name="Harbor"\n',
+      );
+      final plainFolder = await Directory(childPath(directory, 'Plain Game'))
+          .create();
+      for (final (folder, engine, name, export) in [
+        (godotFolder, 'godot', 'Harbor', 'res://new/sprites/'),
+        (plainFolder, 'generic', 'Plain Game', 'new/sprites/'),
+      ]) {
+        final project = app.createProject(
+          CreateProjectInput(name: name, notes: 'Review notes'),
+        );
+        app.saveGameProject(
+          project.id,
+          gameFolder: folder.path,
+          exportRoot: r'new\sprites',
+        );
+        final initial = app.watermark;
+        final client = await start(
+          options: ['--library', library, '--project', project.id],
+        );
+        final hello = await client.initialize();
+        expect(_data(await client.tool('workspace_info')), {
+          'library': {'schemaVersion': 4, 'watermark': initial},
+          'boundProject': project.toJson(),
+          'gameProject': {
+            'engine': engine,
+            'name': name,
+            'connected': true,
+            'exportRoot': export,
+          },
+          'app': {'version': (hello['serverInfo']! as Json)['version']},
+        });
+        expect(app.watermark, initial);
+        expect(await client.finish(), isEmpty);
+      }
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
+
+  test(
+    'workspace_info observes a move without writing',
+    () async {
+      final library = childPath(directory, 'library');
+      final app = await openApp(library);
+      final project = app.createProject(CreateProjectInput(name: 'Harbor'));
+      final game = await Directory(childPath(directory, 'Game')).create();
+      final link = app.saveGameProject(project.id, gameFolder: game.path);
+      final before = app.watermark;
+      final client = await start(
+        options: ['--library', library, '--project', project.id],
+      );
+      await client.initialize();
+      expect(
+        _data(await client.tool('workspace_info'))['gameProject'],
+        containsPair('connected', true),
+      );
+      await game.rename(childPath(directory, 'Moved'));
+      final observed = _data(await client.tool('workspace_info'));
+      expect(observed['gameProject'], {
+        'engine': 'generic',
+        'name': 'Game',
+        'connected': false,
+        'exportRoot': 'art/',
+      });
+      expect(observed['library'], {'schemaVersion': 4, 'watermark': before});
+      expect(app.getGameProject(project.id)!.link.toJson(), link.toJson());
+      expect(app.watermark, before);
+      expect(await client.finish(), isEmpty);
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
+
+  test(
+    'workspace_info distinguishes absent and unlinked bindings',
+    () async {
+      final library = childPath(directory, 'library');
+      final app = await openApp(library);
+      final project = app.createProject(CreateProjectInput(name: 'Harbor'));
+      for (final binding in [null, project]) {
+        final client = await start(
+          options: [
+            '--library',
+            library,
+            if (binding != null) ...['--project', binding.id],
+          ],
+        );
+        await client.initialize();
+        final result = _data(await client.tool('workspace_info'));
+        expect(result['boundProject'], binding?.toJson());
+        expect(result, containsPair('gameProject', null));
+        expect(await client.finish(), isEmpty);
+      }
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
+
+  test(
+    'workspace_info rejects unknown bindings without hiding other tools',
+    () async {
+      final library = childPath(directory, 'library');
+      final app = await openApp(library);
+      final project = app.createProject(CreateProjectInput(name: 'Harbor'));
+      final client = await start(
+        options: ['--library', library, '--project', _unknownId],
+      );
+      await discover(client);
+      expect(_error(await client.tool('workspace_info'))['code'], 'NOT_FOUND');
+      expect(
+        _data(await client.tool('catalog_project', {'projectId': project.id})),
+        project.toJson(),
+      );
+      expect(await client.finish(), isEmpty);
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
+
+  test(
+    'workspace_info rejects arguments and keeps library-open errors',
+    () async {
+      final library = childPath(directory, 'library');
+      final app = await openApp(library);
+      final available = await start(options: ['--library', library]);
+      await available.initialize();
+      final error = _error(
+        await available.tool('workspace_info', {'projectId': _unknownId}),
+      );
+      expect(error['code'], 'INVALID_REQUEST');
+      expect(error['issues'], contains(containsPair('path', 'projectId')));
+      expect(app.watermark, 0);
+      expect(await available.finish(), isEmpty);
+
+      const invalid = 'refused-library-with-no-absolute-path';
+      final refused = await start(options: ['--library', invalid]);
+      await discover(refused);
+      final workspace = _error(await refused.tool('workspace_info'));
+      expect(workspace, _error(await refused.tool('catalog_projects')));
+      expect(workspace['code'], 'SERVICE_UNAVAILABLE');
+      expect(workspace['message'], isNot(contains(invalid)));
+      expect(await refused.finish(), isEmpty);
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
 
   test('negotiates a supported protocol above the floor', () async {
     final client = await start();

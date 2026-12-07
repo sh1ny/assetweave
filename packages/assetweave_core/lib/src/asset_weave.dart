@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'agent_config/agent_config.dart';
 import 'asset_slot_catalog.dart';
 import 'candidates.dart';
 import 'capture/artifact_catalog.dart';
@@ -10,6 +11,8 @@ import 'capture/provenance_catalog.dart';
 import 'capture/windows_capture_reader.dart';
 import 'catalog_records.dart';
 import 'content/content_recovery.dart';
+import 'game_project_paths.dart';
+import 'game_project_registry.dart';
 import 'library.dart';
 import 'library_security.dart';
 import 'mutation/mutation.dart';
@@ -25,6 +28,7 @@ final class AssetWeave {
     this._assetsAndSlots,
     this._candidates,
     this._capture,
+    this._gameProjects,
   );
 
   static Future<AssetWeave> open(
@@ -43,9 +47,10 @@ final class AssetWeave {
       channel: channel,
       clock: clock,
     );
+    final projects = ProjectCatalog(library, mutation);
     return AssetWeave._(
       library,
-      ProjectCatalog(library, mutation),
+      projects,
       AssetSlotCatalog(library, mutation),
       CandidateCatalog(library, mutation),
       CaptureService(
@@ -54,6 +59,7 @@ final class AssetWeave {
         readerPool: captureReaders,
         openLease: openLease,
       ),
+      GameProjectRegistry(library, projects, mutation),
     );
   }
 
@@ -62,6 +68,7 @@ final class AssetWeave {
   final AssetSlotCatalog _assetsAndSlots;
   final CandidateCatalog _candidates;
   final CaptureService _capture;
+  final GameProjectRegistry _gameProjects;
 
   LibraryLocation get location => _library.location;
 
@@ -81,6 +88,82 @@ final class AssetWeave {
 
   ProjectRecord updateProject(String id, UpdateProjectInput input) =>
       _projects.update(id, input);
+
+  GameFolderPreview inspectGameFolder(String gameFolder) =>
+      _gameProjects.paths.inspect(gameFolder);
+
+  GameExportRootPreview inspectGameExportRoot(
+    String gameFolder, [
+    String exportRoot = defaultGameExportRoot,
+  ]) => _gameProjects.paths.inspectExportRoot(gameFolder, exportRoot);
+
+  GameProjectStatus? getGameProject(String projectId) =>
+      _gameProjects.status(projectId);
+
+  GameProjectRecord saveGameProject(
+    String projectId, {
+    required String gameFolder,
+    String? exportRoot,
+    int? expectedRevision,
+  }) => _gameProjects.save(
+    projectId,
+    gameFolder: gameFolder,
+    exportRoot: exportRoot,
+    expectedRevision: expectedRevision,
+  );
+
+  GameProjectRecord saveGameProjectAgentTargets(
+    String projectId, {
+    required int expectedRevision,
+    required Map<AgentClient, AgentConfigScope> scopes,
+    required Map<AgentClient, AgentConfigResult> results,
+  }) => _gameProjects.saveAgentTargets(
+    projectId,
+    expectedRevision: expectedRevision,
+    scopes: scopes,
+    results: results,
+  );
+
+  QueryPage<GameProjectAgentTarget> listGameProjectAgentTargets([
+    PageInput input = PageInput.defaults,
+  ]) => _gameProjects.agentTargets(input);
+
+  /// Metadata for the launch binding, not a default for other operations.
+  Map<String, Object?> workspaceInfo({
+    required String? projectId,
+    required String version,
+  }) {
+    final snapshot = protectStorage(
+      () => inTransaction(_library.database, 'BEGIN', () {
+        final project = projectId == null ? null : _projects.get(projectId);
+        final link = project == null ? null : _gameProjects.find(project.id);
+        return (
+          version: _library.database.userVersion,
+          watermark: _library.watermark,
+          project: project,
+          link: link,
+        );
+      }),
+    );
+    final link = snapshot.link;
+    return {
+      'library': {
+        'schemaVersion': snapshot.version,
+        'watermark': snapshot.watermark,
+      },
+      'boundProject': snapshot.project?.toJson(),
+      'gameProject': link == null
+          ? null
+          : {
+              'engine': link.engine.name,
+              'name': link.name,
+              'connected': _gameProjects.paths.connected(link.gameFolder),
+              'exportRoot':
+                  '${link.engine == GameEngine.godot ? 'res://' : ''}${link.exportRoot}/',
+            },
+      'app': {'version': version},
+    };
+  }
 
   QueryPage<ProjectRecord> listProjects([
     PageInput input = PageInput.defaults,

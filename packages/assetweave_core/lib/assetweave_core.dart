@@ -40,7 +40,8 @@ export 'src/capture/windows_capture_reader.dart'
         SourceFacts,
         WindowsCaptureReader,
         captureSourceAttributes;
-export 'src/catalog_operations.dart' show CatalogOperation, catalogOperations;
+export 'src/catalog_operations.dart'
+    show CatalogOperation, catalogOperations, workspaceInfoOperation;
 export 'src/catalog_records.dart'
     show
         AssetRecord,
@@ -62,6 +63,10 @@ export 'src/errors.dart'
         CaptureFailureReason,
         CaptureStopped,
         ValidationIssue;
+export 'src/game_project_paths.dart'
+    show GameEngine, GameExportRootPreview, GameFolderPreview;
+export 'src/game_project_registry.dart'
+    show GameProjectAgentTarget, GameProjectRecord, GameProjectStatus;
 export 'src/library.dart' show ChangeWatcher, LibraryRef, PlatformPaths;
 export 'src/library_security.dart' show LibraryLocation;
 export 'src/mutation/mutation.dart' show Channel, Clock;
