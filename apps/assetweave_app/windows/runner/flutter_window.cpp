@@ -25,7 +25,10 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
-  SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  const HWND view = flutter_controller_->view()->GetNativeWindow();
+  SetChildContent(view);
+  capture_channel_ = AttachCaptureChannel(GetHandle(), view,
+                                          flutter_controller_->engine()->messenger());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -40,6 +43,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  capture_channel_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

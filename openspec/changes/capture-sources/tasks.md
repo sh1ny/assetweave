@@ -76,8 +76,8 @@
 
 ## 4. Windows file picker and drop adapter
 
-- [ ] 4.1 Verify A1 in a temporary window with `OleInitialize`: register and revoke a drop target and check logical coordinates from its client HWND. Add failing tests for the Dart boundary and refusal behavior using the platform channel test binding.
-- [ ] 4.2 Wire the native ordered multifile picker and Explorer drop effect to Flutter. Build the Windows runner and exercise actual pick, cancel, accepted drop and refused drop against a temporary library. Run the targeted adapter tests after the last edit.
+- [x] 4.1 Verify A1 in a temporary window with `OleInitialize`: register and revoke a drop target and check logical coordinates from its client HWND. Add failing tests for the Dart boundary and refusal behavior using the platform channel test binding.
+- [x] 4.2 Wire the native ordered multifile picker and Explorer drop effect to Flutter. Build the Windows runner and exercise actual pick, cancel, accepted drop and refused drop against a temporary library. Run the targeted adapter tests after the last edit.
 
 ## 5. Capture workbench
 
