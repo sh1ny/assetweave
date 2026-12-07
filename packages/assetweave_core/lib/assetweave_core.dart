@@ -28,7 +28,9 @@ export 'src/capture/capture_service.dart'
         CapturePhase,
         CaptureProgress,
         CaptureReceipt,
-        CaptureStatus;
+        CaptureStatus,
+        OpenCaptureLease,
+        openCaptureLease;
 export 'src/capture/provenance_catalog.dart'
     show ProvenanceField, ProvenanceRecord, UnrecordedClaim;
 export 'src/capture/windows_capture_reader.dart'
@@ -49,6 +51,7 @@ export 'src/catalog_records.dart'
 export 'src/content/content_manifest.dart' show ContentMember;
 export 'src/content/content_recovery.dart'
     show ContentRecovery, ContentRecoveryEntry;
+export 'src/coordination_lock.dart' show CoordinationLease;
 export 'src/desktop_ownership.dart' show DesktopOwnership, FocusDeliveryFailure;
 export 'src/errors.dart'
     show

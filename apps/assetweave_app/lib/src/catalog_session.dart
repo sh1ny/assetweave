@@ -9,6 +9,8 @@ import 'preferences.dart';
 
 enum CatalogState { opening, ready, refreshing, busy, unavailable }
 
+enum LibraryCheck { notStarted, checking, clean, findings, failed }
+
 typedef Schedule = VoidCallback Function(Duration, Future<void> Function());
 
 VoidCallback scheduleTimer(Duration delay, Future<void> Function() task) {
@@ -67,6 +69,9 @@ final class CatalogSession extends ChangeNotifier {
   String? libraryPath;
   ThemeChoice theme = ThemeChoice.system;
   StageBackdrop? backdrop;
+  int contentVersion = 0;
+  LibraryCheck libraryCheck = LibraryCheck.notStarted;
+  RecoveryCounts? recoveryCounts;
 
   bool get available => _host != null;
   bool get working => _work != null;
@@ -102,6 +107,11 @@ final class CatalogSession extends ChangeNotifier {
         }
         _refreshPending = false;
         state = CatalogState.ready;
+        contentVersion++;
+        if (libraryCheck == LibraryCheck.notStarted) {
+          libraryCheck = LibraryCheck.checking;
+          unawaited(_checkLibrary(host));
+        }
       } on CoreBusy {
         _unavailable('The library is busy; nothing was changed.');
       } on AssetWeaveError catch (error) {
@@ -113,6 +123,33 @@ final class CatalogSession extends ChangeNotifier {
       }
     });
   }
+
+  Future<void> _checkLibrary(CoreHost host) async {
+    try {
+      final counts = await host.reconcileContent();
+      recoveryCounts = counts;
+      libraryCheck = counts.total == 0
+          ? LibraryCheck.clean
+          : LibraryCheck.findings;
+    } on Exception {
+      libraryCheck = LibraryCheck.failed;
+    }
+    _signal();
+  }
+
+  Future<T> withHost<T>(Future<T> Function(CoreHost) call) async {
+    final host = _host;
+    if (host == null || _closed) throw const CoreHostLost();
+    try {
+      return await call(host);
+    } on CoreHostLost {
+      await _loseHost(host);
+      _signal();
+      rethrow;
+    }
+  }
+
+  void stopCapture() => _host?.stopCapture();
 
   Future<void> _run(
     Future<void> Function() operation, {
@@ -167,6 +204,7 @@ final class CatalogSession extends ChangeNotifier {
             state = CatalogState.refreshing;
             _signal();
             await _refresh(host);
+            contentVersion++;
             _refreshPending = false;
             lastChange = clock();
           }
@@ -348,6 +386,7 @@ final class CatalogSession extends ChangeNotifier {
   }
 
   Future<void> _loseHost(CoreHost host) async {
+    if (!identical(_host, host)) return;
     _host = null;
     _preferences = null;
     _unavailable('AssetWeave could not read the library.');

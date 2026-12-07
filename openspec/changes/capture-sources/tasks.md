@@ -43,7 +43,7 @@
 | Submit ordered files with sourced capture details | Explain an unreadable source | `apps/assetweave_app/test/capture_workbench_test.dart` | marks an unreadable member and suggests making it local | red |
 | Present capture progress and preserve safe retry | Follow reading, copying and a stall | `apps/assetweave_app/test/capture_workbench_test.dart` | progress is delayed and monotonic through copy and a stall | red |
 | Present capture progress and preserve safe retry | Recover from an unknown outcome without duplicating artwork | `apps/assetweave_app/test/capture_workbench_test.dart` | retries a lost reply using the committed operation ID | red |
-| Present capture progress and preserve safe retry | Retry after a core host exits before publishing | `apps/assetweave_app/test/core_host_test.dart` | a killed host releases its operation lease before reconnect | red |
+| Present capture progress and preserve safe retry | Retry after a core host exits before publishing | `apps/assetweave_app/test/core_host_test.dart` | an exited host releases the operation lease for same-ID retry | green |
 | Present capture progress and preserve safe retry | Use a new operation after an edit | `apps/assetweave_app/test/capture_workbench_test.dart` | edits and Capture as new allocate different operation IDs | red |
 | Close the window without leaving an unobserved write | Close while reading | `apps/assetweave_app/test/capture_workbench_test.dart` | close stops while reading and does not register artwork | red |
 | Close the window without leaving an unobserved write | Close while copying | `apps/assetweave_app/test/capture_workbench_test.dart` | close waits for the copying operation | red |
@@ -71,8 +71,8 @@
 
 ## 3. Desktop capture host and startup check
 
-- [ ] 3.1 Add a regression that kills a real core host with a capture lease held and verifies the unchanged operation can retry. Add a gated reconciliation test. Run `core_host_test.dart` and `session_test.dart` before implementing the host changes.
-- [ ] 3.2 Add typed host reads for destination and artwork pages, capture progress and Stop, independent lock cleanup, and a one-shot reconciliation result reduced to counts. Run `core_host_test.dart`, `session_test.dart` and `desktop_coordination_test.dart`. Carry C4 and C9.
+- [x] 3.1 Add a regression that kills a real core host with a capture lease held and verifies the unchanged operation can retry. Add a gated reconciliation test. Run `core_host_test.dart` and `session_test.dart` before implementing the host changes.
+- [x] 3.2 Add typed host reads for destination and artwork pages, capture progress and Stop, independent lock cleanup, and a one-shot reconciliation result reduced to counts. Run `core_host_test.dart`, `session_test.dart` and `desktop_coordination_test.dart`. Carry C4 and C9.
 
 ## 4. Windows file picker and drop adapter
 

@@ -32,6 +32,7 @@ final class AssetWeave {
     required Channel channel,
     Clock clock = DateTime.now,
     CaptureReaderPool? captureReaders,
+    OpenCaptureLease openLease = openCaptureLease,
   }) async {
     final library = await Library.open(
       ref.path,
@@ -47,7 +48,12 @@ final class AssetWeave {
       ProjectCatalog(library, mutation),
       AssetSlotCatalog(library, mutation),
       CandidateCatalog(library, mutation),
-      CaptureService(library, mutation, readerPool: captureReaders),
+      CaptureService(
+        library,
+        mutation,
+        readerPool: captureReaders,
+        openLease: openLease,
+      ),
     );
   }
 
@@ -167,6 +173,12 @@ final class AssetWeave {
     bool includeHidden = false,
     PageInput input = PageInput.defaults,
   }) => _capture.artifacts.list(assetId, includeHidden, input);
+
+  Set<String> agentArtifactsCreatedAfter(int watermark, List<String> ids) =>
+      _capture.artifacts.agentCreatedAfter(watermark, ids);
+
+  List<String> producerSuggestions() =>
+      _capture.artifacts.producerSuggestions();
 
   ArtifactSnapshot setArtifactHidden(
     String artifactId, {

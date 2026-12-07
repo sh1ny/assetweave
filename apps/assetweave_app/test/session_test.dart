@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:assetweave_app/src/catalog_session.dart';
@@ -117,6 +118,50 @@ void main() {
       expect(session.arrivals, {arrival.id});
     },
   );
+
+  test('startup reconciliation does not block browse and runs once across reconnect', () async {
+    final scan = Completer<RecoveryCounts>();
+    final checking =
+        _Host(directory.path, ProjectWindow([alpha], null, 1, null))
+          ..scan = scan.future
+          ..createdProject = beta;
+    final reconnected = _Host(
+      directory.path,
+      ProjectWindow([alpha, beta], null, 2, beta),
+    );
+    var connects = 0;
+    final current = CatalogSession(
+      connect: () async => connects++ == 0 ? checking : reconnected,
+      clock: () => time,
+      schedule: ticks.schedule,
+    );
+    addTearDown(current.close);
+    await current.open();
+    expect(current.state, CatalogState.ready);
+    expect(current.libraryCheck, LibraryCheck.checking);
+    current.select(alpha);
+    expect(await current.create(CreateProjectInput(name: beta.name)), beta);
+    expect(current.selected, beta);
+    final finished = Completer<void>();
+    current.addListener(() {
+      if (current.libraryCheck == LibraryCheck.findings &&
+          !finished.isCompleted) {
+        finished.complete();
+      }
+    });
+    const counts = RecoveryCounts(incomplete: 2, orphaned: 1, damaged: 1);
+    scan.complete(counts);
+    await finished.future;
+    expect(current.recoveryCounts, counts);
+    checking.lost = true;
+    await current.pollNow();
+    expect(current.available, isFalse);
+    await current.open();
+    expect(current.available, isTrue);
+    expect(current.recoveryCounts, counts);
+    expect(checking.checks, 1);
+    expect(reconnected.checks, 0);
+  });
 }
 
 ProjectRecord project(String name, int number) => ProjectRecord(
@@ -140,7 +185,7 @@ final class ManualTicks {
   Future<void> fire(Duration delay) => _pending[delay]!.removeAt(0)();
 }
 
-final class _Host implements CoreHost {
+final class _Host extends Fake implements CoreHost {
   _Host(this.path, this.snapshot);
 
   @override
@@ -153,6 +198,15 @@ final class _Host implements CoreHost {
   ProjectRecord? createdProject;
   AssetWeaveError? pageFailure;
   AssetWeaveError? windowFailure;
+  Future<RecoveryCounts>? scan;
+  int checks = 0;
+  bool lost = false;
+
+  @override
+  Future<RecoveryCounts> reconcileContent() async {
+    checks++;
+    return await scan ?? const RecoveryCounts();
+  }
 
   @override
   Future<ProjectWindow> window(int depth, String? selectedId) async {
@@ -169,6 +223,7 @@ final class _Host implements CoreHost {
 
   @override
   Future<int?> poll() async {
+    if (lost) throw const CoreHostLost();
     final result = changed;
     changed = null;
     return result;

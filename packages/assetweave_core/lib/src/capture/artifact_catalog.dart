@@ -414,6 +414,36 @@ final class ArtifactCatalog {
     );
   }
 
+  Set<String> agentCreatedAfter(int watermark, List<String> ids) {
+    if (ids.length > 50) {
+      throw AssetWeaveError.invalidField('ids', 'Use at most 50 artwork IDs.');
+    }
+    if (ids.isEmpty) return {};
+    return protectStorage(() {
+      final keys = List.filled(ids.length, '?').join(', ');
+      final rows = _db.select(
+        'SELECT a.id FROM artifacts a JOIN artifact_revisions r ON r.artifact_id = a.id '
+        'WHERE a.id IN ($keys) AND a.recorded_by = ? AND r.revision = 1 AND r.audit_event_id > ?',
+        [...ids, Channel.agent.name, watermark],
+      );
+      return {for (final row in rows) row['id'] as String};
+    });
+  }
+
+  // Use only current text assertions. A correction can retire a suggestion.
+  List<String> producerSuggestions() => protectStorage(
+    () => [
+      for (final row in _db.select(r'''
+      SELECT json_extract(r.value_json, '$') AS label
+      FROM provenance_assertions a
+      JOIN provenance_revisions r ON r.assertion_id = a.id AND r.revision = a.revision
+      WHERE a.field = 'producer' AND r.state = 'known' AND json_type(r.value_json) = 'text'
+      GROUP BY label ORDER BY max(r.audit_event_id) DESC, label LIMIT 20
+    '''))
+        row['label'] as String,
+    ],
+  );
+
   ArtifactSnapshot setHidden(String id, int expectedRevision, bool hidden) {
     validateCatalogId(id, 'artifactId');
     validateExpectedRevision(expectedRevision);

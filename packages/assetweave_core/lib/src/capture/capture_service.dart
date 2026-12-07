@@ -136,6 +136,25 @@ final class CaptureReceipt implements JsonRecord {
 
 typedef _Orphan = (ContentManifest, CaptureMetadata);
 
+typedef OpenCaptureLease = Future<CoordinationLease?> Function(
+  String library,
+  String operationId, {
+  required bool create,
+});
+
+Future<CoordinationLease?> openCaptureLease(
+  String library,
+  String operationId, {
+  required bool create,
+}) {
+  validateOperationId(operationId);
+  return CoordinationLock.open(
+    library,
+    'capture-$operationId.lock',
+    create: create,
+  );
+}
+
 final class CaptureService {
   CaptureService(
     this._library,
@@ -143,6 +162,7 @@ final class CaptureService {
     ContentStore? store,
     Stream<List<int>> Function(String)? openSource,
     this.readerPool,
+    this.openLease = openCaptureLease,
     this.waitForRead = waitForCaptureRead,
     Future<void> Function()? yieldProbe,
     this.afterPublish,
@@ -155,6 +175,7 @@ final class CaptureService {
   final ContentStore _store;
   final Stream<List<int>> Function(String)? _openSource;
   final CaptureReaderPool? readerPool;
+  final OpenCaptureLease openLease;
   final Future<void> Function() _yieldProbe;
   final ReadDeadline waitForRead;
   final Future<void> Function(ContentManifest)? afterPublish;
@@ -311,14 +332,10 @@ final class CaptureService {
         : null;
   }
 
-  Future<CoordinationLock?> _openLock(
+  Future<CoordinationLease?> _openLock(
     String operationId, {
     required bool create,
-  }) => CoordinationLock.open(
-    _library.location.path,
-    'capture-$operationId.lock',
-    create: create,
-  );
+  }) => openLease(_library.location.path, operationId, create: create);
 
   Future<CaptureReceipt> _captureUnderLock(
     String operationId,
