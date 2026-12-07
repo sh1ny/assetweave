@@ -13,8 +13,6 @@ export 'capture_draft.dart';
 
 const _pageSize = 50;
 
-typedef InputTarget = ({ProjectRecord project, AssetRecord asset});
-
 /// The asset view and its drafts are session state, not catalog mutations.
 final class CaptureWorkbench extends ChangeNotifier {
   CaptureWorkbench(this.catalog) {
@@ -334,6 +332,7 @@ final class CaptureWorkbench extends ChangeNotifier {
     final target = CaptureDestination(asset, slot);
     _select(target);
     _signal();
+    if (draft != null) unawaited(_loadProducers(asset.id));
     return refresh();
   }
 
@@ -344,6 +343,7 @@ final class CaptureWorkbench extends ChangeNotifier {
       _slotCursor = null;
       _slotDepth = 1;
       _resetArtworks();
+      producers = const [];
     }
     destination = target;
     draft = _drafts[target.key];
@@ -360,7 +360,7 @@ final class CaptureWorkbench extends ChangeNotifier {
     current.append(selection);
     _signal();
     unawaited(refresh());
-    unawaited(loadProducers());
+    unawaited(_loadProducers(target.asset.id));
   }
 
   void showAsset() {
@@ -368,6 +368,12 @@ final class CaptureWorkbench extends ChangeNotifier {
     if (destination case final target?) _unseen.remove(target.asset.id);
     draft = null;
     _signal();
+  }
+
+  void cancelDraft() {
+    if (running || closing) return;
+    if (draft?.destination.key case final key?) _drafts.remove(key);
+    showAsset();
   }
 
   void showProject() {
@@ -429,52 +435,34 @@ final class CaptureWorkbench extends ChangeNotifier {
     _signal();
   }
 
-  Future<void> loadProducers() async {
-    final results = await _pageOrError((host) => host.producerSuggestions());
-    if (results == null) return;
+  Future<void> _loadProducers(String assetId) async {
+    final results = await _pageOrError(
+      (host) => host.producerSuggestions(assetId),
+    );
+    if (results == null || destination?.asset.id != assetId) return;
     producers = results;
     _signal();
   }
 
-  Future<List<InputTarget>> inputTargets() => catalog.withHost((host) async {
-    final selected = destination?.asset;
-    final first = await host.window(1, null);
-    final projects = [...first.items];
-    var cursor = first.cursor;
-    while (cursor != null) {
-      final more = await host.page(cursor);
-      projects.addAll(more.items);
-      cursor = more.cursor;
-    }
-    final targets = <InputTarget>[];
-    for (final project in projects) {
-      String? cursor;
-      do {
-        final page = await host.assets(
-          project.id,
-          PageInput(limit: _pageSize, cursor: cursor),
-        );
-        cursor = page.nextCursor;
-        for (final asset in page.items) {
-          final target = (project: project, asset: asset);
-          if (asset.id == selected?.id) {
-            targets.insert(0, target);
-          } else {
-            targets.add(target);
-          }
-        }
-      } while (cursor != null);
-    }
-    return targets;
-  });
+  Future<ProjectWindow> inputProjects(String? cursor) => catalog.withHost(
+    (host) => cursor == null ? host.window(1, null) : host.page(cursor),
+  );
+
+  Future<QueryPage<AssetRecord>> inputAssets(
+    String projectId,
+    String? cursor,
+  ) => catalog.withHost(
+    (host) =>
+        host.assets(projectId, PageInput(limit: _pageSize, cursor: cursor)),
+  );
 
   Future<QueryPage<ArtifactSummary>> inputArtworks(
-    InputTarget target, {
+    String assetId, {
     required bool hidden,
     String? cursor,
   }) => catalog.withHost(
     (host) => host.artworks(
-      target.asset.id,
+      assetId,
       PageInput(cursor: cursor),
       includeHidden: hidden,
     ),

@@ -177,8 +177,8 @@ final class AssetWeave {
   Set<String> agentArtifactsCreatedAfter(int watermark, List<String> ids) =>
       _capture.artifacts.agentCreatedAfter(watermark, ids);
 
-  List<String> producerSuggestions() =>
-      _capture.artifacts.producerSuggestions();
+  List<String> producerSuggestions(String assetId) =>
+      _capture.artifacts.producerSuggestions(assetId);
 
   ArtifactSnapshot setArtifactHidden(
     String artifactId, {

@@ -17,11 +17,13 @@ final class ArtworkCaptureForm extends StatefulWidget {
     required this.draft,
     required this.onPick,
     required this.onBack,
+    required this.onCancel,
   });
   final CaptureWorkbench capture;
   final CaptureDraft draft;
   final VoidCallback onPick;
   final VoidCallback onBack;
+  final VoidCallback onCancel;
 
   @override
   State<ArtworkCaptureForm> createState() => ArtworkCaptureFormState();
@@ -134,7 +136,7 @@ final class ArtworkCaptureFormState extends State<ArtworkCaptureForm> {
       setState(() => _picker = false);
       _made.requestFocus();
     } else {
-      widget.onBack();
+      widget.onCancel();
     }
   }
 
@@ -577,7 +579,7 @@ final class ArtworkCaptureFormState extends State<ArtworkCaptureForm> {
                 ),
                 const SizedBox(width: 8),
                 AwButton(
-                  onPressed: _enabled ? escape : null,
+                  onPressed: _enabled ? widget.onCancel : null,
                   child: const Text('Cancel'),
                 ),
                 const Spacer(),

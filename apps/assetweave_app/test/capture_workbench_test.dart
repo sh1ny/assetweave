@@ -28,9 +28,10 @@ void main() {
   late ManualTicks ticks;
   late _CaptureGate gate;
   late _HostProbe probe;
-  final time = DateTime.utc(2026, 12, 4, 9);
+  late DateTime time;
 
   setUp(() async {
+    time = DateTime.utc(2026, 12, 4, 9);
     root = Directory.systemTemp.createTempSync('assetweave-capture-view-');
     final ref = LibraryRef(root.uri.resolve('library').toFilePath());
     core = await AssetWeave.open(ref, channel: Channel.app, clock: () => time);
@@ -464,23 +465,28 @@ void main() {
           'skipped': ['shortcut.lnk'],
         };
       });
+      final folder = Directory.fromUri(root.uri.resolve('assets'))
+        ..createSync();
       Future<void> drop(String zone) async {
-        await messenger.handlePlatformMessage(
-          channel.name,
-          const StandardMethodCodec().encodeMethodCall(
-            MethodCall('drop', {
-              'zone': zone,
-              'files': [
-                {
-                  'path': first.path,
-                  'name': 'third.png',
-                  'size': first.byteCount,
-                },
-              ],
-              'skipped': ['assets (folder)'],
-            }),
+        await tester.runAsync(
+          () => messenger.handlePlatformMessage(
+            channel.name,
+            const StandardMethodCodec().encodeMethodCall(
+              MethodCall('drop', {
+                'zone': zone,
+                'files': [
+                  {'path': folder.path, 'name': 'assets'},
+                  {
+                    'path': first.path,
+                    'name': 'third.png',
+                    'size': first.byteCount,
+                  },
+                ],
+                'skipped': <String>[],
+              }),
+            ),
+            null,
           ),
-          null,
         );
         await tester.pumpAndSettle();
       }
@@ -525,7 +531,129 @@ void main() {
       expect(find.text('Enter a name for this artwork.'), findsOneWidget);
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'name');
       expect(probe.requests, isEmpty);
+      await tester.tap(find.text('Cancel').last);
+      await tester.pumpAndSettle();
+      await drop('destination:${icon.id}');
+      expect(captures.draft!.members.single.label, 'third.png');
+      expect(captures.draft!.model, isEmpty);
+      captures.details(CaptureField.model, 'will be discarded by Escape');
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await drop('destination:${icon.id}');
+      expect(captures.draft!.members.single.label, 'third.png');
+      expect(captures.draft!.model, isEmpty);
       await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('pages made-from projects and assets before listing artwork', (
+    tester,
+  ) async {
+    for (var index = 0; index < 49; index++) {
+      core.createProject(CreateProjectInput(name: 'Rack $index'));
+    }
+    final other = core.createProject(CreateProjectInput(name: 'Yard'));
+    late AssetRecord sourceAsset;
+    for (var index = 0; index < 51; index++) {
+      sourceAsset = core.createAsset(
+        other.id,
+        CreateCatalogInput(
+          name: 'Reference ${index.toString().padLeft(2, '0')}',
+        ),
+      );
+    }
+    final reference = (await tester.runAsync(
+      () => core.captureFiles(
+        CaptureInput(
+          operationId: CaptureInput.newOperationId(),
+          projectId: other.id,
+          assetId: sourceAsset.id,
+          kind: 'opaque',
+          name: 'Source from the last asset',
+          sources: [FileSource(first.path)],
+        ),
+      ),
+    ))!.artifact!;
+    add([second]);
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(AssetWeaveApp(session: session, setTitle: (_) {}));
+    await tester.pumpAndSettle();
+    Future<void> tap(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text('Add artwork…'));
+    expect(probe.pagesRequested, 0);
+    expect(probe.assetQueries, isNot(contains(other.id)));
+    await tap(find.text('Load more projects'));
+    await tap(find.byKey(const ValueKey('made-from-project')));
+    final projectChoice = find.text('Yard').hitTestable();
+    await tester.scrollUntilVisible(
+      projectChoice,
+      220,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(projectChoice);
+    await tester.pumpAndSettle();
+    expect(probe.assetQueries.where((id) => id == other.id), hasLength(1));
+    await tap(find.text('Load more assets'));
+    await tap(find.byKey(const ValueKey('made-from-asset')));
+    final assetChoice = find.text('Reference 50').hitTestable();
+    await tester.scrollUntilVisible(
+      assetChoice,
+      220,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(assetChoice);
+    await tester.pumpAndSettle();
+    await tap(find.text('Source from the last asset'));
+    expect(captures.draft!.inputs.single.artifact.id, reference.id);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test(
+    'producer suggestions use only recent artwork from the destination asset',
+    () async {
+      final other = core.createAsset(
+        project.id,
+        CreateCatalogInput(name: 'Elsewhere'),
+      );
+      Future<void> preserve(AssetRecord target, String producer) async {
+        await core.captureFiles(
+          CaptureInput.fromJson({
+            'operationId': CaptureInput.newOperationId(),
+            'projectId': project.id,
+            'assetId': target.id,
+            'kind': 'opaque',
+            'name': 'Reference',
+            'files': [
+              {'path': first.path},
+            ],
+            'claims': [
+              {
+                'field': 'producer',
+                'state': 'known',
+                'value': producer,
+                'source': {'kind': 'app'},
+              },
+            ],
+          }),
+        );
+        time = time.add(const Duration(seconds: 1));
+      }
+
+      await preserve(asset, 'Old producer');
+      for (var index = 0; index < 50; index++) {
+        await preserve(asset, 'Recent producer');
+      }
+      await preserve(other, 'Other asset producer');
+      expect(core.producerSuggestions(asset.id), ['Recent producer']);
     },
   );
 
@@ -685,6 +813,8 @@ final class _GatedSource implements CaptureSourceReader {
 
 final class _HostProbe {
   bool loseReply = false;
+  int pagesRequested = 0;
+  final assetQueries = <String>[];
   bool failArtworkList = false;
   Future<RecoveryCounts>? check;
   final requests = <String>[];
@@ -702,13 +832,20 @@ final class _ProbeHost extends Fake implements CoreHost {
   Future<ProjectWindow> window(int depth, String? selectedId) =>
       host.window(depth, selectedId);
   @override
-  Future<ProjectWindow> page(String cursor) => host.page(cursor);
+  Future<ProjectWindow> page(String cursor) {
+    probe.pagesRequested++;
+    return host.page(cursor);
+  }
+
   @override
   Future<Set<String>> projectsCreatedAfter(int watermark, List<String> ids) =>
       host.projectsCreatedAfter(watermark, ids);
   @override
-  Future<QueryPage<AssetRecord>> assets(String projectId, PageInput input) =>
-      host.assets(projectId, input);
+  Future<QueryPage<AssetRecord>> assets(String projectId, PageInput input) {
+    probe.assetQueries.add(projectId);
+    return host.assets(projectId, input);
+  }
+
   @override
   Future<QueryPage<SlotRecord>> slots(String assetId, PageInput input) =>
       host.slots(assetId, input);
@@ -728,7 +865,8 @@ final class _ProbeHost extends Fake implements CoreHost {
     List<String> ids,
   ) => host.agentArtworksCreatedAfter(watermark, ids);
   @override
-  Future<List<String>> producerSuggestions() => host.producerSuggestions();
+  Future<List<String>> producerSuggestions(String assetId) =>
+      host.producerSuggestions(assetId);
   @override
   Future<RecoveryCounts> reconcileContent() =>
       probe.check ?? host.reconcileContent();

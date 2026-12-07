@@ -38,7 +38,8 @@ export 'src/capture/windows_capture_reader.dart'
         CaptureReaderPool,
         CaptureSourceReader,
         SourceFacts,
-        WindowsCaptureReader;
+        WindowsCaptureReader,
+        captureSourceAttributes;
 export 'src/catalog_operations.dart' show CatalogOperation, catalogOperations;
 export 'src/catalog_records.dart'
     show

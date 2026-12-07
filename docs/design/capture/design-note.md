@@ -108,11 +108,11 @@ Sections, top to bottom, in a single column up to 760 px wide:
    never writes `unknown` or `absent` on its own.
 4. **Made from.** Chosen artwork shows as rows with a thumbnail, name,
    "Project › Asset", an optional Role field and Remove. "Add artwork…"
-   opens an inline picker under the button, not a dialog. The picker has an
-   Asset select grouped by project (the current asset first), an "Include
-   hidden" switch (hidden artwork can still be an input, ADR-018), and a list
-   of that asset's artwork, newest first, with Load more. Enter or a click
-   adds or removes the item. Esc or Done closes the picker.
+   opens an inline picker under the button, not a dialog. Project and Asset
+   start on the draft's destination. Each selector loads one page at a time.
+   The "Include hidden" switch also shows hidden artwork (ADR-018). The chosen
+   asset's artwork appears newest first, with Load more. Enter or a click
+   adds or removes an item. Esc or Done closes the picker.
 
 The action bar is sticky at the bottom of the form: Capture, Cancel, and the
 Ctrl+Enter and Esc hints. While a capture runs, it becomes the progress

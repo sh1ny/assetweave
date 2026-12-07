@@ -51,7 +51,7 @@ abstract interface class CoreHost {
     int watermark,
     List<String> ids,
   );
-  Future<List<String>> producerSuggestions();
+  Future<List<String>> producerSuggestions(String assetId);
   Future<CaptureReceipt> capture(
     CaptureInput input, {
     void Function(CaptureProgress)? onProgress,
@@ -180,8 +180,8 @@ final class LocalCoreHost implements CoreHost {
   ) => _classifyBusy(() => _core.agentArtifactsCreatedAfter(watermark, ids));
 
   @override
-  Future<List<String>> producerSuggestions() =>
-      _classifyBusy(_core.producerSuggestions);
+  Future<List<String>> producerSuggestions(String assetId) =>
+      _classifyBusy(() => _core.producerSuggestions(assetId));
 
   @override
   Future<CaptureReceipt> capture(
@@ -395,7 +395,8 @@ final class IsolateCoreHost implements CoreHost {
   ) => _send(_Op.agentCreatedAfter, (watermark, ids));
 
   @override
-  Future<List<String>> producerSuggestions() => _send(_Op.producers);
+  Future<List<String>> producerSuggestions(String assetId) =>
+      _send(_Op.producers, assetId);
 
   @override
   Future<CaptureReceipt> capture(
@@ -481,7 +482,9 @@ Future<void> _serve(
             (final int watermark, final List<String> ids),
           ) =>
             host.agentArtworksCreatedAfter(watermark, ids),
-          (_Op.producers, _) => host.producerSuggestions(),
+          (_Op.producers, final String assetId) => host.producerSuggestions(
+            assetId,
+          ),
           (_Op.capture, (final CaptureInput input, final bool observe)) =>
             host.capture(
               input,

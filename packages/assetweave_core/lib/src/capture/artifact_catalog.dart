@@ -435,19 +435,31 @@ final class ArtifactCatalog {
     });
   }
 
-  // Use only current text assertions. A correction can retire a suggestion.
-  List<String> producerSuggestions() => protectStorage(
-    () => [
-      for (final row in _db.select(r'''
-      SELECT json_extract(r.value_json, '$') AS label
-      FROM provenance_assertions a
-      JOIN provenance_revisions r ON r.assertion_id = a.id AND r.revision = a.revision
-      WHERE a.field = 'producer' AND r.state = 'known' AND json_type(r.value_json) = 'text'
-      GROUP BY label ORDER BY max(r.audit_event_id) DESC, label LIMIT 20
-    '''))
-        row['label'] as String,
-    ],
-  );
+  // Inspect current assertions only after limiting the indexed artwork page.
+  List<String> producerSuggestions(String assetId) {
+    validateCatalogId(assetId, 'assetId');
+    return protectStorage(
+      () => [
+        for (final row in _db.select(
+          r'''
+        WITH recent AS MATERIALIZED (
+          SELECT id FROM artifacts WHERE asset_id = ?
+          ORDER BY captured_at DESC, id LIMIT 50
+        )
+        SELECT json_extract(r.value_json, '$') AS label
+        FROM recent
+        JOIN provenance_assertions a ON a.artifact_id = recent.id AND a.field = 'producer'
+        JOIN provenance_revisions r ON r.assertion_id = a.id AND r.revision = a.revision
+        WHERE r.state = 'known' AND json_type(r.value_json) = 'text'
+          AND trim(json_extract(r.value_json, '$')) <> ''
+        GROUP BY label ORDER BY max(r.audit_event_id) DESC, label LIMIT 20
+      ''',
+          [assetId],
+        ))
+          row['label'] as String,
+      ],
+    );
+  }
 
   ArtifactSnapshot setHidden(String id, int expectedRevision, bool hidden) {
     validateCatalogId(id, 'artifactId');

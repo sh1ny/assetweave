@@ -1,3 +1,8 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:assetweave_core/assetweave_core.dart';
 import 'package:flutter/services.dart';
 
 enum CaptureFilter { detect, png, gif, all }
@@ -23,6 +28,49 @@ final class CaptureFiles {
 
   final List<CaptureFile> files;
   final List<String> skipped;
+
+  /// Metadata is advisory and may block on a slow share. Don't stat in the UI
+  /// isolate or OLE callback, and don't follow or recall Windows reparse points.
+  Future<CaptureFiles> inspect() {
+    if (files.every((file) => file.byteCount != null)) {
+      return Future.value(this);
+    }
+    return Isolate.run(_inspect);
+  }
+
+  CaptureFiles _inspect() {
+    final ordinary = <CaptureFile>[];
+    final ignored = [...skipped];
+    for (final file in files) {
+      if (file.byteCount != null) {
+        ordinary.add(file);
+        continue;
+      }
+      final metadata = Platform.isWindows
+          ? captureSourceAttributes(file.path)
+          : _portableAttributes(file.path);
+      if (metadata?.directory == true) {
+        ignored.add('${file.name} (folder)');
+      } else {
+        ordinary.add((
+          path: file.path,
+          name: file.name,
+          byteCount: metadata?.size,
+        ));
+      }
+    }
+    return CaptureFiles(ordinary, ignored);
+  }
+}
+
+({bool directory, int size})? _portableAttributes(String path) {
+  final info = FileStat.statSync(path);
+  return info.type == FileSystemEntityType.notFound
+      ? null
+      : (
+          directory: info.type == FileSystemEntityType.directory,
+          size: info.size,
+        );
 }
 
 final class CaptureDropRegion {
@@ -52,7 +100,7 @@ final class WindowsCaptureIo {
 
   void listen(
     void Function(CaptureHover?) hover,
-    void Function(String, CaptureFiles) drop,
+    FutureOr<void> Function(String, CaptureFiles) drop,
   ) => _channel.setMethodCallHandler((call) async {
     switch (call.method) {
       case 'hover':
@@ -70,7 +118,7 @@ final class WindowsCaptureIo {
         final message = call.arguments as Map<Object?, Object?>;
         final region = _regions[message['zone']];
         if (!_blocked && region != null && region.refusal == null) {
-          drop(region.id, CaptureFiles._decode(message));
+          await drop(region.id, CaptureFiles._decode(message));
         }
       default:
         throw MissingPluginException('Unknown capture event.');

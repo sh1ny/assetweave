@@ -12,6 +12,34 @@ import '../content/member_transfer.dart';
 import '../errors.dart';
 import '../windows_library_probe.dart';
 
+/// Reads metadata of the Windows path entry without opening or recalling it.
+/// Run off the UI isolate: even an attribute query can block on a share.
+({bool directory, int size})? captureSourceAttributes(String path) {
+  var absolute = p.windows.normalize(path);
+  if (!p.windows.isAbsolute(absolute) || absolute.startsWith(r'\\.\')) {
+    return null;
+  }
+  if (absolute.startsWith(r'\\?\')) {
+    absolute = absolute.substring(4);
+  } else if (absolute.startsWith(r'\\')) {
+    absolute = 'UNC\\${absolute.substring(2)}';
+  }
+  return using((arena) {
+    final data = arena<WIN32_FILE_ATTRIBUTE_DATA>();
+    final found = GetFileAttributesEx(
+      windowsNativePath(absolute, arena),
+      GetFileExInfoStandard,
+      data,
+    );
+    if (!found.value) return null;
+    final info = data.ref;
+    return (
+      directory: info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0,
+      size: (info.nFileSizeHigh << 32) | info.nFileSizeLow,
+    );
+  });
+}
+
 typedef SourceFacts = ({
   int volume,
   int fileIdLow,

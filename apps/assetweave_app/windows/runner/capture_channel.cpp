@@ -9,7 +9,6 @@
 #include <shobjidl.h>
 #include <wrl/client.h>
 
-#include <cstdint>
 #include <cwchar>
 #include <optional>
 #include <string>
@@ -39,27 +38,13 @@ struct Files {
       skipped.emplace_back(name);
       return;
     }
-    WIN32_FILE_ATTRIBUTE_DATA info{};
-    bool known = false;
-    if (path.size() >= 3 && path[1] == L':' && path[2] == L'\\' &&
-        GetDriveTypeW(path.substr(0, 3).c_str()) != DRIVE_REMOTE) {
-      const auto probe = L"\\\\?\\" + path;
-      known = GetFileAttributesExW(probe.c_str(), GetFileExInfoStandard, &info) != 0;
-    }
-    if (known && (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
-      skipped.emplace_back(name);
-      return;
-    }
     const auto encoded = Utf8FromUtf16(path.c_str());
     if (encoded.empty()) {
       skipped.emplace_back(name);
       return;
     }
-    const int64_t size = (static_cast<int64_t>(info.nFileSizeHigh) << 32) |
-                         info.nFileSizeLow;
     files.emplace_back(Map{{Value("name"), Value(name)},
-                           {Value("path"), Value(encoded)},
-                           {Value("size"), known ? Value(size) : Value()}});
+                           {Value("path"), Value(encoded)}});
   }
 
   Map Take() {

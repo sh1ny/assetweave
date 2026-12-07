@@ -33,6 +33,11 @@ The workbench SHALL list assets under the active project and named slots under t
 - **WHEN** the user changes a draft's Slot field to a different slot and later reopens either slot row
 - **THEN** the original row's draft retains the changed placement field and the other row's draft is unchanged
 
+#### Scenario: Cancel the open capture draft
+- **WHEN** the user presses Cancel or presses Escape with no made-from picker open
+- **THEN** the app discards only the open row's draft and retry ID and returns focus to Capture artwork
+- **AND** navigating away or choosing Back to the asset leaves the draft in memory
+
 #### Scenario: Restart with a draft open
 - **WHEN** the user restarts AssetWeave with a draft or retry left open
 - **THEN** the draft and its retry ID are gone, and the app left no pending-operation record
@@ -42,17 +47,26 @@ The workbench SHALL list assets under the active project and named slots under t
 - **THEN** the app shows the corresponding drop refusal and changes neither draft nor library
 
 #### Scenario: Skip folders and shortcuts without losing files
-- **WHEN** an Explorer drop contains folders or shortcuts alongside ordinary files
+- **WHEN** an Explorer drop contains folders, including folders on network shares, or shortcuts alongside ordinary files
 - **THEN** the draft lists the ordinary files in drop order and the notice identifies skipped entries by name only
+- **AND** checking folder attributes does not block the workbench
 
 ### Requirement: Submit ordered files with sourced capture details
 
-The form SHALL support reorder, remove and label rename, kind detection and override, a destination slot from its asset, and optional notes. Nonblank prompt, model and producer fields SHALL become `known` claims sourced from `app`. Producer SHALL accept free text and suggest values from earlier captures. The made-from picker SHALL page by asset and offer hidden artwork on request; selections SHALL become artifact inputs. (CAP-34–35, UI-40–52.)
+The form SHALL support reorder, remove and label rename, kind detection and override, a slot from the destination asset, and optional notes. Nonblank prompt, model and producer fields SHALL become `known` claims sourced from `app`. Producer SHALL accept free text and suggest values from recent captures on the asset. The made-from picker SHALL page projects, assets and artwork, and offer hidden artwork on request. Selections SHALL become artifact inputs. (CAP-34–35, UI-40–52.)
 
 #### Scenario: Capture one ordered sequence with facts and an input
 - **WHEN** the user reorders a sequence, fills in prompt, model and producer, chooses a made-from artwork from another project, and submits for a slot
 - **THEN** the core commits the file order, claims, input and unreviewed candidate with no selection change
 - **AND** the form clears files, name, notes and prompt, retains slot, kind, model, producer and inputs, and offers Clear them and Back to the asset
+
+#### Scenario: Browse a later project and asset page
+- **WHEN** the made-from picker opens and the user loads another project page, selects a project, and loads another asset page
+- **THEN** the app fetches one page at a time for the visible scope and lists artwork only for the chosen asset
+
+#### Scenario: Suggest producers from recent captures on the destination asset
+- **WHEN** the user opens a draft with recent producer claims on its destination asset
+- **THEN** suggestions come from a bounded page of its recent artwork and the Producer field still accepts free text
 
 #### Scenario: Correct invalid fields without sending a command
 - **WHEN** the user submits an invalid draft, including a duplicate member label, an oversize or empty member, excessive size or count, invalid name, or wrong number of members for its kind

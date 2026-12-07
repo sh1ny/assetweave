@@ -107,6 +107,12 @@ void main() {
       CloudSources.bytes.length ~/ 2,
     );
     expect(CloudSources.localBytes(cloud.dehydrated), 0);
+    for (final path in [cloud.partial, cloud.dehydrated]) {
+      expect(captureSourceAttributes(path), (
+        directory: false,
+        size: CloudSources.bytes.length,
+      ));
+    }
     for (final path in [link.path, cloud.partial, cloud.dehydrated]) {
       await expectLater(
         f.core.captureFiles(f.input(sources: [FileSource(path)])),

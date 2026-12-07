@@ -1574,11 +1574,13 @@ Every path operation first runs the cheap security checks (ADR-010).
 The Windows app starts capture from an asset or slot through the file picker
 or Explorer. The picker opens a form; it never starts a capture. Each opening
 row keeps its own draft in memory, even if the draft's Slot field points to
-another slot. Nonblank prompt, model and producer fields create `known` claims
-with source `{kind: "app"}`. Made-from selections are artifact inputs, including
-hidden artwork when requested. A separate-file batch stops at the first
-failure and does not repeat files it already saved. The app persists neither
-drafts nor retry IDs (ADR-023).
+another slot. Back to the asset keeps the draft; Cancel or Escape discards it.
+Nonblank prompt, model and producer fields create `known` claims with source
+`{kind: "app"}`. Suggestions come from recent artwork on the destination asset.
+The made-from picker pages projects, assets and artwork, and can include hidden
+artwork. A separate-file batch stops at the first failure and does not repeat
+files it already saved. The app persists neither drafts nor retry IDs
+(ADR-023).
 
 The workbench lists agent captures only after commit. Its startup check
 reports counts without changing the catalog or artwork. Agents can inspect

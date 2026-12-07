@@ -212,7 +212,7 @@ final class _WorkbenchState extends State<_Workbench> {
           : CaptureFilter.detect;
       final files = await _io.pick(filter);
       if (!mounted || files == null) return;
-      _openFiles(destination, files);
+      await _openFiles(destination, files);
     } on PlatformException {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -225,10 +225,21 @@ final class _WorkbenchState extends State<_Workbench> {
     }
   }
 
-  void _openFiles(CaptureDestination target, CaptureFiles selection) {
+  Future<void> _openFiles(
+    CaptureDestination target,
+    CaptureFiles selection,
+  ) async {
     if (!_session.available || _captures.running || _captures.closing) return;
+    final files = await selection.inspect();
+    if (!mounted ||
+        !_session.available ||
+        _captures.running ||
+        _captures.closing ||
+        _session.selected?.id != target.asset.projectId) {
+      return;
+    }
     if (_formVisible) setState(() => _formVisible = false);
-    _captures.addFiles(target, selection);
+    _captures.addFiles(target, files);
     _afterFrame(() => _captureForm.currentState?.focusFiles());
   }
 
@@ -237,18 +248,23 @@ final class _WorkbenchState extends State<_Workbench> {
     _afterFrame(_captureButton.requestFocus);
   }
 
-  void _drop(String region, CaptureFiles files) {
+  void _cancelCapture() {
+    _captures.cancelDraft();
+    _afterFrame(_captureButton.requestFocus);
+  }
+
+  Future<void> _drop(String region, CaptureFiles files) async {
     if (region == 'content') {
       if (_captures.draft?.destination ?? _captures.destination
           case final target?) {
-        _openFiles(target, files);
+        await _openFiles(target, files);
       }
       return;
     }
     for (final asset in _captures.assets) {
       final target = CaptureDestination(asset);
       if (target.region == region) {
-        _openFiles(target, files);
+        await _openFiles(target, files);
         return;
       }
     }
@@ -256,7 +272,7 @@ final class _WorkbenchState extends State<_Workbench> {
       for (final slot in _captures.slots) {
         final target = CaptureDestination(asset, slot);
         if (target.region == region) {
-          _openFiles(target, files);
+          await _openFiles(target, files);
           return;
         }
       }
@@ -1236,6 +1252,7 @@ final class _WorkbenchState extends State<_Workbench> {
           capture: _captures,
           onPick: () => unawaited(_pick()),
           onBack: _backToAsset,
+          onCancel: _cancelCapture,
         ),
       ),
       (final destination?, _) => ArtworkPane(
