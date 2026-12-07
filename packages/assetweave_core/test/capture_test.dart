@@ -7,8 +7,6 @@ import 'dart:typed_data';
 
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:assetweave_core/src/capture/capture_lineage.dart';
-import 'package:assetweave_core/src/content/content_manifest.dart'
-    show memberLimit;
 import 'package:assetweave_core/src/mutation/mutation.dart'
     show MutationChange, MutationEngine;
 import 'package:path/path.dart' as p;
@@ -21,9 +19,6 @@ void main() {
   setUp(() async => f = await CaptureFixture.open());
 
   final invalid = throwsA(captureError(AssetWeaveErrorCode.invalidRequest));
-  final incomplete = throwsA(
-    captureError(AssetWeaveErrorCode.incompleteCapture),
-  );
   final missing = throwsA(captureError(AssetWeaveErrorCode.notFound));
 
   test('preserves members in submission order', () async {

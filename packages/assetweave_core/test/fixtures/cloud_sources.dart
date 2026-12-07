@@ -103,8 +103,9 @@ final class CloudSources {
       final buffer = arena<Uint8>(_size);
       final read = arena<Uint32>();
       final result = ReadFile(handle, buffer, _size, read, null);
-      if (!result.value)
+      if (!result.value) {
         throw StateError('Cloud test read failed: ${result.error}');
+      }
       return Uint8List.fromList(buffer.asTypedList(read.value));
     } finally {
       handle.close();
@@ -131,8 +132,9 @@ HANDLE _open(String path, Arena arena, {bool write = false}) {
     FILE_FLAG_OPEN_REPARSE_POINT,
     null,
   );
-  if (!result.value.isValid)
+  if (!result.value.isValid) {
     throw StateError('Cloud test open failed: ${result.error}');
+  }
   return result.value;
 }
 
