@@ -1553,8 +1553,13 @@ Every path operation first runs the cheap security checks (ADR-010).
    scan rather than proving absence.
 4. For a new operation, check catalog references. Hash all sources before
    staging, then asynchronously copy and check each member against its
-   pre-hash. A stalled read fails without accepting late bytes. The
-   file-handle identity, size, and mtime checks land in `capture-sources`.
+   pre-hash. On Windows, compare volume, file identity, size and last-write
+   time on the same handle before and after each pass and between passes.
+   Read regular disk files through a no-follow handle. Allow locally readable,
+   hydrated cloud files; refuse other reparse points and partial or unavailable
+   placeholders without asking the provider to fetch them. Stop before copy
+   and read timeouts discard late bytes. Source failures report a path-free
+   reason and zero-based member ordinal; staging and publication failures do not.
 5. For replay, hash the submitted files and compare the fingerprint before
    reading the preserved members. A mismatch returns `CONFLICT`. A match
    requires the members to verify. Return the committed receipt unchanged,

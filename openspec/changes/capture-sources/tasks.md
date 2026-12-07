@@ -6,15 +6,15 @@
 |---|---|---|---|---|
 | Bound and verify the file copy | Preserve exact bytes at an allowed size | `packages/assetweave_core/test/capture_test.dart` | enforces the inclusive member and aggregate byte limits | green |
 | Bound and verify the file copy | Refuse oversized metadata | `packages/assetweave_core/test/capture_test.dart` | refuses oversized combined metadata without opening files | green |
-| Bound and verify the file copy | Refuse a missing, empty, non-file, oversized or stalled source | `packages/assetweave_core/test/capture_test.dart` | reports source limits, unavailable files and deadline by ordinal | red |
-| Bound and verify the file copy | Detect a change between passes | `packages/assetweave_core/test/capture_test.dart` | rejects a same-size edit or overrun between the two file passes | red |
-| Bound and verify the file copy | Do not blame a source for a staging error | `packages/assetweave_core/test/capture_sources_test.dart` | stage-side failure is not a source failure | red |
-| Verify Windows source handles across reads | Use a stable source in either entry point | `packages/assetweave_core/test/capture_sources_test.dart` | preserves stable sources without leaking handle facts | red |
-| Verify Windows source handles across reads | Refuse an otherwise byte-identical source change | `packages/assetweave_core/test/capture_sources_test.dart` | rejects same-byte replacement and metadata changes | red |
-| Verify Windows source handles across reads | Read a hydrated cloud file | `packages/assetweave_core/test/capture_sources_test.dart` | preserves a hydrated placeholder from a temporary sync root | red |
-| Verify Windows source handles across reads | Refuse a link or an unavailable cloud file | `packages/assetweave_core/test/capture_sources_test.dart` | rejects links and unavailable or partial placeholders | red |
-| Stop desktop capture before copying | Stop while a source read is pending | `packages/assetweave_core/test/capture_sources_test.dart` | stops pre-hash and immediately releases the operation lock | red |
-| Stop desktop capture before copying | Finish saving once copy begins | `packages/assetweave_core/test/capture_sources_test.dart` | does not stop once copying starts | red |
+| Bound and verify the file copy | Refuse a missing, empty, non-file, oversized or stalled source | `packages/assetweave_core/test/capture_test.dart` | reports source limits, unavailable files and deadline by ordinal | green |
+| Bound and verify the file copy | Detect a change between passes | `packages/assetweave_core/test/capture_test.dart` | rejects a same-size edit or overrun between the two file passes | green |
+| Bound and verify the file copy | Do not blame a source for a staging error | `packages/assetweave_core/test/capture_sources_test.dart` | stage-side failure is not a source failure | green |
+| Verify Windows source handles across reads | Use a stable source in either entry point | `packages/assetweave_core/test/capture_sources_test.dart` | preserves stable sources without leaking handle facts | green |
+| Verify Windows source handles across reads | Refuse an otherwise byte-identical source change | `packages/assetweave_core/test/capture_sources_test.dart` | rejects same-byte replacement and metadata changes | green |
+| Verify Windows source handles across reads | Read a hydrated cloud file | `packages/assetweave_core/test/capture_sources_test.dart` | preserves a hydrated placeholder from a temporary sync root | green |
+| Verify Windows source handles across reads | Refuse a link or an unavailable cloud file | `packages/assetweave_core/test/capture_sources_test.dart` | rejects links and unavailable or partial placeholders | green |
+| Stop desktop capture before copying | Stop while a source read is pending | `packages/assetweave_core/test/capture_sources_test.dart` | stops pre-hash and immediately releases the operation lock | green |
+| Stop desktop capture before copying | Finish saving once copy begins | `packages/assetweave_core/test/capture_sources_test.dart` | does not stop once copying starts | green |
 | Finish requests before closing stdio | Client closes stdin right after requests | `apps/assetweave_mcp/test/stdio_test.dart` | drains complete requests and discards the unfinished frame at EOF | green |
 | Finish requests before closing stdio | Client leaves an unfinished frame | `apps/assetweave_mcp/test/stdio_test.dart` | drains complete requests and discards the unfinished frame at EOF | green |
 | Finish requests before closing stdio | Client closes stdin during capture | `apps/assetweave_mcp/test/stdio_test.dart` | drains a capture reply after client EOF | red |
@@ -60,9 +60,9 @@
 
 ## 1. Stable source reads and stop control
 
-- [ ] 1.1 Verify A2 with a temporary Cloud Files sync root. Create hydrated, partial and dehydrated files, establish their local bytes and attributes without using the user's sync roots, and confirm the hydrated file reads through the no-follow handle. Close handles and unregister the fixture.
-- [ ] 1.2 Add failing source fact, ordinal, staging failure and Stop tests. Run `capture_sources_test.dart` and the changed cases in `capture_test.dart` and record their red outcomes.
-- [ ] 1.3 Add the bounded Win32 reader. Preserve core limits, digest verification and typed source reasons; ensure Stop and deadlines fence late bytes. Re-run `capture_sources_test.dart`, `capture_test.dart` and the existing content and replay caller tests. Carry C1–C2 and update DESIGN §13.2 source reads.
+- [x] 1.1 Verify A2 with a temporary Cloud Files sync root. Create hydrated, partial and dehydrated files, establish their local bytes and attributes without using the user's sync roots, and confirm the hydrated file reads through the no-follow handle. Close handles and unregister the fixture.
+- [x] 1.2 Add failing source fact, ordinal, staging failure and Stop tests. Run `capture_sources_test.dart` and the changed cases in `capture_test.dart` and record their red outcomes.
+- [x] 1.3 Add the bounded Win32 reader. Preserve core limits, digest verification and typed source reasons; ensure Stop and deadlines fence late bytes. Re-run `capture_sources_test.dart`, `capture_test.dart` and the existing content and replay caller tests. Carry C1–C2 and update DESIGN §13.2 source reads.
 
 ## 2. Capture tools and stdio lifecycle
 

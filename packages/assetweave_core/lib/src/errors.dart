@@ -12,6 +12,21 @@ enum AssetWeaveErrorCode {
   final String wireName;
 }
 
+enum CaptureFailureReason {
+  changed('changed'),
+  unreadable('unreadable'),
+  stalled('stalled'),
+  tooLarge('too-large');
+
+  const CaptureFailureReason(this.wireName);
+  final String wireName;
+}
+
+/// A pre-copy stop is not a storage error or an unconfirmed write.
+final class CaptureStopped implements Exception {
+  const CaptureStopped();
+}
+
 final class ValidationIssue {
   const ValidationIssue(this.path, this.message);
 
@@ -32,6 +47,7 @@ final class AssetWeaveError implements Exception {
     this.alternativesTruncated,
     this.alternativesQuery,
     this.watermark,
+    this.captureFailure,
   });
 
   AssetWeaveError.invalidField(String path, String message)
@@ -43,6 +59,15 @@ final class AssetWeaveError implements Exception {
 
   const AssetWeaveError.unavailable(String message)
     : this(AssetWeaveErrorCode.serviceUnavailable, message);
+
+  const AssetWeaveError.incompleteSource(
+    int memberOrdinal,
+    CaptureFailureReason reason,
+  ) : this(
+        AssetWeaveErrorCode.incompleteCapture,
+        'The artwork could not be preserved.',
+        captureFailure: (memberOrdinal: memberOrdinal, reason: reason),
+      );
 
   final AssetWeaveErrorCode code;
 
@@ -56,6 +81,7 @@ final class AssetWeaveError implements Exception {
   final bool? alternativesTruncated;
   final Map<String, Object?>? alternativesQuery;
   final int? watermark;
+  final ({int memberOrdinal, CaptureFailureReason reason})? captureFailure;
 
   Map<String, Object?> toJson() => {
     'code': code.wireName,
@@ -70,6 +96,10 @@ final class AssetWeaveError implements Exception {
     'alternativesTruncated': ?alternativesTruncated,
     'alternativesQuery': ?alternativesQuery,
     'watermark': ?watermark,
+    if (captureFailure case final member?) ...{
+      'memberOrdinal': member.memberOrdinal,
+      'reason': member.reason.wireName,
+    },
   };
 
   Map<String, Object?> toEnvelope() => {'error': toJson()};

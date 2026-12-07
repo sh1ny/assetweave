@@ -22,7 +22,13 @@ export 'src/capture/capture_input.dart'
         FileSource,
         ProvenanceClaim;
 export 'src/capture/capture_lineage.dart' show ArtifactInputRecord;
-export 'src/capture/capture_service.dart' show CaptureReceipt, CaptureStatus;
+export 'src/capture/capture_service.dart'
+    show
+        CaptureControl,
+        CapturePhase,
+        CaptureProgress,
+        CaptureReceipt,
+        CaptureStatus;
 export 'src/capture/provenance_catalog.dart'
     show ProvenanceField, ProvenanceRecord, UnrecordedClaim;
 export 'src/catalog_operations.dart' show CatalogOperation, catalogOperations;
@@ -39,7 +45,12 @@ export 'src/content/content_recovery.dart'
     show ContentRecovery, ContentRecoveryEntry;
 export 'src/desktop_ownership.dart' show DesktopOwnership, FocusDeliveryFailure;
 export 'src/errors.dart'
-    show AssetWeaveError, AssetWeaveErrorCode, ValidationIssue;
+    show
+        AssetWeaveError,
+        AssetWeaveErrorCode,
+        CaptureFailureReason,
+        CaptureStopped,
+        ValidationIssue;
 export 'src/library.dart' show ChangeWatcher, LibraryRef, PlatformPaths;
 export 'src/library_security.dart' show LibraryLocation;
 export 'src/mutation/mutation.dart' show Channel, Clock;

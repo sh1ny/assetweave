@@ -82,22 +82,34 @@ final class ContentStore {
     Stream<List<int>> source, {
     required int remainingBytes,
     ReadDeadline waitForRead = waitForCaptureRead,
+    void Function(int count)? onBytes,
   }) async {
     try {
       final destination = p.join(_stageDirectory(stage), expected.storedName);
       return await writeNewContentStream(destination, (write) async {
         final copied = await hashMember(
           source,
+          ordinal: expected.ordinal,
           maxBytes: math.min(
             remainingBytes,
             math.min(expected.byteCount, memberLimit),
           ),
           waitForRead: waitForRead,
           write: write,
+          overrun:
+              expected.byteCount <= remainingBytes &&
+                  expected.byteCount <= memberLimit
+              ? CaptureFailureReason.changed
+              : CaptureFailureReason.tooLarge,
+          empty: CaptureFailureReason.changed,
+          onBytes: onBytes,
         );
         if (copied.byteCount != expected.byteCount ||
             copied.sha256 != expected.sha256) {
-          throw incompleteCapture;
+          throw AssetWeaveError.incompleteSource(
+            expected.ordinal,
+            CaptureFailureReason.changed,
+          );
         }
         return expected;
       });

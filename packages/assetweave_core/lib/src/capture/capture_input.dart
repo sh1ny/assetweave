@@ -20,8 +20,8 @@ final _mediaType = RegExp(
   caseSensitive: false,
 );
 
-/// The core verifies byte count and hash across both reads. The capture
-/// sources change adds file-handle identity and timestamp checks.
+/// An explicit local source. Only its label reaches the manifest; capture
+/// checks the Windows handle facts as well as both passes' bytes.
 final class FileSource {
   const FileSource(this.path, {this.sourceName, this.mediaType});
 

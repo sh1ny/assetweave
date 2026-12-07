@@ -146,8 +146,10 @@ final class AssetWeave {
     PageInput input = PageInput.defaults,
   ]) => _candidates.history(candidateId, input);
 
-  Future<CaptureReceipt> captureFiles(CaptureInput input) =>
-      _capture.capture(input);
+  Future<CaptureReceipt> captureFiles(
+    CaptureInput input, {
+    CaptureControl? control,
+  }) => _capture.capture(input, control: control);
 
   Future<CaptureReceipt> captureOperation(String operationId) =>
       _capture.status(operationId);
