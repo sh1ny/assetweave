@@ -21,12 +21,8 @@ final class CloudSources {
   String get partial => p.join(directory.path, 'partial.bin');
   String get dehydrated => p.join(directory.path, 'dehydrated.bin');
 
-  static CloudSources open(
-    Directory parent, {
-    void Function(Directory)? seedDirectoryTest,
-  }) {
+  static CloudSources open(Directory parent) {
     final directory = Directory(p.join(parent.path, 'cloud'))..createSync();
-    seedDirectoryTest?.call(directory);
     final fixture = CloudSources._(directory);
     using((arena) {
       final registration = arena<_Registration>();
@@ -39,7 +35,7 @@ final class CloudSources {
         ..size = sizeOf<_Policies>()
         ..hydrationModifiers =
             4 // Allow auto dehydration of test files.
-        ..population = seedDirectoryTest == null ? 3 : 2;
+        ..population = 3; // The fixture creates the complete directory itself.
       _check(
         'CfRegisterSyncRoot',
         _register(
@@ -50,7 +46,6 @@ final class CloudSources {
         ),
       );
     });
-    if (seedDirectoryTest != null) return fixture;
     try {
       fixture._make(fixture.hydrated);
       fixture._make(fixture.partial, offset: _size ~/ 2, length: _size ~/ 2);
@@ -63,13 +58,13 @@ final class CloudSources {
   }
 
   Directory placeholderDirectory(String name) => using((arena) {
-    final folder = Directory(p.join(directory.path, name));
+    final folder = Directory(p.join(directory.path, name))..createSync();
     final handle = _open(folder.path, arena, write: true, directory: true);
     try {
       final identity = arena<Uint8>()..value = 1;
       _check(
         'CfConvertToPlaceholder directory',
-        _convert(handle, identity, 1, 5, nullptr, nullptr),
+        _convert(handle, identity, 1, 1, nullptr, nullptr),
       );
       return folder;
     } finally {

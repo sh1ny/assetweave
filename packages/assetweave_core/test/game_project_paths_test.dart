@@ -224,17 +224,9 @@ void main() {
   });
 
   test('Refuse a real cloud placeholder before reading it', () {
-    late Directory plainChild;
-    final cloud = CloudSources.open(
-      root,
-      seedDirectoryTest: (syncRoot) {
-        Directory(p.join(syncRoot.path, 'Placeholder')).createSync();
-        plainChild = Directory(p.join(syncRoot.path, 'Plain Game'))
-          ..createSync();
-        marker(plainChild, 'config_version=4\n');
-        Directory(p.join(plainChild.path, 'Placeholder Export')).createSync();
-      },
-    );
+    final cloud = CloudSources.open(Directory(root.resolveSymbolicLinksSync()));
+    final plainChild = Directory(p.join(cloud.directory.path, 'Plain Game'))
+      ..createSync();
     addTearDown(cloud.close);
     final placeholder = cloud.placeholderDirectory('Placeholder');
     expect(
@@ -251,7 +243,9 @@ void main() {
     cloud.placeholderDirectory(p.join('Plain Game', 'Placeholder Export'));
     expect(
       () => paths.inspectExportRoot(plainChild.path, 'Placeholder Export'),
-      throwsA(_invalid),
+      throwsA(
+        _invalid.having((e) => e.issues!.single.path, 'field', 'exportRoot'),
+      ),
     );
     final selected = paths.inspect(plainChild.path);
     expect(selected.name, 'Plain Game');
@@ -274,7 +268,10 @@ void main() {
     final export = dir('Parent/Game/Sprite Art');
     final alias = junction('alias', parent);
     final requested = p.join(alias.path, 'Game');
-    for (final candidate in [export.path, p.join(requested, 'Sprite Art')]) {
+    for (final candidate in [
+      export.resolveSymbolicLinksSync(),
+      p.join(requested, 'Sprite Art'),
+    ]) {
       expect(
         paths.inspectExportRoot(requested, candidate).relativePath,
         'Sprite Art',
