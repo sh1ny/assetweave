@@ -106,8 +106,8 @@ typedef _TargetUpdate = ({
 });
 
 /// The registry owns links and target metadata, but never edits agent configs.
-/// C5 (ADR-030): one link per project and canonical root, with no unlink or
-/// transfer. Only an explicit, revision-checked relink frees a root claim.
+/// C5 (ADR-030): registry validation checks status and configuration only.
+/// A successful check does not authorize a later filesystem write.
 final class GameProjectRegistry {
   GameProjectRegistry(this._library, this._projects, this._mutation)
     : paths = GameProjectPaths(_library.location.path);

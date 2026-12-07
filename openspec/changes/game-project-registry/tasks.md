@@ -8,7 +8,7 @@ The file paths in the table are relative to `packages/assetweave_core` for regis
 |---|---|---|---|---|
 | Inspect a game folder before linking it | Inspect Godot 4 and plain folders | `test/game_project_paths_test.dart` | Detect Godot 4 and name generic folders | green |
 | Inspect a game folder before linking it | Refuse unsafe or missing game folders | `test/game_project_paths_test.dart` | Refuse invalid game paths without writing | green |
-| Inspect a game folder before linking it | Do not guess the engine when the marker cannot be read | `test/game_project_paths_test.dart` | Refuse unsafe and oversized project markers | green |
+| Inspect a game folder before linking it | Do not guess the engine when the marker cannot be read | `test/game_project_paths_test.dart` | Refuse unsafe and oversized project markers; Refuse cloud markers without reading their content | green |
 | Inspect a game folder before linking it | Use a folder name for a broken Godot name | `test/game_project_paths_test.dart` | Keep Godot detection when its name is invalid | green |
 | Keep the game folder on a fixed local volume | Accept a fixed local game folder | `test/game_project_paths_test.dart` | Detect Godot 4 and name generic folders | green |
 | Keep the game folder on a fixed local volume | Refuse unsafe path forms and volumes | `test/game_project_paths_test.dart` | Reject non-local paths before opening them | green |

@@ -354,8 +354,13 @@ String? _readMarker(String path) => using((arena) {
     if (GetFileType(handle).value != FILE_TYPE_DISK ||
         !GetFileInformationByHandle(handle, info).value ||
         info.ref.dwFileAttributes &
-                (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) !=
-            0) {
+                (FILE_ATTRIBUTE_DIRECTORY |
+                    FILE_ATTRIBUTE_REPARSE_POINT |
+                    FILE_ATTRIBUTE_OFFLINE |
+                    FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS |
+                    FILE_ATTRIBUTE_RECALL_ON_OPEN) !=
+            0 ||
+        _isCloudPlaceholder(handle, arena)) {
       throw _unreadableMarker;
     }
     final size = (info.ref.nFileSizeHigh << 32) | info.ref.nFileSizeLow;

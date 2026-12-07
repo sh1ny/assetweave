@@ -142,6 +142,22 @@ void main() {
     expect(() => paths.inspect(game.path), throwsA(_invalid));
   });
 
+  test('Refuse cloud markers without reading their content', () {
+    final cloud = CloudSources.open(root);
+    addTearDown(cloud.close);
+    for (final (source, name, local) in [
+      (cloud.hydrated, 'Hydrated', CloudSources.bytes.length),
+      (cloud.dehydrated, 'Dehydrated', 0),
+    ]) {
+      final game = Directory(p.join(cloud.directory.path, name))..createSync();
+      final marker = File(source)
+          .renameSync(p.join(game.path, 'project.godot'));
+      expect(CloudSources.localBytes(marker.path), local);
+      expect(() => paths.inspect(game.path), throwsA(_invalid));
+      expect(CloudSources.localBytes(marker.path), local);
+    }
+  });
+
   test('Resolve a linked parent but reject a linked leaf', () {
     final parent = dir('Parent');
     final game = dir('Parent/Game');
