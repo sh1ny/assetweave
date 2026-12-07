@@ -87,7 +87,7 @@
 
 ## 6. Integration verification
 
-- [ ] 6.1 Verify the shared desktop and MCP flow with a temporary library. Confirm the artwork appears after commit, the source can be removed, and the original stays exact. Exercise both themes and compact and regular layouts in the installed app. Run strict OpenSpec validation and the project analyzer and format check for changed code.
+- [x] 6.1 Verify the shared desktop and MCP flow with a temporary library. Confirm the artwork appears after commit, the source can be removed, and the original stays exact. Exercise both themes and compact and regular layouts in the installed app. Run strict OpenSpec validation and the project analyzer and format check for changed code.
 
 ## Workflow follow-up
 
