@@ -1833,17 +1833,18 @@ The tools come from the operation catalogue (§5.1):
   retryable `SERVICE_UNAVAILABLE`. Discovery and reads do not need a reader.
 - **Descriptions.** Catalog and capture read tools use the untrusted-evidence
   suffix, except `capture_operation`. `capture_files` has no suffix.
+  `workspace_info` uses the suffix because the bound project can include notes.
 - **Results.**
   - Success: the text content is `jsonEncode(value)`, plus
     `structuredContent: {data: value}`.
   - Failure: `isError: true`, with the envelope in both the text and
     `structuredContent.error`.
 
-Additive tools are not part of parity and have no suffix:
+Additive tools are not part of parity. Other than `workspace_info`, they have no suffix:
 
 | Tool | Purpose |
 |---|---|
-| `workspace_info` | `{library: {schemaVersion, watermark}, boundProject: ProjectRecord\|null, gameProject: {engine, name, connected, exportRoot}\|null, app: {version}}`. No filesystem paths except the game project's export root as `res://…`. |
+| `workspace_info` | No arguments. Returns `{library: {schemaVersion, watermark}, boundProject: ProjectRecord\|null, gameProject: {engine, name, connected, exportRoot}\|null, app: {version}}`. `exportRoot` is `res://<root>/` for Godot and `<root>/` for other folders. The response includes no absolute paths as metadata. |
 | `export_status` | `{slotId}` → the latest export ledger entry, plus the derived state `in-sync`, `pending`, `blocked-modified`, `failed`, `stale-cleared`, or `not-connected`. |
 | `export_set_target` | `{slotId, expectedRevision, relativePath}`. This is a mutation. The path is validated (§20.1). |
 | `export_retry` | `{slotId, overwriteModified?: bool, instruction?}`. `overwriteModified: true` requires an instruction (`MISSING_AUTHORITY` otherwise), because it overwrites human work. |

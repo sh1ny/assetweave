@@ -31,12 +31,12 @@ The file paths in the table are relative to `packages/assetweave_core` for regis
 | Keep successful agent config targets for repair | Reject a target batch after relinking | `test/game_project_agent_targets_test.dart` | Reject a batch written at an older game link revision | green |
 | Keep successful agent config targets for repair | Repair only a saved, matching registration after an install move | `test/game_project_agent_targets_test.dart` | Only a matching saved target is repaired | green |
 | Keep successful agent config targets for repair | Continue reading saved targets across pages | `test/game_project_agent_targets_test.dart` | Page all targets in link and client order | green |
-| Report the launched workspace without changing it | Report a bound, connected game project | `test/stdio_test.dart` | workspace_info reports the bound game without local paths | red |
-| Report the launched workspace without changing it | Retain a disconnected game project in the response | `test/stdio_test.dart` | workspace_info observes a move without writing | red |
-| Report the launched workspace without changing it | Distinguish an omitted binding from a known unlinked project | `test/stdio_test.dart` | workspace_info distinguishes absent and unlinked bindings | red |
-| Report the launched workspace without changing it | Report an unknown valid binding without hiding discovery | `test/stdio_test.dart` | workspace_info rejects unknown bindings without hiding other tools | red |
-| Report the launched workspace without changing it | Reject workspace arguments and preserve library-open errors | `test/stdio_test.dart` | workspace_info rejects arguments and keeps library-open errors | red |
-| Report the launched workspace without changing it | Discover the read-only workspace tool | `test/stdio_test.dart` | advertises catalog tools with strict schemas | red |
+| Report the launched workspace without changing it | Report a bound, connected game project | `test/stdio_test.dart` | workspace_info reports the bound game without local paths | green |
+| Report the launched workspace without changing it | Retain a disconnected game project in the response | `test/stdio_test.dart` | workspace_info observes a move without writing | green |
+| Report the launched workspace without changing it | Distinguish an omitted binding from a known unlinked project | `test/stdio_test.dart` | workspace_info distinguishes absent and unlinked bindings | green |
+| Report the launched workspace without changing it | Report an unknown valid binding without hiding discovery | `test/stdio_test.dart` | workspace_info rejects unknown bindings without hiding other tools | green |
+| Report the launched workspace without changing it | Reject workspace arguments and preserve library-open errors | `test/stdio_test.dart` | workspace_info rejects arguments and keeps library-open errors | green |
+| Report the launched workspace without changing it | Discover the read-only workspace tool | `test/stdio_test.dart` | advertises catalog and capture tools with strict schemas | green |
 
 ## 1. Schema and ownership
 
@@ -57,8 +57,8 @@ The file paths in the table are relative to `packages/assetweave_core` for regis
 
 ## 4. Workspace information
 
-- [ ] 4.1 Add the failing stdio checks for the launch binding, tool contract and path-free results. Run the named workspace tests and discovery test in `stdio_test.dart`.
-- [ ] 4.2 Add the workspace read through the core operation catalogue and pass the launch binding through the MCP adapter. Preserve C4 and the existing capture tool flags and descriptions. Update DESIGN section 18.2. Run the workspace, explicit-ID and discovery tests, plus targeted Dart analysis and formatting checks. Mark the corresponding rows green.
+- [x] 4.1 Add the failing stdio checks for the launch binding, tool contract and path-free results. Run the named workspace tests and discovery test in `stdio_test.dart`.
+- [x] 4.2 Add the workspace read through the core operation catalogue and pass the launch binding through the MCP adapter. Preserve C4 and the existing capture tool flags and descriptions. Update DESIGN section 18.2. Run the workspace, explicit-ID and discovery tests, plus targeted Dart analysis and formatting checks. Mark the corresponding rows green.
 
 ## Workflow follow-up
 

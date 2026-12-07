@@ -128,6 +128,43 @@ final class AssetWeave {
     PageInput input = PageInput.defaults,
   ]) => _gameProjects.agentTargets(input);
 
+  /// Metadata for the launch binding, not a default for other operations.
+  Map<String, Object?> workspaceInfo({
+    required String? projectId,
+    required String version,
+  }) {
+    final snapshot = protectStorage(
+      () => inTransaction(_library.database, 'BEGIN', () {
+        final project = projectId == null ? null : _projects.get(projectId);
+        final link = project == null ? null : _gameProjects.find(project.id);
+        return (
+          version: _library.database.userVersion,
+          watermark: _library.watermark,
+          project: project,
+          link: link,
+        );
+      }),
+    );
+    final link = snapshot.link;
+    return {
+      'library': {
+        'schemaVersion': snapshot.version,
+        'watermark': snapshot.watermark,
+      },
+      'boundProject': snapshot.project?.toJson(),
+      'gameProject': link == null
+          ? null
+          : {
+              'engine': link.engine.name,
+              'name': link.name,
+              'connected': _gameProjects.paths.connected(link.gameFolder),
+              'exportRoot':
+                  '${link.engine == GameEngine.godot ? 'res://' : ''}${link.exportRoot}/',
+            },
+      'app': {'version': version},
+    };
+  }
+
   QueryPage<ProjectRecord> listProjects([
     PageInput input = PageInput.defaults,
   ]) => _projects.list(input);

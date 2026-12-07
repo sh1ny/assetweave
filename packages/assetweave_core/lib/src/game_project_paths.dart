@@ -60,8 +60,8 @@ final _godotCache = _invalidExport(
 final class GameProjectPaths {
   const GameProjectPaths(
     this._library, {
-    WindowsLocationProbe probe = const Win32LocationProbe(),
-  }) : _probe = probe;
+    this._probe = const Win32LocationProbe(),
+  });
 
   final String _library;
   final WindowsLocationProbe _probe;
@@ -158,8 +158,9 @@ final class GameProjectPaths {
     }
     final names = _components(relative, _export);
     if (names.isEmpty ||
-        p.windows.joinAll([folder.canonical, ...names]).length > _maxPath)
+        p.windows.joinAll([folder.canonical, ...names]).length > _maxPath) {
       throw _badExport;
+    }
     if (names.any((name) => name.toLowerCase() == '.godot')) throw _godotCache;
     var existing = folder.canonical;
     var count = 0;
@@ -179,8 +180,9 @@ final class GameProjectPaths {
         if (within == null) throw _badExport;
         if (p.windows
             .split(within)
-            .any((name) => name.toLowerCase() == '.godot'))
+            .any((name) => name.toLowerCase() == '.godot')) {
           throw _godotCache;
+        }
       }
       return (relativePath: names.join('/'), exists: count == names.length);
     } on FileSystemException {
@@ -250,8 +252,9 @@ int? _directoryTag(String path) => using((arena) {
           info.cast(),
           sizeOf<_AttributeTag>(),
         ) ==
-        0)
+        0) {
       return null;
+    }
     final attrs = info.ref.attributes;
     if (attrs & FILE_ATTRIBUTE_DIRECTORY == 0) return null;
     if (attrs & FILE_ATTRIBUTE_REPARSE_POINT != 0) return info.ref.tag;
@@ -301,8 +304,9 @@ final _cloudInfo = DynamicLibrary.open('CldApi.dll')
 GameFolderPreview _inspect(String folder) {
   final fallback = _folderName(folder);
   final marker = _readMarker(p.windows.join(folder, 'project.godot'));
-  if (marker == null)
+  if (marker == null) {
     return (path: folder, engine: GameEngine.generic, name: fallback);
+  }
   var header = true;
   var application = false;
   var godot4 = false;
@@ -355,14 +359,16 @@ String? _readMarker(String path) => using((arena) {
       throw _unreadableMarker;
     }
     final size = (info.ref.nFileSizeHigh << 32) | info.ref.nFileSizeLow;
-    if (size > _maxMarkerBytes)
+    if (size > _maxMarkerBytes) {
       throw _invalidFolder('project.godot is larger than 4 MiB.');
+    }
     if (size == 0) return '';
     final bytes = arena<Uint8>(size);
     final count = arena<Uint32>();
     if (!ReadFile(handle, bytes, size, count, null).value ||
-        count.value != size)
+        count.value != size) {
       throw _unreadableMarker;
+    }
     try {
       return utf8.decode(bytes.asTypedList(size));
     } on FormatException {

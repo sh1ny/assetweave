@@ -36,7 +36,7 @@ Future<void> main(List<String> arguments) async {
       await serveMcp(
         options.libraryPath,
         diagnostic: stderr.writeln,
-        serve: serveStdio,
+        serve: (core) => serveStdio(core, projectId: options.projectId),
         captureReaders: captureReaders,
       );
     }
@@ -52,9 +52,10 @@ Future<void> main(List<String> arguments) async {
 }
 
 final class _Options {
-  const _Options(this.libraryPath, this.selfTest);
+  const _Options(this.libraryPath, this.projectId, this.selfTest);
 
   final String? libraryPath;
+  final String? projectId;
   final bool selfTest;
 
   static _Options? parse(List<String> arguments) {
@@ -70,7 +71,7 @@ final class _Options {
         case '--project' when project == null && i + 1 < arguments.length:
           final value = arguments[++i];
           if (!isProjectId(value)) return null;
-          // The M1 catalog tools always take explicit project IDs.
+          // Only workspace_info uses the launch binding.
           project = value;
         case '--self-test' when !selfTest:
           selfTest = true;
@@ -78,6 +79,6 @@ final class _Options {
           return null;
       }
     }
-    return _Options(library, selfTest);
+    return _Options(library, project, selfTest);
   }
 }

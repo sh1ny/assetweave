@@ -36,6 +36,20 @@ final class CatalogOperation {
   Map<String, Object?> get inputSchema => _input.toJsonSchema();
 }
 
+CatalogOperation workspaceInfoOperation({
+  required String? projectId,
+  required String appVersion,
+}) => CatalogOperation._(
+  'workspace_info',
+  'Report the library and launch-bound project without exposing local paths.',
+  true,
+  const OperationInput({}),
+  (core, input) {
+    rejectUnknownFields(input, const []);
+    return core.workspaceInfo(projectId: projectId, version: appVersion);
+  },
+);
+
 final catalogOperations = List<CatalogOperation>.unmodifiable([
   ..._catalogOperations,
   CatalogOperation._(

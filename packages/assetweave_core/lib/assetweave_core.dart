@@ -40,7 +40,8 @@ export 'src/capture/windows_capture_reader.dart'
         SourceFacts,
         WindowsCaptureReader,
         captureSourceAttributes;
-export 'src/catalog_operations.dart' show CatalogOperation, catalogOperations;
+export 'src/catalog_operations.dart'
+    show CatalogOperation, catalogOperations, workspaceInfoOperation;
 export 'src/catalog_records.dart'
     show
         AssetRecord,
