@@ -10,7 +10,12 @@ export 'src/agent_config/agent_config.dart'
         AgentRegistrationResult,
         AgentRegistrationStatus;
 export 'src/asset_weave.dart' show AssetWeave;
-export 'src/candidates.dart' show CandidateRecord, CandidateReviewState;
+export 'src/candidates.dart'
+    show
+        CandidateArtwork,
+        CandidateRecord,
+        CandidateReviewState,
+        SlotCandidateCounts;
 export 'src/capture/artifact_catalog.dart'
     show ArtifactContent, ArtifactRecord, ArtifactSnapshot, ArtifactSummary;
 export 'src/capture/capture_input.dart'
@@ -21,7 +26,8 @@ export 'src/capture/capture_input.dart'
         ClaimState,
         FileSource,
         ProvenanceClaim;
-export 'src/capture/capture_lineage.dart' show ArtifactInputRecord;
+export 'src/capture/capture_lineage.dart'
+    show ArtifactInputRecord, ArtworkInputFact;
 export 'src/capture/capture_service.dart'
     show
         CaptureControl,

@@ -232,6 +232,22 @@ final class AssetWeave {
     PageInput input = PageInput.defaults,
   }) => _candidates.list(slotId, includeHidden, input);
 
+  QueryPage<CandidateArtwork> browseSlotCandidates(
+    String slotId, {
+    bool includeHidden = false,
+    PageInput input = PageInput.defaults,
+  }) => _candidates.browse(slotId, includeHidden, input);
+
+  CandidateArtwork readCandidateArtwork(String candidateId) =>
+      _candidates.getArtwork(candidateId);
+
+  SlotCandidateCounts slotCandidateCounts(String slotId) =>
+      _candidates.counts(slotId);
+
+  Map<String, SlotCandidateCounts> batchSlotCandidateCounts(
+    List<String> slotIds,
+  ) => _candidates.batchCounts(slotIds);
+
   QueryPage<CatalogHistoryEntry<CandidateRecord>> candidateHistory(
     String candidateId, [
     PageInput input = PageInput.defaults,
@@ -278,6 +294,9 @@ final class AssetWeave {
     String artifactId, [
     PageInput input = PageInput.defaults,
   ]) => _capture.lineage.list(artifactId, input);
+
+  List<ArtworkInputFact> readArtworkInputs(String artifactId) =>
+      _capture.lineage.readFacts(artifactId);
 
   ProvenanceRecord getProvenanceClaim(String assertionId) =>
       _capture.provenance.get(assertionId);

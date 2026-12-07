@@ -27,10 +27,10 @@
 | Serve exact eligible previews independently of original access | Refuse an intact member when another stored member is damaged | `packages/assetweave_core/test/media_test.dart` | invalid predecessors cost no pixels but damaged stored bytes refuse MCP preview | red |
 | Serve exact eligible previews independently of original access | Re-verify the current file before drawing it | `packages/assetweave_core/test/media_test.dart` | verifies the exact member bytes again before display | red |
 | Serve exact eligible previews independently of original access | Ignore unrelated commits when verifying an open viewer | `apps/assetweave_app/test/media_workbench_test.dart` | re-verifies media only for the open artwork and explicit retry | red |
-| Read candidate counts and newest-first pages for a slot | Count all candidates independently of page size | `packages/assetweave_core/test/candidates_test.dart` | counts placements without reading pages or artwork | red |
-| Read candidate counts and newest-first pages for a slot | Count a page of slot rows without reading artwork | `packages/assetweave_core/test/candidates_test.dart` | counts placements without reading pages or artwork | red |
-| Read candidate counts and newest-first pages for a slot | Continue at a placement time tie after a write | `packages/assetweave_core/test/candidates_test.dart` | pages the desktop grid newest first across a concurrent placement | red |
-| Read candidate counts and newest-first pages for a slot | Distinguish an empty slot from a missing slot | `packages/assetweave_core/test/candidates_test.dart` | returns zeros for an empty slot and rejects an unknown slot | red |
+| Read candidate counts and newest-first pages for a slot | Count all candidates independently of page size | `packages/assetweave_core/test/candidates_test.dart` | counts placements without reading pages or artwork | green |
+| Read candidate counts and newest-first pages for a slot | Count a page of slot rows without reading artwork | `packages/assetweave_core/test/candidates_test.dart` | counts placements without reading pages or artwork | green |
+| Read candidate counts and newest-first pages for a slot | Continue at a placement time tie after a write | `packages/assetweave_core/test/candidates_test.dart` | pages the desktop grid newest first across a concurrent placement | green |
+| Read candidate counts and newest-first pages for a slot | Distinguish an empty slot from a missing slot | `packages/assetweave_core/test/candidates_test.dart` | returns zeros for an empty slot and rejects an unknown slot | green |
 | Browse and refresh the slot candidate grid | Browse, inspect, and continue by keyboard | `apps/assetweave_app/test/media_workbench_test.dart` | opens the slot grid and pages it with one focus stop | red |
 | Browse and refresh the slot candidate grid | Distinguish all hidden, empty, and a failed page | `apps/assetweave_app/test/media_workbench_test.dart` | distinguishes an empty slot all hidden candidates and failed loads | red |
 | Browse and refresh the slot candidate grid | Keep the visible anchor and loaded depth across agent capture | `apps/assetweave_app/test/media_workbench_test.dart` | retains the loaded key extent and scroll anchor after an agent capture | red |
@@ -80,8 +80,10 @@
 
 ## 1. Candidate and input facts
 
-- [ ] 1.1 Verify A2 in a temporary library by capturing repeated inputs in a known order, reopening, and reading the edge insertion order. Add failing tests for the slot count and desktop page scenarios and for reading duplicate inputs in capture order after content loss. Record the red results from `candidates_test.dart` and the ordered-input case in `provenance_test.dart`.
-- [ ] 1.2 Implement indexed slot counts and newest-first pages, joined candidate facts, and the bounded desktop input read. Keep MCP catalog and lineage ordering unchanged. Record C7 in `CaptureLineage` and confirm C8 in the catalog delta. Run those two test files' affected cases and existing candidate and capture callers.
+- [x] 1.1 Verify A2 in a temporary library by capturing repeated inputs in a known order, reopening, and reading the edge insertion order. Add failing tests for the slot count and desktop page scenarios and for reading duplicate inputs in capture order after content loss. Record the red results from `candidates_test.dart` and the ordered-input case in `provenance_test.dart`.
+- [x] 1.2 Implement indexed slot counts and newest-first pages, joined candidate facts, and the bounded desktop input read. Keep MCP catalog and lineage ordering unchanged. Record C7 in `CaptureLineage` and confirm C8 in the catalog delta. Run those two test files' affected cases and existing candidate and capture callers.
+
+The new tests initially failed to load because the desktop page, counts, and input facts reads did not exist. Candidate, provenance, and capture recovery tests passed after implementation (32 tests). The repeated-input case reopened the library after removing preserved bytes and still found each edge in capture order.
 
 ## 2. Bounded media reads
 
