@@ -23,12 +23,15 @@ final class LocationIsFile extends FileSystemException {
   const LocationIsFile(String path) : super('Not a directory', path);
 }
 
+/// Reads Windows location facts. The probe defaults to the real GetDriveType.
 final class Win32LocationProbe implements WindowsLocationProbe {
-  const Win32LocationProbe();
+  const Win32LocationProbe({this._getDriveType = GetDriveType});
+
+  final int Function(PCWSTR) _getDriveType;
 
   @override
   bool isFixed(String root) => using((arena) {
-    return GetDriveType(PCWSTR(root.toNativeUtf16(allocator: arena))) ==
+    return _getDriveType(PCWSTR(root.toNativeUtf16(allocator: arena))) ==
         DRIVE_FIXED;
   });
 

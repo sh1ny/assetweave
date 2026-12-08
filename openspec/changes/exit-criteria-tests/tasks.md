@@ -6,9 +6,9 @@ No delta specs. The map tracks the exit-criteria checks in `design.md`. These te
 
 | Gap | Test file | Test name | State |
 |---|---|---|---|
-| 1. Windows drive types | `packages/assetweave_core/test/library_location_test.dart` | `Windows drive probe accepts only fixed drives` | pending |
-| 2. OMP unrelated bytes | `packages/assetweave_core/test/agent_config_test.dart` | `preserves unrelated JSON and TOML bytes on write and repeat` | pending |
-| 3. Idempotent config bytes | `packages/assetweave_core/test/agent_config_test.dart` | `preserves unrelated JSON and TOML bytes on write and repeat` | pending |
+| 1. Windows drive types | `packages/assetweave_core/test/library_location_test.dart` | `Windows drive probe accepts only fixed drives` | green |
+| 2. OMP unrelated bytes | `packages/assetweave_core/test/agent_config_test.dart` | `preserves unrelated JSON and TOML bytes on write and repeat` | green |
+| 3. Idempotent config bytes | `packages/assetweave_core/test/agent_config_test.dart` | `preserves unrelated JSON and TOML bytes on write and repeat` | green |
 | 4. Appendix C case C5 | `packages/assetweave_core/test/capture_test.dart` | `commits an ordered sequence with claims, inputs, and foreign placement` | pending |
 | 5. K1 durable receipt | `packages/assetweave_core/test/capture_recovery_test.dart` | `another process sees the committed receipt before the publisher releases its lock` | pending |
 | 6. R2 read during reconciliation | `packages/assetweave_core/test/capture_recovery_test.dart` | `refuses a junction read while reconciliation is paused` | pending |
@@ -21,8 +21,8 @@ No delta specs. The map tracks the exit-criteria checks in `design.md`. These te
 
 ## 1. Verify onboarding files and drive checks
 
-- [ ] 1.1 Test all Win32 drive types through the real probe's query callback. Record C1 at `Win32LocationProbe` and run `library_location_test.dart`.
-- [ ] 1.2 Prove OMP byte preservation and compare the entire file after re-registering each client. Run `agent_config_test.dart`.
+- [x] 1.1 Test all Win32 drive types through the real probe's query callback. Record C1 at `Win32LocationProbe` and run `library_location_test.dart`.
+- [x] 1.2 Prove OMP byte preservation and compare the entire file after re-registering each client. Run `agent_config_test.dart`.
 
 ## 2. Verify capture and recovery boundaries
 

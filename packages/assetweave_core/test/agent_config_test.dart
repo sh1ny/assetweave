@@ -483,15 +483,21 @@ if ((Get-Acl -LiteralPath $path).GetOwner([Security.Principal.SecurityIdentifier
   });
 
   test('preserves unrelated JSON and TOML bytes on write and repeat', () async {
-    final json = projectFile('.mcp.json');
+    final jsonFiles = [
+      projectFile('.mcp.json'),
+      projectFile('.omp/mcp.json'),
+      projectFile('.agents/mcp_config.json'),
+    ];
     final toml = projectFile('.codex/config.toml');
     const jsonBefore =
         '\uFEFF{\r\n\t"mcpServers" : {\r\n\t\t"other" : { "command": "tool", "args": ["x]}"] },\r\n';
     const jsonAfter = '\r\n\t},\r\n\t"key" : {"nested":true}\r\n}\r\n';
-    await put(
-      json,
-      '$jsonBefore\t\t"asset\\u0077eave": {"command":"old"}$jsonAfter',
-    );
+    for (final file in jsonFiles) {
+      await put(
+        file,
+        '$jsonBefore\t\t"asset\\u0077eave": {"command":"old"}$jsonAfter',
+      );
+    }
     const tomlBefore = 'script = """\r\n[mcp_servers.assetweave]\r\n"""\r\n';
     const tomlAfter =
         '\r\n# Keep this exact comment.\r\n[mcp_servers.another]\r\ncommand = \'tool\'  # keep\r\n[tail]\r\nkey = [1, 2]\r\n';
@@ -499,18 +505,27 @@ if ((Get-Acl -LiteralPath $path).GetOwner([Security.Principal.SecurityIdentifier
       toml,
       '$tomlBefore["mcp_servers" . \'assetweave\']\r\ncommand = \'old\'\r\n[mcp_servers.assetweave.env]\r\nX = \'old\'\r\n$tomlAfter',
     );
-    final input = request({..._claude, ..._codex}, ignore: false);
+    final input = request(_all, ignore: false);
     expect(
       (await writer.register(input)).values.map((r) => r.status),
       everyElement(AgentConfigStatus.written),
     );
-    final expectedPrefix = utf8.encode(jsonBefore);
-    expect(
-      (await json.readAsBytes()).take(expectedPrefix.length),
-      expectedPrefix,
-    );
-    expect(await json.readAsString(), endsWith(jsonAfter));
-    final tomlFirst = await toml.readAsString();
+    final first = {
+      for (final file in [...jsonFiles, toml]) file: await file.readAsBytes(),
+    };
+    final prefix = utf8.encode(jsonBefore);
+    final suffix = utf8.encode(jsonAfter);
+    for (final file in jsonFiles) {
+      final bytes = first[file]!;
+      expect(bytes.take(prefix.length), prefix, reason: file.path);
+      expect(
+        bytes.skip(bytes.length - suffix.length),
+        suffix,
+        reason: file.path,
+      );
+      expect(entry(file)['args'], args(), reason: file.path);
+    }
+    final tomlFirst = utf8.decode(first[toml]!);
     expect(tomlFirst, startsWith(tomlBefore));
     expect(tomlFirst, endsWith(tomlAfter));
     expect(
@@ -518,12 +533,13 @@ if ((Get-Acl -LiteralPath $path).GetOwner([Security.Principal.SecurityIdentifier
       contains("[mcp_servers.assetweave.env]\r\nX = 'old'\r\n"),
     );
     expect(entry(toml)['args'], args());
-    expect(entry(json)['args'], args());
     expect(
       (await writer.register(input)).values.map((r) => r.status),
       everyElement(AgentConfigStatus.alreadyPresent),
     );
-    expect(await toml.readAsString(), tomlFirst);
+    for (final MapEntry(key: file, value: bytes) in first.entries) {
+      expect(await file.readAsBytes(), bytes, reason: file.path);
+    }
 
     for (final (before, after) in [
       ('mcp_servers = { other = { command = "keep" }, ', ' } # tail\n'),
