@@ -9,6 +9,7 @@ import 'package:assetweave_app/src/media/media_stage.dart';
 import 'package:assetweave_app/src/media/media_thumbnails.dart';
 import 'package:assetweave_app/src/workbench.dart';
 import 'package:assetweave_core/assetweave_core.dart';
+import 'package:assetweave_core/src/media/media_runtime.dart' show MediaRuntime;
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -165,13 +166,126 @@ void main() {
     loader.dispose();
   });
 
-  test('shows only visible thumbnails and scales artwork to the tile', () {
-    expect(fitMedia(const Size(32, 32), const Size(120, 120)), 3);
-    expect(fitMedia(const Size(200, 400), const Size(100, 100)), 0.25);
+  testWidgets('loads visible tiles with resized pixels and member counts', (
+    tester,
+  ) async {
+    final (offscreen, gif, sequence) = (await tester.runAsync(() async {
+      final offscreen = await f.capture();
+      await f.seed(13);
+      final gif = await f.capture(files: ['variable-disposal.gif']);
+      final sequence = await f.capture(
+        files: ['bounded-sequence-0.png', 'bounded-sequence-1.png'],
+      );
+      return (offscreen, gif, sequence);
+    }))!;
+    final pending = {
+      for (final artwork in [gif, sequence])
+        artwork.id: Completer<ArtworkFrame>(),
+    };
+    f.probe.thumbnail = (command) =>
+        pending[command.id]?.future ?? const ArtworkFrame(null);
+    await f.mount(tester);
+
+    final requests = f.probe.thumbnails;
+    expect(requests.map((request) => request.id), [sequence.id, gif.id]);
+    expect(find.byKey(ValueKey(offscreen.candidateId!)), findsNothing);
+    final initial = requests.toList();
+    final frames = (await tester.runAsync(
+      () => Future.wait(initial.map((command) => command.run(f.core))),
+    ))!;
+    for (final (index, request) in initial.indexed) {
+      pending[request.id]!.complete(frames[index]);
+    }
+    await tester.pump();
+    await tester.pump();
+
+    Finder inTile(ArtifactRecord artwork, Finder child) => find.descendant(
+      of: find.byKey(ValueKey(artwork.candidateId!)),
+      matching: child,
+    );
+    final image = tester.widget<MediaImage>(
+      inTile(sequence, find.byType(MediaImage)),
+    );
+    final box = initial.first.width;
+    expect(box, inExclusiveRange(0, 2048));
+    expect(initial.first.height, box);
+    expect((image.pixels.width, image.pixels.height), (box, box));
+    expect(image.pixels.rgba, hasLength(box * box * 4));
+    expect(image.size.width.floor(), box);
+    expect(image.filter, FilterQuality.medium);
+    expect(inTile(sequence, find.text('2 files')), findsOneWidget);
+    expect(inTile(gif, find.text('GIF · 3 frames')), findsOneWidget);
+    final gifImage = tester.widget<MediaImage>(
+      inTile(gif, find.byType(MediaImage)),
+    );
+    final gifScale = gifImage.size.width / frames[1].member!.width!;
+    expect(gifScale, greaterThan(1));
+    expect(gifScale, gifScale.floorToDouble());
+    expect(gifImage.filter, FilterQuality.none);
+    expect(inTile(sequence, find.text(sequence.name)), findsOneWidget);
+    expect(requests.any((request) => request.id == offscreen.id), isFalse);
+
+    final scroll = _slotScroll(tester);
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(ValueKey(offscreen.candidateId!)), findsOneWidget);
+    expect(
+      requests.where((request) => request.id == offscreen.id),
+      hasLength(1),
+    );
+  });
+
+  testWidgets('retries a busy tile exactly once after scrolling it away', (
+    tester,
+  ) async {
+    final (damaged, busy) = (await tester.runAsync(() async {
+      await f.seed(14);
+      return (await f.capture(), await f.capture());
+    }))!;
+    final busyFrame = ArtworkFrame(
+      MemberMedia(
+        member: busy.members.single,
+        reason: MediaReason.decodeLimit,
+        detail: MediaLimit.busy,
+      ),
+    );
+    final damagedFrame = ArtworkFrame(
+      MemberMedia(
+        member: damaged.members.single,
+        reason: MediaReason.missingOrCorrupt,
+      ),
+    );
+    f.probe.thumbnail = (command) => command.id == busy.id
+        ? busyFrame
+        : command.id == damaged.id
+        ? damagedFrame
+        : const ArtworkFrame(null);
+    await f.mount(tester, viewport: const Size(1024, 700));
+    await tester.pump();
+
+    final requests = f.probe.thumbnails.where(
+      (request) => request.id == busy.id,
+    );
+    expect(find.text('Preview timed out'), findsOneWidget);
+    expect(find.text('Stored copy damaged'), findsOneWidget);
+    expect(requests, hasLength(1));
+    final tile = find.byKey(ValueKey(busy.candidateId!));
+    final scroll = _slotScroll(tester);
+    for (var visit = 0; visit < 2; visit++) {
+      scroll.jumpTo(scroll.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(tile, findsNothing);
+      scroll.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(tile, findsOneWidget);
+      expect(find.text('Preview timed out'), findsOneWidget);
+      expect(requests, hasLength(2), reason: 'Return to the tile ${visit + 1}');
+    }
   });
 
   test(
-    'separates busy and damaged states and retries a busy tile once',
+    'keeps original access when busy but refuses a damaged stored copy',
     () async {
       await f.capture();
       await f.media.refresh();
@@ -514,14 +628,20 @@ final class _Barrier {
   final release = Completer<void>();
 }
 
+ScrollController _slotScroll(WidgetTester tester) => tester
+    .widget<GridView>(find.byKey(const ValueKey('slot-grid')))
+    .controller!;
+
 final class _Probe {
   final grids = <ReadGrid>[];
   final describes = <String>[];
+  final thumbnails = <ReadThumbnail>[];
   _Barrier? holdGrid;
   bool failGrid = false;
   int writes = 0;
   (MediaReason, MediaLimit?)? describeLimit;
   bool widgetThumbnails = false;
+  FutureOr<ArtworkFrame> Function(ReadThumbnail)? thumbnail;
 }
 
 final class _Fixture {
@@ -560,6 +680,7 @@ final class _Fixture {
       ref,
       channel: Channel.app,
       clock: clock.read,
+      mediaRuntime: MediaRuntime(scheduleDecodeDeadline: (_) => () {}),
     );
     final agent = await AssetWeave.open(
       ref,
@@ -651,9 +772,12 @@ final class _Fixture {
     )).artifact!;
   }
 
-  Future<void> mount(WidgetTester tester) async {
+  Future<void> mount(
+    WidgetTester tester, {
+    Size viewport = const Size(1440, 900),
+  }) async {
     probe.widgetThumbnails = true;
-    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.physicalSize = viewport;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -675,10 +799,14 @@ final class _ProbeHost extends Fake implements CoreHost {
 
   @override
   Future<T> media<T>(MediaCommand<T> command) async {
-    if (probe.widgetThumbnails && command is ReadThumbnail) {
-      // These widget cases exercise selection and empty states. Native
-      // verification isolates must not outlive the tester's fake clock.
-      return const ArtworkFrame(null) as T;
+    if (probe.widgetThumbnails) {
+      if (command case final ReadThumbnail thumbnail) {
+        probe.thumbnails.add(thumbnail);
+        // Other widget tests do not need native verification on the fake clock.
+        return (await probe.thumbnail?.call(thumbnail) ??
+                const ArtworkFrame(null))
+            as T;
+      }
     }
     if (command case final ReadGrid grid) {
       probe.grids.add(grid);
