@@ -8,7 +8,18 @@ import 'package:assetweave_core/src/library_security.dart';
 import 'package:assetweave_core/src/windows_library_probe.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
-import 'package:win32/win32.dart' show ERROR_SUCCESS, PCWSTR, Win32Result;
+import 'package:win32/win32.dart'
+    show
+        DRIVE_CDROM,
+        DRIVE_FIXED,
+        DRIVE_NO_ROOT_DIR,
+        DRIVE_RAMDISK,
+        DRIVE_REMOTE,
+        DRIVE_REMOVABLE,
+        DRIVE_UNKNOWN,
+        ERROR_SUCCESS,
+        PCWSTR,
+        Win32Result;
 
 const _path = r'C:\local\library';
 const _runner = r'C:\flutter\flutter_tester.exe';
@@ -44,6 +55,21 @@ LibraryLocation _check(
 );
 
 void main() {
+  test('Windows drive probe accepts only fixed drives', () {
+    for (final (kind, accepted) in [
+      (DRIVE_FIXED, true),
+      (DRIVE_REMOVABLE, false),
+      (DRIVE_REMOTE, false),
+      (DRIVE_CDROM, false),
+      (DRIVE_RAMDISK, false),
+      (DRIVE_NO_ROOT_DIR, false),
+      (DRIVE_UNKNOWN, false),
+    ]) {
+      final probe = Win32LocationProbe(getDriveType: (_) => kind);
+      expect(probe.isFixed(r'C:\'), accepted, reason: 'drive type $kind');
+    }
+  });
+
   test('refuses unsafe volume paths', () {
     final probe = _Probe();
     for (final (path, reason) in [
