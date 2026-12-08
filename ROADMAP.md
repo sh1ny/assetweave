@@ -28,10 +28,10 @@ checklist the Dart version has to complete.
   from the state of those changes and exit criteria, never written here.
 - **Exit criteria** say who confirms them: **(agent)** means an automated test
   or a scripted check proves it, and **(user)** means you have to see or try it.
-- **Order:** M1 first. After M1, M2 and M3 can run side by side: M2 is app and
-  file-system work, M3 is core domain work. M4 needs M3's catalog and M2's
-  game-project registry. Version 1 ends with M4. M5–M9 are backlog milestones
-  and start only when Darksail needs them.
+- **Order:** M1 came first. M2 and M3 could run side by side: M2 covered app
+  and file-system work, and M3 covered core domain work. M4 uses M3's catalog
+  and M2's game-project registry. Version 1 ends with M4. M5–M9 are backlog
+  milestones and start only when Darksail needs them.
 
 ## Product target
 
@@ -41,8 +41,7 @@ library and which game project to connect. For a Godot project it writes
 the project-level MCP config files, so a coding agent started in that folder
 finds the AssetWeave MCP server without further setup. The files are
 `.mcp.json` for Claude Code, `.omp/mcp.json` for OMP, `.codex/config.toml` for
-Codex, and `.agents/mcp_config.json` for Antigravity (`agy`; this path is
-still unconfirmed, see Appendix D).
+Codex, and `.agents/mcp_config.json` for Antigravity (`agy`; see DESIGN §19.2).
 
 Generated art is captured with its prompt, model, and the artwork it was made
 from. Candidates for a slot can be compared side by side and viewed at their
@@ -52,62 +51,11 @@ pairing.
 
 ---
 
-## Now: M2 and M3
+## Now: M4
 
-M1 has landed, so M2 and M3 run side by side: M2 is app and file-system
-work, M3 is core domain work. Each milestone's changes are agreed
-separately before its first change starts. Until then, their exit criteria
-and proposed changes are in Appendix A.
-
-**M2 — Game project onboarding.** The first-run wizard does five things:
-
-1. It asks where to keep the library. The default is
-   `%LOCALAPPDATA%\AssetWeave`. Network, removable, and synced folders are
-   refused.
-2. It adds a game project by folder. A `project.godot` marked for Godot 4
-   gives a Godot project; other folders, including Godot 3, are generic.
-3. It creates the matching AssetWeave project.
-4. It chooses an export root, defaulting to `res://art/` for Godot and
-   `art/` for a generic project.
-5. It merge-writes the MCP config for each agent client the user picks:
-   Claude Code (`.mcp.json`), OMP (`.omp/mcp.json`), Codex
-   (`.codex/config.toml`), and Antigravity (`agy`). Each entry holds the
-   absolute path of `assetweave-mcp.exe` plus `--library` and `--project`
-   arguments. The wizard also offers to add a short agent note to `AGENTS.md`
-   or `CLAUDE.md`.
-
-The app detects that it has moved, for example after you unzip a new version
-somewhere else, and offers to repair every registered config. The library
-location rules (fixed drive, no UNC, no sync root or OneDrive) and the
-cross-process locking model land here too. AssetWeave writes no permissions
-of its own and walks no ACLs (ADR-010). The reparse and hard-link checks on
-content come with the content store in M3.
-
-**M3 — Catalog and capture.** This milestone brings:
-
-- assets, named slots, candidate placement, and revision history;
-- hide and archive for records nobody wants to see, which keeps the record
-  and its bytes (ADR-018);
-- the immutable content store, with reparse and hard-link checks on content;
-- capture from the app (file picker, drag-and-drop from Explorer, ordered
-  members) and from agents (`capture_files` with explicit paths), with
-  operation receipts, idempotent replay, recovery reports, and a cross-process
-  in-progress state;
-- prompt, model, and producer claims plus "made from" input artworks, recorded
-  at capture and correctable later;
-- PNG and GIF validation under the prototype's decode budgets, thumbnails, and
-  the Fit and 1:1 viewer.
-
-Pieces cut from a sprite sheet outside AssetWeave are captured one by one,
-each with the sheet as its input (ADR-019).
-
----
-
-## Next
-
-Version 1 is M1–M4. M4 needs M3's catalog and M2's game-project registry.
-
-**M4 — Decisions and Godot export.** This milestone covers:
+**M4 — Decisions and Godot export.** Agree on the changes with the owner
+before starting the first one. Appendix A lists the proposed changes and
+exit criteria. M4 covers:
 
 - review states, per-slot selection, and the reject-selected
   keep/clear/replace dispositions;
@@ -121,17 +69,20 @@ Version 1 is M1–M4. M4 needs M3's catalog and M2's game-project registry.
   was edited after export;
 - re-export or clear when the selection changes.
 
-M4 ends version 1. It is the first milestone where the whole loop pays off:
-generate, capture, compare, pick, and the file appears in Godot. About two
-weeks of real Darksail use follow before any backlog milestone starts
-(Appendix D, answer 3).
+After M4, you can generate art, capture it, compare candidates, and see the
+file you pick appear in Godot.
+
+## Next
+
+M4 is the last version 1 milestone. Nothing is planned after it until about
+two weeks of real Darksail use (Appendix D, answer 3).
 
 ## Later
 
 **Backlog milestones.** These keep their numbers so Appendix B rows can point
 at them. None is planned. Each starts only when Darksail use shows the need,
-and Appendix A lists what each would contain. After M3, M5, M6 and M7 are
-independent tracks.
+and Appendix A lists what each would contain. M5, M6 and M7 can run
+independently.
 
 - **M5 — Clips and playback.** Named clips over sprite sheets and sequences,
   GIF timing, the playback viewer, and the clip parts of decisions. Starts
@@ -167,6 +118,63 @@ independent tracks.
 - A downscaled MCP preview for sprites over 256 KiB (Appendix D, answer 8).
 
 ## Done
+
+**M2 — Game project onboarding (closed 2026-12-09).** The first-run wizard
+sets up a local library, connects a game project, and writes the selected
+agents' MCP configs. The app offers to repair those configs when the
+executable moves. It shipped in five changes:
+
+1. `library-location` ([#12](https://github.com/sh1ny/assetweave/pull/12))
+2. `process-coordination` ([#15](https://github.com/sh1ny/assetweave/pull/15))
+3. `mcp-config-writer` ([#17](https://github.com/sh1ny/assetweave/pull/17))
+4. `game-project-registry` ([#20](https://github.com/sh1ny/assetweave/pull/20))
+5. `first-run-wizard` ([#26](https://github.com/sh1ny/assetweave/pull/26))
+
+**M3 — Catalog and capture (closed 2026-12-09).** The catalog holds assets,
+slots, and candidates. Artwork capture keeps the original files, prompt,
+model, and input artwork. The app shows PNG and GIF artwork in the viewer.
+It shipped in five changes:
+
+1. `catalog-assets-slots` ([#13](https://github.com/sh1ny/assetweave/pull/13))
+2. `content-store` ([#14](https://github.com/sh1ny/assetweave/pull/14))
+3. `capture-core` ([#16](https://github.com/sh1ny/assetweave/pull/16))
+4. `capture-sources` ([#18](https://github.com/sh1ny/assetweave/pull/18))
+5. `media-and-viewer` ([#21](https://github.com/sh1ny/assetweave/pull/21))
+
+The core, app, MCP stdio, and cross-process tests cover the (agent) exit
+criteria for both milestones. `exit-criteria-tests`
+([#27](https://github.com/sh1ny/assetweave/pull/27)) added the missing checks.
+[Windows CI passed on main at `563bb27d`](https://github.com/sh1ny/assetweave/actions/runs/48187228541).
+
+The (user) checks for both milestones passed on 2026-12-09 on the owner's PC.
+The owner used `AssetWeave-0.1.0-windows-x64.zip` from that CI run, a new library
+in a temporary folder, and a throwaway Godot project:
+
+- **M2.** Claude Code, OMP, and Codex each listed the AssetWeave tools and
+  showed the connected project. All three still connected after the owner
+  moved the unzipped folder and accepted the config repair.
+- **M3.** The owner captured an artwork with its prompt, model, and "made
+  from" input, then captured the same file through `capture_files`. Both
+  artworks remained available after the owner deleted the source file. The
+  owner captured a 3x3 prop sheet piece by piece. Two hidden pieces
+  disappeared from the grid and stayed in the record. The owner created
+  assets and slots over MCP because the app has no form for them yet
+  ([#29](https://github.com/sh1ny/assetweave/issues/29)).
+
+As with M1, these checks ran on the owner's PC rather than a clean machine.
+The [Windows Sandbox check](docs/windows-release-check.md) is still due for
+the first release.
+
+Known follow-ups:
+
+- [#22: Save original artwork to Windows network folders](https://github.com/sh1ny/assetweave/issues/22)
+- [#23: Distinguish permanent decode failures from preview timeouts](https://github.com/sh1ny/assetweave/issues/23)
+- [#24: Test viewer pan indicators and zoom when stepping candidates](https://github.com/sh1ny/assetweave/issues/24)
+- [#25: Report leftover staging folders after saving originals](https://github.com/sh1ny/assetweave/issues/25)
+- [#28: Project page still shows the M1 placeholder panels](https://github.com/sh1ny/assetweave/issues/28)
+- [#29: No way to create assets or slots in the app](https://github.com/sh1ny/assetweave/issues/29)
+
+---
 
 **M1 — Walking skeleton (closed 2026-12-05).** An unzipped `AssetWeave.exe`
 and `assetweave-mcp.exe` share one library and one SQLite database. An agent
@@ -260,8 +268,8 @@ with deep links (UI-5).
 | `capture-sources` | App: file picker, Explorer drag-and-drop, reorder and remove, prompt and model fields, a "made from" picker, validation messages, and the startup recovery notice. No durable pending-operation panel (ADR-023). MCP: `capture_files`, `capture_operation`, `capture_artifact`, `capture_artifacts`, `capture_recovery`. Check source file-handle identity, size, and mtime around the existing capture reads. | CAP-27 (file stability), CAP-29..CAP-30, CAP-34..CAP-36, CS-13 (desktop notice), SEC-5, UI-40..UI-52, MCP-T (5 tools) |
 | `media-and-viewer` | Format inference, decoder budgets checked before allocation, strict decode, an isolate pool (2 active, 16 queued, 8 s deadline), a validated-decode cache, `describe`/`thumbnail`/`preview`, and the reason codes, for PNG and GIF. Slot candidate grid with review and selection badges, lazy thumbnails, the Fit and 1:1 viewer with pan, the facts and placement tabs, and read-only prompt, model, and "made from" lists with a simple correction. MCP: the six catalog read tools, `media_describe`, `media_original`, `media_preview`, the original and preview resource templates, and the provenance and lineage tools v1 needs. | MED-1..MED-5, MED-8..MED-12, MED-15..MED-22, SEC-8, SEC-9, MCP-R1, MCP-R2, MCP-7, MCP-8, UI-2, UI-4, UI-7, UI-10..UI-12, UI-20..UI-35 (v1 part), UI-80..UI-98 (viewer part), UI-99, UI-100..UI-109 (v1 part), UI-125, UI-126, PRV-8..PRV-12 (v1 part), MCP-T (12 tools) |
 
-The four changes form two tracks that can run in parallel: the catalog, and
-the content store with capture. `media-and-viewer` needs both.
+The first four changes had two tracks: the catalog, and the content store
+with capture. `media-and-viewer` needed both.
 
 **v1 MCP tools added in M3 (23):** `catalog_update_project`,
 `catalog_assets`, `catalog_asset`, `catalog_create_asset`,
@@ -687,7 +695,7 @@ rows, apart from the open questions in Appendix D.
 | ONB-8 | The server entry is `{"command": "<absolute path to assetweave-mcp.exe>", "args": ["--library", "<library>", "--project", "<projectId>"]}`. | M2 |
 | ONB-9 | The user chooses whether `.mcp.json` is committed (it holds absolute paths) or listed in `.gitignore`. The default is a `.gitignore` entry. | M2 |
 | ONB-10 | An optional marked section in `AGENTS.md` and/or `CLAUDE.md` explains the AssetWeave tools and the reported-instruction rule. It can be added and removed idempotently. | M2 |
-| ONB-11 | Other clients can be configured too, each in its own project-level format (DESIGN §19.2). *changed (ADR-021):* OMP `.omp/mcp.json`, Codex `.codex/config.toml` (TOML, read only in trusted projects), and Antigravity (`agy`; `.agents/mcp_config.json` is unconfirmed, Appendix D open item 1). Cursor and Gemini CLI are dropped. The wizard tells the user about each client's approval or trust step. | M2 |
+| ONB-11 | Other clients can be configured too, each in its own project-level format (DESIGN §19.2). *changed (ADR-021):* OMP `.omp/mcp.json`, Codex `.codex/config.toml` (TOML, read only in trusted projects), and Antigravity (`agy`; `.agents/mcp_config.json`, Appendix D open item 1). Cursor and Gemini CLI are dropped. The wizard tells the user about each client's approval or trust step. | M2 |
 | ONB-12 | On start, the app compares its exe path with every registered config and offers a one-click repair. | M2 |
 | ONB-13 | A game project registry keeps the folder, engine kind, export root, and linked project. | M2 |
 | ONB-14 | A missing game folder is shown as disconnected and never auto-removed. | M2 |
@@ -975,14 +983,8 @@ and the milestone that needs the answer.
 
 ### Open items
 
-1. **Antigravity (`agy`) project config (M2).** The wizard should write a
-   project-level MCP config for `agy`, but its location is not confirmed.
-   `agy` 1.5.22 on this machine documents only a user-level `mcp_config.json`
-   (`~/.gemini/config/mcp_config.json`, managed by `agy mcp add`). Its
-   changelog names workspace-level `.agents/hooks.json`, `skills.json`,
-   `rules.json`, and `plugins.json`, but no workspace `mcp_config.json`.
-   `.agents/mcp_config.json` stays the working assumption. Before
-   `mcp-config-writer` lands, confirm it against Antigravity's documentation
-   or a test run. If `agy` has no project-level file, fall back to user scope
-   through `agy mcp add`, with one named entry per game project, since a
-   user-level entry cannot follow the working folder.
+1. **Antigravity (`agy`) project config (M2).** `mcp-config-writer` uses
+   `.agents/mcp_config.json` for project scope and
+   `~/.gemini/config/mcp_config.json` for user scope.
+   [Google documents both paths](https://antigravity.google/docs/mcp/?tab=cli#global-and-workspace-server-configs)
+   (DESIGN §19.2). The M2 owner check did not cover Antigravity.
