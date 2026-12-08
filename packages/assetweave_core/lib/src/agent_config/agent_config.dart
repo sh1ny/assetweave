@@ -62,6 +62,15 @@ final class AgentConfigScope {
         ? ConfigFile.project(project, client.projectConfigPath)
         : ConfigFile.user(path);
   }
+
+  ConfigFile _existingRegistrationFile(AgentClient client, String project) {
+    if (!isFixedLocalConfigPath(_userPath ?? project)) {
+      throw const ConfigFailure(
+        'The saved config must be on a fixed local drive.',
+      );
+    }
+    return _file(client, project);
+  }
 }
 
 String? userConfigPathOf(AgentConfigScope scope) => scope._userPath;
@@ -189,7 +198,11 @@ final class AgentConfigWriter {
         continue;
       }
       final result = await _guard(() async {
-        final before = await scope._file(client, request.projectFolder).read();
+        final target = scope._existingRegistrationFile(
+          client,
+          request.projectFolder,
+        );
+        final before = await target.read();
         final entry = _config(client, before.text).entry;
         if (entry == null) return AgentRegistrationStatus.missing;
         final command = _boundCommand(entry, request);
@@ -215,7 +228,10 @@ final class AgentConfigWriter {
     for (final MapEntry(key: client, value: scope) in request.clients.entries) {
       results[client] = reason == null
           ? await _write(() async {
-              final target = scope._file(client, request.projectFolder);
+              final target = scope._existingRegistrationFile(
+                client,
+                request.projectFolder,
+              );
               final before = await target.read(forEdit: true);
               final doc = _config(client, before.text);
               final entry = doc.entry;

@@ -84,6 +84,7 @@ final class GameProjectPaths {
   }
 
   bool connected(String storedPath) {
+    if (!_drivePath.hasMatch(storedPath)) return false;
     try {
       final drive = p.windows.rootPrefix(storedPath);
       if (!_probe.isFixed(drive)) return false;

@@ -17,6 +17,7 @@ const _maxBytes = 4 * 1024 * 1024;
 const _stagingPrefix = '.assetweave-';
 const _stagingSuffix = '.tmp';
 const stagingIgnoreRule = '$_stagingPrefix*$_stagingSuffix';
+final _driveRoot = RegExp(r'^[A-Za-z]:[\\/]$');
 
 abstract interface class ConfigDocument {
   Map<String, Object?>? get entry;
@@ -47,6 +48,12 @@ typedef ConfigPublishHook = Future<void> Function(String, ConfigPublishPhase);
 
 bool absoluteConfigPath(String path) =>
     p.isAbsolute(path) && !p.isRootRelative(path) && !path.contains('\u0000');
+
+bool isFixedLocalConfigPath(String path) {
+  final root = p.rootPrefix(path);
+  return _driveRoot.hasMatch(root) &&
+      const Win32LocationProbe().isFixed(p.normalize(root));
+}
 
 bool sameLaunchPath(String a, String b) {
   String spelling(String path) {

@@ -106,6 +106,58 @@ void main() {
   });
 
   test(
+    'repairs a fixed-local saved user config and rejects a device path',
+    () async {
+      final claude = File(p.join(root.path, 'claude.json'));
+      final omp = File(p.join(root.path, 'omp.json'));
+      final scopes = {
+        AgentClient.claudeCode: AgentConfigScope.user(claude.path),
+        AgentClient.omp: AgentConfigScope.user(omp.path),
+      };
+      final outcomes = await const AgentConfigWriter().register(
+        AgentConfigRequest(
+          projectFolder: game,
+          libraryPath: core.location.path,
+          executablePath: previousExe,
+          projectId: link.projectId,
+          clients: scopes,
+        ),
+      );
+      expect(
+        outcomes.values.map((item) => item.status),
+        everyElement(AgentConfigStatus.written),
+      );
+      final originalOmp = await omp.readAsBytes();
+      scopes[AgentClient.omp] = AgentConfigScope.user(r'\\?\' + omp.path);
+      core.saveGameProjectAgentTargets(
+        link.projectId,
+        expectedRevision: link.revision,
+        scopes: scopes,
+        results: outcomes,
+      );
+
+      await repair.scan();
+      expect(repair.offers.single.client, AgentClient.claudeCode);
+      expect(repair.failures.single.reason, contains('fixed local drive'));
+      final targets = core.listGameProjectAgentTargets().items;
+      final ineligible = targets.singleWhere(
+        (target) => target.client == AgentClient.omp,
+      );
+      final attempted = await run(
+        SetupAction.repairTargets([ineligible], currentExe),
+      );
+      expect(attempted.single.status, AgentConfigStatus.failed);
+      expect(attempted.single.reason, contains('fixed local drive'));
+
+      await repair.repair();
+      final data =
+          jsonDecode(await claude.readAsString()) as Map<String, Object?>;
+      expect(claudeEntry(data)['command'], currentExe);
+      expect(await omp.readAsBytes(), originalOmp);
+    },
+  );
+
+  test(
     'dismisses without writing and rechecks missing or rebound files',
     () async {
       await stale([AgentClient.claudeCode, AgentClient.omp, AgentClient.codex]);

@@ -263,6 +263,22 @@ void main() {
     }
   });
 
+  test('refuses non-local saved config paths before file access', () async {
+    final target = userFile('.claude.json');
+    final original = jsonEntry(executable, args(library));
+    await put(target, original);
+    final input = request({
+      AgentClient.claudeCode: AgentConfigScope.user(p.basename(target.path)),
+    });
+    final inspected = (await writer.inspect(input)).values.single;
+    expect(inspected.status, AgentRegistrationStatus.failed);
+    expect(inspected.reason, contains('fixed local drive'));
+    final repaired = (await writer.repair(input)).values.single;
+    expect(repaired.status, AgentConfigStatus.failed);
+    expect(repaired.reason, contains('fixed local drive'));
+    expect(await target.readAsString(), original);
+  });
+
   test('updates only launcher fields in existing entries', () async {
     final json = projectFile('.mcp.json');
     final toml = projectFile('.codex/config.toml');
