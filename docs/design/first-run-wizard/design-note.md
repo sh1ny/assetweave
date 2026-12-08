@@ -1,5 +1,11 @@
 # First-run wizard design note (M2, `first-run-wizard`)
 
+> This note records the approved mockup. For shipped behavior, see the
+> `desktop-setup` and `desktop-workbench` specs. They supersede the resume
+> and discard messages, the export clear-policy control, the Agents and
+> Finish placeholders, and the original open questions about game linking
+> and agent configuration.
+
 This note covers ROADMAP M2 change 3: the setup wizard (welcome, library,
 game project, export folder, agents), the settings file and bootstrap
 pointer it writes, re-running it from the app, and the library-unavailable

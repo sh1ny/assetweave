@@ -14,7 +14,9 @@ game folder and set up coding agents now or later from Settings.
 The default library lives in %LOCALAPPDATA%\AssetWeave, outside the
 extracted folder. To update, extract the new ZIP to a new folder. When
 AssetWeave offers to repair saved agent registrations, choose Repair to
-update the executable path. Keep mcp\bin and mcp\lib together.
+update the executable path. If you configured an MCP client by hand,
+update its command to point to mcp\bin\assetweave-mcp.exe in the new
+folder. Keep mcp\bin and mcp\lib together.
 
 If AssetWeave refuses a library folder
 
