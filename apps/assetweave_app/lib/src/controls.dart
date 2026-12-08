@@ -54,6 +54,7 @@ final class AwButton extends StatefulWidget {
     this.expanded,
     this.icon = false,
     this.primary = false,
+    this.blocked = false,
     this.quiet = false,
     this.size,
   });
@@ -66,6 +67,7 @@ final class AwButton extends StatefulWidget {
   final bool? toggled;
   final bool? expanded;
   final bool icon;
+  final bool blocked;
   final bool primary;
   final bool quiet;
   final double? size;
@@ -80,7 +82,7 @@ final class _AwButtonState extends State<AwButton> {
   @override
   Widget build(BuildContext context) {
     final palette = AwPalette.of(context);
-    final enabled = widget.onPressed != null;
+    final enabled = widget.onPressed != null && !widget.blocked;
     final active = widget.toggled == true || widget.expanded == true;
     final chromeless = widget.icon || widget.quiet;
     final bg = !enabled && !chromeless

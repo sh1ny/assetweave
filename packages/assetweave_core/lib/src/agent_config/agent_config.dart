@@ -43,9 +43,9 @@ enum AgentClient {
   codex('.codex/config.toml'),
   antigravity('.agents/mcp_config.json');
 
-  const AgentClient(this._projectPath);
+  const AgentClient(this.projectConfigPath);
 
-  final String _projectPath;
+  final String projectConfigPath;
 }
 
 /// The already resolved user profile belongs to the caller. Project scope
@@ -59,8 +59,17 @@ final class AgentConfigScope {
   ConfigFile _file(AgentClient client, String project) {
     final path = _userPath;
     return path == null
-        ? ConfigFile.project(project, client._projectPath)
+        ? ConfigFile.project(project, client.projectConfigPath)
         : ConfigFile.user(path);
+  }
+
+  ConfigFile _existingRegistrationFile(AgentClient client, String project) {
+    if (!isFixedLocalConfigPath(_userPath ?? project)) {
+      throw const ConfigFailure(
+        'The saved config must be on a fixed local drive.',
+      );
+    }
+    return _file(client, project);
   }
 }
 
@@ -110,9 +119,9 @@ enum AgentNoteFile {
   agents('AGENTS.md'),
   claude('CLAUDE.md');
 
-  const AgentNoteFile(this._path);
+  const AgentNoteFile(this.fileName);
 
-  final String _path;
+  final String fileName;
 }
 
 /// Edits client configuration without opening a library or starting any agent.
@@ -161,7 +170,7 @@ final class AgentConfigWriter {
               if (scope._userPath == null && request.ignoreProjectConfigs) {
                 await _ensureIgnored(
                   request.projectFolder,
-                  client._projectPath,
+                  client.projectConfigPath,
                 );
               }
               if (output == null) return false;
@@ -189,7 +198,11 @@ final class AgentConfigWriter {
         continue;
       }
       final result = await _guard(() async {
-        final before = await scope._file(client, request.projectFolder).read();
+        final target = scope._existingRegistrationFile(
+          client,
+          request.projectFolder,
+        );
+        final before = await target.read();
         final entry = _config(client, before.text).entry;
         if (entry == null) return AgentRegistrationStatus.missing;
         final command = _boundCommand(entry, request);
@@ -215,7 +228,10 @@ final class AgentConfigWriter {
     for (final MapEntry(key: client, value: scope) in request.clients.entries) {
       results[client] = reason == null
           ? await _write(() async {
-              final target = scope._file(client, request.projectFolder);
+              final target = scope._existingRegistrationFile(
+                client,
+                request.projectFolder,
+              );
               final before = await target.read(forEdit: true);
               final doc = _config(client, before.text);
               final entry = doc.entry;
@@ -244,7 +260,7 @@ final class AgentConfigWriter {
     if (!absoluteConfigPath(projectFolder)) {
       throw const ConfigFailure('The project path must be absolute.');
     }
-    final target = ConfigFile.project(projectFolder, file._path);
+    final target = ConfigFile.project(projectFolder, file.fileName);
     final before = await target.read(forEdit: true);
     final text = before.text ?? '';
     final updated = _editNote(text, present);

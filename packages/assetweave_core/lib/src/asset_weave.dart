@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:uuid/uuid.dart';
+
 import 'agent_config/agent_config.dart';
 import 'asset_slot_catalog.dart';
 import 'candidates.dart';
@@ -47,6 +49,8 @@ final class AssetWeave {
     final library = await Library.open(
       ref.path,
       ownedPath: ref.canonical ? ref.path : null,
+      existingOnly: ref.existingOnly,
+      requireDirectory: ref.requireDirectory,
     );
     final mutation = MutationEngine(
       library.database,
@@ -97,6 +101,12 @@ final class AssetWeave {
   ProjectRecord createProject(CreateProjectInput input) =>
       _projects.create(input);
 
+  /// Setup stores this ID before attempting an audited project creation.
+  static String reserveSetupProjectId() => const Uuid().v4();
+
+  ProjectRecord createSetupProject(String id, CreateProjectInput input) =>
+      _projects.createForSetup(id, input);
+
   ProjectRecord getProject(String id) => _projects.get(id);
 
   ProjectRecord updateProject(String id, UpdateProjectInput input) =>
@@ -109,6 +119,10 @@ final class AssetWeave {
     String gameFolder, [
     String exportRoot = defaultGameExportRoot,
   ]) => _gameProjects.paths.inspectExportRoot(gameFolder, exportRoot);
+
+  /// Validates a saved folder before it is opened or passed to the shell.
+  String checkSavedGameFolder(String gameFolder) =>
+      _gameProjects.paths.checkSavedGameFolder(gameFolder);
 
   GameProjectStatus? getGameProject(String projectId) =>
       _gameProjects.status(projectId);

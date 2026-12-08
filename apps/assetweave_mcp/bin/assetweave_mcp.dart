@@ -37,6 +37,7 @@ Future<void> main(List<String> arguments) async {
         options.libraryPath,
         diagnostic: stderr.writeln,
         serve: (core) => serveStdio(core, projectId: options.projectId),
+        requireExistingCatalog: options.projectId != null,
         captureReaders: captureReaders,
       );
     }

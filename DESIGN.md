@@ -1003,6 +1003,19 @@ environment value returns `SERVICE_UNAVAILABLE` and creates nothing. An
 invalid or unreadable bootstrap pointer also fails instead of falling back
 to the default.
 
+A bootstrap pointer, `ASSETWEAVE_DATA_DIR`, a project-bound MCP launch,
+and a desktop host reopening its owned library require an existing
+catalog. If the catalog is missing, the open reports the error without
+creating a replacement. An explicit unbound MCP open and the MCP
+self-test can still initialize a library. A new desktop user confirms a
+library in setup before the app creates a catalog.
+
+With `ASSETWEAVE_DATA_DIR` set, Check again retries that path. Setup can
+initialize a catalog there only if the folder already exists, is empty,
+and passes the location checks. It does not update the bootstrap pointer.
+To choose a different folder, clear or change the override before reopening
+AssetWeave.
+
 The MCP exe started with `--project <uuid>` reports that binding through
 `workspace_info` and uses it to find the game project for exports. Every other
 tool still takes explicit ids, which keeps tool parity.
@@ -1078,7 +1091,7 @@ ported.
 **Locks.**
 - **`app.lock`.** A desktop coordination isolate takes it without blocking.
   The desktop keeps it while the window uses the library, including while
-  the catalog host is unavailable. Try again does not reacquire its own lock.
+  the catalog host is unavailable. Check again does not reacquire its own lock.
   - A launch that confirms an owner publishes `{ \"action\": \"focus\" }` as
     `run/requests/<uuid>.json` and exits without showing another window.
     If publication fails, it exits nonzero with a path-free diagnostic.
@@ -1893,9 +1906,8 @@ template stays in M5.
    - Otherwise it is a generic folder.
    - Choose "Create AssetWeave project '<name>'" or "Link to existing".
 4. **Export root.** A folder picker limited to the game project, with a
-   default of `art/` (shown as `res://art/`). The page has a "Remove exported
-   file when a selection is cleared (only if unchanged)" checkbox, off by
-   default.
+   default of `art/` (shown as `res://art/` for Godot). The option to remove
+   an unchanged export when clearing the selection belongs to M4.
 5. **Agents.** Checkboxes for Claude Code (`.mcp.json`, checked), OMP
    (`.omp/mcp.json`), Codex (`.codex/config.toml`), and Antigravity (`agy`,
    `.agents/mcp_config.json`).
@@ -1908,6 +1920,18 @@ template stays in M5.
    - Codex only reads project config in trusted projects.
    - OMP loads project MCP servers when project config is enabled, which is
      its default.
+
+Accepting a library saves its location and the first-run draft. Quitting
+before acceptance leaves neither. Settings and setup share one writer;
+an invalid or unreadable settings file is reported and left intact.
+Re-running setup keeps changes in memory until Finish, except for an
+explicit library switch.
+
+Finish records the new project ID before creating it and the confirmed
+link revision before saving the connection. On restart it checks what
+already committed, then continues without creating another project or
+rewriting a successful agent config. A failed file does not undo other
+work. Starting over keeps a project that Finish already created.
 
 ### 19.2 Config formats (ONB-7..12)
 
@@ -2135,8 +2159,19 @@ exportSlot(slotId):
 | Review | review workspace, viewer, compare, game-size view, filmstrip, decision panel | UI-60..78 |
 | Inspector | facts, sources, placement, playback, decisions, requests, history tabs | UI-99..126 |
 | Workspace inspector | project and asset notes, stage, new slot, slot details + export target, requests, revision match | UI-55, EXP-12 |
-| Game project status | header chip: "Godot · My Game · in sync / 2 pending / 1 blocked" | EXP-7 |
+| Game project status | header chip: game type, name, and connected or disconnected; opens setup for connection or relink | ONB-13, ONB-14 |
 | Setup wizard | §19.1 | ONB-* |
+
+The app opens setup on an unconfigured start and resumes a saved draft in
+the selected library. The unavailable screen keeps the selected path
+separate from the error and offers a retry or a library choice. A switch
+opens the next library before changing the pointer or closing the current
+one. Each newly opened library gets its own reconciliation notice.
+
+The game chip checks the selected project on open, selection, and window
+focus. A disconnected link remains in the catalog until the user relinks
+it. AssetWeave checks saved agent targets at startup. Repair is optional,
+checks the binding again, and changes only the executable path.
 
 Copy reuses the prototype's wording. Strings that mention pairing, the
 browser, the service, or terminal steps are rewritten.

@@ -10,9 +10,11 @@ typedef CoreReady = Future<AssetWeave Function()>;
 Future<OpenedLibrary> _openLibrary(
   String? path,
   CaptureReaderPool? readers,
+  bool requireExistingCatalog,
 ) async {
+  final ref = LibraryRef.resolve(explicitPath: path);
   final core = await AssetWeave.open(
-    LibraryRef.resolve(explicitPath: path),
+    requireExistingCatalog ? ref.requireCatalog() : ref,
     channel: Channel.agent,
     captureReaders: readers,
   );
@@ -28,13 +30,15 @@ Future<void> serveMcp(
   required Future<void> Function(CoreReady) serve,
   Future<OpenedLibrary> Function(String?)? open,
   CaptureReaderPool? captureReaders,
+  bool requireExistingCatalog = false,
   Future<ContentRecovery> Function(AssetWeave) reconcile = _reconcile,
 }) async {
   AssetWeave? library;
   Future<AssetWeave Function()> openOnce() async {
     try {
       final opened =
-          await (open?.call(path) ?? _openLibrary(path, captureReaders));
+          await (open?.call(path) ??
+              _openLibrary(path, captureReaders, requireExistingCatalog));
       library = opened.core;
       if (opened.warning case final warning?) diagnostic(warning);
       return () => opened.core;

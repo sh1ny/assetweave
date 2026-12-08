@@ -1,10 +1,10 @@
 import 'dart:io';
 
-import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 import 'package:win32/win32.dart';
 
 import 'errors.dart';
+import 'windows_library_probe.dart';
 
 const coordinationUnavailable = AssetWeaveError.unavailable(
   'AssetWeave could not use the library coordination files.',
@@ -17,37 +17,21 @@ const migrationBlocked = AssetWeaveError.unavailable(
 enum CoordinationKind { missing, directory, file, other }
 
 /// Inspect the entry itself. Missing and unreadable are not interchangeable.
-CoordinationKind coordinationKind(String path) => using((arena) {
-  final name = (r'\\?\' + path).toNativeUtf16(allocator: arena);
-  var flags = GetFileAttributes(PCWSTR(name)).value;
-  if (flags == 0xffffffff) {
-    // The FFI wrapper can lose GetLastError across Dart runtime transitions.
-    // Dart I/O captures it in the native call. Only a genuine missing entry
-    // can authorize creation; a dangling link or unreadable entry cannot.
-    try {
-      Directory(path).resolveSymbolicLinksSync();
-    } on FileSystemException catch (error) {
-      final code = error.osError?.errorCode;
-      if (code != ERROR_FILE_NOT_FOUND && code != ERROR_PATH_NOT_FOUND) {
-        throw coordinationUnavailable;
-      }
-      if (FileSystemEntity.typeSync(path, followLinks: false) ==
-          FileSystemEntityType.notFound) {
-        return CoordinationKind.missing;
-      }
+CoordinationKind coordinationKind(String path) {
+  try {
+    if (localWindowsDirectory(p.dirname(path)) == null) {
+      return CoordinationKind.missing;
     }
-    // Another opener may have created the entry since the first query.
-    // Classify the entry itself, not the target of a link.
-    flags = GetFileAttributes(PCWSTR(name)).value;
-    if (flags == 0xffffffff) throw coordinationUnavailable;
+    return switch (localEntryType(path)) {
+      FileSystemEntityType.file => CoordinationKind.file,
+      FileSystemEntityType.directory => CoordinationKind.directory,
+      FileSystemEntityType.notFound => CoordinationKind.missing,
+      _ => CoordinationKind.other,
+    };
+  } on FileSystemException {
+    throw coordinationUnavailable;
   }
-  if (flags & FILE_ATTRIBUTE_REPARSE_POINT != 0) {
-    return CoordinationKind.other;
-  }
-  return flags & FILE_ATTRIBUTE_DIRECTORY != 0
-      ? CoordinationKind.directory
-      : CoordinationKind.file;
-});
+}
 
 Future<Directory?> coordinationDirectory(
   String path, {

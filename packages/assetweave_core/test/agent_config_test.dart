@@ -263,6 +263,55 @@ void main() {
     }
   });
 
+  test('refuses non-local saved config paths before file access', () async {
+    final target = userFile('.claude.json');
+    final original = jsonEntry(executable, args(library));
+    await put(target, original);
+    final input = request({
+      AgentClient.claudeCode: AgentConfigScope.user(p.basename(target.path)),
+    });
+    final inspected = (await writer.inspect(input)).values.single;
+    expect(inspected.status, AgentRegistrationStatus.failed);
+    expect(inspected.reason, contains('fixed local drive'));
+    final repaired = (await writer.repair(input)).values.single;
+    expect(repaired.status, AgentConfigStatus.failed);
+    expect(repaired.reason, contains('fixed local drive'));
+    expect(await target.readAsString(), original);
+  });
+
+  test(
+    'refuses registrations and notes below a redirected project ancestor',
+    () async {
+      final parent = await Directory(p.join(root.path, 'other')).create();
+      final destination = await Directory(p.join(parent.path, 'selected'))
+          .create();
+      final alias = Directory(p.join(root.path, 'redirected'));
+      final link = await Process.run('cmd.exe', [
+        '/d',
+        '/c',
+        'mklink',
+        '/J',
+        alias.path,
+        parent.path,
+      ]);
+      expect(link.exitCode, 0, reason: '${link.stderr}');
+      addTearDown(() => alias.delete());
+      final path = p.join(alias.path, 'selected');
+      final result = await writer.register(request(_all, projectFolder: path));
+      expect(
+        result.values.map((outcome) => outcome.status),
+        everyElement(AgentConfigStatus.failed),
+      );
+      final notes = await writer.setNote(
+        path,
+        AgentNoteFile.agents,
+        present: true,
+      );
+      expect(notes.status, AgentConfigStatus.failed);
+      expect(await destination.list(followLinks: false).toList(), isEmpty);
+    },
+  );
+
   test('updates only launcher fields in existing entries', () async {
     final json = projectFile('.mcp.json');
     final toml = projectFile('.codex/config.toml');

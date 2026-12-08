@@ -126,6 +126,16 @@ void main() {
     }
   });
 
+  test('does not probe a non-drive stored game path', () {
+    final checked = GameProjectPaths(
+      library.path,
+      probe: _VolumeProbe(onFixed: (_) => fail('Unexpected drive probe.')),
+    );
+    expect(checked.connected(r'\\invalid.example\share\game'), isFalse);
+    expect(checked.connected(r'\\?\C:\game'), isFalse);
+    expect(checked.connected(r'\game'), isFalse);
+  });
+
   test('Refuse unsafe and oversized project markers', () {
     final game = dir('Game');
     final markerPath = p.join(game.path, 'project.godot');
@@ -318,16 +328,21 @@ final class _VolumeProbe implements WindowsLocationProbe {
     this.resolved,
     this.failResolve = false,
     this.nonFixedVolume = false,
+    this.onFixed,
   });
   final bool fixed;
   final String? resolved;
   final bool failResolve;
   final bool nonFixedVolume;
+  final void Function(String)? onFixed;
   int _checks = 0;
   static const _windows = Win32LocationProbe();
 
   @override
-  bool isFixed(String root) => fixed && (!nonFixedVolume || _checks++ == 0);
+  bool isFixed(String root) {
+    onFixed?.call(root);
+    return fixed && (!nonFixedVolume || _checks++ == 0);
+  }
 
   @override
   bool isReparsePoint(String path) => _windows.isReparsePoint(path);

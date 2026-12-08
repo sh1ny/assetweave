@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'capture_lease_owner.dart';
 import 'media/media_commands.dart';
+import 'setup_actions.dart';
 
 final class ProjectWindow {
   const ProjectWindow(
@@ -65,6 +66,10 @@ abstract interface class CoreHost {
   Future<void> close();
 }
 
+abstract interface class SetupHost {
+  Future<T> setup<T>(SetupAction<T> action);
+}
+
 final class CoreBusy implements Exception {
   const CoreBusy();
 }
@@ -83,7 +88,7 @@ Future<T> _classifyBusy<T>(FutureOr<T> Function() work) async {
 }
 
 /// The same catalog operations serve the worker and in-isolate tests.
-final class LocalCoreHost implements CoreHost {
+final class LocalCoreHost implements CoreHost, SetupHost {
   LocalCoreHost._(this.path, this._core, this._watcher);
 
   static Future<LocalCoreHost> open(
@@ -231,6 +236,10 @@ final class LocalCoreHost implements CoreHost {
   }
 
   @override
+  Future<T> setup<T>(SetupAction<T> action) =>
+      _classifyBusy(() => action.invoke(_core));
+
+  @override
   Future<int?> poll() => _classifyBusy(_watcher.poll);
 
   @override
@@ -262,12 +271,13 @@ enum _Op {
   stopCapture,
   reconcile,
   media,
+  setup,
 }
 
 typedef _Request = (int, _Op, Object?);
 typedef _Reply = (int, Object?);
 
-final class IsolateCoreHost implements CoreHost {
+final class IsolateCoreHost implements CoreHost, SetupHost {
   IsolateCoreHost._(this._leaseOwner) {
     _events.listen(_receive);
   }
@@ -448,6 +458,9 @@ final class IsolateCoreHost implements CoreHost {
   Future<RecoveryCounts> reconcileContent() => _send(_Op.reconcile);
 
   @override
+  Future<T> setup<T>(SetupAction<T> action) => _send(_Op.setup, action);
+
+  @override
   Future<int?> poll() => _send(_Op.poll);
 
   @override
@@ -546,6 +559,7 @@ Future<void> _serve(
           (_Op.media, final MediaCommand<Object?> command) => host.media(
             command,
           ),
+          (_Op.setup, final SetupAction<Object?> action) => host.setup(action),
           _ => throw StateError('Invalid host request'),
         },
       );

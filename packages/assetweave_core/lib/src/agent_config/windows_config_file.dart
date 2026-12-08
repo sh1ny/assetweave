@@ -43,7 +43,7 @@ final _setSecurity = _advapi
 
 _FileSecurity _securityDescriptor(String path) => using((arena) {
   final handle = CreateFile(
-    windowsNativePath(_windowsPath(path), arena),
+    windowsNativePath(path, arena),
     READ_CONTROL,
     _allShares,
     null,
@@ -137,7 +137,7 @@ HANDLE _createStage(String path, {required bool preserveSecurity}) => using((
   arena,
 ) {
   final handle = CreateFile(
-    windowsNativePath(_windowsPath(path), arena),
+    windowsNativePath(path, arena),
     GENERIC_WRITE | DELETE | (preserveSecurity ? READ_CONTROL | WRITE_DAC : 0),
     FILE_SHARE_READ,
     null,
@@ -221,7 +221,7 @@ void _publish(HANDLE stage, String target, {required bool replace}) => using((
   // FILE_RENAME_INFO holds an aligned HANDLE after its flags, then a DWORD
   // byte length and the variable-length UTF-16 filename. Rename by handle
   // so publication cannot pick up a different entry at the stage path.
-  final path = r'\\?\' + _windowsPath(target);
+  final path = r'\\?\' + target;
   final lengthOffset = 2 * sizeOf<IntPtr>();
   final nameOffset = lengthOffset + sizeOf<Uint32>();
   final size = nameOffset + (path.length + 1) * sizeOf<Uint16>();

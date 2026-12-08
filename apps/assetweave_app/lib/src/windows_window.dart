@@ -7,18 +7,31 @@ import 'package:assetweave_core/assetweave_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/legacy.dart';
 
-import 'catalog_session.dart';
-
 final class WorkbenchWindow with WindowListener {
-  WorkbenchWindow(this._session, [this._releaseOwnership]);
+  WorkbenchWindow({
+    required this._setMinimized,
+    required this._closeSession,
+    this._onFocus,
+    this._interceptClose,
+    this._releaseOwnership,
+  });
 
-  static Future<WorkbenchWindow> configure(
-    CatalogSession session, {
+  static Future<WorkbenchWindow> configure({
+    required void Function(bool) setMinimized,
+    required Future<void> Function() closeSession,
+    VoidCallback? onFocus,
+    bool Function()? interceptClose,
     bool closeOnRequest = true,
     Future<void> Function()? releaseOwnership,
   }) async {
     await windowManager.ensureInitialized();
-    final window = WorkbenchWindow(session, releaseOwnership);
+    final window = WorkbenchWindow(
+      setMinimized: setMinimized,
+      closeSession: closeSession,
+      onFocus: onFocus,
+      interceptClose: interceptClose,
+      releaseOwnership: releaseOwnership,
+    );
     if (closeOnRequest) windowManager.addListener(window);
     await windowManager.waitUntilReadyToShow(
       const WindowOptions(
@@ -34,7 +47,10 @@ final class WorkbenchWindow with WindowListener {
     return window;
   }
 
-  final CatalogSession _session;
+  final void Function(bool) _setMinimized;
+  final Future<void> Function() _closeSession;
+  final bool Function()? _interceptClose;
+  final VoidCallback? _onFocus;
   final Future<void> Function()? _releaseOwnership;
   bool _closing = false;
 
@@ -49,17 +65,25 @@ final class WorkbenchWindow with WindowListener {
         );
 
   @override
-  void onWindowMinimize() => _session.setMinimized(true);
+  void onWindowMinimize() => _setMinimized(true);
 
   @override
-  void onWindowRestore() => _session.setMinimized(false);
+  void onWindowRestore() => _setMinimized(false);
 
   // Windows can restore a minimized window directly to its maximized size.
   @override
   void onWindowMaximize() => onWindowRestore();
 
   @override
+  void onWindowFocus() => _onFocus?.call();
+
+  @override
   void onWindowClose() {
+    if (_closing || _interceptClose?.call() == true) return;
+    close();
+  }
+
+  void close() {
     if (_closing) return;
     _closing = true;
     unawaited(_close());
@@ -67,10 +91,9 @@ final class WorkbenchWindow with WindowListener {
 
   Future<void> _close() async {
     try {
-      await _session.close();
+      await _closeSession();
     } finally {
       windowManager.removeListener(this);
-      _session.dispose();
       try {
         // The retiring owner must no longer be visible when its lock is
         // released and another app can start.

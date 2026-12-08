@@ -135,10 +135,32 @@ void main() {
     tester,
   ) async {
     await _mount(tester, unavailable: true);
-    expect(find.text("Couldn't load projects."), findsOneWidget);
-    expect(find.text('Try again'), findsOneWidget);
+    expect(find.text('The library isn’t available'), findsOneWidget);
+    expect(find.text('Check again'), findsOneWidget);
     expect(find.text('No projects yet'), findsNothing);
   });
+
+  testWidgets(
+    'explains how to recover invalid settings without replacing them',
+    (tester) async {
+      final fixture = await _mount(tester, settings: '{');
+      expect(find.text('Library settings'), findsOneWidget);
+      expect(
+        find.textContaining(
+          'Restore a valid settings.json, then reopen AssetWeave.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        await tester.runAsync(
+          () => File.fromUri(
+            Directory(fixture.host.path).uri.resolve('settings.json'),
+          ).readAsString(),
+        ),
+        '{',
+      );
+    },
+  );
 
   testWidgets('creates from the keyboard and announces the selected project', (
     tester,

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show SemanticsRole;
 
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport, RenderBox;
@@ -17,43 +18,134 @@ import 'media/media_session.dart';
 import 'preferences.dart';
 import 'project_form.dart';
 import 'project_panes.dart';
+import 'setup_draft.dart';
+import 'setup_repair.dart';
+import 'setup_startup.dart';
+import 'setup_wizard.dart';
 import 'theme.dart';
 
 final class AssetWeaveApp extends StatelessWidget {
   const AssetWeaveApp({
     super.key,
-    required this.session,
+    required CatalogSession this._session,
     required this.setTitle,
-  });
-  final CatalogSession session;
+  }) : setup = null,
+       onQuit = null,
+       pickFolder = chooseSetupFolder;
+
+  const AssetWeaveApp.desktop({
+    super.key,
+    required DesktopSetup this.setup,
+    required this.setTitle,
+    required VoidCallback this.onQuit,
+    this.pickFolder = chooseSetupFolder,
+  }) : _session = null;
+
+  final CatalogSession? _session;
+  final DesktopSetup? setup;
   final ValueChanged<String> setTitle;
+  final VoidCallback? onQuit;
+  final Future<String?> Function(String?) pickFolder;
   static final _light = workbenchTheme(Brightness.light);
   static final _dark = workbenchTheme(Brightness.dark);
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: session,
-    child: _Workbench(session: session, setTitle: setTitle),
-    builder: (context, child) => MaterialApp(
-      title: assetWeaveName,
-      debugShowCheckedModeBanner: false,
-      theme: _light,
-      darkTheme: _dark,
-      themeAnimationDuration: Duration.zero,
-      themeMode: switch (session.theme) {
-        ThemeChoice.system => ThemeMode.system,
-        ThemeChoice.light => ThemeMode.light,
-        ThemeChoice.dark => ThemeMode.dark,
-      },
-      home: child,
-    ),
+    listenable: setup ?? _session!,
+    builder: (context, _) {
+      final session = setup?.catalog ?? _session;
+      return ListenableBuilder(
+        listenable: session ?? setup!,
+        builder: (context, _) {
+          final draft = setup?.draft;
+          return MaterialApp(
+            title: assetWeaveName,
+            debugShowCheckedModeBanner: false,
+            theme: _light,
+            darkTheme: _dark,
+            themeAnimationDuration: Duration.zero,
+            themeMode: switch (session?.theme ?? ThemeChoice.system) {
+              ThemeChoice.system => ThemeMode.system,
+              ThemeChoice.light => ThemeMode.light,
+              ThemeChoice.dark => ThemeMode.dark,
+            },
+            home: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (session != null)
+                  Visibility(
+                    visible: draft == null,
+                    maintainState: true,
+                    child: _Workbench(
+                      key: ObjectKey(session),
+                      session: session,
+                      setTitle: setTitle,
+                      setup: setup,
+                      active: draft == null,
+                      handoff: setup?.handoff ?? 0,
+                    ),
+                  ),
+                Builder(
+                  builder: (context) => AnimatedSwitcher(
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 160),
+                    transitionBuilder: (child, animation) => AnimatedBuilder(
+                      animation: animation,
+                      child: child,
+                      builder: (context, child) {
+                        final retiring =
+                            animation.status == AnimationStatus.reverse;
+                        return IgnorePointer(
+                          ignoring: retiring,
+                          child: ExcludeFocus(
+                            excluding: retiring,
+                            child: FadeTransition(
+                              opacity: animation,
+                              child: child,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    layoutBuilder: (current, previous) => Stack(
+                      fit: StackFit.expand,
+                      children: [...previous, ?current],
+                    ),
+                    child: draft == null
+                        ? null
+                        : SetupWizard(
+                            key: ObjectKey(draft),
+                            setup: setup!,
+                            onQuit: onQuit!,
+                            pickFolder: pickFolder,
+                            setTitle: setTitle,
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    },
   );
 }
 
 final class _Workbench extends StatefulWidget {
-  const _Workbench({required this.session, required this.setTitle});
+  const _Workbench({
+    super.key,
+    required this.session,
+    required this.setTitle,
+    required this.setup,
+    required this.active,
+    required this.handoff,
+  });
   final CatalogSession session;
   final ValueChanged<String> setTitle;
+  final DesktopSetup? setup;
+  final bool active;
+  final int handoff;
 
   @override
   State<_Workbench> createState() => _WorkbenchState();
@@ -82,6 +174,10 @@ final class _WorkbenchState extends State<_Workbench> {
   var _captureForm = GlobalKey<ArtworkCaptureFormState>();
   (String, String?)? _shownDraft;
   final _captureButton = FocusNode(debugLabel: 'Capture artwork');
+  final _projectHeading = FocusNode(
+    debugLabel: 'Project heading',
+    skipTraversal: true,
+  );
   final _io = WindowsCaptureIo();
   final _regions = <String, (GlobalKey, CaptureDropRefusal?)>{};
   CaptureHover? _hover;
@@ -122,13 +218,37 @@ final class _WorkbenchState extends State<_Workbench> {
     _captures.addListener(_captureChanged);
     _media.addListener(_mediaChanged);
     _scroll.addListener(_scheduleRegions);
-    _io.listen((hover) {
-      if (mounted) setState(() => _hover = hover);
-    }, _drop);
+    _afterFrame(
+      () => _io.listen((hover) {
+        if (mounted && widget.active) setState(() => _hover = hover);
+      }, _drop),
+    );
     _updateTitle();
   }
 
+  @override
+  void didUpdateWidget(_Workbench oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active != oldWidget.active) {
+      _hover = null;
+      if (widget.active) {
+        _lastTitle = null;
+        _updateTitle();
+      }
+      _scheduleRegions();
+    }
+    if (widget.handoff != oldWidget.handoff) _focusSetupProject();
+  }
+
+  void _focusSetupProject() => _afterFrame(() {
+    if (!widget.active || _session.selected == null) return;
+    _formVisible = false;
+    _captures.showProject();
+    _afterFrame(_projectHeading.requestFocus);
+  });
+
   void _updateTitle() {
+    if (!widget.active) return;
     final current = _session.selected;
     final title = current == null || _formVisible
         ? assetWeaveName
@@ -263,6 +383,7 @@ final class _WorkbenchState extends State<_Workbench> {
   }
 
   Future<void> _drop(String region, CaptureFiles files) async {
+    if (!widget.active) return;
     if (region == 'content') {
       if (_captures.draft?.destination ?? _captures.destination
           case final target?) {
@@ -302,7 +423,7 @@ final class _WorkbenchState extends State<_Workbench> {
       _publishingRegions = false;
       _regions.removeWhere((_, region) => region.$1.currentContext == null);
       final zones = <CaptureDropRegion>[];
-      if (_session.available && !_formVisible) {
+      if (widget.active && _session.available && !_formVisible) {
         for (final MapEntry(key: id, value: (key, refusal))
             in _regions.entries) {
           final object = key.currentContext?.findRenderObject();
@@ -335,7 +456,7 @@ final class _WorkbenchState extends State<_Workbench> {
     try {
       await _io.setRegions(
         zones,
-        blocked: _captures.running || _captures.closing,
+        blocked: !widget.active || _captures.running || _captures.closing,
       );
     } on MissingPluginException {
       // The widget test runner has no Windows shell.
@@ -464,6 +585,7 @@ final class _WorkbenchState extends State<_Workbench> {
     _media.removeListener(_mediaChanged);
     _io.dispose();
     _captureButton.dispose();
+    _projectHeading.dispose();
     _session.removeListener(_changed);
     _new.dispose();
     _inspector.dispose();
@@ -605,6 +727,16 @@ final class _WorkbenchState extends State<_Workbench> {
                     _toolbar(context, inspectorVisible, compact),
                     if (_session.settingsError case final error?)
                       AwAlert('Library settings', error),
+                    if (widget.setup?.workbenchError case final error?)
+                      AwAlert('AssetWeave setup', error),
+                    if (widget.setup?.setupNotice case final message?)
+                      _WorkbenchNotice(
+                        'Setup finished',
+                        message,
+                        onDismiss: widget.setup!.dismissSetupNotice,
+                      ),
+                    if (widget.setup?.agentRepair case final repair?)
+                      _RegistrationNotice(repair: repair),
                     if (!_checkDismissed &&
                         (_session.libraryCheck == LibraryCheck.findings ||
                             _session.libraryCheck == LibraryCheck.failed))
@@ -753,37 +885,27 @@ final class _WorkbenchState extends State<_Workbench> {
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
           ),
-          DashedFrame(
-            radius: 999,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.work_outline,
-                    size: 14,
-                    color: palette[AwColor.subtle],
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Game project',
-                    style: awCaption.copyWith(color: palette[AwColor.subtle]),
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    'M2',
-                    style: awCaption.copyWith(
-                      color: palette[AwColor.subtle],
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          if (widget.setup case final setup?) _GameChip(setup: setup),
           const SizedBox(width: 8),
           _ThemeMenu(session: _session),
+          if (widget.setup case final setup?) ...[
+            const SizedBox(width: 8),
+            MenuAnchor(
+              menuChildren: [
+                MenuItemButton(
+                  onPressed: () => unawaited(setup.openWizard()),
+                  child: const Text('Run setup'),
+                ),
+              ],
+              builder: (context, controller, _) => AwButton(
+                label: 'Settings',
+                icon: true,
+                onPressed: () =>
+                    controller.isOpen ? controller.close() : controller.open(),
+                child: const Icon(Icons.settings_outlined),
+              ),
+            ),
+          ],
           const SizedBox(width: 8),
           AwButton(
             label: 'Inspector',
@@ -830,21 +952,6 @@ final class _WorkbenchState extends State<_Workbench> {
                 child: const Icon(Icons.add),
               ),
             ),
-            if (unavailable)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: AwAlert(
-                  "Couldn't load projects.",
-                  _session.loadError ?? 'The library is unavailable.',
-                  action: AwButton(
-                    onPressed: _session.working
-                        ? null
-                        : () => unawaited(_session.open()),
-                    size: 28,
-                    child: const Text('Try again'),
-                  ),
-                ),
-              ),
             if (loading)
               Semantics(
                 label: 'Opening project list',
@@ -1023,10 +1130,83 @@ final class _WorkbenchState extends State<_Workbench> {
     );
   }
 
+  Widget _libraryUnavailable(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final setup = widget.setup;
+    final opened = _session.lastOpened?.toLocal();
+    final localizations = MaterialLocalizations.of(context);
+    return Center(
+      child: SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Semantics(
+              role: SemanticsRole.alert,
+              container: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'The library isn’t available',
+                    style: theme.headlineSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _session.loadError ??
+                        'AssetWeave could not open this library.',
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    setup?.libraryOverride == null
+                        ? 'No replacement library was created. Check this library again or choose a library in setup.'
+                        : DesktopSetup.overrideSwitchHint,
+                  ),
+                  if (_session.libraryPath case final path?) ...[
+                    const SizedBox(height: 12),
+                    Text('Library folder: $path', style: awMono),
+                  ],
+                  if (opened != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Last opened: ${localizations.formatMediumDate(opened)} at ${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(opened))}',
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      AwButton(
+                        primary: true,
+                        onPressed: _session.working || setup?.busy == true
+                            ? null
+                            : () => unawaited(
+                                setup?.checkAgain() ?? _session.open(),
+                              ),
+                        child: const Text('Check again'),
+                      ),
+                      if (setup != null)
+                        AwButton(
+                          onPressed: () => unawaited(
+                            setup.openWizard(step: SetupStep.library),
+                          ),
+                          child: const Text('Run setup'),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _emptyContent(BuildContext context) {
     final state = _session.state;
     if (state == CatalogState.opening) return const SizedBox.shrink();
-    final unavailable = state == CatalogState.unavailable;
     final empty = _session.projects.isEmpty;
     final palette = AwPalette.of(context);
     final type = Theme.of(context).textTheme;
@@ -1042,70 +1222,60 @@ final class _WorkbenchState extends State<_Workbench> {
                 Semantics(
                   header: true,
                   child: Text(
-                    unavailable
-                        ? "Projects aren't available"
-                        : empty
-                        ? 'No projects yet'
-                        : 'Pick a project',
+                    empty ? 'No projects yet' : 'Pick a project',
                     style: type.headlineSmall,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  unavailable
-                      ? "AssetWeave couldn't read the library. Try again to reopen it."
-                      : empty
+                  empty
                       ? 'A project holds the art for one game: its assets, slots and the candidates you review.'
                       : "Choose a project on the left to see its details. New projects appear in the list as soon as they're saved.",
                   style: TextStyle(color: palette[AwColor.muted]),
                 ),
-                if (!unavailable) ...[
+                const SizedBox(height: 16),
+                AwButton(
+                  primary: empty,
+                  onPressed: _showForm,
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.add),
+                      SizedBox(width: 8),
+                      Text('New project'),
+                    ],
+                  ),
+                ),
+                if (empty) ...[
+                  const SizedBox(height: 24),
+                  Divider(height: 1, color: palette[AwColor.line]),
                   const SizedBox(height: 16),
-                  AwButton(
-                    primary: empty,
-                    onPressed: _showForm,
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.add),
-                        SizedBox(width: 8),
-                        Text('New project'),
-                      ],
+                  Text(
+                    'Working with an agent?',
+                    style: type.labelLarge!.copyWith(
+                      color: palette[AwColor.muted],
                     ),
                   ),
-                  if (empty) ...[
-                    const SizedBox(height: 24),
-                    Divider(height: 1, color: palette[AwColor.line]),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Working with an agent?',
-                      style: type.labelLarge!.copyWith(
-                        color: palette[AwColor.muted],
-                      ),
+                  const SizedBox(height: 2),
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        const TextSpan(
+                          text: 'Ask it to create a project with ',
+                        ),
+                        TextSpan(
+                          text: 'catalog_create_project',
+                          style: awMono.copyWith(color: palette[AwColor.text]),
+                        ),
+                        const TextSpan(
+                          text: '. It shows up in this list by itself.',
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 2),
-                    Text.rich(
-                      TextSpan(
-                        children: [
-                          const TextSpan(
-                            text: 'Ask it to create a project with ',
-                          ),
-                          TextSpan(
-                            text: 'catalog_create_project',
-                            style: awMono.copyWith(
-                              color: palette[AwColor.text],
-                            ),
-                          ),
-                          const TextSpan(
-                            text: '. It shows up in this list by itself.',
-                          ),
-                        ],
-                      ),
-                      style: type.bodySmall!.copyWith(
-                        color: palette[AwColor.subtle],
-                      ),
+                    style: type.bodySmall!.copyWith(
+                      color: palette[AwColor.subtle],
                     ),
-                  ],
+                  ),
                 ],
               ],
             ),
@@ -1280,6 +1450,9 @@ final class _WorkbenchState extends State<_Workbench> {
     ProjectRecord? details,
     StageBackdrop backdrop,
   ) {
+    if (_session.state == CatalogState.unavailable) {
+      return _libraryUnavailable(context);
+    }
     final target = _captures.destination;
     final hover = _hoverFor('content');
     final content = switch ((target, _captures.draft)) {
@@ -1312,7 +1485,11 @@ final class _WorkbenchState extends State<_Workbench> {
       _ =>
         details == null
             ? _emptyContent(context)
-            : ProjectDetail(project: details, backdrop: backdrop),
+            : ProjectDetail(
+                project: details,
+                backdrop: backdrop,
+                headingFocus: _projectHeading,
+              ),
     };
     return _dropBox(
       'content',
@@ -1563,6 +1740,154 @@ final class _ProjectRow extends StatelessWidget {
       ),
     );
   }
+}
+
+final class _GameChip extends StatelessWidget {
+  const _GameChip({required this.setup});
+  final DesktopSetup setup;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = setup.connection;
+    final palette = AwPalette.of(context);
+    final String label;
+    if (status == null) {
+      label = 'Connect a game project';
+    } else {
+      final type = status.link.engine == GameEngine.godot ? 'Godot' : 'Folder';
+      label =
+          '$type · ${status.link.name} · ${status.connected ? 'connected' : 'disconnected'}';
+    }
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 260),
+      child: AwButton(
+        label: label,
+        tooltip: status == null ? label : '$label. Relink game project.',
+        onPressed: setup.catalog?.available != true || setup.busy
+            ? null
+            : () => unawaited(setup.openWizard(step: SetupStep.game)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              status == null
+                  ? Icons.link_outlined
+                  : status.connected
+                  ? Icons.check_circle_outline
+                  : Icons.link_off,
+              color: status == null
+                  ? palette[AwColor.muted]
+                  : palette[status.connected
+                        ? AwColor.setupPassInk
+                        : AwColor.setupWarningInk],
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: awCaption,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+final class _WorkbenchNotice extends StatelessWidget {
+  const _WorkbenchNotice(
+    this.title,
+    this.message, {
+    required this.onDismiss,
+    this.action,
+  });
+  final String title;
+  final String message;
+  final VoidCallback? onDismiss;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AwPalette.of(context);
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: Container(
+        decoration: BoxDecoration(
+          color: palette[AwColor.raised],
+          border: Border(bottom: BorderSide(color: palette[AwColor.line])),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        child: Row(
+          children: [
+            const Icon(Icons.info_outline, size: 16),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  Text(message),
+                ],
+              ),
+            ),
+            if (action case final button?) ...[
+              const SizedBox(width: 10),
+              button,
+            ],
+            const SizedBox(width: 8),
+            AwButton(
+              onPressed: onDismiss,
+              quiet: true,
+              child: const Text('Dismiss'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+final class _RegistrationNotice extends StatelessWidget {
+  const _RegistrationNotice({required this.repair});
+  final AgentRepair repair;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: repair,
+    builder: (context, _) {
+      if (!repair.visible) return const SizedBox.shrink();
+      final count = repair.offers.length;
+      final fixed = repair.repaired;
+      return _WorkbenchNotice(
+        count == 0 ? 'Agent registrations' : 'Agent registrations need repair',
+        [
+          ?repair.problem,
+          if (count != 0)
+            '$count saved ${count == 1 ? 'registration points' : 'registrations point'} to an older install. Repair changes only the executable path.',
+          if (fixed != null && fixed != 0)
+            'Updated $fixed ${fixed == 1 ? 'registration' : 'registrations'}.',
+          for (final failure in repair.failures)
+            '${failure.location} · ${failure.file}: ${failure.reason}',
+        ].join('\n'),
+        onDismiss: repair.running ? null : repair.dismiss,
+        action: count == 0
+            ? null
+            : AwButton(
+                onPressed: repair.running
+                    ? null
+                    : () => unawaited(repair.repair()),
+                child: Text(repair.running ? 'Repairing…' : 'Repair'),
+              ),
+      );
+    },
+  );
 }
 
 final class _ThemeMenu extends StatefulWidget {

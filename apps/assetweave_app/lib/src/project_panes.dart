@@ -85,9 +85,11 @@ final class ProjectDetail extends StatelessWidget {
     super.key,
     required this.project,
     required this.backdrop,
+    this.headingFocus,
   });
   final ProjectRecord project;
   final StageBackdrop backdrop;
+  final FocusNode? headingFocus;
 
   @override
   Widget build(BuildContext context) {
@@ -104,9 +106,14 @@ final class ProjectDetail extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Semantics(
-                  header: true,
-                  child: Text(p.name, style: type.headlineSmall),
+                Focus(
+                  focusNode: headingFocus,
+                  canRequestFocus: headingFocus != null,
+                  skipTraversal: true,
+                  child: Semantics(
+                    header: true,
+                    child: Text(p.name, style: type.headlineSmall),
+                  ),
                 ),
                 const SizedBox(height: 4),
                 DefaultTextStyle(
