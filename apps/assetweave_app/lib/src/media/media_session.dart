@@ -140,7 +140,10 @@ final class MediaSession extends ChangeNotifier {
   VoidCallback? _fade;
   VoidCallback? _announce;
   final _newNames = <String>[];
-  final _back = <(ViewerPosition, CandidateArtwork?, MediaInspectorTab)>[];
+  final _back =
+      <(ViewerPosition, CandidateArtwork?, MediaInspectorTab, String?)>[];
+  String? _gridInputOrigin;
+  String? restoredInput;
   final _drafts = <String, CorrectionDraft>{};
   final _corrected = <String, VoidCallback>{};
   final _damagedArtwork = <String>{};
@@ -267,6 +270,7 @@ final class MediaSession extends ChangeNotifier {
     tinted.clear();
     announcement = null;
     viewer = null;
+    _gridInputOrigin = restoredInput = null;
     frame = null;
     description = null;
     facts = null;
@@ -418,6 +422,7 @@ final class MediaSession extends ChangeNotifier {
     if (_active == id || !items.any((row) => row.candidate.id == id)) return;
     _active = id;
     facts = null;
+    restoredInput = null;
     _editing = null;
     _signal();
     unawaited(readFacts());
@@ -485,16 +490,22 @@ final class MediaSession extends ChangeNotifier {
     );
   }
 
-  Future<void> openArtwork(String id) async {
-    if (viewer case final old?) _back.add((old, _viewerPlacement, inspector));
+  Future<void> openArtwork(String id, {String? fromInput}) async {
+    if (viewer case final old?) {
+      _back.add((old, _viewerPlacement, inspector, fromInput));
+    } else {
+      _gridInputOrigin = fromInput;
+    }
     await _open(ViewerPosition(id), null);
   }
 
   Future<void> _open(
     ViewerPosition position,
-    CandidateArtwork? placement,
-  ) async {
+    CandidateArtwork? placement, {
+    String? focusInput,
+  }) async {
     viewer = position;
+    restoredInput = focusInput;
     _editing = null;
     saveNotice = null;
     _viewerPlacement = placement;
@@ -516,11 +527,13 @@ final class MediaSession extends ChangeNotifier {
     description = null;
     facts = null;
     if (_back.isNotEmpty) {
-      final (earlier, placement, tab) = _back.removeLast();
+      final (earlier, placement, tab, input) = _back.removeLast();
       inspector = tab;
-      unawaited(_open(earlier, placement));
+      unawaited(_open(earlier, placement, focusInput: input));
     } else {
       viewer = null;
+      restoredInput = _gridInputOrigin;
+      _gridInputOrigin = null;
       _viewerPlacement = null;
       _editing = null;
       saveNotice = null;
@@ -651,6 +664,10 @@ final class MediaSession extends ChangeNotifier {
     _loadingDelay?.call();
     showLoadingFrame = false;
     _signal();
+  }
+
+  void noteDamagedThumbnail(String id) {
+    if (_damagedArtwork.add(id) && inspectedId == id) _signal();
   }
 
   void setZoom(int? zoom) {

@@ -171,7 +171,13 @@ final class _MediaInspectorState extends State<MediaInspector> {
           input: input,
           backdrop: widget.backdrop,
           queue: _queue,
-          go: () => unawaited(media.openArtwork(input.edge.inputArtifactId)),
+          restoredFocus: media.restoredInput == input.edge.id,
+          go: () => unawaited(
+            media.openArtwork(
+              input.edge.inputArtifactId,
+              fromInput: input.edge.id,
+            ),
+          ),
         ),
       if (inputs.isNotEmpty)
         () => const _Hint(
@@ -225,7 +231,7 @@ final class _MediaInspectorState extends State<MediaInspector> {
       ),
     ];
     return ListView.builder(
-      key: ValueKey(art.id),
+      key: PageStorageKey(art.id),
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
       scrollCacheExtent: const ScrollCacheExtent.pixels(0),
       itemCount: items.length,
@@ -587,16 +593,20 @@ final class _InputRow extends StatefulWidget {
     required this.backdrop,
     required this.queue,
     required this.go,
+    required this.restoredFocus,
   });
   final ArtworkInputFact input;
   final StageBackdrop backdrop;
   final ThumbnailQueue queue;
   final VoidCallback go;
+  final bool restoredFocus;
   @override
   State<_InputRow> createState() => _InputRowState();
 }
 
 final class _InputRowState extends State<_InputRow> {
+  final _focus = FocusNode(debugLabel: 'Made-from artwork');
+  bool _requestedFocus = false;
   ThumbnailTicket? _ticket;
   ArtworkFrame? _frame;
   @override
@@ -622,11 +632,18 @@ final class _InputRowState extends State<_InputRow> {
   @override
   void dispose() {
     _ticket?.cancel();
+    _focus.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    if (widget.restoredFocus && !_requestedFocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.restoredFocus) _focus.requestFocus();
+      });
+    }
+    _requestedFocus = widget.restoredFocus;
     final input = widget.input;
     final owner = [input.projectName, input.assetName].join(' › ');
     final palette = AwPalette.of(context);
@@ -639,7 +656,9 @@ final class _InputRowState extends State<_InputRow> {
       child: AwButton(
         quiet: true,
         onPressed: widget.go,
-        label: 'Open ${input.name}, $owner${input.hidden ? ', hidden' : ''}',
+        focusNode: _focus,
+        label:
+            'Open ${input.name}, $owner${input.edge.role == null ? '' : ', role ${input.edge.role}'}${input.hidden ? ', hidden' : ''}',
         child: Row(
           children: [
             SizedBox.square(

@@ -40,23 +40,23 @@
 | Load images only when visible and show why previews fail | Distinguish a busy preview from a damaged stored copy | `apps/assetweave_app/test/media_workbench_test.dart` | separates busy and damaged states and retries a busy tile once | green |
 | Load images only when visible and show why previews fail | Scrolling away does not start offscreen work | `apps/assetweave_app/test/media_workbench_test.dart` | fences offscreen thumbnail work and late results | green |
 | Open and navigate scoped artwork without changing decisions | Open a candidate and return to it | `apps/assetweave_app/test/media_workbench_test.dart` | restores grid candidate focus and scroll after viewer navigation | green |
-| Open and navigate scoped artwork without changing decisions | Inspect a hidden input from another project | `apps/assetweave_app/test/media_workbench_test.dart` | follows a hidden cross-project input and restores its origin | red |
+| Open and navigate scoped artwork without changing decisions | Inspect a hidden input from another project | `apps/assetweave_app/test/media_workbench_test.dart` | follows a hidden cross-project input and restores its origin | green |
 | Open and navigate scoped artwork without changing decisions | Validate the serialized navigation state | `apps/assetweave_app/test/media_workbench_test.dart` | round-trips valid media navigation and discards invalid keys | green |
 | Fit, zoom and pan the still viewer | Fit a sprite and pan a zoomed image | `apps/assetweave_app/test/media_workbench_test.dart` | keeps whole-pixel zoom and clamps pointer and keyboard pan | green |
 | Fit, zoom and pan the still viewer | Shrink a large image and return to one-to-one | `apps/assetweave_app/test/media_workbench_test.dart` | smooths fractional Fit and restores exact one-to-one scale | green |
 | Fit, zoom and pan the still viewer | Show GIFs as stills and step through sequence files | `apps/assetweave_app/test/media_workbench_test.dart` | shows a GIF still and steps through sequence members without playback | green |
 | Change placement visibility without making a decision | Hide and undo from the viewer or grid | `apps/assetweave_app/test/media_workbench_test.dart` | hides from the grid or viewer and undoes by the saved revision | green |
 | Change placement visibility without making a decision | Recover from a stale visibility action | `apps/assetweave_app/test/media_workbench_test.dart` | does not retry hide or undo after a revision conflict | green |
-| Read artwork facts and correct an existing assertion | Read provenance, files, and placement even after content loss | `apps/assetweave_app/test/media_workbench_test.dart` | keeps ordered provenance files and placement visible after damage | red |
-| Read artwork facts and correct an existing assertion | Submit an inline correction and keep prior history | `apps/assetweave_app/test/media_workbench_test.dart` | keeps a correction draft across views and appends its revision | red |
-| Read artwork facts and correct an existing assertion | Refuse invalid correction values | `apps/assetweave_app/test/media_workbench_test.dart` | rejects blank oversized and over-budget corrections without writing | red |
-| Read artwork facts and correct an existing assertion | Choose how to handle a concurrent correction | `apps/assetweave_app/test/media_workbench_test.dart` | preserves a revision conflict draft until discard or adopt | red |
-| Save intact originals through native dialogs | Save exact originals independent of renderability | `apps/assetweave_app/test/media_save_test.dart` | saves intact unpreviewable originals and ordered sequence names | red |
-| Save intact originals through native dialogs | Refuse a sequence before writing any file | `apps/assetweave_app/test/media_save_test.dart` | refuses invalid colliding or occupied sequence targets before writing | red |
-| Save intact originals through native dialogs | Replace one file only after native confirmation | `apps/assetweave_app/test/media_save_test.dart` | replaces only a confirmed file and preserves it on pre-promotion failure | red |
-| Save intact originals through native dialogs | Refuse a destination inside the library | `apps/assetweave_app/test/media_save_test.dart` | refuses a destination inside the library including an alias | red |
-| Save intact originals through native dialogs | Report partial publication without deleting completed files | `apps/assetweave_app/test/media_save_test.dart` | keeps completed sequence files after a late collision | red |
-| Save intact originals through native dialogs | Cancel or encounter damaged preserved media | `apps/assetweave_app/test/media_save_test.dart` | writes nothing on cancellation or verified content loss | red |
+| Read artwork facts and correct an existing assertion | Read provenance, files, and placement even after content loss | `apps/assetweave_app/test/media_workbench_test.dart` | keeps ordered provenance files and placement visible after damage | green |
+| Read artwork facts and correct an existing assertion | Submit an inline correction and keep prior history | `apps/assetweave_app/test/media_workbench_test.dart` | keeps a correction draft across views and appends its revision; saves an inline correction from the inspector and restores focus | green |
+| Read artwork facts and correct an existing assertion | Refuse invalid correction values | `apps/assetweave_app/test/media_workbench_test.dart` | rejects blank oversized and over-budget corrections without writing | green |
+| Read artwork facts and correct an existing assertion | Choose how to handle a concurrent correction | `apps/assetweave_app/test/media_workbench_test.dart` | preserves a revision conflict draft until discard or adopt | green |
+| Save intact originals through native dialogs | Save exact originals independent of renderability | `apps/assetweave_app/test/media_save_test.dart` | saves intact unpreviewable originals and ordered sequence names | green |
+| Save intact originals through native dialogs | Refuse a sequence before writing any file | `apps/assetweave_app/test/media_save_test.dart` | refuses invalid colliding or occupied sequence targets before writing | green |
+| Save intact originals through native dialogs | Replace one file only after native confirmation | `apps/assetweave_app/test/media_save_test.dart` | replaces only a confirmed file and preserves it on pre-promotion failure | green |
+| Save intact originals through native dialogs | Refuse a destination inside the library | `apps/assetweave_app/test/media_save_test.dart` | refuses a destination inside the library including an alias | green |
+| Save intact originals through native dialogs | Report partial publication without deleting completed files | `apps/assetweave_app/test/media_save_test.dart` | keeps completed sequence files after a late collision | green |
+| Save intact originals through native dialogs | Cancel or encounter damaged preserved media | `apps/assetweave_app/test/media_save_test.dart` | writes nothing on cancellation or verified content loss | green |
 | Serve catalog tools over stdio | Initialize and discover the three original tools | `apps/assetweave_mcp/test/stdio_test.dart` | advertises catalog capture and media tools with strict schemas | green |
 | Serve catalog tools over stdio | Discover the six added catalog mutations | `apps/assetweave_mcp/test/stdio_test.dart` | advertises catalog capture and media tools with strict schemas | green |
 | Serve catalog tools over stdio | Client offers an older protocol | `apps/assetweave_mcp/test/stdio_test.dart` | negotiates a supported protocol above the floor | green |
@@ -109,8 +109,10 @@ The desktop tests first failed to compile because the media commands, session, a
 
 ## 5. Facts, placement and saving
 
-- [ ] 5.1 Add failing facts, placement, correction, and made-from cases in `media_workbench_test.dart` and Windows output cases in `media_save_test.dart`. Record the red outcomes; test save collisions in temporary directories and use event barriers for races.
-- [ ] 5.2 Implement Facts and Placement, navigation to made-from artwork, in-memory correction and conflict, and native original saving. Carry C5–C6. Run the mapped facts and save cases, plus existing desktop picker and close tests that exercise the shared runner channel.
+- [x] 5.1 Add failing facts, placement, correction, and made-from cases in `media_workbench_test.dart` and Windows output cases in `media_save_test.dart`. Record the red outcomes; test save collisions in temporary directories and use event barriers for races.
+- [x] 5.2 Implement Facts and Placement, navigation to made-from artwork, in-memory correction and conflict, and native original saving. Carry C5–C6. Run the mapped facts and save cases, plus existing desktop picker and close tests that exercise the shared runner channel.
+
+The facts and save tests first surfaced missing correction and output APIs. The Windows tests inject a competing entry just before publication and check that it stays intact. The affected workbench, save, picker and close tests passed (59 tests). Fatal-info app analysis passed, and the Debug Windows runner built with the native dialog handlers.
 
 ## 6. Windows integration
 

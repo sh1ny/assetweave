@@ -63,7 +63,7 @@ final class _MediaPaneState extends State<MediaPane> {
   double _stride = 1;
   double _savedOffset = 0;
   List<CandidateArtwork> _lastItems = const [];
-  bool _wasViewer = false;
+  ViewerPosition? _lastView;
 
   MediaSession get media => widget.media;
 
@@ -160,12 +160,17 @@ final class _MediaPaneState extends State<MediaPane> {
   @override
   Widget build(BuildContext context) {
     if (!widget.active) return const SizedBox.expand();
-    final inViewer = media.viewer != null;
-    if (inViewer != _wasViewer) {
-      _wasViewer = inViewer;
-      if (inViewer) {
+    final view = media.viewer;
+    final inViewer = view != null;
+    if (!identical(_lastView, view)) {
+      final old = _lastView;
+      _lastView = view;
+      if (view != null &&
+          (old == null ||
+              old.candidateId == null ||
+              view.candidateId == null)) {
         _afterFrame(_stageFocus.requestFocus);
-      } else {
+      } else if (!inViewer) {
         final offset = _savedOffset;
         _afterFrame(() {
           _jump(offset);
@@ -587,6 +592,9 @@ final class _TileState extends State<_Tile> {
         (value) {
           if (!mounted || value == null || !identical(ticket, _ticket)) return;
           _timer?.call();
+          if (value.member?.reason == MediaReason.missingOrCorrupt) {
+            widget.media.noteDamagedThumbnail(id);
+          }
           if (value.member?.detail == MediaLimit.busy) {
             widget.busy[id] = ((busy?.$1 ?? 0) + 1, value);
           } else {

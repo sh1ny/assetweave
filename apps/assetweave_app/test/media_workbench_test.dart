@@ -417,6 +417,37 @@ void main() {
     },
   );
 
+  testWidgets(
+    'saves an inline correction from the inspector and restores focus',
+    (tester) async {
+      final art = await tester.runAsync(
+        () => f.capture(
+          claims: [
+            const ProvenanceClaim.known(
+              'model',
+              ClaimSource('capture'),
+              'First',
+            ),
+          ],
+        ),
+      );
+      await f.mount(tester);
+      await tester.tap(find.text('Correct'));
+      await tester.pump();
+      await tester.pump();
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'Corrected value');
+      await tester.enterText(find.byType(EditableText), 'Corrected in place');
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Corrected in place'), findsOneWidget);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'Correct fact');
+      expect(f.core.listProvenance(art!.id).items.single.revision, 2);
+    },
+  );
+
   test(
     'rejects blank oversized and over-budget corrections without writing',
     () async {

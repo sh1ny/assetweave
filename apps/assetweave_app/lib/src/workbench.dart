@@ -578,7 +578,8 @@ final class _WorkbenchState extends State<_Workbench> {
             const SingleActivator(LogicalKeyboardKey.escape): () {
               if (!_formVisible &&
                   _captures.draft == null &&
-                  (_media.cancelCorrection() || _media.back())) {
+                  ((inspectorVisible && _media.cancelCorrection()) ||
+                      _media.back())) {
                 return;
               }
               if (compact &&
