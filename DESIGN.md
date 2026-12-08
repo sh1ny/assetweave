@@ -1003,12 +1003,18 @@ environment value returns `SERVICE_UNAVAILABLE` and creates nothing. An
 invalid or unreadable bootstrap pointer also fails instead of falling back
 to the default.
 
-A bootstrap pointer, a project-bound MCP launch, and a desktop host
-reopening its owned library require an existing catalog. If the folder or
-catalog has been removed, the open reports that the saved library is
-missing without creating a replacement. Explicit unbound MCP opens and
-the MCP self-test can still initialize a library. A new desktop user
-confirms a library in setup before the app creates a catalog.
+A bootstrap pointer, `ASSETWEAVE_DATA_DIR`, a project-bound MCP launch,
+and a desktop host reopening its owned library require an existing
+catalog. If the catalog is missing, the open reports the error without
+creating a replacement. An explicit unbound MCP open and the MCP
+self-test can still initialize a library. A new desktop user confirms a
+library in setup before the app creates a catalog.
+
+With `ASSETWEAVE_DATA_DIR` set, Check again retries that path. Setup can
+initialize a catalog there only if the folder already exists, is empty,
+and passes the location checks. It does not update the bootstrap pointer.
+To choose a different folder, clear or change the override before reopening
+AssetWeave.
 
 The MCP exe started with `--project <uuid>` reports that binding through
 `workspace_info` and uses it to find the game project for exports. Every other

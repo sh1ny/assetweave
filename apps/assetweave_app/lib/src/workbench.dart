@@ -1157,8 +1157,10 @@ final class _WorkbenchState extends State<_Workbench> {
                         'AssetWeave could not open this library.',
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    'No replacement library was created. Check this library again or choose a library in setup.',
+                  Text(
+                    setup?.libraryOverride == null
+                        ? 'No replacement library was created. Check this library again or choose a library in setup.'
+                        : DesktopSetup.overrideSwitchHint,
                   ),
                   if (_session.libraryPath case final path?) ...[
                     const SizedBox(height: 12),

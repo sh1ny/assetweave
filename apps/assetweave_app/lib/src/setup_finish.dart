@@ -107,7 +107,7 @@ final class FinishSetup {
     await _advance(draft, SetupFinishStage.done);
   }
 
-  Future<void> startOver(SetupDraft draft) async {
+  Future<SetupDraft> startOver(SetupDraft draft) async {
     ProjectRecord? created;
     if (draft.finish != null &&
         draft.createProject &&
@@ -124,24 +124,20 @@ final class FinishSetup {
     final registered = link == null
         ? null
         : await run(SetupAction.projectClients(link.projectId));
-    draft
-      ..step = SetupStep.library
-      ..furthest = SetupStep.library
-      ..gameFolder = link?.gameFolder
-      ..gameName = link?.name
-      ..gameEngine = link?.engine
-      ..projectId = created?.id
-      ..projectName = created?.name ?? ''
-      ..createProject = created == null
-      ..expectedRevision = link?.revision
-      ..exportRoot = link?.exportRoot ?? 'art'
-      ..ignoreConfigs = true
-      ..finish = null;
-    draft.clients
-      ..clear()
-      ..addAll(registered ?? {AgentClient.claudeCode});
-    draft.notes.clear();
-    await save(draft);
+    return SetupDraft(
+      firstRun: draft.firstRun,
+      step: SetupStep.library,
+      furthest: SetupStep.library,
+      gameFolder: link?.gameFolder,
+      gameName: link?.name,
+      gameEngine: link?.engine,
+      projectId: created?.id,
+      projectName: created?.name ?? '',
+      createProject: created == null,
+      expectedRevision: link?.revision,
+      exportRoot: link?.exportRoot ?? 'art',
+      clients: registered,
+    );
   }
 
   Future<GameProjectRecord> _saveLink(SetupDraft draft, String id) async {

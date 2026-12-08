@@ -1105,6 +1105,32 @@ void main() {
     timeout: hangGuard,
   );
 
+  test(
+    'does not create an environment-selected MCP catalog',
+    () async {
+      final path = childPath(directory, 'missing override library');
+      final folder = Directory(path);
+      for (final leaveEmpty in [false, true]) {
+        if (leaveEmpty) await folder.create();
+        final client = await start(environment: {'ASSETWEAVE_DATA_DIR': path});
+        await discover(client);
+        final failure = _error(await client.tool('catalog_projects'));
+        expect(failure['code'], 'SERVICE_UNAVAILABLE');
+        expect(failure['message'], contains('catalog is missing'));
+        expect(jsonEncode(failure), isNot(contains(path)));
+        expect(await client.finish(), isEmpty);
+        expect(await client.stderr, isNot(contains(path)));
+        if (leaveEmpty) {
+          expect(await folder.list().toList(), isEmpty);
+        } else {
+          expect(await folder.exists(), isFalse);
+        }
+      }
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
+
   test('refuses relative paths and missing parents without writing', () async {
     final relative =
         'bad-${directory.uri.pathSegments.where((s) => s.isNotEmpty).last}';

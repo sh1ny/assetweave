@@ -50,6 +50,7 @@ final class AssetWeave {
       ref.path,
       ownedPath: ref.canonical ? ref.path : null,
       existingOnly: ref.existingOnly,
+      requireDirectory: ref.requireDirectory,
     );
     final mutation = MutationEngine(
       library.database,

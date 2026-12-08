@@ -184,7 +184,7 @@ void main() {
       final reason = unavailable.having(
         (error) => error.message,
         'reason',
-        'The saved library catalog is missing. Choose a library in setup.',
+        'The saved library catalog is missing.',
       );
       pointer.parent.createSync(recursive: true);
       final contents = jsonEncode({'library': libraryPath});
@@ -227,6 +227,44 @@ void main() {
         throwsA(reason),
       );
       expect(await catalog.exists(), isFalse);
+    },
+    skip: !Platform.isWindows,
+  );
+
+  test(
+    'requires the explicitly selected creation directory to remain present',
+    () async {
+      final at = DateTime.utc(2026, 12, 8);
+      DateTime clock() => at;
+      final folder = await Directory(libraryPath).create();
+      final ref = LibraryRef(folder.path, requireDirectory: true);
+      expect((await ref.preview()).directoryExists, isTrue);
+      await folder.delete();
+      await expectLater(
+        DesktopOwnership.claim(
+          ref,
+          clock: clock,
+        ).then((owner) => owner?.close()),
+        throwsA(unavailable),
+      );
+      expect(await folder.exists(), isFalse);
+      await expectLater(
+        AssetWeave.open(
+          ref,
+          channel: Channel.app,
+          clock: clock,
+        ).then((core) => core.close()),
+        throwsA(unavailable),
+      );
+      expect(await folder.exists(), isFalse);
+      await folder.create();
+      final core = await AssetWeave.open(
+        ref,
+        channel: Channel.app,
+        clock: clock,
+      );
+      core.close();
+      expect(await catalog.exists(), isTrue);
     },
     skip: !Platform.isWindows,
   );

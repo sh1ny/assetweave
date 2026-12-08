@@ -63,6 +63,11 @@ final class DesktopSetup extends ChangeNotifier {
        _testClock = clock;
 
   final PlatformPaths paths;
+  String? get libraryOverride => environment['ASSETWEAVE_DATA_DIR'];
+  static const overrideSwitchHint =
+      'Clear or change ASSETWEAVE_DATA_DIR, then reopen AssetWeave to choose a different library.';
+  static const missingOverrideFolder =
+      'The override folder does not exist. Create the folder first, then run setup again.';
   final Map<String, String> environment;
   final String executablePath;
   final FutureOr<void> Function() onFocus;
@@ -136,12 +141,16 @@ final class DesktopSetup extends ChangeNotifier {
       return;
     }
     if (current == null || current.available) return;
+    await _reopen(current);
+  });
+
+  Future<void> _reopen(CatalogSession current) async {
     await current.open();
     if (!current.available) return;
     draft = current.preferences?.setup;
     resumed = draft != null;
     _startChecks(current);
-  });
+  }
 
   Future<void> openWizard({SetupStep step = SetupStep.welcome}) async {
     if (draft != null) return;
@@ -185,6 +194,10 @@ final class DesktopSetup extends ChangeNotifier {
 
   Future<void> acceptLibrary(String requested, LibraryPreview shown) =>
       _work(() async {
+        final override = libraryOverride;
+        if (override != null && !p.windows.equals(requested, override)) {
+          throw const AssetWeaveError.unavailable(overrideSwitchHint);
+        }
         if (!acceptsLibrary(shown)) {
           throw AssetWeaveError.unavailable(
             shown.reason ?? 'Choose a library folder that passes the checks.',
@@ -210,15 +223,30 @@ final class DesktopSetup extends ChangeNotifier {
           await advance(SetupStep.game);
           return;
         }
-        final pointer = paths.bootstrapPointer;
-        if (pointer == null) {
+        final claimed = _attached?.claimedPath;
+        if (previous != null &&
+            claimed != null &&
+            p.windows.equals(claimed, path)) {
+          await _reopen(previous);
+          if (!previous.available) {
+            throw AssetWeaveError.unavailable(previous.loadError!);
+          }
+          return;
+        }
+        final pointer = override == null ? paths.bootstrapPointer : null;
+        if (override == null && pointer == null) {
           throw const AssetWeaveError.unavailable(
             'The library pointer folder is unavailable.',
           );
         }
         final isNew = actual.kind == LibraryPreviewKind.newLibrary;
+        if (isNew && override != null && !actual.directoryExists) {
+          throw const AssetWeaveError.unavailable(missingOverrideFolder);
+        }
         final candidate = _build(
-          isNew ? LibraryRef(path) : LibraryRef(path).requireCatalog(),
+          isNew
+              ? LibraryRef(path, requireDirectory: override != null)
+              : LibraryRef(path).requireCatalog(),
         );
         var adopted = false;
         try {
@@ -247,7 +275,9 @@ final class DesktopSetup extends ChangeNotifier {
                     )
                   : null);
           if (saved == null && next != null) await preferences.saveSetup(next);
-          await publish(pointer, candidate.catalog.libraryPath!);
+          if (pointer != null) {
+            await publish(pointer, candidate.catalog.libraryPath!);
+          }
           draft = next;
           resumed = saved != null;
           adopted = true;
@@ -304,8 +334,16 @@ final class DesktopSetup extends ChangeNotifier {
   Future<void> finish() => _work(() => _finish(catalog!).apply(draft!));
 
   Future<void> startOver() => _work(() async {
+    final current = catalog!;
     final choice = draft!;
-    await _finish(catalog!).startOver(choice);
+    final reset = await _finish(current).startOver(choice);
+    final preferences = current.preferences!;
+    if (choice.firstRun) {
+      await preferences.saveSetup(reset);
+    } else if (preferences.setup != null) {
+      await preferences.completeSetup();
+    }
+    draft = reset;
     resumed = false;
   });
 
@@ -521,6 +559,7 @@ final class _AttachedLibrary {
   late final CatalogSession catalog;
   bool forwarded = false;
   FocusDeliveryFailure? focusFailure;
+  String? claimedPath;
 
   Future<CoreHost> _connect() async {
     final lease = _coordination ??= await start();
@@ -537,6 +576,7 @@ final class _AttachedLibrary {
         'This library is already open in another window.',
       );
     }
+    claimedPath = owned.path;
     return IsolateCoreHost.open(ref: owned, fixedTime: fixedTime);
   }
 

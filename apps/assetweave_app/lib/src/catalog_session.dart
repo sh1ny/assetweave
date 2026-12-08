@@ -130,11 +130,10 @@ final class CatalogSession extends ChangeNotifier {
           unawaited(_persist());
         } on FileSystemException {
           _preferences = null;
-          settingsError = 'Could not read the library settings.';
+          settingsError = 'Could not read the library settings. Check that settings.json is readable, then reopen AssetWeave.';
         } on FormatException {
           _preferences = null;
-          settingsError =
-              'The library settings are invalid. The file was not changed.';
+          settingsError = 'The library settings are invalid. The file was not changed. Restore a valid settings.json, then reopen AssetWeave.';
         }
         _refreshPending = false;
         state = CatalogState.ready;

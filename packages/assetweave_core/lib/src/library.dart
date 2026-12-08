@@ -70,19 +70,20 @@ bool _isAbsolute(String path) =>
     !path.contains('\u0000') && p.isAbsolute(path) && !p.isRootRelative(path);
 
 final class LibraryRef {
-  factory LibraryRef(String path) {
+  factory LibraryRef(String path, {bool requireDirectory = false}) {
     if (!_isAbsolute(path)) {
       throw const AssetWeaveError.unavailable(
         'The library path must be absolute.',
       );
     }
-    return LibraryRef._(path);
+    return LibraryRef._(path, requireDirectory: requireDirectory);
   }
 
   const LibraryRef._(
     this.path, {
     this.canonical = false,
     this.existingOnly = false,
+    this.requireDirectory = false,
   });
 
   /// A configured but invalid source is an error, not a reason to fall back.
@@ -110,7 +111,7 @@ final class LibraryRef {
     final env = environment ?? Platform.environment;
     final platformPaths = paths ?? PlatformPaths.current(env);
     final configured = _configured(env, platformPaths);
-    if (configured != null) return configured.requireCatalog();
+    if (configured != null) return configured;
     final path = platformPaths.defaultLibrary;
     if (path == null ||
         !_isAbsolute(path) ||
@@ -125,7 +126,7 @@ final class LibraryRef {
     PlatformPaths platformPaths,
   ) {
     if (env['ASSETWEAVE_DATA_DIR'] case final override?) {
-      return LibraryRef(override);
+      return LibraryRef(override).requireCatalog();
     }
     if (platformPaths.bootstrapPointer case final pointer?) {
       if (!_isAbsolute(pointer)) throw _invalidPointer;
@@ -163,6 +164,7 @@ final class LibraryRef {
   /// A desktop owner must never attach to a different directory on retry.
   final bool canonical;
   final bool existingOnly;
+  final bool requireDirectory;
 }
 
 enum LibraryPreviewKind { newLibrary, existing, upgrade, occupied, refused }
@@ -172,6 +174,7 @@ final class LibraryPreview {
     this.kind,
     this.checks, {
     this.location,
+    this.directoryExists = false,
     this.projectCount,
     this.reason,
   });
@@ -179,6 +182,7 @@ final class LibraryPreview {
   final LibraryPreviewKind kind;
   final Map<LibraryLocationRule, LibraryRuleState> checks;
   final LibraryLocation? location;
+  final bool directoryExists;
   final int? projectCount;
   final String? reason;
 }
@@ -191,7 +195,7 @@ const _invalidPointer = AssetWeaveError.unavailable(
   'The library settings file is unreadable or has an invalid library path.',
 );
 const _missingSavedCatalog = AssetWeaveError.unavailable(
-  'The saved library catalog is missing. Choose a library in setup.',
+  'The saved library catalog is missing.',
 );
 const _occupiedWithoutCatalog = AssetWeaveError.unavailable(
   'The library folder is non-empty and has no catalog.sqlite.',
@@ -220,6 +224,7 @@ final class Library {
     List<String> migrations = _migrations,
     String? ownedPath,
     bool existingOnly = false,
+    bool requireDirectory = false,
   }) => _atOpen(() async {
     final startup = await LibraryStartup.prepare(
       path,
@@ -229,6 +234,7 @@ final class Library {
       migrations: migrations,
       ownedPath: ownedPath,
       existingOnly: existingOnly || ownedPath != null,
+      requireDirectory: requireDirectory,
     );
     final db = await startup.connect();
     return Library._(
@@ -307,11 +313,12 @@ final class LibraryStartup {
         final directory = Directory(location.path);
         final catalog = File(_catalogPath(location.path));
         if (!await catalog.exists()) {
-          if (await directory.exists() &&
-              !await directory.list(followLinks: false).isEmpty) {
+          final exists = await directory.exists();
+          if (exists && !await directory.list(followLinks: false).isEmpty) {
             return LibraryPreview._(
               LibraryPreviewKind.occupied,
               checks,
+              directoryExists: true,
               reason: _occupiedWithoutCatalog.message,
             );
           }
@@ -319,6 +326,7 @@ final class LibraryStartup {
             LibraryPreviewKind.newLibrary,
             checks,
             location: location,
+            directoryExists: exists,
           );
         }
         final startup = LibraryStartup._(
@@ -344,6 +352,7 @@ final class LibraryStartup {
                     : LibraryPreviewKind.existing,
                 checks,
                 location: location,
+                directoryExists: true,
                 projectCount: count,
               );
             }),
@@ -368,6 +377,7 @@ final class LibraryStartup {
     String? ownedPath,
     LibraryLocation? checkedLocation,
     bool existingOnly = false,
+    bool requireDirectory = false,
   }) => _atOpen(() async {
     final location = checkedLocation ?? checkLocation(path, windows: windows);
     if (ownedPath != null && !sameWindowsDirectory(ownedPath, location.path)) {
@@ -382,7 +392,15 @@ final class LibraryStartup {
     if (existingOnly) {
       if (!await catalog.exists()) throw _missingSavedCatalog;
     } else {
-      await directory.create();
+      if (requireDirectory) {
+        if (!await directory.exists()) {
+          throw const AssetWeaveError.unavailable(
+            'The selected library folder no longer exists.',
+          );
+        }
+      } else {
+        await directory.create();
+      }
       if (!await catalog.exists()) {
         if (!await directory.list(followLinks: false).isEmpty &&
             !await catalog.exists()) {

@@ -46,6 +46,7 @@ final class DesktopOwnership {
         path,
         checkedLocation: location,
         existingOnly: ref.existingOnly,
+        requireDirectory: ref.requireDirectory,
       );
       final inspected = await startup.inspect(
         handoffBeforeWait: held == null

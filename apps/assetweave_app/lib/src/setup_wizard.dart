@@ -68,10 +68,16 @@ final class _SetupWizardState extends State<SetupWizard> {
   bool get _applied => _draft.finish != null;
   bool get _finished => _draft.finish?.stage == SetupFinishStage.done;
   bool get _busy => _running || _setup.busy;
-  String? get _path => _custom ? _customLibrary : _setup.paths.defaultLibrary;
+  String? get _path =>
+      _setup.libraryOverride ??
+      (_custom ? _customLibrary : _setup.paths.defaultLibrary);
   bool get _currentLibrary =>
       _setup.catalog?.available == true &&
       _library?.location?.path == _setup.catalog?.libraryPath;
+  bool get _missingOverride =>
+      _setup.libraryOverride != null &&
+      _library?.kind == LibraryPreviewKind.newLibrary &&
+      !_library!.directoryExists;
 
   @override
   void initState() {
@@ -294,6 +300,8 @@ final class _SetupWizardState extends State<SetupWizard> {
   String? get _block {
     if (_busy) return 'Wait for this step to finish.';
     return switch (_draft.step) {
+      SetupStep.library when _missingOverride =>
+        'Create the override folder first.',
       SetupStep.library when _library == null || !acceptsLibrary(_library!) =>
         'Choose a folder that passes the checks first.',
       SetupStep.game when _draft.gameFolder == null || _gameError != null =>
@@ -379,15 +387,7 @@ final class _SetupWizardState extends State<SetupWizard> {
     }
   });
 
-  void _startOver() => _run(() async {
-    await _setup.startOver();
-    if (!mounted) return;
-    _name.text = _draft.projectName;
-    _gamePath = _gameError = _exportPath = _exportError = null;
-    _exportExists = null;
-    _focusStep();
-    await _prepare(SetupStep.library);
-  });
+  void _startOver() => _run(_setup.startOver);
 
   void _requestQuit() {
     if (_setup.busy || _dialog) return;
@@ -398,7 +398,7 @@ final class _SetupWizardState extends State<SetupWizard> {
     _dialog = true;
     final discard = !_draft.firstRun && !_applied;
     final body = discard
-        ? 'Nothing you changed here has been applied. Your current setup stays as it was.'
+        ? 'Unapplied choices will be discarded. Previously saved work stays in place.'
         : _setup.catalog?.available != true
         ? 'Nothing has been saved yet. Setup starts again next time you open AssetWeave.'
         : _applied
@@ -893,35 +893,42 @@ final class _SetupWizardState extends State<SetupWizard> {
     _lede(
       'The library holds the catalog and every image you keep. Choose a folder on a local drive outside any sync service. Syncing an open database can damage it.',
     ),
-    if (_setup.catalog?.available == true)
+    if (_setup.libraryOverride case final override?)
       _SetupPanel(
-        title: 'Library in use',
-        detail: 'Choosing another folder switches AssetWeave to it. The current library stays where it is.',
+        title: 'Folder from ASSETWEAVE_DATA_DIR',
+        detail: '$override\n${DesktopSetup.overrideSwitchHint}',
+      )
+    else ...[
+      if (_setup.catalog?.available == true)
+        _SetupPanel(
+          title: 'Library in use',
+          detail: 'Choosing another folder switches AssetWeave to it. The current library stays where it is.',
+        ),
+      _Choice(
+        title: 'Default folder',
+        selected: !_custom,
+        detail:
+            '${_setup.paths.defaultLibrary ?? 'Default folder unavailable'}\nPrivate to your Windows account.',
+        onTap: _busy || !_custom
+            ? null
+            : () => _run(() async {
+                _custom = false;
+                await _checkLibrary();
+              }),
       ),
-    _Choice(
-      title: 'Default folder',
-      selected: !_custom,
-      detail:
-          '${_setup.paths.defaultLibrary ?? 'Default folder unavailable'}\nPrivate to your Windows account.',
-      onTap: _busy || !_custom
-          ? null
-          : () => _run(() async {
-              _custom = false;
-              await _checkLibrary();
-            }),
-    ),
-    _Choice(
-      title: 'Another folder',
-      selected: _custom,
-      detail: 'A new or empty folder, or one that already holds an AssetWeave library.',
-      onTap: _busy || _custom
-          ? null
-          : () => _run(() async {
-              _custom = true;
-              await _checkLibrary();
-            }),
-    ),
-    if (_custom) _pathRow('Chosen folder', _customLibrary),
+      _Choice(
+        title: 'Another folder',
+        selected: _custom,
+        detail: 'A new or empty folder, or one that already holds an AssetWeave library.',
+        onTap: _busy || _custom
+            ? null
+            : () => _run(() async {
+                _custom = true;
+                await _checkLibrary();
+              }),
+      ),
+      if (_custom) _pathRow('Chosen folder', _customLibrary),
+    ],
     if (_library case final result?)
       ..._libraryResult(result)
     else if (_running && _path != null)
@@ -929,7 +936,7 @@ final class _SetupWizardState extends State<SetupWizard> {
   ];
 
   List<Widget> _libraryResult(LibraryPreview result) {
-    final acceptable = acceptsLibrary(result);
+    final acceptable = acceptsLibrary(result) && !_missingOverride;
     final warning =
         acceptable &&
         result.checks[LibraryLocationRule.syncRoots] ==
@@ -938,9 +945,11 @@ final class _SetupWizardState extends State<SetupWizard> {
     final count = '$projects ${projects == 1 ? 'project' : 'projects'}';
     return [
       if (warning)
-        const _SetupPanel(
+        _SetupPanel(
           title: 'AssetWeave could not check all synced folders',
-          detail: 'Windows did not list every sync service. If one of them syncs this folder, choose another folder. If not, you can continue.',
+          detail: _setup.libraryOverride == null
+              ? 'Windows did not list every sync service. If one of them syncs this folder, choose another folder. If not, you can continue.'
+              : 'Windows did not list every sync service. Continue only if this folder is not synced.',
           tone: _Tone.warning,
           icon: Icons.warning_amber_outlined,
         ),
@@ -949,7 +958,9 @@ final class _SetupWizardState extends State<SetupWizard> {
           result.kind == LibraryPreviewKind.occupied
               ? 'This folder has other files in it'
               : 'This folder can’t hold the library',
-          result.reason ?? 'Choose an empty folder, a new one, or a folder with an AssetWeave library.',
+          _missingOverride
+              ? DesktopSetup.missingOverrideFolder
+              : result.reason ?? 'Choose an empty folder, a new one, or a folder with an AssetWeave library.',
         )
       else if (result.kind == LibraryPreviewKind.upgrade)
         _SetupPanel(
@@ -993,7 +1004,7 @@ final class _SetupWizardState extends State<SetupWizard> {
             ),
           ],
         ),
-      if (_custom && acceptable)
+      if (_custom && _setup.libraryOverride == null && acceptable)
         const _SetupPanel(
           title: 'Folder permissions',
           detail: 'AssetWeave doesn’t change permissions on a folder you choose. Anyone who can open this folder can read the library.',

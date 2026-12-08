@@ -117,8 +117,7 @@ void main() {
   test('starts over with the already created project', () async {
     final selection = draft();
     await interrupt(selection, SetupFinishStage.projectSaved);
-    final reopened = await resume();
-    await finish().startOver(reopened);
+    final reopened = await finish().startOver(await resume());
     expect(reopened.step, SetupStep.library);
     expect(reopened.projectId, selection.projectId);
     expect(reopened.createProject, isFalse);

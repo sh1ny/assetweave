@@ -140,6 +140,28 @@ void main() {
     expect(find.text('No projects yet'), findsNothing);
   });
 
+  testWidgets(
+    'explains how to recover invalid settings without replacing them',
+    (tester) async {
+      final fixture = await _mount(tester, settings: '{');
+      expect(find.text('Library settings'), findsOneWidget);
+      expect(
+        find.textContaining(
+          'Restore a valid settings.json, then reopen AssetWeave.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        await tester.runAsync(
+          () => File.fromUri(
+            Directory(fixture.host.path).uri.resolve('settings.json'),
+          ).readAsString(),
+        ),
+        '{',
+      );
+    },
+  );
+
   testWidgets('creates from the keyboard and announces the selected project', (
     tester,
   ) async {

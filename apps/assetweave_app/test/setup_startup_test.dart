@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:assetweave_app/src/catalog_session.dart';
+import 'package:assetweave_app/src/core_host.dart';
 import 'package:assetweave_app/src/setup_actions.dart';
 import 'package:assetweave_app/src/setup_draft.dart';
 import 'package:assetweave_app/src/setup_startup.dart';
@@ -228,6 +229,146 @@ void main() {
     await create(saved, 'Returned');
     await setup.checkAgain();
     expect(setup.catalog!.projects.single.name, 'Returned');
+  });
+
+  test('creates an override library only on explicit confirmation', () async {
+    final chosen = p.join(root.path, 'override');
+    final other = await create(fallback, 'Pointer project');
+    await publishLibraryPointer(pointer, other);
+    final folder = await Directory(chosen).create();
+    final setup = startup(environment: {'ASSETWEAVE_DATA_DIR': chosen});
+    await setup.start();
+    await setup.checkAgain();
+    expect(setup.catalog!.available, isFalse);
+    expect(setup.catalog!.libraryPath, chosen);
+    expect(await folder.list().toList(), isEmpty);
+    await setup.openWizard(step: SetupStep.library);
+    await expectLater(
+      setup.acceptLibrary(other, await previewLibrary(other)),
+      throwsA(isA<AssetWeaveError>()),
+    );
+    expect(readPointer(), other);
+    await setup.acceptLibrary(chosen, await previewLibrary(chosen));
+    expect(setup.draft?.firstRun, isTrue);
+    expect(setup.draft?.step, SetupStep.game);
+    expect(setup.catalog!.libraryPath, chosen);
+    expect(readPointer(), other);
+    await setup.advance(SetupStep.finish);
+    await setup.finish();
+    await setup.openWorkbench();
+    await setup.openWizard(step: SetupStep.library);
+    await expectLater(
+      setup.acceptLibrary(other, await previewLibrary(other)),
+      throwsA(isA<AssetWeaveError>()),
+    );
+    expect(setup.catalog!.libraryPath, chosen);
+    expect(readPointer(), other);
+    await setup.close();
+
+    final reopened = startup(environment: {'ASSETWEAVE_DATA_DIR': chosen});
+    await reopened.start();
+    expect(reopened.catalog!.libraryPath, chosen);
+    expect(reopened.draft, isNull);
+  });
+
+  test(
+    'refuses a missing override directory before and after preview',
+    () async {
+      final chosen = p.join(root.path, 'override');
+      final other = await create(fallback, 'Pointer project');
+      await publishLibraryPointer(pointer, other);
+      final folder = Directory(chosen);
+      final setup = startup(environment: {'ASSETWEAVE_DATA_DIR': chosen});
+      await setup.start();
+      await setup.checkAgain();
+      expect(setup.catalog!.available, isFalse);
+      expect(await folder.exists(), isFalse);
+      await setup.openWizard(step: SetupStep.library);
+      await expectLater(
+        setup.acceptLibrary(chosen, await previewLibrary(chosen)),
+        throwsA(isA<AssetWeaveError>()),
+      );
+      await folder.create();
+      final shown = await previewLibrary(chosen);
+      await folder.delete();
+      await expectLater(
+        setup.acceptLibrary(chosen, shown),
+        throwsA(isA<AssetWeaveError>()),
+      );
+      expect(await folder.exists(), isFalse);
+      expect(readPointer(), other);
+      await create(chosen, 'Override project');
+      await setup.checkAgain();
+      expect(setup.catalog!.projects.single.name, 'Override project');
+      expect(readPointer(), other);
+    },
+  );
+
+  test('reopens the selected library using its existing lease', () async {
+    final chosen = await create(fallback, 'Selected project');
+    await publishLibraryPointer(pointer, chosen);
+    final setup = startup(
+      publish: (_, _) async => fail('Unexpected pointer write.'),
+    );
+    await setup.start();
+    final session = setup.catalog!;
+    final selected = session.projects.single;
+    session.select(selected);
+    await expectLater(
+      session.withHost<void>((_) async => throw const CoreHostLost()),
+      throwsA(isA<CoreHostLost>()),
+    );
+    expect(session.available, isFalse);
+    expect(session.libraryPath, chosen);
+    expect(session.lastOpened, at);
+    expect(session.selected?.id, selected.id);
+    await setup.openWizard(step: SetupStep.library);
+    await setup.acceptLibrary(chosen, await previewLibrary(chosen));
+    expect(setup.catalog, same(session));
+    expect(session.available, isTrue);
+    expect(session.selected?.id, selected.id);
+    expect(setup.draft, isNull);
+  });
+
+  test('does not resume a discarded rerun after Start over', () async {
+    final chosen = await create(fallback, 'Link owner');
+    final game = await Directory(p.join(root.path, 'game')).create();
+    final setup = startup();
+    await setup.start();
+    final session = setup.catalog!;
+    await session.setup(
+      SetupAction.saveLink(session.projects.single.id, game.path, 'art', null),
+    );
+    await setup.openWizard(step: SetupStep.game);
+    setup.draft!
+      ..gameFolder = game.path
+      ..projectName = 'Committed project';
+    await setup.advance(SetupStep.finish);
+    await expectLater(setup.finish(), throwsA(isA<AssetWeaveError>()));
+    final committed = setup.draft!.projectId;
+    final settings = File(p.join(chosen, 'settings.json'));
+    final finishBytes = await settings.readAsBytes();
+    final savedSettings = await settings.rename('$chosen/settings-backup');
+    await Directory(settings.path).create();
+    await expectLater(setup.startOver(), throwsA(isA<FileSystemException>()));
+    expect(setup.draft?.step, SetupStep.finish);
+    await Directory(settings.path).delete();
+    await savedSettings.rename(settings.path);
+    expect(await settings.readAsBytes(), finishBytes);
+
+    await setup.startOver();
+    expect(setup.draft?.projectId, committed);
+    final resetBytes = await settings.readAsBytes();
+    setup.discard();
+    expect(await settings.readAsBytes(), resetBytes);
+    await setup.close();
+    final reopened = startup();
+    await reopened.start();
+    expect(reopened.draft, isNull);
+    expect(
+      reopened.catalog!.projects.map((row) => row.id),
+      contains(committed),
+    );
   });
 
   test('refuses a switch while work is active', () async {

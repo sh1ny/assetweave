@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:assetweave_app/src/setup_actions.dart';
 import 'package:assetweave_app/src/setup_draft.dart';
 import 'package:assetweave_app/src/setup_startup.dart';
 import 'package:assetweave_app/src/setup_wizard.dart';
@@ -20,7 +21,7 @@ void main() {
   final at = DateTime.utc(2026, 12, 8);
   DateTime clock() => at;
 
-  Future<void> start(WidgetTester tester) async {
+  Future<void> start(WidgetTester tester, {bool override = false}) async {
     root = (await tester.runAsync(
       () => Directory.systemTemp.createTemp('assetweave-ui-'),
     ))!;
@@ -29,7 +30,7 @@ void main() {
     final previews = (await tester.runAsync(() => previewLibrary(library)))!;
     desktop = DesktopSetup(
       paths: PlatformPaths(defaultLibrary: library, bootstrapPointer: pointer),
-      environment: const {},
+      environment: override ? {'ASSETWEAVE_DATA_DIR': library} : const {},
       executablePath: p.join(root.path, 'assetweave-mcp.exe'),
       clock: clock,
       schedule: (_, _) => () {},
@@ -115,6 +116,70 @@ void main() {
     expect(find.text('Keep going'), findsNothing);
     expect(quit, isFalse);
     expect(File(pointer).existsSync(), isFalse);
+  });
+
+  testWidgets('shows how to recover an unavailable override', (tester) async {
+    await start(tester, override: true);
+    expect(find.text('The library isn’t available'), findsOneWidget);
+    expect(
+      find.textContaining('Clear or change ASSETWEAVE_DATA_DIR'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Run setup'));
+    await tester.pumpAndSettle();
+    expect(find.text('Folder from ASSETWEAVE_DATA_DIR'), findsOneWidget);
+    expect(find.textContaining(library), findsWidgets);
+    expect(find.text('Another folder'), findsNothing);
+    expect(
+      find.textContaining('override folder does not exist'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('setup-primary')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('setup-blocked-reason')), findsOneWidget);
+    expect(Directory(library).existsSync(), isFalse);
+    expect(File(pointer).existsSync(), isFalse);
+  });
+
+  testWidgets('Discard confirms that previously saved work stays', (
+    tester,
+  ) async {
+    await start(tester);
+    await tester.runAsync(() async {
+      await desktop.acceptLibrary(library, await previewLibrary(library));
+      await desktop.advance(SetupStep.finish);
+      await desktop.finish();
+      await desktop.openWorkbench();
+      final session = desktop.catalog!;
+      final owner = await session.create(
+        CreateProjectInput(name: 'Link owner'),
+      );
+      final folder = await Directory(p.join(root.path, 'game')).create();
+      await session.setup(
+        SetupAction.saveLink(owner.id, folder.path, 'art', null),
+      );
+      await desktop.openWizard(step: SetupStep.game);
+      desktop.draft!
+        ..gameFolder = folder.path
+        ..createProject = true
+        ..projectName = 'New project'
+        ..projectId = null
+        ..expectedRevision = null;
+      await desktop.advance(SetupStep.finish);
+      await expectLater(desktop.finish(), throwsA(isA<AssetWeaveError>()));
+      await desktop.startOver();
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Unapplied choices will be discarded. Previously saved work stays in place.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Nothing you changed'), findsNothing);
+    expect(find.textContaining('Your current setup stays'), findsNothing);
   });
 
   testWidgets(
