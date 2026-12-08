@@ -11,6 +11,9 @@ import 'capture_panels.dart';
 import 'capture_workbench.dart';
 import 'catalog_session.dart';
 import 'controls.dart';
+import 'media/media_inspector.dart';
+import 'media/media_pane.dart';
+import 'media/media_session.dart';
 import 'preferences.dart';
 import 'project_form.dart';
 import 'project_panes.dart';
@@ -100,6 +103,7 @@ final class _WorkbenchState extends State<_Workbench> {
 
   CatalogSession get _session => widget.session;
   CaptureWorkbench get _captures => _session.captureWorkbench;
+  MediaSession get _media => _session.mediaWorkbench;
 
   double get _treeHeight => _captures.assets.isEmpty
       ? _treeRowHeight
@@ -116,6 +120,7 @@ final class _WorkbenchState extends State<_Workbench> {
     _previousSelected = _session.selected?.id;
     _session.addListener(_changed);
     _captures.addListener(_captureChanged);
+    _media.addListener(_mediaChanged);
     _scroll.addListener(_scheduleRegions);
     _io.listen((hover) {
       if (mounted) setState(() => _hover = hover);
@@ -194,6 +199,10 @@ final class _WorkbenchState extends State<_Workbench> {
     _previousTreeHeight = _treeHeight;
     _scheduleRegions();
     setState(() {});
+  }
+
+  void _mediaChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _pick([CaptureDestination? target]) async {
@@ -452,6 +461,7 @@ final class _WorkbenchState extends State<_Workbench> {
   @override
   void dispose() {
     _captures.removeListener(_captureChanged);
+    _media.removeListener(_mediaChanged);
     _io.dispose();
     _captureButton.dispose();
     _session.removeListener(_changed);
@@ -517,6 +527,13 @@ final class _WorkbenchState extends State<_Workbench> {
                               ? () => _toggleInspector(true)
                               : null,
                         )
+                      : !_formVisible &&
+                            (_media.slot != null || _media.viewer != null)
+                      ? MediaInspector(
+                          media: _media,
+                          backdrop: backdrop,
+                          close: compact ? () => _toggleInspector(true) : null,
+                        )
                       : InspectorPane(
                           project: details,
                           backdrop: backdrop,
@@ -556,8 +573,14 @@ final class _WorkbenchState extends State<_Workbench> {
                 unawaited(_captureForm.currentState!.submit()),
           if (_formVisible ||
               _captures.draft != null ||
+              _media.viewer != null ||
               (compact && inspectorVisible))
             const SingleActivator(LogicalKeyboardKey.escape): () {
+              if (!_formVisible &&
+                  _captures.draft == null &&
+                  (_media.cancelCorrection() || _media.back())) {
+                return;
+              }
               if (compact &&
                   inspectorVisible &&
                   (_inspectorScope.hasFocus ||
@@ -693,9 +716,17 @@ final class _WorkbenchState extends State<_Workbench> {
     final crumb = _formVisible
         ? 'New project'
         : [
-            ?_session.selected?.name,
-            ?_captures.destination?.asset.name,
-            if (_captures.draft != null) 'Capture artwork',
+            ?((_media.viewer != null ? _media.facts?.project.name : null) ??
+                _session.selected?.name),
+            ?((_media.viewer != null ? _media.facts?.asset.name : null) ??
+                _captures.destination?.asset.name),
+            if (_captures.draft != null)
+              'Capture artwork'
+            else ...[
+              if (_media.viewer == null || _media.viewer?.candidateId != null)
+                ?_media.slot?.name,
+              if (_media.viewer != null) ?_media.artworkName,
+            ],
           ].join(' › ');
     return Container(
       height: 44,
@@ -1149,6 +1180,12 @@ final class _WorkbenchState extends State<_Workbench> {
               label: announcement,
               child: const SizedBox(width: 1, height: 1),
             ),
+          if (_media.announcement case final announcement?)
+            Semantics(
+              liveRegion: true,
+              label: announcement,
+              child: const SizedBox(width: 1, height: 1),
+            ),
           Semantics(
             liveRegion: true,
             child: Row(
@@ -1219,6 +1256,7 @@ final class _WorkbenchState extends State<_Workbench> {
       target: target,
       selected: _captures.destination?.key == target.key,
       arrivals: target.slot == null ? _captures.newOn(target.asset.id) : 0,
+      candidateCount: _media.treeCounts[target.slot?.id]?.shown,
       hover: _hoverFor(target.region),
       enabled: _session.available && !_captures.running && !_captures.closing,
       onSelected: () {
@@ -1254,6 +1292,15 @@ final class _WorkbenchState extends State<_Workbench> {
           onBack: _backToAsset,
           onCancel: _cancelCapture,
         ),
+      ),
+      (final destination?, _) when destination.slot != null => MediaPane(
+        key: ValueKey(destination.slot!.id),
+        media: _media,
+        backdrop: backdrop,
+        captureFocus: _captureButton,
+        onCapture: () => unawaited(_pick()),
+        onSave: _media.saveOriginal,
+        active: !_formVisible,
       ),
       (final destination?, _) => ArtworkPane(
         key: ValueKey(destination.asset.id),

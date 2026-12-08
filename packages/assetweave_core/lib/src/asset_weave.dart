@@ -251,6 +251,13 @@ final class AssetWeave {
     PageInput input = PageInput.defaults,
   }) => _candidates.browse(slotId, includeHidden, input);
 
+  /// Resume a desktop window that stopped inside a page while refreshing.
+  String slotCandidateCursorAfter(
+    CandidateRecord record, {
+    required bool includeHidden,
+    required int limit,
+  }) => _candidates.browseAfter(record, includeHidden, limit);
+
   CandidateArtwork readCandidateArtwork(String candidateId) =>
       _candidates.getArtwork(candidateId);
 

@@ -107,7 +107,8 @@ const _selectArtwork = '''
   JOIN artifacts a ON a.id = c.artifact_id
   JOIN candidate_revisions cr ON cr.candidate_id = c.id AND cr.revision = 1
   JOIN audit_events p ON p.id = cr.audit_event_id
-  LEFT JOIN artifact_revisions ar ON ar.artifact_id = a.id AND ar.revision = 1
+  LEFT JOIN capture_receipts capture ON capture.artifact_id = a.id AND capture.candidate_id = c.id
+  LEFT JOIN artifact_revisions ar ON ar.artifact_id = capture.artifact_id AND ar.revision = 1
 ''';
 
 KeysetCursor<_PlacementKey> _placementCursor(String scope, PageInput input) =>
@@ -305,6 +306,14 @@ final class CandidateCatalog {
       _artworkFromRow,
       (artwork) => _placementKey(artwork.candidate),
     );
+  }
+
+  String browseAfter(CandidateRecord record, bool includeHidden, int limit) {
+    final scope = includeHidden ? 'all' : 'visible';
+    return _placementCursor(
+      'candidates/slot/${record.slotId}/$scope/newest',
+      PageInput(limit: limit),
+    ).encode(_placementKey(record));
   }
 
   CandidateArtwork getArtwork(String candidateId) {

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import 'capture_workbench.dart';
 import 'core_host.dart';
+import 'media/media_session.dart';
 import 'preferences.dart';
 
 enum CatalogState { opening, ready, refreshing, busy, unavailable }
@@ -74,6 +75,8 @@ final class CatalogSession extends ChangeNotifier {
   LibraryCheck libraryCheck = LibraryCheck.notStarted;
   CaptureWorkbench? _capture;
   CaptureWorkbench get captureWorkbench => _capture ??= CaptureWorkbench(this);
+  MediaSession? _media;
+  MediaSession get mediaWorkbench => _media ??= MediaSession(this);
   RecoveryCounts? recoveryCounts;
 
   bool get available => _host != null;
@@ -444,7 +447,10 @@ final class CatalogSession extends ChangeNotifier {
   Future<void> close() => _closing ??= _close();
 
   Future<void> _close() async {
-    await _capture?.close();
+    final capture = _capture?.close();
+    if (_media?.saving case final saving?) await saving;
+    _media?.dispose();
+    await capture;
     _closed = true;
     _cancelPoll?.call();
     _cancelArrival?.call();
