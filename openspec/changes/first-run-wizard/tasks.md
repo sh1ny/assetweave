@@ -88,8 +88,10 @@
 
 ## 4. Windows release verification
 
-- [ ] 4.1 Verify the integrated change with strict OpenSpec validation, Dart analysis of changed packages, and the focused console and desktop release smoke checks.
-- [ ] 4.2 Verify the packaged Windows wizard at minimum size in dark and light, including the native picker, a refusal, a resume, and stale repair. Keep the fixture library and all client files in temporary locations.
+- [x] 4.1 Verify the integrated change with strict OpenSpec validation, Dart analysis of changed packages, and the focused console and desktop release smoke checks.
+- [x] 4.2 Verify the packaged Windows wizard at minimum size in dark and light, including the native picker, a refusal, a resume, and stale repair. Keep the fixture library and all client files in temporary locations.
+  - At 960 × 640, checked dark Welcome and Library, then resumed at Agents in light mode. The native picker opened in the game folder for the export pick; cancel kept the selection. Incomplete sync detection warned without blocking, an occupied library and `.godot` were refused, and Finish opened the linked Godot project with the chosen export root.
+  - Launched a second copy of the package against the same temporary library. The saved Claude Code config stayed byte-for-byte unchanged until Repair; Repair updated only its executable command.
 
 ## Workflow follow-up
 
