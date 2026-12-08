@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:uuid/uuid.dart';
+
 import 'agent_config/agent_config.dart';
 import 'asset_slot_catalog.dart';
 import 'candidates.dart';
@@ -97,6 +99,12 @@ final class AssetWeave {
 
   ProjectRecord createProject(CreateProjectInput input) =>
       _projects.create(input);
+
+  /// Setup stores this ID before attempting an audited project creation.
+  static String reserveSetupProjectId() => const Uuid().v4();
+
+  ProjectRecord createSetupProject(String id, CreateProjectInput input) =>
+      _projects.createForSetup(id, input);
 
   ProjectRecord getProject(String id) => _projects.get(id);
 

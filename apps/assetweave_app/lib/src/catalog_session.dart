@@ -8,6 +8,7 @@ import 'capture_workbench.dart';
 import 'core_host.dart';
 import 'media/media_session.dart';
 import 'preferences.dart';
+import 'setup_actions.dart';
 
 enum CatalogState { opening, ready, refreshing, busy, unavailable }
 
@@ -82,6 +83,13 @@ final class CatalogSession extends ChangeNotifier {
   bool get available => _host != null;
   bool get working => _work != null;
   bool get hasMore => _cursor != null;
+  LibraryPreferences? get preferences => _preferences;
+
+  Future<T> setup<T>(SetupAction<T> action) {
+    final host = _host;
+    if (host is! SetupHost) throw const CoreHostLost();
+    return (host as SetupHost).setup(action);
+  }
 
   Future<void> open() async {
     if (_closed || working || available) return;
@@ -109,7 +117,12 @@ final class CatalogSession extends ChangeNotifier {
           settingsError = null;
           unawaited(_persist());
         } on FileSystemException {
+          _preferences = null;
           settingsError = 'Could not read the library settings.';
+        } on FormatException {
+          _preferences = null;
+          settingsError =
+              'The library settings are invalid. The file was not changed.';
         }
         _refreshPending = false;
         state = CatalogState.ready;

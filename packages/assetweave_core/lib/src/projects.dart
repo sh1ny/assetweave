@@ -199,11 +199,44 @@ final class ProjectCatalog {
   final MutationEngine _mutation;
   Database get _db => _library.database;
 
-  ProjectRecord create(CreateProjectInput input) {
-    final id = const Uuid().v4();
-    return _mutation.mutate<ProjectRecord, Never>(
+  ProjectRecord create(CreateProjectInput input) =>
+      _create(const Uuid().v4(), input, replay: false);
+
+  ProjectRecord createForSetup(String id, CreateProjectInput input) {
+    if (_mutation.channel != Channel.app) {
+      throw AssetWeaveError.invalidField(
+        'id',
+        'Only desktop setup reserves project IDs.',
+      );
+    }
+    _validateId(id);
+    return _create(id, input, replay: true);
+  }
+
+  ProjectRecord _create(
+    String id,
+    CreateProjectInput input, {
+    required bool replay,
+  }) {
+    return _mutation.mutate<ProjectRecord, ProjectRecord?>(
       targetType: 'project',
       targetId: id,
+      checkRevisions: replay
+          ? () {
+              final existing = _find(id);
+              if (existing != null &&
+                  (existing.revision != 1 ||
+                      existing.name != input.name ||
+                      existing.notes != input.notes)) {
+                throw const AssetWeaveError(
+                  AssetWeaveErrorCode.conflict,
+                  'The setup project has changed. Choose the project again.',
+                );
+              }
+              return existing;
+            }
+          : null,
+      unchanged: replay ? (existing) => existing : null,
       write: (context, _) {
         final project = ProjectRecord(
           id: id,

@@ -17,17 +17,17 @@
 | desktop-setup → Preview and commit a library selection | Preview an older or unsupported catalog | `packages/assetweave_core/test/library_test.dart` | counts an older catalog without upgrading and refuses an unsupported catalog | green |
 | desktop-setup → Preview and commit a library selection | Recover after pointer publication fails | `apps/assetweave_app/test/setup_startup_test.dart` | leaves the old pointer and retries adoption after a failed publish | red |
 | desktop-setup → Resume an accepted library's setup | Return after quitting with a draft | `apps/assetweave_app/test/setup_workbench_test.dart` | restores the accepted library and saved step | red |
-| desktop-setup → Resume an accepted library's setup | Resume after an interrupted Finish | `apps/assetweave_app/test/setup_finish_test.dart` | resumes first run and rerun after project or link commit | red |
-| desktop-setup → Resume an accepted library's setup | Start over after a partial Finish | `apps/assetweave_app/test/setup_finish_test.dart` | starts over with the already created project | red |
+| desktop-setup → Resume an accepted library's setup | Resume after an interrupted Finish | `apps/assetweave_app/test/setup_finish_test.dart` | resumes first run and rerun after project or link commit | green |
+| desktop-setup → Resume an accepted library's setup | Start over after a partial Finish | `apps/assetweave_app/test/setup_finish_test.dart` | starts over with the already created project | green |
 | desktop-setup → Choose a game connection and export root | Preview a game and an export root | `apps/assetweave_app/test/setup_workbench_test.dart` | previews Godot 4, Godot 3 and plain folders and chooses a safe root | red |
 | desktop-setup → Choose a game connection and export root | Refuse an invalid folder | `apps/assetweave_app/test/setup_workbench_test.dart` | displays the registry refusal for unsafe game or export roots | red |
-| desktop-setup → Choose a game connection and export root | Offer recovery for conflicts and missing projects | `apps/assetweave_app/test/setup_finish_test.dart` | keeps the draft after duplicate, stale and missing project failures | red |
+| desktop-setup → Choose a game connection and export root | Offer recovery for conflicts and missing projects | `apps/assetweave_app/test/setup_finish_test.dart` | keeps the draft after duplicate, stale and missing project failures | green |
 | desktop-setup → Choose a game connection and export root | Open a rerun for the selected project | `apps/assetweave_app/test/setup_workbench_test.dart` | prefills the selected project for a revision-checked relink | red |
 | desktop-setup → Apply setup and report file outcomes | Finish and open the workbench | `apps/assetweave_app/test/setup_workbench_test.dart` | opens the linked project with its heading focused and configured clients | red |
-| desktop-setup → Apply setup and report file outcomes | Report and retry a failed config file | `apps/assetweave_app/test/setup_finish_test.dart` | retries a failed config without repeating successful work | red |
-| desktop-setup → Apply setup and report file outcomes | Resume after the agent targets were saved | `apps/assetweave_app/test/setup_finish_test.dart` | recognizes a committed target batch without writing it again | red |
-| desktop-setup → Apply setup and report file outcomes | Keep registrations when a client is deselected | `apps/assetweave_app/test/setup_finish_test.dart` | leaves a deselected client and repair target alone | red |
-| desktop-setup → Apply setup and report file outcomes | Refuse agent setup for a missing bundled executable | `apps/assetweave_app/test/setup_finish_test.dart` | writes no agent files without the bundled executable | red |
+| desktop-setup → Apply setup and report file outcomes | Report and retry a failed config file | `apps/assetweave_app/test/setup_finish_test.dart` | retries a failed config without repeating successful work | green |
+| desktop-setup → Apply setup and report file outcomes | Resume after the agent targets were saved | `apps/assetweave_app/test/setup_finish_test.dart` | recognizes a committed target batch without writing it again | green |
+| desktop-setup → Apply setup and report file outcomes | Keep registrations when a client is deselected | `apps/assetweave_app/test/setup_finish_test.dart` | leaves a deselected client and repair target alone | green |
+| desktop-setup → Apply setup and report file outcomes | Refuse agent setup for a missing bundled executable | `apps/assetweave_app/test/setup_finish_test.dart` | writes no agent files without the bundled executable | green |
 | desktop-setup → Navigate setup by keyboard and assistive technology | Visit an earlier step | `apps/assetweave_app/test/setup_workbench_test.dart` | navigates the visited rail and three regions by keyboard | red |
 | desktop-setup → Navigate setup by keyboard and assistive technology | Block an incomplete step without losing focus | `apps/assetweave_app/test/setup_workbench_test.dart` | keeps the blocked primary and quit confirmation accessible | red |
 | desktop-workbench → Receive the core library location result | Refuse a forbidden path on desktop startup | `apps/assetweave_app/test/core_host_test.dart` | reports a forbidden location as unavailable | green |
@@ -59,8 +59,8 @@
 | project-catalog → Create and read projects | Create and get by ID | `packages/assetweave_core/test/mutation_test.dart` | creates distinct projects with the same trimmed name | green |
 | project-catalog → Create and read projects | Invalid project input | `packages/assetweave_core/test/mutation_test.dart` | rejects invalid names, notes and unknown keys | green |
 | project-catalog → Create and read projects | Missing project read | `packages/assetweave_core/test/pagination_test.dart` | returns not found for a missing project or its history | green |
-| project-catalog → Create and read projects | Replay a desktop setup project creation | `packages/assetweave_core/test/catalog_test.dart` | replays a reserved setup project without another audit event | red |
-| project-catalog → Create and read projects | Refuse replay over a changed project | `packages/assetweave_core/test/catalog_test.dart` | refuses invalid and changed reserved projects without writes | red |
+| project-catalog → Create and read projects | Replay a desktop setup project creation | `packages/assetweave_core/test/catalog_test.dart` | replays a reserved setup project without another audit event | green |
+| project-catalog → Create and read projects | Refuse replay over a changed project | `packages/assetweave_core/test/catalog_test.dart` | refuses invalid and changed reserved projects without writes | green |
 
 ## 1. Library opening and preview
 
@@ -71,11 +71,11 @@
 
 ## 2. Settings and Finish recovery
 
-- [ ] 2.1 Test reserved UUID create, exact replay and rejection of changed or invalid rows before implementing the audited desktop-only entry point. Verify history, watermark, and the unchanged MCP tool contract.
-- [ ] 2.2 Test and implement serialized settings updates that preserve unrelated fields and leave malformed files untouched. Cover first-run drafts, legacy settings and persisted Finish intent in both entry modes.
-- [ ] 2.3 Test and implement idempotent Finish and Start over against temporary game and library folders. Stop on duplicate ownership, stale revision, or a missing selected project. Interrupt after project, link, and target commits with event barriers and verify replay adds no duplicate effects.
-- [ ] 2.4 Test and implement existing-writer integration. Cover independent malformed-file outcomes, failed-only retry, saved project scopes, preserved deselected targets, opted-out ignore rules, and a missing bundled executable.
-- [ ] 2.5 Verify C2, C3, C7, and C9 stay in the desktop-setup requirements. Record resume and Finish semantics in DESIGN §19.1, then run settings, catalog, and Finish tests.
+- [x] 2.1 Test reserved UUID create, exact replay and rejection of changed or invalid rows before implementing the audited desktop-only entry point. Verify history, watermark, and the unchanged MCP tool contract.
+- [x] 2.2 Test and implement serialized settings updates that preserve unrelated fields and leave malformed files untouched. Cover first-run drafts, legacy settings and persisted Finish intent in both entry modes.
+- [x] 2.3 Test and implement idempotent Finish and Start over against temporary game and library folders. Stop on duplicate ownership, stale revision, or a missing selected project. Interrupt after project, link, and target commits with event barriers and verify replay adds no duplicate effects.
+- [x] 2.4 Test and implement existing-writer integration. Cover independent malformed-file outcomes, failed-only retry, saved project scopes, preserved deselected targets, opted-out ignore rules, and a missing bundled executable.
+- [x] 2.5 Verify C2, C3, C7, and C9 stay in the desktop-setup requirements. Record resume and Finish semantics in DESIGN §19.1, then run settings, catalog, and Finish tests.
 
 ## 3. Desktop session and setup screens
 

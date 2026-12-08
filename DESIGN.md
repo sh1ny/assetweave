@@ -1900,9 +1900,8 @@ template stays in M5.
    - Otherwise it is a generic folder.
    - Choose "Create AssetWeave project '<name>'" or "Link to existing".
 4. **Export root.** A folder picker limited to the game project, with a
-   default of `art/` (shown as `res://art/`). The page has a "Remove exported
-   file when a selection is cleared (only if unchanged)" checkbox, off by
-   default.
+   default of `art/` (shown as `res://art/` for Godot). The option to remove
+   an unchanged export when clearing the selection belongs to M4.
 5. **Agents.** Checkboxes for Claude Code (`.mcp.json`, checked), OMP
    (`.omp/mcp.json`), Codex (`.codex/config.toml`), and Antigravity (`agy`,
    `.agents/mcp_config.json`).
@@ -1915,6 +1914,18 @@ template stays in M5.
    - Codex only reads project config in trusted projects.
    - OMP loads project MCP servers when project config is enabled, which is
      its default.
+
+Accepting a library saves its location and the first-run draft. Quitting
+before acceptance leaves neither. Settings and setup share one writer;
+an invalid or unreadable settings file is reported and left intact.
+Re-running setup keeps changes in memory until Finish, except for an
+explicit library switch.
+
+Finish records the new project ID before creating it and the confirmed
+link revision before saving the connection. On restart it checks what
+already committed, then continues without creating another project or
+rewriting a successful agent config. A failed file does not undo other
+work. Starting over keeps a project that Finish already created.
 
 ### 19.2 Config formats (ONB-7..12)
 

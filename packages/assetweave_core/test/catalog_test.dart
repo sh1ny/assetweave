@@ -41,6 +41,55 @@ void main() {
   SlotRecord slot(String assetId, [String name = 'Slot']) =>
       core.createSlot(assetId, CreateCatalogInput(name: name));
 
+  test(
+    'replays a reserved setup project without another audit event',
+    () async {
+      final request = CreateProjectInput(name: 'Harbor');
+      final first = core.createSetupProject(_unknownId, request);
+      final reopened = await connect();
+      expect(
+        reopened.createSetupProject(_unknownId, request).toJson(),
+        first.toJson(),
+      );
+      expect(first.id, _unknownId);
+      expect(reopened.watermark, 1);
+      expect(
+        reopened.projectHistory(first.id).items.single.snapshot.toJson(),
+        first.toJson(),
+      );
+    },
+  );
+
+  test(
+    'refuses invalid and changed reserved projects without writes',
+    () async {
+      final request = CreateProjectInput(name: 'Harbor');
+      final invalid = _error(AssetWeaveErrorCode.invalidRequest);
+      final conflict = _error(AssetWeaveErrorCode.conflict);
+      final agent = await connect(Channel.agent);
+      expect(
+        () => agent.createSetupProject(_unknownId, request),
+        throwsA(invalid),
+      );
+      expect(() => core.createSetupProject('bad', request), throwsA(invalid));
+      expect(core.watermark, 0);
+
+      final row = core.createSetupProject(_unknownId, request);
+      expect(
+        () =>
+            core.createSetupProject(row.id, CreateProjectInput(name: 'Other')),
+        throwsA(conflict),
+      );
+      agent.updateProject(
+        row.id,
+        UpdateProjectInput(expectedRevision: 1, name: 'Renamed'),
+      );
+      expect(() => core.createSetupProject(row.id, request), throwsA(conflict));
+      expect(core.getProject(row.id).name, 'Renamed');
+      expect(core.watermark, 2);
+    },
+  );
+
   test('creates distinct assets with the same name', () {
     final owner = project();
     final first = asset(owner.id, '  Body  ');
