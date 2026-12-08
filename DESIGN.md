@@ -2336,8 +2336,8 @@ renames applied.
 | `media_correct_clip` | | Append a playback correction with expectedRevision; current selection follows it but historical references remain pinned. |
 | `media_clip_history` | ✔ | Page exact retained playback revisions. |
 | `media_playback_revision` | ✔ | Read immutable playback geometry and revision-scoped member preview links. |
-| `media_original` † | ✔ | Get the complete exact preserved member bytes as base64 with verified SHA-256 and byte count (up to 32 MiB); not a preview. Prefer the original resource URI for attachment. |
-| `media_preview` † | ✔ | Get at most 256 KiB of an eligible verified display image as base64; oversized/unsupported previews are explicitly unavailable. Exact original always has separate access. |
+| `media_original` | ✔ | Get the complete exact preserved member bytes as base64 with verified SHA-256 and byte count (up to 32 MiB); not a preview. Prefer the original resource URI for attachment. |
+| `media_preview` | ✔ | Get at most 256 KiB of an eligible verified display image as base64; oversized/unsupported previews are explicitly unavailable. Exact original always has separate access. |
 | `media_revision_preview` † | ✔ | Read a bounded display preview through an exact immutable playback revision, never silently the current clip. The original artifact bytes have a separate resource. |
 
 **Decisions (7)**
