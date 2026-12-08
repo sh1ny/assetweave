@@ -21,6 +21,7 @@ void main() {
   setUp(() async {
     root = await Directory.systemTemp.createTemp('assetweave-setup-');
     addTearDown(() => root.delete(recursive: true));
+    root = Directory(await root.resolveSymbolicLinks());
     fallback = p.join(root.path, 'default');
     pointer = p.join(root.path, 'config', 'library.json');
     executable = (await File(

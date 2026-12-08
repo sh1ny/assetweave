@@ -26,6 +26,7 @@ void main() {
   setUp(() async {
     root = await Directory.systemTemp.createTemp('assetweave-finish-');
     addTearDown(() => root.delete(recursive: true));
+    root = Directory(await root.resolveSymbolicLinks());
     library = p.join(root.path, 'library');
     game = (await Directory(p.join(root.path, 'Harbor')).create()).path;
     executable = (await File(
