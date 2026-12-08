@@ -8,11 +8,13 @@ Open AssetWeave
    and 11 x64 can run this build without an installer, administrator
    rights, Dart, or Flutter.
 
+On first launch, setup asks where to keep the library. You can connect a
+game folder and set up coding agents now or later from Settings.
+
 The default library lives in %LOCALAPPDATA%\AssetWeave, outside the
-extracted folder. To update, extract the new ZIP to a new folder. If you
-configured an MCP client, update its executable path to
-mcp\bin\assetweave-mcp.exe in the new folder. Keep mcp\bin and mcp\lib
-together.
+extracted folder. To update, extract the new ZIP to a new folder. When
+AssetWeave offers to repair saved agent registrations, choose Repair to
+update the executable path. Keep mcp\bin and mcp\lib together.
 
 If AssetWeave refuses a library folder
 

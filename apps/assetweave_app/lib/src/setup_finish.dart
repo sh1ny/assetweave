@@ -23,6 +23,8 @@ final class FinishSetup {
           SetupAction.exportRoot(folder, draft.exportRoot),
         );
         draft.gameFolder = game.path;
+        draft.gameName = game.name;
+        draft.gameEngine = game.engine;
         draft.exportRoot = export.relativePath;
         if (draft.createProject) {
           CreateProjectInput(name: draft.projectName);
@@ -126,6 +128,8 @@ final class FinishSetup {
       ..step = SetupStep.library
       ..furthest = SetupStep.library
       ..gameFolder = link?.gameFolder
+      ..gameName = link?.name
+      ..gameEngine = link?.engine
       ..projectId = created?.id
       ..projectName = created?.name ?? ''
       ..createProject = created == null

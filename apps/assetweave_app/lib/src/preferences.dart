@@ -44,6 +44,7 @@ final class LibraryPreferences {
   final File _file;
   final Map<String, Object?> _values;
   Future<void> _pending = Future<void>.value();
+  Future<void> get saved => _pending;
 
   SetupDraft? get setup =>
       _values.containsKey('setup') ? SetupDraft.decode(_values['setup']) : null;

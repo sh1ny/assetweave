@@ -1085,7 +1085,7 @@ ported.
 **Locks.**
 - **`app.lock`.** A desktop coordination isolate takes it without blocking.
   The desktop keeps it while the window uses the library, including while
-  the catalog host is unavailable. Try again does not reacquire its own lock.
+  the catalog host is unavailable. Check again does not reacquire its own lock.
   - A launch that confirms an owner publishes `{ \"action\": \"focus\" }` as
     `run/requests/<uuid>.json` and exits without showing another window.
     If publication fails, it exits nonzero with a path-free diagnostic.
@@ -2153,8 +2153,19 @@ exportSlot(slotId):
 | Review | review workspace, viewer, compare, game-size view, filmstrip, decision panel | UI-60..78 |
 | Inspector | facts, sources, placement, playback, decisions, requests, history tabs | UI-99..126 |
 | Workspace inspector | project and asset notes, stage, new slot, slot details + export target, requests, revision match | UI-55, EXP-12 |
-| Game project status | header chip: "Godot · My Game · in sync / 2 pending / 1 blocked" | EXP-7 |
+| Game project status | header chip: game type, name, and connected or disconnected; opens setup for connection or relink | ONB-13, ONB-14 |
 | Setup wizard | §19.1 | ONB-* |
+
+The app opens setup on an unconfigured start and resumes a saved draft in
+the selected library. The unavailable screen keeps the selected path
+separate from the error and offers a retry or a library choice. A switch
+opens the next library before changing the pointer or closing the current
+one. Each newly opened library gets its own reconciliation notice.
+
+The game chip checks the selected project on open, selection, and window
+focus. A disconnected link remains in the catalog until the user relinks
+it. AssetWeave checks saved agent targets at startup. Repair is optional,
+checks the binding again, and changes only the executable path.
 
 Copy reuses the prototype's wording. Strings that mention pairing, the
 browser, the service, or terminal steps are rewritten.

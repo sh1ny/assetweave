@@ -93,10 +93,40 @@ final class LibraryRef {
   }) {
     if (explicitPath != null) return LibraryRef(explicitPath);
     final env = environment ?? Platform.environment;
+    final platformPaths = paths ?? PlatformPaths.current(env);
+    final configured = _configured(env, platformPaths);
+    if (configured != null) return configured;
+    if (platformPaths.defaultLibrary case final path?) return LibraryRef(path);
+    throw const AssetWeaveError.unavailable(
+      'The default library folder is unavailable.',
+    );
+  }
+
+  /// The desktop wizard is responsible for all unconfigured library creation.
+  static LibraryRef? resolveDesktop({
+    Map<String, String>? environment,
+    PlatformPaths? paths,
+  }) {
+    final env = environment ?? Platform.environment;
+    final platformPaths = paths ?? PlatformPaths.current(env);
+    final configured = _configured(env, platformPaths);
+    if (configured != null) return configured.requireCatalog();
+    final path = platformPaths.defaultLibrary;
+    if (path == null ||
+        !_isAbsolute(path) ||
+        !File(_catalogPath(path)).existsSync()) {
+      return null;
+    }
+    return LibraryRef(path).requireCatalog();
+  }
+
+  static LibraryRef? _configured(
+    Map<String, String> env,
+    PlatformPaths platformPaths,
+  ) {
     if (env['ASSETWEAVE_DATA_DIR'] case final override?) {
       return LibraryRef(override);
     }
-    final platformPaths = paths ?? PlatformPaths.current(env);
     if (platformPaths.bootstrapPointer case final pointer?) {
       if (!_isAbsolute(pointer)) throw _invalidPointer;
       try {
@@ -114,10 +144,7 @@ final class LibraryRef {
         throw _invalidPointer;
       }
     }
-    if (platformPaths.defaultLibrary case final path?) return LibraryRef(path);
-    throw const AssetWeaveError.unavailable(
-      'The default library folder is unavailable.',
-    );
+    return null;
   }
 
   /// Read-only preview. Opening a library checks the location again.
@@ -173,6 +200,7 @@ const _windowsOnly = AssetWeaveError.unavailable(
   'AssetWeave libraries are only supported on Windows.',
 );
 const _migrations = [schemaV1, schemaV2, schemaV3, schemaV4];
+String _catalogPath(String directory) => p.join(directory, 'catalog.sqlite');
 
 final class Library {
   Library._(this.database, this.location, this._engine, this._catalogPath);
@@ -277,7 +305,7 @@ final class LibraryStartup {
         LibrarySecurity.checkContentRoots(location.path);
         final engine = _libraryEngine(sqlite3);
         final directory = Directory(location.path);
-        final catalog = File(p.join(location.path, 'catalog.sqlite'));
+        final catalog = File(_catalogPath(location.path));
         if (!await catalog.exists()) {
           if (await directory.exists() &&
               !await directory.list(followLinks: false).isEmpty) {
@@ -350,7 +378,7 @@ final class LibraryStartup {
     LibrarySecurity.checkContentRoots(location.path);
     final engine = _libraryEngine(loadSqlite == null ? sqlite3 : loadSqlite());
     final directory = Directory(location.path);
-    final catalog = File(p.join(location.path, 'catalog.sqlite'));
+    final catalog = File(_catalogPath(location.path));
     if (existingOnly) {
       if (!await catalog.exists()) throw _missingSavedCatalog;
     } else {

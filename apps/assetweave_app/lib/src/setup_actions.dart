@@ -22,6 +22,8 @@ enum _Operation {
   register,
   saveTargets,
   writeNotes,
+  inspectTarget,
+  repairTargets,
 }
 
 /// The core host executes these data-only requests on its owning isolate.
@@ -73,6 +75,14 @@ final class SetupAction<T> {
     List<AgentNoteFile> notes,
     String executable,
   ) => SetupAction._(_Operation.writeNotes, (link, notes, executable));
+  static SetupAction<AgentRegistrationResult?> inspectTarget(
+    GameProjectAgentTarget target,
+    String executable,
+  ) => SetupAction._(_Operation.inspectTarget, (target, executable));
+  static SetupAction<List<AgentConfigResult>> repairTargets(
+    List<GameProjectAgentTarget> targets,
+    String executable,
+  ) => SetupAction._(_Operation.repairTargets, (targets, executable));
 
   Future<T> invoke(AssetWeave core) async {
     final FutureOr<Object?> value = switch ((_operation, _input)) {
@@ -138,6 +148,16 @@ final class SetupAction<T> {
         ),
       ) =>
         _writeNotes(core, link, notes, executable),
+      (
+        _Operation.inspectTarget,
+        (final GameProjectAgentTarget target, final String executable),
+      ) =>
+        _inspectTarget(core, target, executable),
+      (
+        _Operation.repairTargets,
+        (final List<GameProjectAgentTarget> targets, final String executable),
+      ) =>
+        _repairTargets(core, targets, executable),
       _ => throw StateError('Invalid setup request.'),
     };
     return (await value) as T;
@@ -244,6 +264,85 @@ Future<Map<AgentNoteFile, AgentConfigResult>> _writeNotes(
   }
   return results;
 }
+
+AgentConfigRequest _targetRequest(
+  AssetWeave core,
+  GameProjectAgentTarget target,
+  String executable,
+) =>
+    target.request(libraryPath: core.location.path, executablePath: executable);
+
+Future<AgentRegistrationResult?> _inspectTarget(
+  AssetWeave core,
+  GameProjectAgentTarget target,
+  String executable,
+) async {
+  if (target.userConfigPath == null) {
+    final actual = core.getGameProject(target.projectId);
+    if (actual == null ||
+        !actual.connected ||
+        !p.windows.equals(actual.link.gameFolder, target.gameFolder)) {
+      return null;
+    }
+  }
+  return (await const AgentConfigWriter().inspect(
+    _targetRequest(core, target, executable),
+  ))[target.client];
+}
+
+Future<List<AgentConfigResult>> _repairTargets(
+  AssetWeave core,
+  List<GameProjectAgentTarget> offered,
+  String executable,
+) async {
+  if (!await usableMcpExecutable(executable)) {
+    return List.filled(offered.length, _missingExe);
+  }
+  final remaining = {
+    for (var index = 0; index < offered.length; index++)
+      (offered[index].gameProjectId, offered[index].client): index,
+  };
+  final results = List<AgentConfigResult>.filled(offered.length, (
+    status: AgentConfigStatus.failed,
+    reason:
+        'The saved registration changed. Run setup to review the connection.',
+  ));
+  String? cursor;
+  const writer = AgentConfigWriter();
+  do {
+    final page = core.listGameProjectAgentTargets(
+      PageInput(limit: 50, cursor: cursor),
+    );
+    for (final target in page.items) {
+      final index = remaining.remove((target.gameProjectId, target.client));
+      if (index == null) continue;
+      final prior = offered[index];
+      if (prior.projectId != target.projectId ||
+          !p.windows.equals(prior.gameFolder, target.gameFolder) ||
+          !_sameScope(prior.userConfigPath, target.userConfigPath)) {
+        continue;
+      }
+      if (target.userConfigPath == null &&
+          core.getGameProject(target.projectId)?.connected != true) {
+        results[index] = (
+          status: AgentConfigStatus.failed,
+          reason: 'The game folder is disconnected. Relink the project before repairing it.',
+        );
+        continue;
+      }
+      final outcome = await writer.repair(
+        _targetRequest(core, target, executable),
+      );
+      results[index] = outcome[target.client]!;
+    }
+    cursor = page.nextCursor;
+  } while (cursor != null && remaining.isNotEmpty);
+  return results;
+}
+
+bool _sameScope(String? left, String? right) => left == null || right == null
+    ? left == right
+    : p.windows.equals(left, right);
 
 const AgentConfigResult _missingExe = (
   status: AgentConfigStatus.failed,

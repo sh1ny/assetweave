@@ -105,7 +105,10 @@ void main() {
   test(
     'resumes active polling when a minimized window returns maximized',
     () async {
-      final window = WorkbenchWindow(session);
+      final window = WorkbenchWindow(
+        setMinimized: session.setMinimized,
+        closeSession: session.close,
+      );
       window.onWindowMinimize();
       await ticks.fire(const Duration(seconds: 5));
 

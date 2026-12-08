@@ -20,6 +20,8 @@ final class SetupDraft {
     this.step = SetupStep.welcome,
     this.furthest = SetupStep.welcome,
     this.gameFolder,
+    this.gameName,
+    this.gameEngine,
     this.projectName = '',
     this.createProject = true,
     this.projectId,
@@ -38,6 +40,8 @@ final class SetupDraft {
   SetupStep step;
   SetupStep furthest;
   String? gameFolder;
+  String? gameName;
+  GameEngine? gameEngine;
   String projectName;
   bool createProject;
   String? projectId;
@@ -47,6 +51,11 @@ final class SetupDraft {
   final Set<AgentNoteFile> notes;
   bool ignoreConfigs;
   SetupFinishProgress? finish;
+
+  String get displayExportRoot {
+    final path = p.windows.split(exportRoot).join('/');
+    return '${gameEngine == GameEngine.godot ? 'res://' : ''}$path/';
+  }
 
   void visit(SetupStep next) {
     step = next;
@@ -59,6 +68,8 @@ final class SetupDraft {
     'step': step.name,
     'furthest': furthest.name,
     if (gameFolder != null) 'gameFolder': gameFolder,
+    if (gameName != null) 'gameName': gameName,
+    if (gameEngine != null) 'gameEngine': gameEngine!.name,
     'projectName': projectName,
     'createProject': createProject,
     if (projectId != null) 'projectId': projectId,
@@ -79,6 +90,12 @@ final class SetupDraft {
         step: SetupStep.values.byName(value['step'] as String),
         furthest: SetupStep.values.byName(value['furthest'] as String),
         gameFolder: value['gameFolder'] as String?,
+        gameName: value['gameName'] as String?,
+        gameEngine: switch (value['gameEngine']) {
+          final String engine => GameEngine.values.byName(engine),
+          null => null,
+          _ => throw _bad,
+        },
         projectName: value['projectName'] as String,
         createProject: value['createProject'] as bool,
         projectId: value['projectId'] as String?,
@@ -93,6 +110,7 @@ final class SetupDraft {
       );
       if (draft.step.index > draft.furthest.index ||
           draft.projectName.length > CreateProjectInput.maxNameLength ||
+          (draft.gameName?.length ?? 0) > CreateProjectInput.maxNameLength ||
           draft.exportRoot.isEmpty ||
           draft.exportRoot.length > 32760 ||
           (draft.projectId != null && !isProjectId(draft.projectId!)) ||

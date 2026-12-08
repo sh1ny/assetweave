@@ -27,7 +27,9 @@ final class CatalogSession extends ChangeNotifier {
     required this.connect,
     this.clock = DateTime.now,
     this.schedule = scheduleTimer,
-  });
+    this.deferLibraryCheck = false,
+    String? requestedPath,
+  }) : libraryPath = requestedPath;
 
   static const _visibleCadence = Duration(milliseconds: 500);
   static const _minimizedCadence = Duration(seconds: 5);
@@ -36,6 +38,7 @@ final class CatalogSession extends ChangeNotifier {
   final Future<CoreHost> Function() connect;
   final Clock clock;
   final Schedule schedule;
+  final bool deferLibraryCheck;
 
   CoreHost? _host;
   LibraryPreferences? _preferences;
@@ -70,6 +73,7 @@ final class CatalogSession extends ChangeNotifier {
   int announcementVersion = 0;
   DateTime? lastChange;
   String? libraryPath;
+  DateTime? lastOpened;
   ThemeChoice theme = ThemeChoice.system;
   StageBackdrop? backdrop;
   int contentVersion = 0;
@@ -83,12 +87,20 @@ final class CatalogSession extends ChangeNotifier {
   bool get available => _host != null;
   bool get working => _work != null;
   bool get hasMore => _cursor != null;
+  bool get captureRunning => _capture?.running ?? false;
   LibraryPreferences? get preferences => _preferences;
 
-  Future<T> setup<T>(SetupAction<T> action) {
-    final host = _host;
+  Future<T> setup<T>(SetupAction<T> action) => withHost((host) {
     if (host is! SetupHost) throw const CoreHostLost();
     return (host as SetupHost).setup(action);
+  });
+
+  void selectFromSetup(ProjectRecord? record, {required bool created}) {
+    if (record != null && created) _localCreates.add(record.id);
+    selected = _pinned = record;
+    arrivals = tinted = const {};
+    _publishRows();
+    _signal();
   }
 
   Future<void> open() async {
@@ -127,10 +139,8 @@ final class CatalogSession extends ChangeNotifier {
         _refreshPending = false;
         state = CatalogState.ready;
         contentVersion++;
-        if (libraryCheck == LibraryCheck.notStarted) {
-          libraryCheck = LibraryCheck.checking;
-          unawaited(_checkLibrary(host));
-        }
+        lastOpened = clock();
+        if (!deferLibraryCheck) startLibraryCheck();
       } on CoreBusy {
         _unavailable('The library is busy; nothing was changed.');
       } on AssetWeaveError catch (error) {
@@ -141,6 +151,13 @@ final class CatalogSession extends ChangeNotifier {
         _queuePoll();
       }
     });
+  }
+
+  void startLibraryCheck() {
+    final host = _host;
+    if (host == null || libraryCheck != LibraryCheck.notStarted) return;
+    libraryCheck = LibraryCheck.checking;
+    unawaited(_checkLibrary(host));
   }
 
   Future<void> _checkLibrary(CoreHost host) async {
@@ -469,6 +486,7 @@ final class CatalogSession extends ChangeNotifier {
     _cancelArrival?.call();
     await _work?.future;
     await _writing;
+    await _preferences?.saved;
     await _host?.close();
     _capture?.dispose();
   }

@@ -43,9 +43,9 @@ enum AgentClient {
   codex('.codex/config.toml'),
   antigravity('.agents/mcp_config.json');
 
-  const AgentClient(this._projectPath);
+  const AgentClient(this.projectConfigPath);
 
-  final String _projectPath;
+  final String projectConfigPath;
 }
 
 /// The already resolved user profile belongs to the caller. Project scope
@@ -59,7 +59,7 @@ final class AgentConfigScope {
   ConfigFile _file(AgentClient client, String project) {
     final path = _userPath;
     return path == null
-        ? ConfigFile.project(project, client._projectPath)
+        ? ConfigFile.project(project, client.projectConfigPath)
         : ConfigFile.user(path);
   }
 }
@@ -110,9 +110,9 @@ enum AgentNoteFile {
   agents('AGENTS.md'),
   claude('CLAUDE.md');
 
-  const AgentNoteFile(this._path);
+  const AgentNoteFile(this.fileName);
 
-  final String _path;
+  final String fileName;
 }
 
 /// Edits client configuration without opening a library or starting any agent.
@@ -161,7 +161,7 @@ final class AgentConfigWriter {
               if (scope._userPath == null && request.ignoreProjectConfigs) {
                 await _ensureIgnored(
                   request.projectFolder,
-                  client._projectPath,
+                  client.projectConfigPath,
                 );
               }
               if (output == null) return false;
@@ -244,7 +244,7 @@ final class AgentConfigWriter {
     if (!absoluteConfigPath(projectFolder)) {
       throw const ConfigFailure('The project path must be absolute.');
     }
-    final target = ConfigFile.project(projectFolder, file._path);
+    final target = ConfigFile.project(projectFolder, file.fileName);
     final before = await target.read(forEdit: true);
     final text = before.text ?? '';
     final updated = _editNote(text, present);

@@ -135,8 +135,8 @@ void main() {
     tester,
   ) async {
     await _mount(tester, unavailable: true);
-    expect(find.text("Couldn't load projects."), findsOneWidget);
-    expect(find.text('Try again'), findsOneWidget);
+    expect(find.text('The library isn’t available'), findsOneWidget);
+    expect(find.text('Check again'), findsOneWidget);
     expect(find.text('No projects yet'), findsNothing);
   });
 

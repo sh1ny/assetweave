@@ -131,6 +131,37 @@ HRESULT ShellPath(IShellItem* item, std::wstring& path) {
   return S_OK;
 }
 
+HRESULT PickFolder(HWND owner, const std::string* start, std::wstring& chosen) {
+  ComPtr<IFileOpenDialog> dialog;
+  HRESULT hr = CoCreateInstance(CLSID_FileOpenDialog, nullptr,
+                                CLSCTX_INPROC_SERVER,
+                                IID_PPV_ARGS(dialog.GetAddressOf()));
+  if (FAILED(hr)) return hr;
+  FILEOPENDIALOGOPTIONS options;
+  if (FAILED(hr = dialog->GetOptions(&options))) return hr;
+  const auto flags = FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST |
+      FOS_NODEREFERENCELINKS | FOS_DONTADDTORECENT | FOS_NOCHANGEDIR;
+  if (FAILED(hr = dialog->SetOptions(options | flags))) return hr;
+  if (FAILED(hr = dialog->SetTitle(L"Choose a folder"))) return hr;
+  if (start != nullptr) {
+    const auto count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
+                                           start->c_str(), -1, nullptr, 0);
+    if (count <= 0) return E_INVALIDARG;
+    std::wstring path(count, L'\0');
+    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
+                        start->c_str(), -1, path.data(), count);
+    ComPtr<IShellItem> initial;
+    hr = SHCreateItemFromParsingName(path.c_str(), nullptr,
+                                   IID_PPV_ARGS(initial.GetAddressOf()));
+    if (FAILED(hr)) return hr;
+    if (FAILED(hr = dialog->SetFolder(initial.Get()))) return hr;
+  }
+  if (FAILED(hr = dialog->Show(owner))) return hr;
+  ComPtr<IShellItem> result;
+  if (FAILED(hr = dialog->GetResult(result.GetAddressOf()))) return hr;
+  return ShellPath(result.Get(), chosen);
+}
+
 class SaveEvents final : public IFileDialogEvents {
  public:
   STDMETHODIMP QueryInterface(REFIID iid, void** out) override {
@@ -256,6 +287,16 @@ class CaptureChannel final : public IDropTarget {
           result->Success(Value(std::move(chosen)));
         } else {
           result->Error("file-picker", "AssetWeave could not open the save dialog.");
+        }
+      } else if (call.method_name() == "chooseFolder") {
+        std::wstring chosen;
+        const auto hr = PickFolder(owner_, std::get_if<std::string>(call.arguments()), chosen);
+        if (hr == HRESULT_FROM_WIN32(ERROR_CANCELLED)) {
+          result->Success();
+        } else if (SUCCEEDED(hr)) {
+          result->Success(Value(Utf8FromUtf16(chosen.c_str())));
+        } else {
+          result->Error("folder-picker", "AssetWeave could not open the folder picker.");
         }
       } else if (call.method_name() == "regions") {
         SetRegions(std::get<Map>(*call.arguments()));

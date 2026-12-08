@@ -110,8 +110,11 @@ final class DesktopOwnership {
   Future<bool> takeFocusRequests() => _requests.takeFocusRequests();
 
   Future<void> close() async {
-    await _requests.retireIdentity();
-    await _lock.close();
+    try {
+      await _requests.retireIdentity();
+    } finally {
+      await _lock.close();
+    }
   }
 }
 
