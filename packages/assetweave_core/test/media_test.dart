@@ -86,7 +86,8 @@ void main() {
   });
 
   test('later GIF LZW corruption prevents every preview', () async {
-    final id = await capture(['corrupt-later-frame.gif']);
+    const name = 'corrupt-later-frame.gif';
+    final id = await capture([name]);
     expect(
       (await f.core.describeMedia(id)).members.single.reason,
       MediaReason.invalidImage,
@@ -96,6 +97,7 @@ void main() {
       (await f.core.readMediaThumbnail(id, maxWidth: 50, maxHeight: 50)).pixels,
       isNull,
     );
+    expect((await f.core.readMediaOriginal(id, 0)).bytes, mediaFixture(name));
   });
 
   test('malformed image data is distinct from opaque content', () async {
@@ -170,7 +172,8 @@ void main() {
       2049,
     ));
     expect(thumb.pixels, isNull);
-    final frames = await capture(['excess-frames.gif']);
+    const name = 'excess-frames.gif';
+    final frames = await capture([name]);
     final gif = (await f.core.describeMedia(frames)).members.single;
     expect(
       (gif.reason, gif.detail),
@@ -178,6 +181,11 @@ void main() {
     );
     expect(gif.width, isPositive);
     expect(gif.height, isPositive);
+    expect((await f.core.readMediaPreview(frames, 0)).bytes, isNull);
+    expect(
+      (await f.core.readMediaOriginal(frames, 0)).bytes,
+      mediaFixture(name),
+    );
   });
 
   test('charges every GIF frame at logical screen size', () async {
@@ -266,6 +274,29 @@ void main() {
     expect(thumb.member?.reason, isNull);
     expect((thumb.pixels?.width, thumb.pixels?.height), (2, 2));
   });
+
+  test(
+    'thumbnail has no pixels after the sole eligible member is corrupted',
+    () async {
+      final id = await capture([
+        'opaque-script.html',
+        'sequence-0.png',
+        'sequence-1.png',
+      ]);
+      f.published(id, '0002.bin').writeAsStringSync('corrupt');
+      Future<ArtworkFrame> thumbnail() =>
+          f.core.readMediaThumbnail(id, maxWidth: 20, maxHeight: 20);
+      final eligible = await thumbnail();
+      expect(eligible.member?.member.ordinal, 1);
+      expect(eligible.pixels, isNotNull);
+
+      final member = f.published(id, '0001.bin');
+      final bytes = member.readAsBytesSync();
+      bytes[0] ^= 1;
+      member.writeAsBytesSync(bytes);
+      expect((await thumbnail()).pixels, isNull);
+    },
+  );
 
   test(
     'thumbnail verifies only the descriptor and attempted members',

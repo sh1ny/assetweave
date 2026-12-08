@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:assetweave_core/assetweave_core.dart';
+import 'package:assetweave_core/src/media/media_runtime.dart' show MediaRuntime;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
@@ -73,11 +74,15 @@ void main() {
     return (session, gates);
   }
 
-  Future<AssetWeave> openApp(String library) async {
+  Future<AssetWeave> openApp(
+    String library, {
+    MediaRuntime? mediaRuntime,
+  }) async {
     final app = await AssetWeave.open(
       LibraryRef(library),
       channel: Channel.app,
       clock: () => _catalogTime,
+      mediaRuntime: mediaRuntime,
     );
     addTearDown(app.close);
     return app;
@@ -2072,6 +2077,64 @@ void main() {
           }),
         ),
         containsPair('code', 'CONTENT_UNAVAILABLE'),
+      );
+      expect(await client.finish(), isEmpty);
+    },
+    timeout: hangGuard,
+    skip: !Platform.isWindows,
+  );
+
+  test(
+    'thumbnail finds member 4 when MCP preview refuses damaged artwork',
+    () async {
+      final library = childPath(directory, 'media-damaged-sequence');
+      final app = await openApp(
+        library,
+        mediaRuntime: MediaRuntime(scheduleDecodeDeadline: (_) => () {}),
+      );
+      final (asset, _) = _captureTarget(app);
+      final artwork = await _mediaCapture(app, directory, asset, [
+        for (var ordinal = 0; ordinal < 5; ordinal++)
+          (
+            'frame-$ordinal.png',
+            _mediaFixture('bounded-sequence-$ordinal.png'),
+          ),
+      ]);
+      final (client, _) = await startGatedFixture(library, fixture: 'media');
+      for (var ordinal = 0; ordinal < 4; ordinal++) {
+        File(
+          childPath(
+            Directory(library),
+            'artwork/${artwork.id}/000$ordinal.bin',
+          ),
+        ).deleteSync();
+      }
+
+      final thumbnail = await app.readMediaThumbnail(
+        artwork.id,
+        maxWidth: 20,
+        maxHeight: 20,
+      );
+      expect(thumbnail.member?.member.ordinal, 4);
+      expect(thumbnail.pixels, isNotNull);
+      final result = await client.tool('media_preview', {
+        'artifactId': artwork.id,
+        'ordinal': 4,
+      });
+      expect(
+        _data(result),
+        allOf(
+          containsPair('status', 'unavailable'),
+          containsPair('reason', 'missing-or-corrupt'),
+          containsPair('originalUri', _resource(artwork.id, 4, 'original')),
+          isNot(contains('dataBase64')),
+        ),
+      );
+      expect(
+        (result['content'] as List<Object?>).cast<Json>().map(
+          (item) => item['type'],
+        ),
+        everyElement('text'),
       );
       expect(await client.finish(), isEmpty);
     },

@@ -15,9 +15,9 @@ No delta specs. The map tracks the exit-criteria checks in `design.md`. These te
 | 7. R3 replay revalidation | `packages/assetweave_core/test/capture_recovery_test.dart` | `orphan replay refuses a slot absent from the restored catalog`; `orphan replay refuses a new lineage cycle without writing` | green |
 | 8. R4 storage failures | `packages/assetweave_core/test/capture_recovery_test.dart` | `capture keeps existing bytes on staged member and destination collisions`; `capture reports a parent flush failure without registering the orphan` | green |
 | 9. R5 partial read errors | `packages/assetweave_core/test/capture_recovery_test.dart` | `partial source read failure retains staging only in the copy pass` | green |
-| 10. Exact GIF originals | `packages/assetweave_core/test/media_test.dart` | `later GIF LZW corruption prevents every preview`; `exposes each structural limit and known dimensions` | pending |
-| 11. M4 thumbnail refusal | `packages/assetweave_core/test/media_test.dart` | `thumbnail has no pixels after the sole eligible member is corrupted` | pending |
-| 12. M5 MCP preview | `apps/assetweave_mcp/test/stdio_test.dart` | `thumbnail finds member 4 when MCP preview refuses damaged artwork` | pending |
+| 10. Exact GIF originals | `packages/assetweave_core/test/media_test.dart` | `later GIF LZW corruption prevents every preview`; `exposes each structural limit and known dimensions` | green |
+| 11. M4 thumbnail refusal | `packages/assetweave_core/test/media_test.dart` | `thumbnail has no pixels after the sole eligible member is corrupted` | green |
+| 12. M5 MCP preview | `apps/assetweave_mcp/test/stdio_test.dart` | `thumbnail finds member 4 when MCP preview refuses damaged artwork` | green |
 
 ## 1. Verify onboarding files and drive checks
 
@@ -33,8 +33,8 @@ No delta specs. The map tracks the exit-criteria checks in `design.md`. These te
 
 ## 3. Verify media originals and preview eligibility
 
-- [ ] 3.1 Assert exact GIF originals and an empty thumbnail after its only eligible member is damaged. Run `media_test.dart`.
-- [ ] 3.2 Use the same damaged five-member library for the successful thumbnail and refused stdio preview. Run the new M5 case and the existing stdio preview eligibility checks.
+- [x] 3.1 Assert exact GIF originals and an empty thumbnail after its only eligible member is damaged. Run `media_test.dart`.
+- [x] 3.2 Use the same damaged five-member library for the successful thumbnail and refused stdio preview. Run the new M5 case and the existing stdio preview eligibility checks.
 
 ## Workflow follow-up
 
