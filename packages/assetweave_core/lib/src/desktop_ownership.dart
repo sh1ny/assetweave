@@ -45,6 +45,7 @@ final class DesktopOwnership {
       final startup = await LibraryStartup.prepare(
         path,
         checkedLocation: location,
+        existingOnly: ref.existingOnly,
       );
       final inspected = await startup.inspect(
         handoffBeforeWait: held == null

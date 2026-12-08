@@ -1003,6 +1003,13 @@ environment value returns `SERVICE_UNAVAILABLE` and creates nothing. An
 invalid or unreadable bootstrap pointer also fails instead of falling back
 to the default.
 
+A bootstrap pointer, a project-bound MCP launch, and a desktop host
+reopening its owned library require an existing catalog. If the folder or
+catalog has been removed, the open reports that the saved library is
+missing without creating a replacement. Explicit unbound MCP opens and
+the MCP self-test can still initialize a library. A new desktop user
+confirms a library in setup before the app creates a catalog.
+
 The MCP exe started with `--project <uuid>` reports that binding through
 `workspace_info` and uses it to find the game project for exports. Every other
 tool still takes explicit ids, which keeps tool parity.

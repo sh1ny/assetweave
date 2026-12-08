@@ -13,6 +13,30 @@ final class LibraryLocation {
   final String? warning;
 }
 
+enum LibraryLocationRule {
+  fixedDrive,
+  driveRoot,
+  directory,
+  parent,
+  installDirectory,
+  syncRoots,
+}
+
+enum LibraryRuleState { passed, incomplete, failed }
+
+typedef LibraryLocationAssessment = ({
+  LibraryLocation? location,
+  AssetWeaveError? error,
+  Map<LibraryLocationRule, LibraryRuleState> checks,
+});
+
+final class _LocationChecks {
+  final states = <LibraryLocationRule, LibraryRuleState>{};
+  LibraryLocationRule active = LibraryLocationRule.fixedDrive;
+
+  void pass() => states[active] = LibraryRuleState.passed;
+}
+
 abstract final class LibrarySecurity {
   static LibraryLocation check(String path) => Platform.isWindows
       ? checkWindows(
@@ -28,26 +52,74 @@ abstract final class LibrarySecurity {
     required WindowsLocationProbe probe,
     required String executable,
     required Map<String, String> environment,
+  }) => _checkWindows(
+    path,
+    probe: probe,
+    executable: executable,
+    environment: environment,
+  );
+
+  static LibraryLocationAssessment inspectWindows(
+    String path, {
+    required WindowsLocationProbe probe,
+    required String executable,
+    required Map<String, String> environment,
+  }) {
+    final checks = _LocationChecks();
+    try {
+      final location = _checkWindows(
+        path,
+        probe: probe,
+        executable: executable,
+        environment: environment,
+        checks: checks,
+      );
+      return (
+        location: location,
+        error: null,
+        checks: Map.unmodifiable(checks.states),
+      );
+    } on AssetWeaveError catch (error) {
+      checks.states[checks.active] = LibraryRuleState.failed;
+      return (
+        location: null,
+        error: error,
+        checks: Map.unmodifiable(checks.states),
+      );
+    }
+  }
+
+  static LibraryLocation _checkWindows(
+    String path, {
+    required WindowsLocationProbe probe,
+    required String executable,
+    required Map<String, String> environment,
+    _LocationChecks? checks,
   }) {
     // Reject other namespaces before normalizing or asking Windows about them.
     if (!_driveAbsolute.hasMatch(path)) throw _fixedDrive;
     final requested = p.windows.normalize(path);
+    checks?.active = LibraryLocationRule.directory;
     if (_invalidComponents.hasMatch(requested.substring(3))) {
       throw const AssetWeaveError.unavailable(
         'The library folder path is invalid.',
       );
     }
+    checks?.active = LibraryLocationRule.driveRoot;
     if (requested.length == 3) throw _driveRoot;
     final requestedDrive = p.windows.rootPrefix(requested);
+    checks?.active = LibraryLocationRule.fixedDrive;
     if (!probe.isFixed(requestedDrive)) throw _fixedDrive;
 
     // ADR-010: resolving the requested leaf first would hide a junction.
+    checks?.active = LibraryLocationRule.directory;
     try {
       if (probe.isReparsePoint(requested)) throw _reparseRoot;
     } on FileSystemException {
       throw _unresolved;
     }
 
+    checks?.active = LibraryLocationRule.parent;
     final String? parent;
     try {
       parent = probe.resolveDirectory(p.windows.dirname(requested));
@@ -56,6 +128,8 @@ abstract final class LibrarySecurity {
     }
     if (parent == null) throw _unavailableParent;
     final canonicalParent = _localPath(parent);
+    checks?.pass();
+    checks?.active = LibraryLocationRule.fixedDrive;
     final canonicalDrive = p.windows.rootPrefix(canonicalParent);
     if (!p.windows.equals(requestedDrive, canonicalDrive) &&
         !probe.isFixed(canonicalDrive)) {
@@ -65,6 +139,7 @@ abstract final class LibrarySecurity {
       canonicalParent,
       p.windows.basename(requested),
     );
+    checks?.active = LibraryLocationRule.directory;
     final String? existing;
     try {
       existing = probe.resolveDirectory(withCanonicalParent);
@@ -76,12 +151,18 @@ abstract final class LibrarySecurity {
     final canonical = existing == null
         ? withCanonicalParent
         : _localPath(existing);
+    checks?.pass();
+    checks?.active = LibraryLocationRule.fixedDrive;
     final volume = probe.volumeRoot(
       existing == null ? canonicalParent : canonical,
     );
     if (volume == null) throw _unresolved;
     if (_isUnc(volume) || !probe.isFixed(volume)) throw _fixedDrive;
+    checks?.pass();
+    checks?.active = LibraryLocationRule.driveRoot;
     if (sameWindowsDirectory(_localPath(volume), canonical)) throw _driveRoot;
+    checks?.pass();
+    checks?.active = LibraryLocationRule.installDirectory;
 
     bool containsLibrary(String root) =>
         windowsDirectoryContains(root, requested) ||
@@ -114,6 +195,8 @@ abstract final class LibrarySecurity {
         }
       }
     }
+    checks?.pass();
+    checks?.active = LibraryLocationRule.syncRoots;
 
     var complete = true;
     void checkSyncRoot(String value) {
@@ -146,9 +229,13 @@ abstract final class LibrarySecurity {
       if (root != null && root.isNotEmpty) checkSyncRoot(root);
     }
     final registryComplete = probe.visitSyncRoots(checkSyncRoot);
+    final syncCheckComplete = complete && registryComplete;
+    checks?.states[LibraryLocationRule.syncRoots] = syncCheckComplete
+        ? LibraryRuleState.passed
+        : LibraryRuleState.incomplete;
     return LibraryLocation._(
       canonical,
-      complete && registryComplete ? null : _syncWarning,
+      syncCheckComplete ? null : _syncWarning,
     );
   }
 

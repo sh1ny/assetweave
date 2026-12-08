@@ -14,7 +14,8 @@ import 'store/migrations/0003_capture.dart';
 import 'store/migrations/0004_game_projects.dart';
 import 'store/startup_wait.dart';
 import 'store/transaction.dart';
-import 'windows_library_probe.dart' show sameWindowsDirectory;
+import 'windows_library_probe.dart'
+    show Win32LocationProbe, sameWindowsDirectory;
 
 final class PlatformPaths {
   const PlatformPaths({
@@ -78,7 +79,11 @@ final class LibraryRef {
     return LibraryRef._(path);
   }
 
-  const LibraryRef._(this.path, {this.canonical = false});
+  const LibraryRef._(
+    this.path, {
+    this.canonical = false,
+    this.existingOnly = false,
+  });
 
   /// A configured but invalid source is an error, not a reason to fall back.
   factory LibraryRef.resolve({
@@ -99,7 +104,7 @@ final class LibraryRef {
             FileSystemEntityType.notFound) {
           final data = jsonDecode(File(pointer).readAsStringSync());
           if (data case {'library': final String path} when _isAbsolute(path)) {
-            return LibraryRef._(path);
+            return LibraryRef._(path, existingOnly: true);
           }
           throw _invalidPointer;
         }
@@ -118,10 +123,37 @@ final class LibraryRef {
   /// Read-only preview. Opening a library checks the location again.
   LibraryLocation checkLocation() => LibrarySecurity.check(path);
 
+  /// Declares that this open cannot initialize a replacement catalog.
+  LibraryRef requireCatalog() => existingOnly
+      ? this
+      : LibraryRef._(path, canonical: canonical, existingOnly: true);
+
+  /// Inspects this choice without creating or migrating a catalog.
+  Future<LibraryPreview> preview() => LibraryStartup.preview(path);
+
   final String path;
 
   /// A desktop owner must never attach to a different directory on retry.
   final bool canonical;
+  final bool existingOnly;
+}
+
+enum LibraryPreviewKind { newLibrary, existing, upgrade, occupied, refused }
+
+final class LibraryPreview {
+  const LibraryPreview._(
+    this.kind,
+    this.checks, {
+    this.location,
+    this.projectCount,
+    this.reason,
+  });
+
+  final LibraryPreviewKind kind;
+  final Map<LibraryLocationRule, LibraryRuleState> checks;
+  final LibraryLocation? location;
+  final int? projectCount;
+  final String? reason;
 }
 
 final class _OwnerFound implements Exception {
@@ -130,6 +162,15 @@ final class _OwnerFound implements Exception {
 
 const _invalidPointer = AssetWeaveError.unavailable(
   'The library settings file is unreadable or has an invalid library path.',
+);
+const _missingSavedCatalog = AssetWeaveError.unavailable(
+  'The saved library catalog is missing. Choose a library in setup.',
+);
+const _occupiedWithoutCatalog = AssetWeaveError.unavailable(
+  'The library folder is non-empty and has no catalog.sqlite.',
+);
+const _windowsOnly = AssetWeaveError.unavailable(
+  'AssetWeave libraries are only supported on Windows.',
 );
 const _migrations = [schemaV1, schemaV2, schemaV3, schemaV4];
 
@@ -150,6 +191,7 @@ final class Library {
     bool? windows,
     List<String> migrations = _migrations,
     String? ownedPath,
+    bool existingOnly = false,
   }) => _atOpen(() async {
     final startup = await LibraryStartup.prepare(
       path,
@@ -158,6 +200,7 @@ final class Library {
       windows: windows,
       migrations: migrations,
       ownedPath: ownedPath,
+      existingOnly: existingOnly || ownedPath != null,
     );
     final db = await startup.connect();
     return Library._(
@@ -201,11 +244,91 @@ final class LibraryStartup {
 
   static LibraryLocation checkLocation(String path, {bool? windows}) {
     if (!(windows ?? Platform.isWindows)) {
-      throw const AssetWeaveError.unavailable(
-        'AssetWeave libraries are only supported on Windows.',
-      );
+      throw _windowsOnly;
     }
     return LibraryRef(path).checkLocation();
+  }
+
+  static Future<LibraryPreview> preview(String path) async {
+    if (!Platform.isWindows) {
+      return LibraryPreview._(
+        LibraryPreviewKind.refused,
+        {},
+        reason: _windowsOnly.message,
+      );
+    }
+    final assessment = LibrarySecurity.inspectWindows(
+      path,
+      probe: const Win32LocationProbe(),
+      executable: Platform.resolvedExecutable,
+      environment: Platform.environment,
+    );
+    final checks = assessment.checks;
+    final location = assessment.location;
+    if (location == null) {
+      return LibraryPreview._(
+        LibraryPreviewKind.refused,
+        checks,
+        reason: assessment.error!.message,
+      );
+    }
+    try {
+      return await _atOpen(() async {
+        LibrarySecurity.checkContentRoots(location.path);
+        final engine = _libraryEngine(sqlite3);
+        final directory = Directory(location.path);
+        final catalog = File(p.join(location.path, 'catalog.sqlite'));
+        if (!await catalog.exists()) {
+          if (await directory.exists() &&
+              !await directory.list(followLinks: false).isEmpty) {
+            return LibraryPreview._(
+              LibraryPreviewKind.occupied,
+              checks,
+              reason: _occupiedWithoutCatalog.message,
+            );
+          }
+          return LibraryPreview._(
+            LibraryPreviewKind.newLibrary,
+            checks,
+            location: location,
+          );
+        }
+        final startup = LibraryStartup._(
+          location,
+          catalog.path,
+          engine,
+          StartupWait.real(),
+          _migrations,
+        );
+        return startup._withReadGuard(
+          () => startup._readCatalog(
+            (db) => inTransaction(db, 'BEGIN', () {
+              final version = startup._check(db);
+              final count = version == 0
+                  ? 0
+                  : db
+                            .select('SELECT count(*) AS count FROM projects')
+                            .single['count']
+                        as int;
+              return LibraryPreview._(
+                version < _migrations.length
+                    ? LibraryPreviewKind.upgrade
+                    : LibraryPreviewKind.existing,
+                checks,
+                location: location,
+                projectCount: count,
+              );
+            }),
+          ),
+        );
+      });
+    } on AssetWeaveError catch (error) {
+      return LibraryPreview._(
+        LibraryPreviewKind.refused,
+        checks,
+        reason: error.message,
+      );
+    }
   }
 
   static Future<LibraryStartup> prepare(
@@ -216,6 +339,7 @@ final class LibraryStartup {
     List<String> migrations = _migrations,
     String? ownedPath,
     LibraryLocation? checkedLocation,
+    bool existingOnly = false,
   }) => _atOpen(() async {
     final location = checkedLocation ?? checkLocation(path, windows: windows);
     if (ownedPath != null && !sameWindowsDirectory(ownedPath, location.path)) {
@@ -224,23 +348,23 @@ final class LibraryStartup {
       );
     }
     LibrarySecurity.checkContentRoots(location.path);
-    final engine = loadSqlite == null ? sqlite3 : loadSqlite();
-    if (engine.version.versionNumber < 3051003) throw _unsupportedEngine;
-    _checkCompileOptions(engine);
-    _checkAsciiLower(engine);
-    final directory = await Directory(location.path).create();
-    final catalog = File(p.join(directory.path, 'catalog.sqlite'));
-    if (!await catalog.exists()) {
-      if (!await directory.list(followLinks: false).isEmpty &&
-          !await catalog.exists()) {
-        throw const AssetWeaveError.unavailable(
-          'The library folder is non-empty and has no catalog.sqlite.',
-        );
-      }
-      try {
-        await catalog.create(exclusive: true);
-      } on PathExistsException {
-        // A concurrent opener created it. Never truncate its catalog.
+    final engine = _libraryEngine(loadSqlite == null ? sqlite3 : loadSqlite());
+    final directory = Directory(location.path);
+    final catalog = File(p.join(location.path, 'catalog.sqlite'));
+    if (existingOnly) {
+      if (!await catalog.exists()) throw _missingSavedCatalog;
+    } else {
+      await directory.create();
+      if (!await catalog.exists()) {
+        if (!await directory.list(followLinks: false).isEmpty &&
+            !await catalog.exists()) {
+          throw _occupiedWithoutCatalog;
+        }
+        try {
+          await catalog.create(exclusive: true);
+        } on PathExistsException {
+          // A concurrent opener created it. Never truncate its catalog.
+        }
       }
     }
     return LibraryStartup._(
@@ -262,7 +386,8 @@ final class LibraryStartup {
   final StartupWait _wait;
   final List<String> _schema;
 
-  LibraryRef get ownedRef => LibraryRef._(location.path, canonical: true);
+  LibraryRef get ownedRef =>
+      LibraryRef._(location.path, canonical: true, existingOnly: true);
 
   /// An app handoff can interrupt the probe before it waits on a migrator.
   Future<int?> inspect({Future<bool> Function()? handoffBeforeWait}) =>
@@ -370,11 +495,13 @@ final class LibraryStartup {
 
   int _check(Database db) => _checkSchema(db, location.path, _schema.length);
 
-  int _probe() {
+  int _probe() => _readCatalog(_check);
+
+  T _readCatalog<T>(T Function(Database db) action) {
     final probe = _engine.open(catalogPath, mode: OpenMode.readOnly);
     try {
       _configureProbe(probe, busy: 0);
-      return _check(probe);
+      return action(probe);
     } finally {
       probe.close();
     }
@@ -481,6 +608,13 @@ const _unsupportedCatalog = AssetWeaveError.unavailable(
 
 void _configureProbe(Database db, {int busy = 5000}) =>
     db.execute('PRAGMA busy_timeout=$busy; PRAGMA trusted_schema=OFF;');
+
+Sqlite3 _libraryEngine(Sqlite3 engine) {
+  if (engine.version.versionNumber < 3051003) throw _unsupportedEngine;
+  _checkCompileOptions(engine);
+  _checkAsciiLower(engine);
+  return engine;
+}
 
 void _checkCompileOptions(Sqlite3 engine) {
   var fts5 = false;

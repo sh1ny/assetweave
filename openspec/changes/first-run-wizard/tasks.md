@@ -14,7 +14,7 @@
 | desktop-setup → Preview and commit a library selection | Create or adopt a permitted library | `apps/assetweave_app/test/setup_workbench_test.dart` | creates or adopts only after accepting the preview | red |
 | desktop-setup → Preview and commit a library selection | Refuse unsafe or occupied locations | `apps/assetweave_app/test/setup_workbench_test.dart` | shows location refusal and blocks confirmation | red |
 | desktop-setup → Preview and commit a library selection | Warn only for incomplete sync detection | `apps/assetweave_app/test/setup_workbench_test.dart` | warns only for an accepted incomplete sync check | red |
-| desktop-setup → Preview and commit a library selection | Preview an older or unsupported catalog | `packages/assetweave_core/test/library_test.dart` | counts an older catalog without upgrading and refuses an unsupported catalog | red |
+| desktop-setup → Preview and commit a library selection | Preview an older or unsupported catalog | `packages/assetweave_core/test/library_test.dart` | counts an older catalog without upgrading and refuses an unsupported catalog | green |
 | desktop-setup → Preview and commit a library selection | Recover after pointer publication fails | `apps/assetweave_app/test/setup_startup_test.dart` | leaves the old pointer and retries adoption after a failed publish | red |
 | desktop-setup → Resume an accepted library's setup | Return after quitting with a draft | `apps/assetweave_app/test/setup_workbench_test.dart` | restores the accepted library and saved step | red |
 | desktop-setup → Resume an accepted library's setup | Resume after an interrupted Finish | `apps/assetweave_app/test/setup_finish_test.dart` | resumes first run and rerun after project or link commit | red |
@@ -48,14 +48,14 @@
 | library-storage → Resolve the library path | Overrides and fallback | `packages/assetweave_core/test/library_test.dart` | resolves explicit, environment, pointer and default in order | green |
 | library-storage → Resolve the library path | Unreadable or invalid pointer | `packages/assetweave_core/test/library_test.dart` | rejects invalid or unreadable pointers without opening the default | green |
 | library-storage → Resolve the library path | Explicit or environment path is relative | `packages/assetweave_core/test/library_test.dart` | rejects relative explicit and environment paths | green |
-| library-storage → Resolve the library path | Do not recreate a saved library | `packages/assetweave_core/test/library_test.dart` | refuses missing pointer and owned catalogs without creating files | red |
-| library-storage → Report structured library location checks | Identify a qualified location and incomplete sync discovery | `packages/assetweave_core/test/library_location_test.dart` | identifies a complete or incomplete sync check without guessing | red |
-| library-storage → Report structured library location checks | Identify the failed check without inferring later results | `packages/assetweave_core/test/library_location_test.dart` | identifies a failed rule without asserting unchecked outcomes | red |
+| library-storage → Resolve the library path | Do not recreate a saved library | `packages/assetweave_core/test/library_test.dart` | refuses missing pointer and owned catalogs without creating files | green |
+| library-storage → Report structured library location checks | Identify a qualified location and incomplete sync discovery | `packages/assetweave_core/test/library_location_test.dart` | identifies a complete or incomplete sync check without guessing | green |
+| library-storage → Report structured library location checks | Identify the failed check without inferring later results | `packages/assetweave_core/test/library_location_test.dart` | identifies a failed rule without asserting unchecked outcomes | green |
 | mcp-stdio → Open the selected library for the agent | Select a library by explicit path or environment | `apps/assetweave_mcp/test/stdio_test.dart` | selects an explicit library ahead of the environment | green |
 | mcp-stdio → Open the selected library for the agent | Refuse unsafe startup paths without writing | `apps/assetweave_mcp/test/stdio_test.dart` | refuses relative paths and missing parents without writing | green |
 | mcp-stdio → Open the selected library for the agent | Project arguments stay explicit | `apps/assetweave_mcp/test/stdio_test.dart` | reads and writes the shared catalog across the process boundary | green |
 | mcp-stdio → Open the selected library for the agent | Reject invalid console arguments | `apps/assetweave_mcp/test/console_test.dart` | invalid invocations only write usage to stderr | green |
-| mcp-stdio → Open the selected library for the agent | A project-bound launch cannot create an empty catalog | `apps/assetweave_mcp/test/stdio_test.dart` | refuses a deleted library on bound MCP launch | red |
+| mcp-stdio → Open the selected library for the agent | A project-bound launch cannot create an empty catalog | `apps/assetweave_mcp/test/stdio_test.dart` | refuses a deleted library on bound MCP launch | green |
 | project-catalog → Create and read projects | Create and get by ID | `packages/assetweave_core/test/mutation_test.dart` | creates distinct projects with the same trimmed name | green |
 | project-catalog → Create and read projects | Invalid project input | `packages/assetweave_core/test/mutation_test.dart` | rejects invalid names, notes and unknown keys | green |
 | project-catalog → Create and read projects | Missing project read | `packages/assetweave_core/test/pagination_test.dart` | returns not found for a missing project or its history | green |
@@ -64,10 +64,10 @@
 
 ## 1. Library opening and preview
 
-- [ ] 1.1 Write failing core and stdio tests for absent and emptied pointer, owned, and bound catalogs, with tool discovery intact. Run the new focused tests before changing storage; a valid explicit unbound launch remains covered.
-- [ ] 1.2 Carry existing-only intent through real core and desktop opens and project-bound MCP startup. Verify temporary-library refusals, path-free diagnostics, and unchanged self-test behavior.
-- [ ] 1.3 Write focused preview tests for forbidden paths, partial sync results, occupied folders, and existing, upgradeable, and unsupported catalogs. Observe red before implementing typed check outcomes and the read-only count. Verify the cases without touching a real user library.
-- [ ] 1.4 Record existing-only open semantics in DESIGN §9.2 and verify C1 and C6 stay in the library-storage and mcp-stdio requirements. Run the core library tests and the affected MCP startup and discovery tests.
+- [x] 1.1 Write failing core and stdio tests for absent and emptied pointer, owned, and bound catalogs, with tool discovery intact. Run the new focused tests before changing storage; a valid explicit unbound launch remains covered.
+- [x] 1.2 Carry existing-only intent through real core and desktop opens and project-bound MCP startup. Verify temporary-library refusals, path-free diagnostics, and unchanged self-test behavior.
+- [x] 1.3 Write focused preview tests for forbidden paths, partial sync results, occupied folders, and existing, upgradeable, and unsupported catalogs. Observe red before implementing typed check outcomes and the read-only count. Verify the cases without touching a real user library.
+- [x] 1.4 Record existing-only open semantics in DESIGN §9.2 and verify C1 and C6 stay in the library-storage and mcp-stdio requirements. Run the core library tests and the affected MCP startup and discovery tests.
 
 ## 2. Settings and Finish recovery
 

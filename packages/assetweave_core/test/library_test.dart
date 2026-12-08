@@ -177,6 +177,103 @@ void main() {
   });
 
   test(
+    'refuses missing pointer and owned catalogs without creating files',
+    () async {
+      final at = DateTime.utc(2026, 12, 8);
+      DateTime clock() => at;
+      final reason = unavailable.having(
+        (error) => error.message,
+        'reason',
+        'The saved library catalog is missing. Choose a library in setup.',
+      );
+      pointer.parent.createSync(recursive: true);
+      final contents = jsonEncode({'library': libraryPath});
+      pointer.writeAsStringSync(contents);
+      final saved = LibraryRef.resolve(environment: const {}, paths: paths);
+      final folder = Directory(libraryPath);
+      await expectLater(
+        AssetWeave.open(
+          saved,
+          channel: Channel.app,
+          clock: clock,
+        ).then((core) => core.close()),
+        throwsA(reason),
+      );
+      expect(await folder.exists(), isFalse);
+      await folder.create();
+      await expectLater(
+        DesktopOwnership.claim(
+          saved,
+          clock: clock,
+        ).then((owner) async => owner?.close()),
+        throwsA(reason),
+      );
+      expect(await folder.list().toList(), isEmpty);
+      expect(await pointer.readAsString(), contents);
+      expect(await Directory(paths.defaultLibrary!).exists(), isFalse);
+
+      final owner = (await DesktopOwnership.claim(
+        LibraryRef(libraryPath),
+        clock: clock,
+      ))!;
+      addTearDown(owner.close);
+      await catalog.delete();
+      await expectLater(
+        AssetWeave.open(
+          owner.ref,
+          channel: Channel.app,
+          clock: clock,
+        ).then((core) => core.close()),
+        throwsA(reason),
+      );
+      expect(await catalog.exists(), isFalse);
+    },
+    skip: !Platform.isWindows,
+  );
+
+  test('counts an older catalog without upgrading and refuses an unsupported catalog', () async {
+    final old = await Library.open(libraryPath, migrations: [schemaV1]);
+    old.database.execute(
+      'INSERT INTO projects (id, name, notes, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [_fixtureProjectId, 'Harbor', '', 1, _fixtureTime, _fixtureTime],
+    );
+    old.close();
+
+    final ref = LibraryRef(libraryPath);
+    final preview = await ref.preview();
+    expect(preview.kind, LibraryPreviewKind.upgrade);
+    expect(preview.projectCount, 1);
+    final raw = sqlite3.open(catalog.path);
+    try {
+      expect(raw.userVersion, 1);
+      raw.userVersion = 999;
+    } finally {
+      raw.close();
+    }
+    final unsupported = await ref.preview();
+    expect(unsupported.kind, LibraryPreviewKind.refused);
+    expect(
+      unsupported.reason,
+      'This library was created by a newer AssetWeave.',
+    );
+    expect(unsupported.projectCount, isNull);
+    expect(await File(p.join(libraryPath, 'settings.json')).exists(), isFalse);
+  }, skip: !Platform.isWindows);
+
+  test('previews new and occupied folders without creating metadata', () async {
+    final ref = LibraryRef(libraryPath);
+    expect((await ref.preview()).kind, LibraryPreviewKind.newLibrary);
+    expect(await Directory(libraryPath).exists(), isFalse);
+    final entry = File(p.join(libraryPath, 'other'));
+    await entry.create(recursive: true);
+    await entry.writeAsString('keep');
+    expect((await ref.preview()).kind, LibraryPreviewKind.occupied);
+    expect(await entry.readAsString(), 'keep');
+    expect(await catalog.exists(), isFalse);
+    expect(await Directory(p.join(libraryPath, 'locks')).exists(), isFalse);
+  }, skip: !Platform.isWindows);
+
+  test(
     'rejects invalid or unreadable pointers without opening the default',
     () {
       pointer.parent.createSync(recursive: true);

@@ -47,6 +47,7 @@ final class AssetWeave {
     final library = await Library.open(
       ref.path,
       ownedPath: ref.canonical ? ref.path : null,
+      existingOnly: ref.existingOnly,
     );
     final mutation = MutationEngine(
       library.database,

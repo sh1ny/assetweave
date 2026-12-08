@@ -73,8 +73,15 @@ export 'src/game_project_paths.dart'
     show GameEngine, GameExportRootPreview, GameFolderPreview;
 export 'src/game_project_registry.dart'
     show GameProjectAgentTarget, GameProjectRecord, GameProjectStatus;
-export 'src/library.dart' show ChangeWatcher, LibraryRef, PlatformPaths;
-export 'src/library_security.dart' show LibraryLocation;
+export 'src/library.dart'
+    show
+        ChangeWatcher,
+        LibraryPreview,
+        LibraryPreviewKind,
+        LibraryRef,
+        PlatformPaths;
+export 'src/library_security.dart'
+    show LibraryLocation, LibraryLocationRule, LibraryRuleState;
 export 'src/media/media_types.dart'
     show
         ArtworkFrame,

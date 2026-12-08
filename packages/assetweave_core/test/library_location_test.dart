@@ -316,6 +316,59 @@ void main() {
     expect(location.warning, 'AssetWeave could not check all synced folders.');
   });
 
+  test('identifies a complete or incomplete sync check without guessing', () {
+    for (final complete in [true, false]) {
+      final preview = LibrarySecurity.inspectWindows(
+        _path,
+        probe: _Probe()..registryComplete = complete,
+        executable: _runner,
+        environment: const {},
+      );
+      expect(preview.location?.path, _path);
+      expect(preview.error, isNull);
+      expect(
+        preview.checks[LibraryLocationRule.fixedDrive],
+        LibraryRuleState.passed,
+      );
+      expect(
+        preview.checks[LibraryLocationRule.syncRoots],
+        complete ? LibraryRuleState.passed : LibraryRuleState.incomplete,
+      );
+    }
+  });
+
+  test('identifies a failed rule without asserting unchecked outcomes', () {
+    final refused = LibrarySecurity.inspectWindows(
+      r'\\host\share\library',
+      probe: _Probe(),
+      executable: _runner,
+      environment: const {},
+    );
+    expect(refused.error, _refusal(_fixedDrive));
+    expect(
+      refused.checks[LibraryLocationRule.fixedDrive],
+      LibraryRuleState.failed,
+    );
+    expect(refused.checks[LibraryLocationRule.parent], isNull);
+    expect(refused.checks[LibraryLocationRule.syncRoots], isNull);
+
+    final known = LibrarySecurity.inspectWindows(
+      _path,
+      probe: _Probe()..registryComplete = false,
+      executable: _runner,
+      environment: const {'OneDrive': _path},
+    );
+    expect(known.error, _refusal(_synced));
+    expect(
+      known.checks[LibraryLocationRule.syncRoots],
+      LibraryRuleState.failed,
+    );
+    expect(
+      known.checks[LibraryLocationRule.fixedDrive],
+      LibraryRuleState.passed,
+    );
+  });
+
   test(
     'does not resolve remote roots and warns for unreadable local roots',
     () {

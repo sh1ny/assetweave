@@ -1063,6 +1063,48 @@ void main() {
     }
   }, timeout: hangGuard);
 
+  test(
+    'refuses a deleted library on bound MCP launch',
+    () async {
+      final library = childPath(directory, 'saved library');
+      final core = await AssetWeave.open(
+        LibraryRef(library),
+        channel: Channel.app,
+        clock: () => _catalogTime,
+      );
+      final project = core.createProject(CreateProjectInput(name: 'Harbor'));
+      core.close();
+      final folder = Directory(library);
+      await folder.rename(childPath(directory, 'moved library'));
+      for (final leaveEmpty in [false, true]) {
+        if (leaveEmpty) await folder.create();
+        final bound = await start(
+          options: ['--library', library, '--project', project.id],
+        );
+        await discover(bound);
+        final failure = _error(await bound.tool('catalog_projects'));
+        expect(failure['code'], 'SERVICE_UNAVAILABLE');
+        expect(failure['message'], contains('catalog is missing'));
+        expect(jsonEncode(failure), isNot(contains(library)));
+        expect(await bound.finish(), isEmpty);
+        expect(await bound.stderr, isNot(contains(library)));
+        if (leaveEmpty) {
+          expect(await folder.list().toList(), isEmpty);
+        } else {
+          expect(await folder.exists(), isFalse);
+        }
+      }
+
+      final unbound = await start(options: ['--library', library]);
+      await discover(unbound);
+      expect(_data(await unbound.tool('catalog_projects'))['items'], isEmpty);
+      expect(await unbound.finish(), isEmpty);
+      expect(await File(childPath(folder, 'catalog.sqlite')).exists(), isTrue);
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
+
   test('refuses relative paths and missing parents without writing', () async {
     final relative =
         'bad-${directory.uri.pathSegments.where((s) => s.isNotEmpty).last}';
