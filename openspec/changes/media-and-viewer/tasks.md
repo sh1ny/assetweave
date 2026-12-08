@@ -57,26 +57,26 @@
 | Save intact originals through native dialogs | Refuse a destination inside the library | `apps/assetweave_app/test/media_save_test.dart` | refuses a destination inside the library including an alias | red |
 | Save intact originals through native dialogs | Report partial publication without deleting completed files | `apps/assetweave_app/test/media_save_test.dart` | keeps completed sequence files after a late collision | red |
 | Save intact originals through native dialogs | Cancel or encounter damaged preserved media | `apps/assetweave_app/test/media_save_test.dart` | writes nothing on cancellation or verified content loss | red |
-| Serve catalog tools over stdio | Initialize and discover the three original tools | `apps/assetweave_mcp/test/stdio_test.dart` | advertises catalog capture and media tools with strict schemas | red |
+| Serve catalog tools over stdio | Initialize and discover the three original tools | `apps/assetweave_mcp/test/stdio_test.dart` | advertises catalog capture and media tools with strict schemas | green |
 | Serve catalog tools over stdio | Discover the six added catalog mutations | `apps/assetweave_mcp/test/stdio_test.dart` | advertises catalog capture and media tools with strict schemas | green |
 | Serve catalog tools over stdio | Client offers an older protocol | `apps/assetweave_mcp/test/stdio_test.dart` | negotiates a supported protocol above the floor | green |
 | Finish requests before closing stdio | Client closes stdin right after requests | `apps/assetweave_mcp/test/stdio_test.dart` | drains complete requests and discards the unfinished frame at EOF | green |
 | Finish requests before closing stdio | Client leaves an unfinished frame | `apps/assetweave_mcp/test/stdio_test.dart` | drains complete requests and discards the unfinished frame at EOF | green |
 | Finish requests before closing stdio | Client closes stdin during capture | `apps/assetweave_mcp/test/stdio_test.dart` | drains a capture reply after client EOF | green |
 | Finish requests before closing stdio | Exit while a source reader is still closing | `apps/assetweave_mcp/test/stdio_test.dart` | exits at EOF while a stalled native read is still closing | green |
-| Finish requests before closing stdio | Client closes stdin with an accepted resource read | `apps/assetweave_mcp/test/stdio_test.dart` | drains a held resource response after client EOF | red |
-| Register strict tool contracts | List schemas and annotations | `apps/assetweave_mcp/test/stdio_test.dart` | advertises catalog capture and media tools with strict schemas | red |
+| Finish requests before closing stdio | Client closes stdin with an accepted resource read | `apps/assetweave_mcp/test/stdio_test.dart` | drains a held resource response after client EOF | green |
+| Register strict tool contracts | List schemas and annotations | `apps/assetweave_mcp/test/stdio_test.dart` | advertises catalog capture and media tools with strict schemas | green |
 | Register strict tool contracts | Reject invalid tool arguments without a write | `apps/assetweave_mcp/test/stdio_test.dart` | rejects invalid arguments without writing | green |
-| Read catalogs, provenance, and effective lineage over MCP | Read records and lists across an explicit project scope | `apps/assetweave_mcp/test/stdio_test.dart` | reads scoped catalogs with explicit IDs and returns hidden placements | red |
-| Read catalogs, provenance, and effective lineage over MCP | Read and correct an assertion without changing capture or lineage | `apps/assetweave_mcp/test/stdio_test.dart` | reads input evidence and records an audited correction | red |
-| Read catalogs, provenance, and effective lineage over MCP | Reject an invalid page or stale assertion write | `apps/assetweave_mcp/test/stdio_test.dart` | rejects wrong-scope pages and stale corrections without writes | red |
-| Read exact originals and bounded display previews over MCP | Describe and read byte-exact image data | `apps/assetweave_mcp/test/stdio_test.dart` | reads exact originals and bounded previews in tool and resource forms | red |
-| Read exact originals and bounded display previews over MCP | Preserve precedence and original access for unavailable previews | `apps/assetweave_mcp/test/stdio_test.dart` | checks preview existence eligibility and size in order | red |
-| Read exact originals and bounded display previews over MCP | Report the decoded limit details in media descriptions | `apps/assetweave_mcp/test/stdio_test.dart` | reports path-free decode-limit details and dimensions | red |
-| Limit original response memory on stdio | Accept another original after the prior response flushes | `apps/assetweave_mcp/test/stdio_test.dart` | permits one original across tools and resources through output flush | red |
-| Limit original response memory on stdio | Refuse a second original while stdout has not drained | `apps/assetweave_mcp/test/stdio_test.dart` | permits one original across tools and resources through output flush | red |
-| Discover templates and read original and preview resources | Read the two resource forms | `apps/assetweave_mcp/test/stdio_test.dart` | reads exact originals and bounded previews in tool and resource forms | red |
-| Discover templates and read original and preview resources | Return resource refusal or unavailability in the proper channel | `apps/assetweave_mcp/test/stdio_test.dart` | separates JSON-RPC resource errors from unavailable previews | red |
+| Read catalogs, provenance, and effective lineage over MCP | Read records and lists across an explicit project scope | `apps/assetweave_mcp/test/stdio_test.dart` | reads scoped catalogs with explicit IDs and returns hidden placements | green |
+| Read catalogs, provenance, and effective lineage over MCP | Read and correct an assertion without changing capture or lineage | `apps/assetweave_mcp/test/stdio_test.dart` | reads input evidence and records an audited correction | green |
+| Read catalogs, provenance, and effective lineage over MCP | Reject an invalid page or stale assertion write | `apps/assetweave_mcp/test/stdio_test.dart` | rejects wrong-scope pages and stale corrections without writes | green |
+| Read exact originals and bounded display previews over MCP | Describe and read byte-exact image data | `apps/assetweave_mcp/test/stdio_test.dart` | reads exact originals and bounded previews in tool and resource forms | green |
+| Read exact originals and bounded display previews over MCP | Preserve precedence and original access for unavailable previews | `apps/assetweave_mcp/test/stdio_test.dart` | checks preview existence eligibility and size in order | green |
+| Read exact originals and bounded display previews over MCP | Report the decoded limit details in media descriptions | `apps/assetweave_mcp/test/stdio_test.dart` | reports path-free decode-limit details and dimensions | green |
+| Limit original response memory on stdio | Accept another original after the prior response flushes | `apps/assetweave_mcp/test/stdio_test.dart` | permits one original across tools and resources through output flush | green |
+| Limit original response memory on stdio | Refuse a second original while stdout has not drained | `apps/assetweave_mcp/test/stdio_test.dart` | refuses a second original while stdout has not drained | green |
+| Discover templates and read original and preview resources | Read the two resource forms | `apps/assetweave_mcp/test/stdio_test.dart` | reads exact originals and bounded previews in tool and resource forms | green |
+| Discover templates and read original and preview resources | Return resource refusal or unavailability in the proper channel | `apps/assetweave_mcp/test/stdio_test.dart` | separates JSON-RPC resource errors from unavailable previews | green |
 
 ## 1. Candidate and input facts
 
@@ -94,9 +94,11 @@ The new tests initially failed to load without the media API and queues. The PNG
 
 ## 3. Catalog and media over stdio
 
-- [ ] 3.1 Check A3 at the SDK boundary with a real client and an event-gated writer. Add failing `stdio_test.dart` cases for the new tool and resource shapes, read precedence, cap, shared original slot and EOF. Keep unaffected existing tests and record the red results for changed behavior.
-- [ ] 3.2 Register the twelve operations and two templates. Provide one original slot across both paths through stdout flush, one base64 copy in the original tool result, and shared EOF drain. Carry C10 and update DESIGN §18. Run the new stdio cases and the existing discovery, protocol and EOF cases named above.
-- [ ] 3.3 [evidence] Measure peak resident memory for a real MCP client reading an exact-at-cap original. Record the original size, output shape, peak working set and method, without making time or memory measurements test gates → evidence/original-response-memory.md.
+- [x] 3.1 Check A3 at the SDK boundary with a real client and an event-gated writer. Add failing `stdio_test.dart` cases for the new tool and resource shapes, read precedence, cap, shared original slot and EOF. Keep unaffected existing tests and record the red results for changed behavior.
+- [x] 3.2 Register the twelve operations and two templates. Provide one original slot across both paths through stdout flush, one base64 copy in the original tool result, and shared EOF drain. Carry C10 and update DESIGN §18. Run the new stdio cases and the existing discovery, protocol and EOF cases named above.
+- [x] 3.3 [evidence] Measure peak resident memory for a real MCP client reading an exact-at-cap original. Record the original size, output shape, peak working set and method, without making time or memory measurements test gates → evidence/original-response-memory.md.
+
+Discovery initially omitted resources, catalog reads failed, and the EOF fixture could not pass a gated stream or writer. After implementation, the 16 mapped and inherited stdio cases passed. A separate red case showed that an original notification could keep admission forever; it now has no slot to hold. The seven affected framing, resource and original cases passed again after that fix. Fatal-info analysis passed.
 
 ## 4. Desktop grid and viewer
 

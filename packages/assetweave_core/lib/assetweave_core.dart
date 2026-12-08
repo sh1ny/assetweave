@@ -88,6 +88,8 @@ export 'src/media/media_types.dart'
         MediaPlayback,
         MediaReason,
         MemberMedia;
+export 'src/media/media_wire.dart'
+    show MediaAddress, MediaVariant, MediaWirePayload, originalMediaTool;
 export 'src/mutation/mutation.dart' show Channel, Clock;
 export 'src/pagination.dart' show JsonRecord, PageInput, QueryPage;
 export 'src/projects.dart'

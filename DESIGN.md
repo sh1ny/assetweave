@@ -1814,11 +1814,11 @@ stderr, and exits 0. It does not open a configured library. Capture is out
 of the M1 self-test.
 
 **stdin EOF.** Discard unfinished frames. Finish accepted asynchronous tool
-calls, write their replies, flush stdout, and close the library before
+and resource calls, write their replies, flush stdout, and close the library before
 exiting. A timed-out native source read cannot delay process exit.
 
 **stdout.** Only JSON-RPC goes to stdout. `print` is forbidden by a lint plus
-a test that fails on any non-JSON byte. Messages are capped at 4 MiB.
+a test that fails on any non-JSON byte. Incoming frames are capped at 4 MiB.
 
 ### 18.2 Registration
 
@@ -1831,12 +1831,13 @@ The tools come from the operation catalogue (§5.1):
   has `idempotentHint`. Windows MCP keeps at most two source readers, including
   readers that are still closing. The next capture that needs a reader returns
   retryable `SERVICE_UNAVAILABLE`. Discovery and reads do not need a reader.
-- **Descriptions.** Catalog and capture read tools use the untrusted-evidence
-  suffix, except `capture_operation`. `capture_files` has no suffix.
-  `workspace_info` uses the suffix because the bound project can include notes.
+- **Descriptions.** Tools that return stored evidence carry the
+  untrusted-evidence suffix, including `workspace_info` because its bound
+  project can include notes. `capture_files` and `capture_operation` do not.
 - **Results.**
-  - Success: the text content is `jsonEncode(value)`, plus
-    `structuredContent: {data: value}`.
+  - Success: JSON text plus `structuredContent: {data: value}`. An original
+    places base64 only in structured data; its text carries the label,
+    digest, size, ordinal and resource URI.
   - Failure: `isError: true`, with the envelope in both the text and
     `structuredContent.error`.
 
@@ -1851,26 +1852,30 @@ Additive tools are not part of parity. Other than `workspace_info`, they have no
 
 ### 18.3 Resources
 
-There are three templates, exactly as in `04` §2.5: `preserved-original`,
-`verified-preview`, and `pinned-playback-preview`. They are not listable.
-Parameters are validated with the message "Use an opaque UUID and member
-ordinal 0..127." Errors are JSON-RPC errors whose message is the error
-envelope JSON.
+M3 exposes `preserved-original` and `verified-preview` in
+`resources/templates/list`, not `resources/list`. A resource read checks the
+opaque UUID and ordinal `0..127` before opening content. Malformed parameters
+report "Use an opaque UUID and member ordinal 0..127." A failed read is a
+JSON-RPC error whose message is the error envelope JSON. The pinned playback
+template stays in M5.
 
 ### 18.4 Byte reads
 
-These follow `04` §2.7:
-
-- **Originals** re-verify the size and digest. A mismatch or a read error
-  gives `CONTENT_UNAVAILABLE` with the prototype's messages.
+- **Originals** verify the descriptor and all captured members. Intact bytes
+  are returned with the preserved count and SHA-256, with a 32 MiB cap.
+  A damaged member fails the read with `CONTENT_UNAVAILABLE`. The tool and
+  resource share one response slot until stdout flush completes. A competing
+  original gets retryable `SERVICE_UNAVAILABLE` before reading any bytes.
 - **Previews** are checked in this order:
   1. member existence, `NOT_FOUND`;
-  2. eligibility;
+  2. whole-artwork verification and ordered preview eligibility;
   3. the 256 KiB size cap;
   4. the media type is `image/png` or `image/gif`.
 
-  Anything unavailable is returned as `status: unavailable`, a success.
-- **Pinned previews** check membership in the revision first.
+  An unavailable preview returns `status: unavailable`, a reason and the
+  original URI, without image bytes. `media_describe` includes known header
+  dimensions and the detail for `decode-limit`. A pinned preview checks
+  playback-revision membership first (M5).
 
 ## 19. Agent configuration and onboarding wizard
 
