@@ -10,11 +10,15 @@ import 'capture/capture_service.dart';
 import 'capture/provenance_catalog.dart';
 import 'capture/windows_capture_reader.dart';
 import 'catalog_records.dart';
+import 'content/content_manifest.dart' show ContentMember;
 import 'content/content_recovery.dart';
 import 'game_project_paths.dart';
 import 'game_project_registry.dart';
 import 'library.dart';
 import 'library_security.dart';
+import 'media/media_reader.dart';
+import 'media/media_runtime.dart';
+import 'media/media_types.dart';
 import 'mutation/mutation.dart';
 import 'pagination.dart';
 import 'projects.dart';
@@ -28,6 +32,7 @@ final class AssetWeave {
     this._assetsAndSlots,
     this._candidates,
     this._capture,
+    this._media,
     this._gameProjects,
   );
 
@@ -37,6 +42,7 @@ final class AssetWeave {
     Clock clock = DateTime.now,
     CaptureReaderPool? captureReaders,
     OpenCaptureLease openLease = openCaptureLease,
+    MediaRuntime? mediaRuntime,
   }) async {
     final library = await Library.open(
       ref.path,
@@ -48,16 +54,22 @@ final class AssetWeave {
       clock: clock,
     );
     final projects = ProjectCatalog(library, mutation);
+    final capture = CaptureService(
+      library,
+      mutation,
+      readerPool: captureReaders,
+      openLease: openLease,
+    );
     return AssetWeave._(
       library,
       projects,
       AssetSlotCatalog(library, mutation),
       CandidateCatalog(library, mutation),
-      CaptureService(
-        library,
-        mutation,
-        readerPool: captureReaders,
-        openLease: openLease,
+      capture,
+      MediaReader(
+        library.location.path,
+        capture.artifacts,
+        mediaRuntime ?? MediaRuntime.shared,
       ),
       GameProjectRegistry(library, projects, mutation),
     );
@@ -68,6 +80,7 @@ final class AssetWeave {
   final AssetSlotCatalog _assetsAndSlots;
   final CandidateCatalog _candidates;
   final CaptureService _capture;
+  final MediaReader _media;
   final GameProjectRegistry _gameProjects;
 
   LibraryLocation get location => _library.location;
@@ -266,6 +279,37 @@ final class AssetWeave {
 
   Uint8List readArtifactOriginal(String artifactId, int ordinal) =>
       _capture.artifacts.readOriginal(artifactId, ordinal);
+
+  ArtifactRecord readRecordedArtwork(String artifactId) =>
+      _media.recordedArtwork(artifactId);
+
+  Future<MediaDescription> describeMedia(String artifactId) =>
+      _media.describe(artifactId);
+
+  Future<ArtworkPreview> readMediaPreview(String artifactId, int ordinal) =>
+      _media.preview(artifactId, ordinal);
+
+  Future<ArtworkOriginal> readMediaOriginal(String artifactId, int ordinal) =>
+      _media.original(artifactId, ordinal);
+
+  Future<ArtworkFrame> readMediaThumbnail(
+    String artifactId, {
+    required int maxWidth,
+    required int maxHeight,
+  }) => _media.thumbnail(artifactId, (width: maxWidth, height: maxHeight));
+
+  Future<ArtworkFrame> readMediaFrame(
+    String artifactId,
+    MemberMedia eligible,
+  ) => _media.frame(artifactId, eligible);
+
+  Future<ArtifactRecord> verifyArtworkForSave(String artifactId) =>
+      _media.verifyForSave(artifactId);
+
+  Future<Uint8List> readArtworkMemberForSave(
+    String artifactId,
+    ContentMember member,
+  ) => _media.readForSave(artifactId, member);
 
   QueryPage<ArtifactSummary> listArtifacts(
     String assetId, {

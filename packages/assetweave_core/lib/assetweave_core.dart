@@ -75,6 +75,19 @@ export 'src/game_project_registry.dart'
     show GameProjectAgentTarget, GameProjectRecord, GameProjectStatus;
 export 'src/library.dart' show ChangeWatcher, LibraryRef, PlatformPaths;
 export 'src/library_security.dart' show LibraryLocation;
+export 'src/media/media_types.dart'
+    show
+        ArtworkFrame,
+        ArtworkOriginal,
+        ArtworkPreview,
+        MediaDescription,
+        MediaFormat,
+        MediaIntegrity,
+        MediaLimit,
+        MediaPixels,
+        MediaPlayback,
+        MediaReason,
+        MemberMedia;
 export 'src/mutation/mutation.dart' show Channel, Clock;
 export 'src/pagination.dart' show JsonRecord, PageInput, QueryPage;
 export 'src/projects.dart'

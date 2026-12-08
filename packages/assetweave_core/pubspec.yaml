@@ -7,8 +7,10 @@ environment:
   sdk: '3.14.0'
 
 dependencies:
+  archive: 4.7.1
   crypto: 3.0.8
   ffi: 2.2.0
+  image: 4.13.1
   path: 1.9.1
   petitparser: 7.0.2
   sqlite3: 3.9.2

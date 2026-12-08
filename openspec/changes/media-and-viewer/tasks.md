@@ -4,28 +4,28 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| Infer and validate supported image formats | Magic wins over a conflicting label | `packages/assetweave_core/test/media_test.dart` | media magic overrides recorded hints | red |
-| Infer and validate supported image formats | Later corruption invalidates a GIF | `packages/assetweave_core/test/media_test.dart` | later GIF LZW corruption prevents every preview | red |
-| Infer and validate supported image formats | Reject damaged and unsupported inputs distinctly | `packages/assetweave_core/test/media_test.dart` | malformed image data is distinct from opaque content | red |
-| Bound decode work and report the limit | Accept an image at the size boundary | `packages/assetweave_core/test/media_test.dart` | enforces the inclusive axis and frame pixel caps | red |
-| Bound decode work and report the limit | Distinguish size, frames and aggregate limits | `packages/assetweave_core/test/media_test.dart` | exposes each structural limit and known dimensions | red |
-| Bound decode work and report the limit | Charge the GIF logical screen for every encoded frame | `packages/assetweave_core/test/media_test.dart` | charges every GIF frame at logical screen size | red |
-| Bound decode work and report the limit | Refuse busy work without freeing a live decode slot | `packages/assetweave_core/test/media_pool_test.dart` | cancels expired work and keeps the permit until exit | red |
-| Bound decode work and report the limit | Refuse verification work before reading files | `packages/assetweave_core/test/media_pool_test.dart` | refuses verification saturation without opening artwork | red |
-| Describe the verified artwork in captured order | Describe every member of a bounded sequence | `packages/assetweave_core/test/media_test.dart` | describes a bounded sequence in capture order | red |
-| Describe the verified artwork in captured order | Do not bypass the budget after a predecessor times out | `packages/assetweave_core/test/media_pool_test.dart` | keeps later eligibility busy after an unresolved predecessor | red |
-| Describe the verified artwork in captured order | Refuse all member previews after full verification fails | `packages/assetweave_core/test/media_test.dart` | stored damage overrides cached decode and refuses all described previews | red |
-| Describe the verified artwork in captured order | Distinguish ordinal-zero GIF timing without returning timings | `packages/assetweave_core/test/media_test.dart` | reports timing availability only for eligible GIF ordinal zero | red |
-| Verify only the required content for a thumbnail | Return the first eligible member | `packages/assetweave_core/test/media_test.dart` | thumbnail advances past a permanent refusal | red |
-| Verify only the required content for a thumbnail | Separate thumbnail eligibility from full artwork integrity | `packages/assetweave_core/test/media_test.dart` | thumbnail verifies only the descriptor and attempted members | red |
-| Verify only the required content for a thumbnail | Report why no thumbnail could be shown | `packages/assetweave_core/test/media_test.dart` | exposes each structural limit and known dimensions | red |
-| Verify only the required content for a thumbnail | Do not skip a temporarily busy member | `packages/assetweave_core/test/media_pool_test.dart` | thumbnail stops on a busy earlier member | red |
-| Serve exact eligible previews independently of original access | Preview and original contain the same bytes | `packages/assetweave_core/test/media_test.dart` | serves the exact eligible PNG and GIF bytes | red |
-| Serve exact eligible previews independently of original access | Show only the first GIF frame on a transparent canvas | `packages/assetweave_core/test/media_test.dart` | renders GIF frame zero at its offset on a transparent logical screen | red |
-| Serve exact eligible previews independently of original access | Read a refused preview as an original | `packages/assetweave_core/test/media_test.dart` | keeps opaque invalid and oversized originals exact | red |
-| Serve exact eligible previews independently of original access | Exclude unavailable predecessors from the budget | `packages/assetweave_core/test/media_test.dart` | invalid predecessors cost no pixels but damaged stored bytes refuse MCP preview | red |
-| Serve exact eligible previews independently of original access | Refuse an intact member when another stored member is damaged | `packages/assetweave_core/test/media_test.dart` | invalid predecessors cost no pixels but damaged stored bytes refuse MCP preview | red |
-| Serve exact eligible previews independently of original access | Re-verify the current file before drawing it | `packages/assetweave_core/test/media_test.dart` | verifies the exact member bytes again before display | red |
+| Infer and validate supported image formats | Magic wins over a conflicting label | `packages/assetweave_core/test/media_test.dart` | media magic overrides recorded hints | green |
+| Infer and validate supported image formats | Later corruption invalidates a GIF | `packages/assetweave_core/test/media_test.dart` | later GIF LZW corruption prevents every preview | green |
+| Infer and validate supported image formats | Reject damaged and unsupported inputs distinctly | `packages/assetweave_core/test/media_test.dart` | malformed image data is distinct from opaque content | green |
+| Bound decode work and report the limit | Accept an image at the size boundary | `packages/assetweave_core/test/media_test.dart` | enforces the inclusive axis and frame pixel caps | green |
+| Bound decode work and report the limit | Distinguish size, frames and aggregate limits | `packages/assetweave_core/test/media_test.dart` | exposes each structural limit and known dimensions | green |
+| Bound decode work and report the limit | Charge the GIF logical screen for every encoded frame | `packages/assetweave_core/test/media_test.dart` | charges every GIF frame at logical screen size | green |
+| Bound decode work and report the limit | Refuse busy work without freeing a live decode slot | `packages/assetweave_core/test/media_pool_test.dart` | cancels expired work and keeps the permit until exit | green |
+| Bound decode work and report the limit | Refuse verification work before reading files | `packages/assetweave_core/test/media_pool_test.dart` | refuses verification saturation without opening artwork | green |
+| Describe the verified artwork in captured order | Describe every member of a bounded sequence | `packages/assetweave_core/test/media_test.dart` | describes a bounded sequence in capture order | green |
+| Describe the verified artwork in captured order | Do not bypass the budget after a predecessor times out | `packages/assetweave_core/test/media_pool_test.dart` | keeps later eligibility busy after an unresolved predecessor | green |
+| Describe the verified artwork in captured order | Refuse all member previews after full verification fails | `packages/assetweave_core/test/media_test.dart` | stored damage overrides cached decode and refuses all described previews | green |
+| Describe the verified artwork in captured order | Distinguish ordinal-zero GIF timing without returning timings | `packages/assetweave_core/test/media_test.dart` | reports timing availability only for eligible GIF ordinal zero | green |
+| Verify only the required content for a thumbnail | Return the first eligible member | `packages/assetweave_core/test/media_test.dart` | thumbnail advances past a permanent refusal | green |
+| Verify only the required content for a thumbnail | Separate thumbnail eligibility from full artwork integrity | `packages/assetweave_core/test/media_test.dart` | thumbnail verifies only the descriptor and attempted members | green |
+| Verify only the required content for a thumbnail | Report why no thumbnail could be shown | `packages/assetweave_core/test/media_test.dart` | exposes each structural limit and known dimensions | green |
+| Verify only the required content for a thumbnail | Do not skip a temporarily busy member | `packages/assetweave_core/test/media_pool_test.dart` | thumbnail stops on a busy earlier member | green |
+| Serve exact eligible previews independently of original access | Preview and original contain the same bytes | `packages/assetweave_core/test/media_test.dart` | serves the exact eligible PNG and GIF bytes | green |
+| Serve exact eligible previews independently of original access | Show only the first GIF frame on a transparent canvas | `packages/assetweave_core/test/media_test.dart` | renders GIF frame zero at its offset on a transparent logical screen | green |
+| Serve exact eligible previews independently of original access | Read a refused preview as an original | `packages/assetweave_core/test/media_test.dart` | keeps opaque invalid and oversized originals exact | green |
+| Serve exact eligible previews independently of original access | Exclude unavailable predecessors from the budget | `packages/assetweave_core/test/media_test.dart` | invalid predecessors cost no pixels but damaged stored bytes refuse MCP preview | green |
+| Serve exact eligible previews independently of original access | Refuse an intact member when another stored member is damaged | `packages/assetweave_core/test/media_test.dart` | invalid predecessors cost no pixels but damaged stored bytes refuse MCP preview | green |
+| Serve exact eligible previews independently of original access | Re-verify the current file before drawing it | `packages/assetweave_core/test/media_test.dart` | verifies the exact member bytes again before display | green |
 | Serve exact eligible previews independently of original access | Ignore unrelated commits when verifying an open viewer | `apps/assetweave_app/test/media_workbench_test.dart` | re-verifies media only for the open artwork and explicit retry | red |
 | Read candidate counts and newest-first pages for a slot | Count all candidates independently of page size | `packages/assetweave_core/test/candidates_test.dart` | counts placements without reading pages or artwork | green |
 | Read candidate counts and newest-first pages for a slot | Count a page of slot rows without reading artwork | `packages/assetweave_core/test/candidates_test.dart` | counts placements without reading pages or artwork | green |
@@ -87,8 +87,10 @@ The new tests initially failed to load because the desktop page, counts, and inp
 
 ## 2. Bounded media reads
 
-- [ ] 2.1 Verify A1 with the pinned decoder and checked-in fixtures. Add failing format, bounds, decoded still, integrity and worker tests in `media_test.dart` and `media_pool_test.dart`. Use manual worker and clock events for timing, and port the M3 fixture cases in design Flow 9. Record the red results.
-- [ ] 2.2 Implement the strict header and pixel validation, bounded verification and decode isolates, digest cache, describe, thumbnail, exact preview and current-member display read. Carry C1–C4 and C9. Run `media_test.dart`, `media_pool_test.dart`, and existing capture original/content-store checks. Update DESIGN §§6 and 14, its media fixture and test appendices, and the ROADMAP M3 criterion and MED rows as listed in design.md.
+- [x] 2.1 Verify A1 with the pinned decoder and checked-in fixtures. Add failing format, bounds, decoded still, integrity and worker tests in `media_test.dart` and `media_pool_test.dart`. Use manual worker and clock events for timing, and port the M3 fixture cases in design Flow 9. Record the red results.
+- [x] 2.2 Implement the strict header and pixel validation, bounded verification and decode isolates, digest cache, describe, thumbnail, exact preview and current-member display read. Carry C1–C4 and C9. Run `media_test.dart`, `media_pool_test.dart`, and existing capture original/content-store checks. Update DESIGN §§6 and 14, its media fixture and test appendices, and the ROADMAP M3 criterion and MED rows as listed in design.md.
+
+The new tests initially failed to load without the media API and queues. The PNG stream test then showed that the native decoder accepted a truncated zlib trailer and trailing bytes. The strict pass rejects both. With `image` 4.13.1, the offset GIF test shows frame 1 on a transparent canvas, and the later-frame fixture is refused. Media, pool, content store and provenance tests passed (54 tests); fatal-info analysis passed.
 
 ## 3. Catalog and media over stdio
 

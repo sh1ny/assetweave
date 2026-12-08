@@ -274,8 +274,9 @@ the content store with capture. `media-and-viewer` needs both.
 **Exit criteria**
 
 - (agent) Port tests C1, C3, C5, C6, K1 (cross-process form), R1–R5, and the
-  PNG and GIF fixture cases of M1–M5 from Appendix C. Behaviour tied to HTTP
-  becomes the equivalent command-level behaviour.
+  PNG and GIF fixture cases of M1–M5 from Appendix C to the command surface.
+  In case M5, after members 0–3 are damaged, the thumbnail still finds
+  member 4, but its MCP preview is `missing-or-corrupt`.
 - (agent) Kill the app between publish and register, then restart. The
   operation reports `orphan`, and an exact replay commits under the orphan's
   artifact id.
@@ -595,12 +596,12 @@ rows, apart from the open questions in Appendix D.
 | MED-5 | The decode is strict: corrupt data in later frames, CRC errors, and LZW errors make the image `invalid-image`. | `failOn:'error'` | M3 |
 | MED-6 | GIF grammar parser: header, logical screen bounds, GCE (delay, disposal), plain text consuming a GCE, application and other extensions, frame rectangle inside the screen, trailer last, at least 1 frame. | `gif-controls.ts` | backlog (M5) |
 | MED-7 | Encoded timing: known only if every delay is > 0. Then `durationsMs = cs*10`, plus cumulative values, the cycle, and fps when all delays are equal. Otherwise `unknown` with reason `missing-or-zero-delay`. No browser clamping is applied. | `media.service.ts:23-35` | backlog (M5) |
-| MED-8 | Reasons are `unsupported`, `missing-or-corrupt`, `invalid-image`, and `decode-limit`, mapped the same way as in the prototype (DESIGN §14.3 lists the deliberate clean-ups, ADR-015). | `:122-153` | M3 |
-| MED-9 | Inspection pool: 2 active, 16 queued, 8 s overall deadline. Queue full or timed out means `decode-limit`. A slot is released only when the decode actually finishes. | `:51-80` | M3 |
-| MED-10 | A validated-decode cache of 256 entries, keyed by SHA-256, with FIFO eviction. | `:142` | M3 |
-| MED-11 | `describe`: full verification, then per-member results with a cumulative budget and a playback state of `encoded`, `configured`, `unconfigured`, or `unavailable`, following the prototype's precedence. | `:155-177` | M3 |
+| MED-8 | Report `unsupported`, `missing-or-corrupt`, `invalid-image`, or `decode-limit`. The last includes a path-free `size`, `frames`, `aggregate`, or `busy` detail and known header dimensions. | DESIGN §14.3 | M3 |
+| MED-9 | Decode pool: 2 active, 16 queued, 8 s including queue time. A timed-out worker keeps its slot until exit. Saturated verification returns `decode-limit` / `busy` before opening files. | DESIGN §14.1 | M3 |
+| MED-10 | Cache up to 256 successfully decoded members' metadata, FIFO by SHA-256, without caching pixels or artwork integrity. | DESIGN §14.1 | M3 |
+| MED-11 | `describe`: full verification, then ordered member eligibility within the cumulative budget. Playback is `encoded` only when eligible ordinal 0 is a GIF with all positive frame delays; otherwise `unconfigured`. | DESIGN §14.2 | M3 |
 | MED-12 | `thumbnail`: the first eligible member, checked against the metadata and the members it touches only, with its own full budget. | `:180-193` | M3 |
-| MED-13 | `preview` (unpinned): the budget is recomputed over the predecessors, and failed predecessors count 0. | `:196-230` | backlog (M5) |
+| MED-13 | `preview` (unpinned): verify the whole artwork, then apply the ordered budget. Permanently ineligible members charge zero; a busy predecessor cannot make later members eligible. | DESIGN §14.4 | M3 |
 | MED-14 | Pinned preview through a playback revision: the member must belong to the revision (`NOT_FOUND` before any availability check), using the full budget. | parity `:221-252` | backlog (M5) |
 | MED-15 | An unavailable preview never blocks access to the original. | M3 tests | M3 |
 | MED-16 | The app never renders original bytes as anything but an image, and never renders opaque content. | `opaque-script.html` | M3 |
