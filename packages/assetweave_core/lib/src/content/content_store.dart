@@ -280,8 +280,10 @@ final class ContentStore {
 
   /// Report without repairing. Capture owns registration and must supply a
   /// catalog snapshot here only after publishing and flushing its members.
+  /// Only tests supply [afterStagingScan]; the default scan does not pause.
   Future<ContentRecovery> reconcile({
     Map<String, RegisteredContent> registered = const {},
+    Future<void> Function()? afterStagingScan,
   }) async {
     try {
       _checkLibrary();
@@ -302,6 +304,7 @@ final class ContentStore {
           ));
         }
       }
+      if (afterStagingScan != null) await afterStagingScan();
       final hasArtwork = windowsContentDirectoryExists(artwork);
       if (hasArtwork) {
         await for (final entry in Directory(artwork).list(followLinks: false)) {
