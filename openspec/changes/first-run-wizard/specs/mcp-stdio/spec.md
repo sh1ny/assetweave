@@ -4,7 +4,7 @@
 
 ### Requirement: Open the selected library for the agent
 
-The console SHALL use the `library-storage` resolution order. Refused paths and failed opens SHALL leave the console available for MCP initialization and discovery, and all calls to registered tools SHALL return `SERVICE_UNAVAILABLE` with a reason that does not contain a path. A supplied `--project` SHALL accept a canonical project UUID and SHALL require an existing catalog. It SHALL NOT filter the project list, replace a tool argument, or grant authority.
+The console SHALL follow `library-storage` resolution. A failed open SHALL allow discovery and return path-free `SERVICE_UNAVAILABLE` from every tool. A launch using `ASSETWEAVE_DATA_DIR` or `--project` SHALL require an existing catalog. The `--project` option SHALL accept a canonical project UUID and SHALL NOT filter projects, replace a tool argument, or grant authority.
 
 #### Scenario: Select a library by explicit path or environment
 - **WHEN** a configured absolute `--library` path and `ASSETWEAVE_DATA_DIR` point to different test libraries
@@ -29,3 +29,7 @@ The console SHALL use the `library-storage` resolution order. Refused paths and 
 - **WHEN** the wizard's registered command passes `--library` and `--project` but the catalog has been removed or its folder has moved
 - **THEN** discovery succeeds, tool calls return a path-free missing-library error, and the original path gains no catalog or coordination files
 - **AND** a deliberate unbound launch with an explicit eligible new library can still initialize it
+
+#### Scenario: An environment override cannot create an empty catalog
+- **WHEN** an MCP launch selects `ASSETWEAVE_DATA_DIR` and that folder is missing or has no catalog
+- **THEN** discovery succeeds, tool calls return a path-free missing-library error, and the launch does not create any library or catalog at that path or fall back to another source

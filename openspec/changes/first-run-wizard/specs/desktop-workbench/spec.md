@@ -31,6 +31,11 @@ The desktop app SHALL run the location check in a background isolate before read
 - **THEN** the shell keeps its navigation context and shows the reason, the selected path where known, and the last successful open where known
 - **AND** Check again can recover the same selection, or Run setup can choose a library explicitly
 
+#### Scenario: Recover an unavailable environment-selected library
+- **WHEN** the active `ASSETWEAVE_DATA_DIR` library cannot open
+- **THEN** the alert explains that the user must clear or change the override and reopen AssetWeave to choose a different library
+- **AND** Check again retries the overridden path without creating a catalog, while Run setup opens the Library step with that folder selected
+
 ### Requirement: Show the read-only library check at startup
 
 After the first successful open of each library session, the workbench SHALL start one reconciliation scan without delaying browse or capture. The notice SHALL show counts only and use amber only if artwork is damaged. Dismissal SHALL last until the app closes or switches library, and the status bar SHALL reopen the notice. The notice SHALL NOT identify entries or offer repairs. (CS-13.)

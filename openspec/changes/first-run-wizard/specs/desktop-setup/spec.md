@@ -17,7 +17,7 @@ The Windows app SHALL open setup on first launch without a configured library. S
 #### Scenario: Quit or discard before confirmation
 - **WHEN** a user confirms Quit before confirming a first library or confirms Discard before applying a Settings rerun
 - **THEN** the first case leaves no setup writes and starts at Welcome next time
-- **AND** the rerun returns to the workbench with its previous setup unchanged
+- **AND** the rerun returns to the workbench without applying its draft
 
 #### Scenario: Switch explicitly in a rerun
 - **WHEN** the user chooses Switch library in a Settings rerun after previewing a different eligible folder
@@ -39,16 +39,31 @@ The Windows app SHALL open setup on first launch without a configured library. S
 
 #### Scenario: Preserve bad settings
 - **WHEN** settings are unreadable, malformed, or contain an invalid setup record
-- **THEN** the app displays a settings error without replacing the file or treating it as a new draft
+- **THEN** the app displays an error with manual recovery guidance without replacing the file or treating it as a new draft
 
 ### Requirement: Preview and commit a library selection
 
-The Library page SHALL show the expanded default, a read-only custom folder choice, and the core location checks. A preview SHALL NOT open a writable catalog, change catalog data, or write app metadata. SQLite can manage WAL sidecars for a read-only count. The app SHALL recheck on confirmation. Successful confirmation SHALL create or adopt the library and write the bootstrap pointer. Unrelated settings SHALL be preserved.
+The Library page SHALL show location checks and a default and custom choice, or the environment override alone. Preview SHALL NOT modify the catalog or app metadata; SQLite may manage read-only WAL sidecars. Confirmation SHALL recheck the location and create or adopt the library. It SHALL write the bootstrap pointer only when no override is active and preserve unrelated settings.
 
 #### Scenario: Create or adopt a permitted library
 - **WHEN** the user previews and confirms an eligible new folder or an existing supported library
-- **THEN** the app distinguishes Create library from Use this library, shows the existing project's count for an existing library, opens the selected catalog, and saves its path to `%APPDATA%\AssetWeave\library.json`
+- **THEN** the app distinguishes Create library from Use this library, shows the existing project's count for an existing library, opens the selected catalog, and saves its path to `%APPDATA%\AssetWeave\library.json` when no environment override is active
 - **AND** a custom folder explains that AssetWeave does not change its permissions
+
+#### Scenario: Keep the environment override authoritative
+- **WHEN** the user opens the Library page with `ASSETWEAVE_DATA_DIR` set
+- **THEN** the app shows that location and explains that changing libraries requires clearing or changing the override and reopening AssetWeave
+- **AND** it refuses another location without opening it or publishing a replacement pointer
+- **AND** the user can explicitly create a library in the override folder only when it already exists, is eligible, and is empty, without changing the saved pointer
+
+#### Scenario: Do not create a missing override directory
+- **WHEN** the environment overrides the library location and that directory does not exist
+- **THEN** the Library step explains that the folder is missing and blocks Create library without creating a directory or catalog
+- **AND** if the directory disappears after preview, confirmation refuses without creating a directory or catalog
+
+#### Scenario: Reopen the library this window already owns
+- **WHEN** the catalog host fails while the window still holds the desktop lease and the user confirms that same library in setup
+- **THEN** the app reopens it using the held lease and restores the workbench selection or an existing saved draft, without publishing a pointer
 
 #### Scenario: Refuse unsafe or occupied locations
 - **WHEN** the user selects a forbidden location or a nonempty directory without a catalog
@@ -85,6 +100,12 @@ The wizard SHALL keep an incomplete first-run draft in library settings after ac
 #### Scenario: Start over after a partial Finish
 - **WHEN** the user starts over after Finish created a project but did not complete
 - **THEN** the wizard returns to the Library step and keeps the created project selected instead of creating it again
+
+#### Scenario: Discard a rerun after a partial Finish
+- **WHEN** a user starts over after a partial Settings rerun Finish and then discards its reset choices
+- **THEN** the next launch opens the workbench, not the discarded rerun, and committed work remains
+- **AND** Discard does not write settings
+- **AND** the Discard confirmation explains that previously saved work stays in place and does not say that nothing was applied or that the setup is unchanged
 
 ### Requirement: Choose a game connection and export root
 
