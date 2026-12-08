@@ -29,7 +29,7 @@ const _claimSourceSchema = OperationInput(
   {'kind': _captureText, 'detail': _captureText},
   required: ['kind'],
 );
-final _claimSchema = OperationInput(
+final provenanceClaimInput = OperationInput(
   {
     'field': _captureText,
     'state': {
@@ -72,7 +72,7 @@ final captureFilesSchema = OperationInput(
     'claims': {
       'type': 'array',
       'maxItems': _maxClaims,
-      'items': _claimSchema.toJsonSchema(),
+      'items': provenanceClaimInput.toJsonSchema(),
     },
     'inputs': {
       'type': 'array',
@@ -130,7 +130,7 @@ final class CaptureInput {
         max: memberCountLimit,
         required: true,
       ),
-      claims: _readList(json, 'claims', _readClaim, max: _maxClaims),
+      claims: _readList(json, 'claims', readProvenanceClaim, max: _maxClaims),
       inputs: _readList(json, 'inputs', _readInput, max: _maxInputs),
     );
   }
@@ -388,7 +388,7 @@ final class CaptureMetadata {
       claims: _readList(
         json,
         'claims',
-        _readClaim,
+        readProvenanceClaim,
         max: _maxClaims,
         required: true,
       ),
@@ -565,8 +565,8 @@ ArtifactInput _readInput(Map<String, Object?> json, String at) {
   );
 }
 
-ProvenanceClaim _readClaim(Map<String, Object?> json, String at) {
-  rejectUnknownFields(json, _claimSchema.properties.keys, at: at);
+ProvenanceClaim readProvenanceClaim(Map<String, Object?> json, String at) {
+  rejectUnknownFields(json, provenanceClaimInput.properties.keys, at: at);
   final sourceAt = '$at.source';
   final sourceJson = _object(json['source'], sourceAt);
   rejectUnknownFields(

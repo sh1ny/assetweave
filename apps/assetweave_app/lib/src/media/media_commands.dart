@@ -1,0 +1,215 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:assetweave_core/assetweave_core.dart';
+
+sealed class MediaCommand<T> {
+  const MediaCommand();
+  FutureOr<T> run(AssetWeave core);
+}
+
+const candidatePageSize = 20;
+
+typedef GridResult = ({
+  List<CandidateArtwork> items,
+  String? cursor,
+  int watermark,
+  SlotCandidateCounts counts,
+});
+
+int comparePlacement(CandidateRecord first, CandidateRecord second) {
+  final time = second.placedAt.compareTo(first.placedAt);
+  return time == 0 ? second.id.compareTo(first.id) : time;
+}
+
+final class ReadGrid extends MediaCommand<GridResult> {
+  const ReadGrid(this.slotId, this.includeHidden, {this.cursor, this.through});
+  final String slotId;
+  final bool includeHidden;
+  final String? cursor;
+  final CandidateRecord? through;
+
+  @override
+  GridResult run(AssetWeave core) {
+    QueryPage<CandidateArtwork> page(String? cursor) =>
+        core.browseSlotCandidates(
+          slotId,
+          includeHidden: includeHidden,
+          input: PageInput(limit: candidatePageSize, cursor: cursor),
+        );
+    final first = page(cursor);
+    final counts = core.slotCandidateCounts(slotId);
+    final tail = through;
+    if (tail == null) {
+      return (
+        items: first.items,
+        cursor: first.nextCursor,
+        watermark: first.watermark,
+        counts: counts,
+      );
+    }
+    final retained = <CandidateArtwork>[];
+    var current = first;
+    while (true) {
+      for (final item in current.items) {
+        if (comparePlacement(item.candidate, tail) > 0) {
+          if (retained.isEmpty) {
+            // Every previously displayed row left the filter. Show the next
+            // eligible page rather than an empty grid beside a nonzero count.
+            return (
+              items: first.items,
+              cursor: first.nextCursor,
+              watermark: first.watermark,
+              counts: counts,
+            );
+          }
+          return (
+            items: retained,
+            watermark: first.watermark,
+            counts: counts,
+            cursor: core.slotCandidateCursorAfter(
+              retained.last.candidate,
+              includeHidden: includeHidden,
+              limit: candidatePageSize,
+            ),
+          );
+        }
+        retained.add(item);
+      }
+      if (current.nextCursor == null) {
+        return (
+          items: retained,
+          cursor: null,
+          watermark: first.watermark,
+          counts: counts,
+        );
+      }
+      current = page(current.nextCursor);
+    }
+  }
+}
+
+final class ReadTreeCounts
+    extends MediaCommand<Map<String, SlotCandidateCounts>> {
+  const ReadTreeCounts(this.ids);
+  final List<String> ids;
+
+  @override
+  Map<String, SlotCandidateCounts> run(AssetWeave core) => {
+    for (var start = 0; start < ids.length; start += 50)
+      ...core.batchSlotCandidateCounts(
+        ids.sublist(start, (start + 50).clamp(0, ids.length)),
+      ),
+  };
+}
+
+final class ReadCandidate extends MediaCommand<CandidateArtwork> {
+  const ReadCandidate(this.id);
+  final String id;
+  @override
+  CandidateArtwork run(AssetWeave core) => core.readCandidateArtwork(id);
+}
+
+final class ReadArtwork extends MediaCommand<ArtifactRecord> {
+  const ReadArtwork(this.id);
+  final String id;
+  @override
+  ArtifactRecord run(AssetWeave core) => core.readRecordedArtwork(id);
+}
+
+final class DescribeArtwork extends MediaCommand<MediaDescription> {
+  const DescribeArtwork(this.id);
+  final String id;
+  @override
+  Future<MediaDescription> run(AssetWeave core) => core.describeMedia(id);
+}
+
+final class ReadThumbnail extends MediaCommand<ArtworkFrame> {
+  const ReadThumbnail(this.id, this.width, this.height);
+  final String id;
+  final int width;
+  final int height;
+  @override
+  Future<ArtworkFrame> run(AssetWeave core) =>
+      core.readMediaThumbnail(id, maxWidth: width, maxHeight: height);
+}
+
+final class ReadArtworkFrame extends MediaCommand<ArtworkFrame> {
+  const ReadArtworkFrame(this.id, this.member);
+  final String id;
+  final MemberMedia member;
+  @override
+  Future<ArtworkFrame> run(AssetWeave core) => core.readMediaFrame(id, member);
+}
+
+final class ChangeVisibility extends MediaCommand<CandidateRecord> {
+  const ChangeVisibility(this.id, this.revision, this.hidden);
+  final String id;
+  final int revision;
+  final bool hidden;
+  @override
+  CandidateRecord run(AssetWeave core) =>
+      core.setCandidateHidden(id, expectedRevision: revision, hidden: hidden);
+}
+
+const artworkFactFields = ['prompt', 'model', 'producer', 'productionTime'];
+
+typedef ArtworkFacts = ({
+  ArtifactRecord artwork,
+  ProjectRecord project,
+  AssetRecord asset,
+  List<ProvenanceField> claims,
+  List<ArtworkInputFact> inputs,
+});
+
+final class ReadArtworkFacts extends MediaCommand<ArtworkFacts> {
+  const ReadArtworkFacts(this.id);
+  final String id;
+  @override
+  ArtworkFacts run(AssetWeave core) {
+    final artwork = core.readRecordedArtwork(id);
+    return (
+      artwork: artwork,
+      project: core.getProject(artwork.projectId),
+      asset: core.getAsset(artwork.assetId),
+      claims: [
+        for (final field in artworkFactFields)
+          core.readProvenanceField(id, field),
+      ],
+      inputs: core.readArtworkInputs(id),
+    );
+  }
+}
+
+final class CorrectArtworkFact extends MediaCommand<ProvenanceRecord> {
+  const CorrectArtworkFact(this.id, this.revision, this.claim);
+  final String id;
+  final int revision;
+  final ProvenanceClaim claim;
+  @override
+  ProvenanceRecord run(AssetWeave core) =>
+      core.correctProvenance(id, expectedRevision: revision, claim: claim);
+}
+
+final class ReadAssertion extends MediaCommand<ProvenanceRecord> {
+  const ReadAssertion(this.id);
+  final String id;
+  @override
+  ProvenanceRecord run(AssetWeave core) => core.getProvenanceClaim(id);
+}
+
+final class VerifyOriginals extends MediaCommand<ArtifactRecord> {
+  const VerifyOriginals(this.id);
+  final String id;
+  @override
+  Future<ArtifactRecord> run(AssetWeave core) => core.verifyArtworkForSave(id);
+}
+
+final class ReadOriginalForSave extends MediaCommand<Uint8List> {
+  const ReadOriginalForSave(this.id, this.member);
+  final String id;
+  final ContentMember member;
+  @override
+  Future<Uint8List> run(AssetWeave core) =>
+      core.readArtworkMemberForSave(id, member);
+}

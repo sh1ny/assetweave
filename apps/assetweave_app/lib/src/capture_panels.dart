@@ -206,6 +206,7 @@ final class CaptureTreeRow extends StatefulWidget {
     required this.onPick,
     required this.onFocused,
     required this.enabled,
+    this.candidateCount,
   });
 
   final CaptureDestination target;
@@ -216,6 +217,7 @@ final class CaptureTreeRow extends StatefulWidget {
   final VoidCallback onPick;
   final ValueChanged<bool> onFocused;
   final bool enabled;
+  final int? candidateCount;
 
   @override
   State<CaptureTreeRow> createState() => _CaptureTreeRowState();
@@ -331,6 +333,18 @@ final class _CaptureTreeRowState extends State<CaptureTreeRow> {
                           '${widget.arrivals} new',
                           style: awCaption.copyWith(
                             color: palette[AwColor.accentInk],
+                          ),
+                        ),
+                      if (widget.candidateCount case final count?)
+                        Semantics(
+                          label:
+                              '$count ${count == 1 ? 'candidate' : 'candidates'}',
+                          excludeSemantics: true,
+                          child: Text(
+                            '$count',
+                            style: awCaption.copyWith(
+                              color: palette[AwColor.muted],
+                            ),
                           ),
                         ),
                     ],

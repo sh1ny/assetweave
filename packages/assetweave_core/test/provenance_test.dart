@@ -100,6 +100,44 @@ void main() {
     expect(f.core.watermark, before);
   });
 
+  test(
+    'reads repeated input facts in capture order after reopen and damage',
+    () async {
+      final first = await capture([], operation: 1);
+      final second = await capture([], operation: 2);
+      f.core.setArtifactHidden(first.id, expectedRevision: 1, hidden: true);
+      final result = await f.core.captureFiles(
+        f.input(
+          operation: 3,
+          inputs: [
+            ArtifactInput(first.id, role: 'sheet'),
+            ArtifactInput(second.id, role: 'lighting'),
+            ArtifactInput(first.id, role: 'outline'),
+          ],
+        ),
+      );
+      final id = result.artifact!.id;
+      f.published(id).deleteSync();
+      await f.reopen();
+
+      final facts = f.core.readArtworkInputs(id);
+      expect(facts.map((fact) => fact.edge.role), [
+        'sheet',
+        'lighting',
+        'outline',
+      ]);
+      expect(facts.map((fact) => fact.edge.inputArtifactId), [
+        first.id,
+        second.id,
+        first.id,
+      ]);
+      expect(facts.map((fact) => fact.hidden), [true, false, true]);
+      expect(facts.first.projectName, 'Game');
+      expect(facts.first.assetName, 'Gear');
+      expect(facts.first.edge.id, isNot(facts.last.edge.id));
+    },
+  );
+
   test('reads claims, pages and revisions without artwork bytes', () async {
     final artifact = await capture([
       const ProvenanceClaim.known('engine', agent, 'Godot'),

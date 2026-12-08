@@ -284,12 +284,13 @@ prototype returned `browserLink` (ADR-007).
 | Capture copy | Stalls > 120 s abort; source must stay stable | Capture | `INCOMPLETE_CAPTURE` |
 | Claims, inputs, gaps per write | 128 each | operation schemas | `INVALID_REQUEST` |
 | Descriptor (`manifest.json`) | 384 KiB | Content store read | content `unavailable` |
-| Decode axis | 8192 px | Media (header, before allocation) | reason `decode-limit` |
-| Decode per frame | 4,194,304 px | Media (header) | `decode-limit` |
-| Decode frames | 64 | Media (GIF grammar pass) | `decode-limit` (ADR-015) |
-| Decode aggregate | 16,777,216 px per capture, over ordered members | Media | `decode-limit` |
-| Decode pool | 2 active, 16 queued, 8 s total | Media | `decode-limit` |
-| Decode cache | 256 entries, FIFO by SHA-256 | Media | evict |
+| Decode axis | 8192 px | Media (header, before pixel allocation) | `decode-limit` / `size` |
+| Decode per frame | 4,194,304 px | Media (header) | `decode-limit` / `size` |
+| Decode frames | 64 | Media (GIF grammar pass) | `decode-limit` / `frames` |
+| Decode aggregate | 16,777,216 px per capture, over ordered members | Media | `decode-limit` / `aggregate` |
+| Decode pool | 2 active, 16 queued, 8 s total | Media | `decode-limit` / `busy` |
+| Verification admission | 2 active, 16 queued | Media | `decode-limit` / `busy` before reading files |
+| Decode cache | 256 successful metadata entries, FIFO by SHA-256 | Media | evict |
 | Clip | 64 frames, 1–60000 ms each, cycle ≤ 1 h, grid ≤ 64 cells | Playback | `INVALID_REQUEST` |
 | Page size | 1–50, default 20; cursor ≤ 65536 chars | Pagination | `INVALID_REQUEST` |
 | Filter lists | 1–50 entries | Search | `INVALID_REQUEST` |
@@ -477,20 +478,15 @@ alternative, and the cost of reversing it.
 ### ADR-009 — Pure-Dart decoding with our own GIF compositor
 
 - **Decision.**
-  - The core validates and decodes with `package:image` 4.13.x.
-  - Header-only budget checks come before any allocation. `image` 4.12 added
-    a `maxPixels` limit to every decoder, which backs them up.
-  - The prototype's GIF grammar parser is ported, and frames are composited
-    by our own spec-correct RGBA compositor, because `image` 4.10's
-    compositor was not spec-accurate.
-  - **Re-test before writing the compositor.** `image` 4.13 fixed GIF
-    compositing (disposal, restore-previous, and the first frame on the
-    logical screen). In backlog M5, before writing our own compositor, test
-    4.13 against `variable-disposal.gif`. If it composites correctly, use it
-    and drop ours. Version 1 shows GIFs as stills, so this does not block
-    M1–M4.
-  - The app *displays* PNG through `dart:ui` codecs and GIF frames through
-    our compositor, which is what makes scrubbing possible.
+  - The core validates PNG and GIF structure and pixel data before using
+    `package:image` 4.13.x to produce display pixels. It checks header limits
+    before pixel allocation and bounds expanded PNG and GIF data.
+  - V1 draws only the first GIF frame at its offset on a transparent logical
+    screen. The global background colour does not fill the screen. Flutter
+    displays the same validated still pixels that the core produces.
+  - **Re-test before writing the playback compositor.** `image` 4.13 changed
+    GIF compositing. In backlog M5, test its disposal and restore-previous
+    behavior against `variable-disposal.gif` before deciding whether to use it.
 - **Why.** The console exe cannot use `dart:ui`, and validation must be the
   same in both processes. There is no native imaging dependency to ship.
 - **Rejected.** FFI to libspng/giflib or libvips. It is faster, but adds
@@ -1618,64 +1614,68 @@ the entries through `capture_recovery`; the app has no recovery view.
 
 1. **Format inference.** PNG magic, then GIF magic, then media type or
    extension, otherwise `opaque`.
-2. **Header pass.**
-   - **PNG:** read IHDR. Check the axis and pixel caps, which yields
-     `decode-limit`.
-   - **GIF:** run the full grammar parser, a port of `gif-controls.ts`. It
-     checks:
-     - header and logical screen;
-     - graphic control extensions;
-     - plain-text extensions consuming a GCE;
-     - application extensions;
-     - that each frame rectangle lies within the screen;
-     - that the trailer comes last.
-
-     A grammar violation yields `invalid-image`. More than 64 frames, or an
-     axis or pixel cap exceeded, yields `decode-limit`.
-3. **Aggregate budget.** Add the decoded pixels to the running per-capture
-   total, `width*height*frames`, over members in order. Over the limit yields
-   `decode-limit`.
-4. **Strict decode** in the pool: 2 active, 16 queued, 8 s overall, and the
-   slot is released only when the decode really ends.
-   - PNG uses `PngDecoder` with CRC checking. Any chunk or zlib error yields
-     `invalid-image`.
-   - GIF decodes each frame's LZW with `GifDecoder.decodeFrame`, then our
-     compositor applies disposal 0–3 with the previous frame's disposal,
-     clears to the frame rectangle, and restores the previous frame. Any
-     error yields `invalid-image`.
-5. **Cache** the validated result in the 256-entry FIFO, keyed by SHA-256.
+2. **Header pass.** Check PNG IHDR and the GIF logical screen against the axis
+   and per-frame caps before allocating pixels. Walk GIF control blocks,
+   extensions, frame rectangles and trailer. A plain-text block consumes its
+   graphic control extension but is not an image frame.
+3. **Aggregate budget.** In capture order, charge each eligible member for
+   `width * height * frames`. A GIF costs its logical screen per frame, even
+   when its rectangles are smaller. A busy predecessor whose cost is unknown
+   cannot make a later preview eligible.
+4. **Strict decode.** Validate PNG chunk lengths, order, CRC, bounded zlib
+   expansion, filter bytes and palette indices. Do not inflate ancillary
+   metadata. Validate every GIF LZW stream against its frame rectangle.
+   The pool allows two active and 16 queued decodes. The eight-second
+   deadline includes queue time. A timed-out decoder cannot free its slot
+   until it exits; verification handles close normally.
+5. **Cache** only successful metadata, in a 256-entry FIFO keyed by SHA-256.
+   No cache entry replaces a verification read.
 
 ### 14.2 Timing (MED-7)
 
-Timing is `known` only when every GCE delay is greater than 0:
-
-- `durationsMs = cs*10`, with cumulative values and the cycle;
-- `fps = 1000/d` when every delay is the same.
-
-Otherwise timing is `unknown`, with reason `missing-or-zero-delay`. No browser
-clamping is applied.
+V1 reports `encoded` only when ordinal 0 is an eligible GIF and every frame
+has a positive delay. Otherwise it reports `unconfigured`. GIF descriptions
+include frame count, not durations or FPS. Playback timings and revision
+pins remain backlog M5.
 
 ### 14.3 Reasons (MED-8, ADR-015)
 
-| Condition | Prototype | Dart |
+| Condition | Reason | Detail |
 |---|---|---|
-| not PNG/GIF | `unsupported` | `unsupported` |
-| content verification failed | `missing-or-corrupt` | `missing-or-corrupt` |
-| corrupt data / grammar | `invalid-image` | `invalid-image` |
-| PNG over per-frame px (`over-pixel-budget.png`) | `invalid-image` or `decode-limit` (sharp-dependent) | `decode-limit` |
-| GIF > 64 frames (`excess-frames.gif`) | `invalid-image` | `decode-limit` |
-| aggregate over budget (5th bounded member) | `decode-limit` | `decode-limit` |
-| queue full / timeout | `decode-limit` | `decode-limit` |
-| format mismatch (magic vs decoder) | `decode-limit` | `invalid-image` |
+| Not PNG or GIF | `unsupported` | |
+| Verification failed | `missing-or-corrupt` | |
+| Invalid PNG or GIF structure or pixel data | `invalid-image` | |
+| Axis or per-frame cap exceeded | `decode-limit` | `size` |
+| GIF frame cap exceeded | `decode-limit` | `frames` |
+| Remaining pixel budget exceeded | `decode-limit` | `aggregate` |
+| Admission refused or decode expired | `decode-limit` | `busy` |
+
+Descriptions and thumbnail results carry the path-free detail and header
+dimensions when known. A refused verification request checks no integrity.
 
 ### 14.4 Services
 
-- **`describe`, `thumbnail`, and `preview`** keep the prototype's
-  verification scope and budget rules (MED-11..14).
-- **Preview bytes** are the verified original bytes. Nothing is re-encoded.
-- **The app** renders a preview through `dart:ui` for PNG and through the
-  core compositor for GIF, using pixelated filtering (`FilterQuality.none`).
-- **The app never renders bytes whose preview is unavailable** (MED-16).
+- **Describe and MCP preview** verify the whole artwork, then work in
+  capture order. A damaged member makes the entire artwork unavailable to
+  these reads. Originals also verify the whole artwork, independently of
+  preview format and decode limits.
+- **Thumbnail** verifies the descriptor and only the members attempted.
+  It tries each with a fresh budget and stops on a busy decode.
+- **Viewer** fully verifies on open, artwork or candidate change, Try again,
+  or a commit that changes the open artwork record. It re-verifies the
+  current member when rendering. Fit below 1:1 is smoothed; at 1:1 or above
+  it uses nearest-neighbour. A GIF shows its first frame and frame count, with
+  no stepping or playback. A sequence steps through captured files.
+- **Save original** verifies the whole artwork, then verifies each member
+  again before publication. A single file replaces an existing entry only
+  with confirmation from the native dialog for that entry. A sequence keeps
+  its captured filenames and never overwrites. Unsafe names, duplicate
+  targets, occupied entries, and destinations in the library are refused
+  before writing. If publication stops after a file was written, the app
+  leaves it in place and reports the count.
+- **MCP preview bytes** are the verified original PNG or GIF bytes. Desktop
+  display pixels are separate. Opaque and unavailable previews are not
+  rendered (MED-16).
 
 ## 15. Playback
 
@@ -1814,11 +1814,11 @@ stderr, and exits 0. It does not open a configured library. Capture is out
 of the M1 self-test.
 
 **stdin EOF.** Discard unfinished frames. Finish accepted asynchronous tool
-calls, write their replies, flush stdout, and close the library before
+and resource calls, write their replies, flush stdout, and close the library before
 exiting. A timed-out native source read cannot delay process exit.
 
 **stdout.** Only JSON-RPC goes to stdout. `print` is forbidden by a lint plus
-a test that fails on any non-JSON byte. Messages are capped at 4 MiB.
+a test that fails on any non-JSON byte. Incoming frames are capped at 4 MiB.
 
 ### 18.2 Registration
 
@@ -1831,12 +1831,13 @@ The tools come from the operation catalogue (§5.1):
   has `idempotentHint`. Windows MCP keeps at most two source readers, including
   readers that are still closing. The next capture that needs a reader returns
   retryable `SERVICE_UNAVAILABLE`. Discovery and reads do not need a reader.
-- **Descriptions.** Catalog and capture read tools use the untrusted-evidence
-  suffix, except `capture_operation`. `capture_files` has no suffix.
-  `workspace_info` uses the suffix because the bound project can include notes.
+- **Descriptions.** Tools that return stored evidence carry the
+  untrusted-evidence suffix, including `workspace_info` because its bound
+  project can include notes. `capture_files` and `capture_operation` do not.
 - **Results.**
-  - Success: the text content is `jsonEncode(value)`, plus
-    `structuredContent: {data: value}`.
+  - Success: JSON text plus `structuredContent: {data: value}`. An original
+    places base64 only in structured data; its text carries the label,
+    digest, size, ordinal and resource URI.
   - Failure: `isError: true`, with the envelope in both the text and
     `structuredContent.error`.
 
@@ -1851,26 +1852,30 @@ Additive tools are not part of parity. Other than `workspace_info`, they have no
 
 ### 18.3 Resources
 
-There are three templates, exactly as in `04` §2.5: `preserved-original`,
-`verified-preview`, and `pinned-playback-preview`. They are not listable.
-Parameters are validated with the message "Use an opaque UUID and member
-ordinal 0..127." Errors are JSON-RPC errors whose message is the error
-envelope JSON.
+M3 exposes `preserved-original` and `verified-preview` in
+`resources/templates/list`, not `resources/list`. A resource read checks the
+opaque UUID and ordinal `0..127` before opening content. Malformed parameters
+report "Use an opaque UUID and member ordinal 0..127." A failed read is a
+JSON-RPC error whose message is the error envelope JSON. The pinned playback
+template stays in M5.
 
 ### 18.4 Byte reads
 
-These follow `04` §2.7:
-
-- **Originals** re-verify the size and digest. A mismatch or a read error
-  gives `CONTENT_UNAVAILABLE` with the prototype's messages.
+- **Originals** verify the descriptor and all captured members. Intact bytes
+  are returned with the preserved count and SHA-256, with a 32 MiB cap.
+  A damaged member fails the read with `CONTENT_UNAVAILABLE`. The tool and
+  resource share one response slot until stdout flush completes. A competing
+  original gets retryable `SERVICE_UNAVAILABLE` before reading any bytes.
 - **Previews** are checked in this order:
   1. member existence, `NOT_FOUND`;
-  2. eligibility;
+  2. whole-artwork verification and ordered preview eligibility;
   3. the 256 KiB size cap;
   4. the media type is `image/png` or `image/gif`.
 
-  Anything unavailable is returned as `status: unavailable`, a success.
-- **Pinned previews** check membership in the revision first.
+  An unavailable preview returns `status: unavailable`, a reason and the
+  original URI, without image bytes. `media_describe` includes known header
+  dimensions and the detail for `decode-limit`. A pinned preview checks
+  playback-revision membership first (M5).
 
 ## 19. Agent configuration and onboarding wizard
 
@@ -2218,22 +2223,22 @@ Every prototype suite has its port target listed in ROADMAP Appendix C.
 
 ## Appendix A — Media fixtures
 
-Copy `tests/fixtures/media/*` from the prototype into
-`packages/assetweave_core/test/fixtures/media/`. Expected Dart results:
+The M3 tests use these fixtures under `packages/assetweave_core/test/fixtures/media/`.
+Clip and playback expectations belong to M5.
 
 | Fixture | Expected |
 |---|---|
-| `eight-cell-grid.png` (8×4) | available; grid 2×2 cells, 4×2 valid |
-| `irregular-atlas.png` (7×5) | available still; grid clip on `irregular-atlas` kind → `INVALID_REQUEST` |
-| `sequence-0/1/2.png` (2×2) | available; sequence clip valid |
-| `bounded-sequence-0..4.png` (2048²) | members 0–3 available; member 4 `decode-limit` (aggregate) |
-| `over-pixel-budget.png` (2049²) | `decode-limit` |
+| `eight-cell-grid.png` (8×4) | available still |
+| `irregular-atlas.png` (7×5) | available still |
+| `sequence-0/1/2.png` (2×2) | available in capture order |
+| `bounded-sequence-0..4.png` (2048²) | members 0–3 available; member 4 `decode-limit` / `aggregate` |
+| `over-pixel-budget.png` (2049²) | `decode-limit` / `size` |
 | `corrupt.png` | `invalid-image` |
-| `variable-disposal.gif` | available; timing known 50/120/70 ms, fps null; compositor golden matches browser reference |
-| `zero-delay.gif` | available; timing `unknown` (`missing-or-zero-delay`) |
-| `missing-delay.gif` | available; timing `unknown` |
+| `variable-disposal.gif` | displays frame 1 of 3; `encoded` at ordinal 0 |
+| `zero-delay.gif` | displays frame 1 of 3; `unconfigured` |
+| `missing-delay.gif` | displays frame 1 of 3; `unconfigured` |
 | `corrupt-later-frame.gif` | grammar passes, decode fails → `invalid-image` |
-| `excess-frames.gif` (65 frames) | `decode-limit` (changed, ADR-015) |
+| `excess-frames.gif` (65 frames) | `decode-limit` / `frames` |
 | `opaque-script.html` | `unsupported`; never rendered; original download only |
 
 ## Appendix B — MCP tool catalogue (prototype surface)
@@ -2331,8 +2336,8 @@ renames applied.
 | `media_correct_clip` | | Append a playback correction with expectedRevision; current selection follows it but historical references remain pinned. |
 | `media_clip_history` | ✔ | Page exact retained playback revisions. |
 | `media_playback_revision` | ✔ | Read immutable playback geometry and revision-scoped member preview links. |
-| `media_original` † | ✔ | Get the complete exact preserved member bytes as base64 with verified SHA-256 and byte count (up to 32 MiB); not a preview. Prefer the original resource URI for attachment. |
-| `media_preview` † | ✔ | Get at most 256 KiB of an eligible verified display image as base64; oversized/unsupported previews are explicitly unavailable. Exact original always has separate access. |
+| `media_original` | ✔ | Get the complete exact preserved member bytes as base64 with verified SHA-256 and byte count (up to 32 MiB); not a preview. Prefer the original resource URI for attachment. |
+| `media_preview` | ✔ | Get at most 256 KiB of an eligible verified display image as base64; oversized/unsupported previews are explicitly unavailable. Exact original always has separate access. |
 | `media_revision_preview` † | ✔ | Read a bounded display preview through an exact immutable playback revision, never silently the current clip. The original artifact bytes have a separate resource. |
 
 **Decisions (7)**
@@ -2369,6 +2374,10 @@ renames applied.
 Decision results gain the additive `export`.
 
 ## Appendix C — Browser-only behaviours (B1–B23) and their replacements
+
+In parity case M5, once members 0–3 are damaged, the thumbnail still finds
+member 4. An MCP preview of member 4 is `missing-or-corrupt` because it checks
+the whole artwork.
 
 | # | Prototype | Dart replacement |
 |---|---|---|

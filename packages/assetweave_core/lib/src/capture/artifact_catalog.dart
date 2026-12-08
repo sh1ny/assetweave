@@ -21,6 +21,45 @@ const unavailableArtwork = AssetWeaveError(
   'The preserved artwork could not be verified.',
 );
 
+typedef RegisteredArtwork = (
+  ArtifactSnapshot snapshot,
+  StoredReceipt receipt,
+  List<ContentMember> members,
+);
+
+/// Reconcile a read-only SQLite snapshot with the preserved descriptor before
+/// trusting any member metadata. The snapshot can cross an isolate boundary.
+ContentManifest verifiedArtworkManifest(
+  ContentStore store,
+  RegisteredArtwork registered,
+) {
+  final (snapshot, receipt, members) = registered;
+  final manifest = store.readManifest(snapshot.id);
+  final data = manifest.metadata;
+  if (manifest.operationId != receipt.operationId ||
+      manifest.fingerprint != receipt.fingerprint ||
+      data['projectId'] != snapshot.projectId ||
+      data['assetId'] != snapshot.assetId ||
+      data['kind'] != snapshot.kind ||
+      data['name'] != snapshot.name ||
+      data['notes'] != snapshot.notes ||
+      manifest.members.length != members.length) {
+    throw unavailableArtwork;
+  }
+  for (var index = 0; index < members.length; index++) {
+    final member = members[index];
+    final preserved = manifest.members[index];
+    if (member.ordinal != preserved.ordinal ||
+        member.sourceName != preserved.sourceName ||
+        member.byteCount != preserved.byteCount ||
+        member.sha256 != preserved.sha256 ||
+        member.mediaType != preserved.mediaType) {
+      throw unavailableArtwork;
+    }
+  }
+  return manifest;
+}
+
 enum ArtifactContent {
   available('available'),
   unavailable('unavailable'),
@@ -267,10 +306,11 @@ final class ArtifactCatalog {
   }
 
   ArtifactRecord get(String id) {
-    final (snapshot, receipt, members) = _registered(id);
+    final registered = readRegistration(id);
+    final (snapshot, receipt, members) = registered;
     final ArtifactContent status;
     try {
-      _verify(snapshot, receipt, members);
+      _store.verifyPublished(verifiedArtworkManifest(_store, registered));
       status = ArtifactContent.available;
     } on AssetWeaveError catch (error) {
       if (error.code != AssetWeaveErrorCode.contentUnavailable) rethrow;
@@ -291,12 +331,10 @@ final class ArtifactCatalog {
         'Use a member ordinal from 0 to 127.',
       );
     }
-    final (snapshot, receipt, members) = _registered(id);
-    final bytes = _verify(
-      snapshot,
-      receipt,
-      members,
-      ordinal: ordinal < members.length ? ordinal : null,
+    final registered = readRegistration(id);
+    final bytes = _store.verifyPublished(
+      verifiedArtworkManifest(_store, registered),
+      originalOrdinal: ordinal < registered.$3.length ? ordinal : null,
     );
     return bytes ??
         (throw const AssetWeaveError(
@@ -305,9 +343,7 @@ final class ArtifactCatalog {
         ));
   }
 
-  (ArtifactSnapshot, StoredReceipt, List<ContentMember>) _registered(
-    String id,
-  ) {
+  RegisteredArtwork readRegistration(String id) {
     validateCatalogId(id, 'artifactId');
     return protectStorage(
       () => inTransaction(_db, 'BEGIN', () {
@@ -331,38 +367,6 @@ final class ArtifactCatalog {
         return (_snapshot(row), _receipt(row), members);
       }),
     );
-  }
-
-  Uint8List? _verify(
-    ArtifactSnapshot snapshot,
-    StoredReceipt receipt,
-    List<ContentMember> members, {
-    int? ordinal,
-  }) {
-    final manifest = _store.readManifest(snapshot.id);
-    final data = manifest.metadata;
-    if (manifest.operationId != receipt.operationId ||
-        manifest.fingerprint != receipt.fingerprint ||
-        data['projectId'] != snapshot.projectId ||
-        data['assetId'] != snapshot.assetId ||
-        data['kind'] != snapshot.kind ||
-        data['name'] != snapshot.name ||
-        data['notes'] != snapshot.notes ||
-        manifest.members.length != members.length) {
-      throw unavailableArtwork;
-    }
-    for (var index = 0; index < members.length; index++) {
-      final member = members[index];
-      final preserved = manifest.members[index];
-      if (member.ordinal != preserved.ordinal ||
-          member.sourceName != preserved.sourceName ||
-          member.byteCount != preserved.byteCount ||
-          member.sha256 != preserved.sha256 ||
-          member.mediaType != preserved.mediaType) {
-        throw unavailableArtwork;
-      }
-    }
-    return _store.verifyPublished(manifest, originalOrdinal: ordinal);
   }
 
   QueryPage<ArtifactSummary> list(

@@ -7,8 +7,11 @@ import 'catalog_records.dart';
 import 'catalog_store.dart' show catalogIdMessage;
 import 'errors.dart';
 import 'inputs.dart';
+import 'media/media_wire.dart';
 import 'pagination.dart';
 import 'projects.dart';
+
+part 'catalog_media_operations.dart';
 
 final class CatalogOperation {
   const CatalogOperation._(
@@ -94,6 +97,7 @@ final catalogOperations = List<CatalogOperation>.unmodifiable([
     OperationInput({}),
     _captureRecovery,
   ),
+  ..._mediaOperations,
 ]);
 
 const _catalogOperations = [
@@ -392,10 +396,7 @@ Map<String, Object?> _captureArtifacts(
               'Expected true or false.',
             ) ??
             false,
-        input: PageInput.fromJson({
-          for (final field in pageInputSchema.properties.keys)
-            if (input.containsKey(field)) field: input[field],
-        }),
+        input: _readPage(input),
       )
       .toJson();
 }

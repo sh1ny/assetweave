@@ -368,6 +368,104 @@ void main() {
     }
   });
 
+  test('counts placements without reading pages or artwork', () {
+    final other = core.createSlot(owner.id, CreateCatalogInput(name: 'Empty'));
+    for (var index = 0; index < 12; index++) {
+      final id = 'a4d39dfd-b882-4fc6-820e-${'$index'.padLeft(12, '0')}';
+      register([id]);
+      final candidate = place(id);
+      if (index >= 10) {
+        core.setCandidateHidden(
+          candidate.id,
+          expectedRevision: 1,
+          hidden: true,
+        );
+      }
+    }
+
+    final page = core.browseSlotCandidates(slot.id, input: PageInput(limit: 1));
+    final shown = page.items.single.candidate;
+    expect(page.nextCursor, isNotNull);
+    expect(shown.hidden, isFalse);
+    expect(core.slotCandidateCounts(slot.id), (shown: 10, hidden: 2));
+    expect(core.batchSlotCandidateCounts([slot.id, other.id]), {
+      slot.id: (shown: 10, hidden: 2),
+      other.id: (shown: 0, hidden: 0),
+    });
+
+    final hidden = core.setCandidateHidden(
+      shown.id,
+      expectedRevision: shown.revision,
+      hidden: true,
+    );
+    expect(core.slotCandidateCounts(slot.id), (shown: 9, hidden: 3));
+    expect(hidden.reviewState, shown.reviewState);
+    expect(hidden.placedAt, shown.placedAt);
+    expect(
+      core
+          .browseSlotCandidates(slot.id, includeHidden: true)
+          .items
+          .map((row) => row.candidate.id),
+      contains(shown.id),
+    );
+    expect(
+      core.browseSlotCandidates(slot.id).items.map((row) => row.candidate.id),
+      isNot(contains(shown.id)),
+    );
+  });
+
+  test(
+    'pages the desktop grid newest first across a concurrent placement',
+    () async {
+      register([_first, _second, _third]);
+      final first = place(_first);
+      final second = place(_second);
+      final ordered = [first.id, second.id]..sort((a, b) => b.compareTo(a));
+      final page = core.browseSlotCandidates(
+        slot.id,
+        input: PageInput(limit: 1),
+      );
+      final tile = page.items.single;
+      expect(tile.candidate.id, ordered.first);
+      expect(tile.name, 'Fixture artwork');
+      final next = PageInput(limit: 1, cursor: page.nextCursor!);
+
+      time = time.add(const Duration(milliseconds: 1));
+      final agent = await connect(Channel.agent);
+      addTearDown(agent.close);
+      final newer = agent.placeCandidate(slot.id, _third);
+      final continued = core.browseSlotCandidates(slot.id, input: next);
+      expect(continued.items.single.candidate.id, ordered.last);
+      expect(continued.nextCursor, isNull);
+      final refreshed = core.browseSlotCandidates(slot.id);
+      expect(refreshed.items.map((row) => row.candidate.id), [
+        newer.id,
+        ...ordered,
+      ]);
+      expect(refreshed.items.first.placedBy, Channel.agent);
+      expect(
+        () => core.browseSlotCandidates(
+          slot.id,
+          includeHidden: true,
+          input: next,
+        ),
+        throwsA(_error(AssetWeaveErrorCode.invalidRequest)),
+      );
+      expect(
+        () => core.listCandidates(slot.id, input: next),
+        throwsA(_error(AssetWeaveErrorCode.invalidRequest)),
+      );
+    },
+  );
+
+  test('returns zeros for an empty slot and rejects an unknown slot', () {
+    expect(core.slotCandidateCounts(slot.id), (shown: 0, hidden: 0));
+    expect(
+      () => core.slotCandidateCounts(_unknown),
+      throwsA(_error(AssetWeaveErrorCode.notFound)),
+    );
+  });
+
   test('returns not found for missing candidate reads and history', () {
     expect(
       () => core.getCandidate(_unknown),

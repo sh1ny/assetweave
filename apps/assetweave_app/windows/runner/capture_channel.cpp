@@ -121,6 +121,112 @@ HRESULT PickFiles(HWND owner, const std::string& kind, Files& chosen) {
   }
   return S_OK;
 }
+
+HRESULT ShellPath(IShellItem* item, std::wstring& path) {
+  PWSTR value = nullptr;
+  const auto hr = item->GetDisplayName(SIGDN_FILESYSPATH, &value);
+  if (FAILED(hr)) return hr;
+  const std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> owned(value, CoTaskMemFree);
+  path.assign(owned.get());
+  return S_OK;
+}
+
+class SaveEvents final : public IFileDialogEvents {
+ public:
+  STDMETHODIMP QueryInterface(REFIID iid, void** out) override {
+    if (iid != IID_IUnknown && iid != IID_IFileDialogEvents) {
+      *out = nullptr;
+      return E_NOINTERFACE;
+    }
+    *out = static_cast<IFileDialogEvents*>(this);
+    AddRef();
+    return S_OK;
+  }
+  STDMETHODIMP_(ULONG) AddRef() override { return ++refs_; }
+  STDMETHODIMP_(ULONG) Release() override {
+    const auto remaining = --refs_;
+    if (!remaining) delete this;
+    return remaining;
+  }
+  STDMETHODIMP OnFileOk(IFileDialog*) override { return S_OK; }
+  STDMETHODIMP OnFolderChanging(IFileDialog*, IShellItem*) override { return S_OK; }
+  STDMETHODIMP OnFolderChange(IFileDialog*) override { return S_OK; }
+  STDMETHODIMP OnSelectionChange(IFileDialog*) override { return S_OK; }
+  STDMETHODIMP OnTypeChange(IFileDialog*) override { return S_OK; }
+  STDMETHODIMP OnShareViolation(IFileDialog*, IShellItem*,
+                                FDE_SHAREVIOLATION_RESPONSE* response) override {
+    *response = FDESVR_DEFAULT;
+    return S_OK;
+  }
+  STDMETHODIMP OnOverwrite(IFileDialog*, IShellItem* item,
+                           FDE_OVERWRITE_RESPONSE* response) override {
+    *response = FDEOR_DEFAULT;  // Windows still asks the user.
+    path_.clear();
+    std::wstring target;
+    if (FAILED(ShellPath(item, target))) return S_OK;
+    const HANDLE handle = CreateFileW(target.c_str(), FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) return S_OK;
+    const auto read = GetFileInformationByHandle(handle, &info_);
+    CloseHandle(handle);
+    if (read && !(info_.dwFileAttributes &
+            (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) {
+      path_ = std::move(target);
+    }
+    return S_OK;
+  }
+  void AddConfirmation(const std::wstring& path, Map& result) const {
+    if (path_.empty() ||
+        CompareStringOrdinal(path_.c_str(), -1, path.c_str(), -1, TRUE) != CSTR_EQUAL) return;
+    result.emplace(Value("volume"), Value(static_cast<int64_t>(info_.dwVolumeSerialNumber)));
+    result.emplace(Value("high"), Value(static_cast<int64_t>(info_.nFileIndexHigh)));
+    result.emplace(Value("low"), Value(static_cast<int64_t>(info_.nFileIndexLow)));
+  }
+
+ private:
+  ULONG refs_ = 1;
+  std::wstring path_;
+  BY_HANDLE_FILE_INFORMATION info_{};
+};
+
+HRESULT PickOutput(HWND owner, const std::string& name, bool sequence, Map& result) {
+  ComPtr<IFileDialog> dialog;
+  const auto clsid = sequence ? CLSID_FileOpenDialog : CLSID_FileSaveDialog;
+  HRESULT hr = CoCreateInstance(clsid, nullptr, CLSCTX_INPROC_SERVER,
+                               IID_PPV_ARGS(dialog.GetAddressOf()));
+  if (FAILED(hr)) return hr;
+  FILEOPENDIALOGOPTIONS options;
+  if (FAILED(hr = dialog->GetOptions(&options))) return hr;
+  const auto flags = FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_DONTADDTORECENT |
+      FOS_NOCHANGEDIR | FOS_NODEREFERENCELINKS |
+      (sequence ? FOS_PICKFOLDERS : FOS_OVERWRITEPROMPT);
+  if (FAILED(hr = dialog->SetOptions(options | flags))) return hr;
+  ComPtr<SaveEvents> events;
+  DWORD subscription = 0;
+  if (sequence) {
+    if (FAILED(hr = dialog->SetTitle(L"Choose a folder for the original files"))) return hr;
+  } else {
+    if (FAILED(hr = dialog->SetTitle(L"Save original as"))) return hr;
+    const auto count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name.c_str(), -1, nullptr, 0);
+    if (count <= 0) return E_INVALIDARG;
+    std::wstring wide(count, L'\0');
+    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name.c_str(), -1, wide.data(), count);
+    if (FAILED(hr = dialog->SetFileName(wide.c_str()))) return hr;
+    events.Attach(new SaveEvents());
+    if (FAILED(hr = dialog->Advise(events.Get(), &subscription))) return hr;
+  }
+  hr = dialog->Show(owner);
+  if (events) dialog->Unadvise(subscription);
+  if (FAILED(hr)) return hr;
+  ComPtr<IShellItem> item;
+  if (FAILED(hr = dialog->GetResult(item.GetAddressOf()))) return hr;
+  std::wstring path;
+  if (FAILED(hr = ShellPath(item.Get(), path))) return hr;
+  result.emplace(Value("path"), Value(Utf8FromUtf16(path.c_str())));
+  if (events) events->AddConfirmation(path, result);
+  return S_OK;
+}
 }  // namespace
 
 class CaptureChannel final : public IDropTarget {
@@ -138,6 +244,18 @@ class CaptureChannel final : public IDropTarget {
           result->Success(Value(chosen.Take()));
         } else {
           result->Error("file-picker", "AssetWeave could not open the file picker.");
+        }
+      } else if (call.method_name() == "saveOriginal") {
+        const auto& fields = std::get<Map>(*call.arguments());
+        Map chosen;
+        const auto hr = PickOutput(owner_, std::get<std::string>(fields.at(Value("name"))),
+                                   std::get<bool>(fields.at(Value("sequence"))), chosen);
+        if (hr == HRESULT_FROM_WIN32(ERROR_CANCELLED)) {
+          result->Success();
+        } else if (SUCCEEDED(hr)) {
+          result->Success(Value(std::move(chosen)));
+        } else {
+          result->Error("file-picker", "AssetWeave could not open the save dialog.");
         }
       } else if (call.method_name() == "regions") {
         SetRegions(std::get<Map>(*call.arguments()));

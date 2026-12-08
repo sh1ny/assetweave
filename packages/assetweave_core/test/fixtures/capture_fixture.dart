@@ -5,6 +5,7 @@ import 'package:assetweave_core/src/capture/capture_service.dart';
 import 'package:assetweave_core/src/content/content_store.dart';
 import 'package:assetweave_core/src/content/member_transfer.dart';
 import 'package:assetweave_core/src/library.dart' show Library;
+import 'package:assetweave_core/src/media/media_runtime.dart' show MediaRuntime;
 import 'package:assetweave_core/src/mutation/mutation.dart' show MutationEngine;
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -30,7 +31,7 @@ Matcher sourceFailure(String reason, int ordinal) => throwsA(
 final class CaptureFixture {
   CaptureFixture._(this.root, this.ref, this.core, this.asset, this.slot);
 
-  static Future<CaptureFixture> open() async {
+  static Future<CaptureFixture> open({MediaRuntime? mediaRuntime}) async {
     final root = Directory.systemTemp.createTempSync('assetweave capture ');
     addTearDown(() => root.deleteSync(recursive: true));
     final ref = LibraryRef(p.join(root.path, 'library'));
@@ -38,6 +39,7 @@ final class CaptureFixture {
       ref,
       channel: Channel.app,
       clock: () => captureTime,
+      mediaRuntime: mediaRuntime,
     );
     final project = core.createProject(CreateProjectInput(name: 'Game'));
     final asset = core.createAsset(

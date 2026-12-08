@@ -199,6 +199,17 @@ final class ContentStore {
     return _readMember(directory, member, keepBytes: true)!;
   });
 
+  /// Read and hash a member against the caller's validated registration,
+  /// rather than reopening the descriptor and accepting a different digest.
+  Uint8List readRegisteredMember(String artifactId, ContentMember member) =>
+      _read(
+        () => _readMember(
+          _publishedDirectory(artifactId),
+          member,
+          keepBytes: true,
+        )!,
+      );
+
   /// Checks each member against one previously validated manifest. Keep only
   /// the requested member's bytes, and never return them on partial success.
   Uint8List? verifyPublished(

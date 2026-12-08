@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'capture_lease_owner.dart';
+import 'media/media_commands.dart';
 
 final class ProjectWindow {
   const ProjectWindow(
@@ -52,6 +54,7 @@ abstract interface class CoreHost {
     List<String> ids,
   );
   Future<List<String>> producerSuggestions(String assetId);
+  Future<T> media<T>(MediaCommand<T> command);
   Future<CaptureReceipt> capture(
     CaptureInput input, {
     void Function(CaptureProgress)? onProgress,
@@ -110,6 +113,7 @@ final class LocalCoreHost implements CoreHost {
   final ChangeWatcher _watcher;
   CaptureControl? _captureControl;
   Future<CaptureReceipt>? _capture;
+  final _mediaInFlight = <Future<void>>{};
 
   @override
   Future<ProjectWindow> page(String cursor) => _classifyBusy(() {
@@ -184,6 +188,18 @@ final class LocalCoreHost implements CoreHost {
       _classifyBusy(() => _core.producerSuggestions(assetId));
 
   @override
+  Future<T> media<T>(MediaCommand<T> command) async {
+    final work = _classifyBusy(() => command.run(_core));
+    final settled = work.then<void>((_) {}, onError: (Object _) {});
+    _mediaInFlight.add(settled);
+    try {
+      return await work;
+    } finally {
+      _mediaInFlight.remove(settled);
+    }
+  }
+
+  @override
   Future<CaptureReceipt> capture(
     CaptureInput input, {
     void Function(CaptureProgress)? onProgress,
@@ -221,6 +237,7 @@ final class LocalCoreHost implements CoreHost {
   Future<void> close() async {
     stopCapture();
     await _capture?.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    await Future.wait(_mediaInFlight);
     try {
       _watcher.close();
     } finally {
@@ -244,6 +261,7 @@ enum _Op {
   capture,
   stopCapture,
   reconcile,
+  media,
 }
 
 typedef _Request = (int, _Op, Object?);
@@ -399,6 +417,25 @@ final class IsolateCoreHost implements CoreHost {
       _send(_Op.producers, assetId);
 
   @override
+  Future<T> media<T>(MediaCommand<T> command) async {
+    final value = await _send<Object?>(_Op.media, command);
+    return switch (value) {
+      (
+        final MemberMedia? member,
+        final int width,
+        final int height,
+        final TransferableTypedData data,
+      ) =>
+        ArtworkFrame(
+          member,
+          MediaPixels(width, height, data.materialize().asUint8List()),
+        ),
+      final TransferableTypedData data => data.materialize().asUint8List(),
+      _ => value,
+    } as T;
+  }
+
+  @override
   Future<CaptureReceipt> capture(
     CaptureInput input, {
     void Function(CaptureProgress)? onProgress,
@@ -440,7 +477,20 @@ Future<void> _serve(
   reply.send((requests.sendPort, host.path));
   Future<void> report(int id, FutureOr<Object?> Function() work) async {
     try {
-      final _Reply response = (id, await work());
+      final value = await work();
+      final _Reply response = (
+        id,
+        switch (value) {
+          ArtworkFrame(:final member, pixels: final pixels?) => (
+            member,
+            pixels.width,
+            pixels.height,
+            TransferableTypedData.fromList([pixels.rgba]),
+          ),
+          Uint8List() => TransferableTypedData.fromList([value]),
+          _ => value,
+        },
+      );
       reply.send(response);
     } on Exception catch (error) {
       reply.send((id, error));
@@ -493,10 +543,13 @@ Future<void> _serve(
                   : null,
             ),
           (_Op.reconcile, _) => host.reconcileContent(),
+          (_Op.media, final MediaCommand<Object?> command) => host.media(
+            command,
+          ),
           _ => throw StateError('Invalid host request'),
         },
       );
-      if (op == _Op.capture || op == _Op.reconcile) {
+      if (op == _Op.capture || op == _Op.reconcile || op == _Op.media) {
         unawaited(work);
       } else {
         await work;
