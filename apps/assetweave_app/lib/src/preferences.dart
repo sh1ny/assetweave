@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:assetweave_core/assetweave_core.dart';
+
 import 'setup_draft.dart';
 
 enum ThemeChoice { system, light, dark }
@@ -24,19 +26,13 @@ final class LibraryPreferences {
       Directory(library).absolute.uri.resolve('settings.json'),
     );
     Map<String, Object?> values = {};
-    try {
+    if (regularLocalFileExists(file.path)) {
       final decoded = jsonDecode(await file.readAsString());
       if (decoded is! Map<String, Object?>) {
         throw const FormatException('Library settings must be an object.');
       }
       if (decoded.containsKey('setup')) SetupDraft.decode(decoded['setup']);
       values = decoded;
-    } on FileSystemException catch (error) {
-      if (error.osError?.errorCode != 2 ||
-          await FileSystemEntity.type(file.path, followLinks: false) !=
-              FileSystemEntityType.notFound) {
-        rethrow;
-      }
     }
     return LibraryPreferences._(file, values);
   }
@@ -84,14 +80,11 @@ final class LibraryPreferences {
       return;
     }
     final next = {..._values, ...changes};
-    final temporary = await _file.parent.createTemp('.settings-');
-    try {
-      final file = File.fromUri(temporary.uri.resolve('settings.json'));
-      await file.writeAsString(jsonEncode(next), flush: true);
-      await file.rename(_file.path);
-      _values.addAll(next);
-    } finally {
-      await temporary.delete(recursive: true);
-    }
+    await replaceRegularLocalFile(
+      _file.path,
+      jsonEncode(next),
+      stagePrefix: '.settings-',
+    );
+    _values.addAll(next);
   }
 }

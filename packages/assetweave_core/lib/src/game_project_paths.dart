@@ -96,24 +96,13 @@ final class GameProjectPaths {
   bool connected(String storedPath) {
     if (!_drivePath.hasMatch(storedPath)) return false;
     try {
-      final drive = p.windows.rootPrefix(storedPath);
-      if (!_probe.isFixed(drive)) return false;
-      if (drive == storedPath) return _plainLeaf(storedPath);
-      var part = drive;
-      for (final name in p.windows.split(storedPath.substring(drive.length))) {
-        part = p.windows.join(part, name);
-        if (part == storedPath) return _plainLeaf(part);
-        final attrs = windowsEntryAttributes(part);
-        if (attrs == null || !attrs.has(FILE_ATTRIBUTE_DIRECTORY)) return false;
-        if (attrs.has(FILE_ATTRIBUTE_REPARSE_POINT)) {
-          final tag = _directoryTag(part);
-          // Name-surrogate tags include junctions, mounts, and symlinks.
-          // A non-surrogate cloud parent does not redirect an ordinary child.
-          if (tag == null || tag & 0x20000000 != 0) return false;
-        }
-      }
-      return false;
+      final checked = _absolute(storedPath, _folder);
+      return _probe.isFixed(p.windows.rootPrefix(checked)) &&
+          localWindowsDirectory(checked, allowCloudParents: true) != null &&
+          windowsDirectoryTag(checked) == 0;
     } on FileSystemException {
+      return false;
+    } on AssetWeaveError {
       return false;
     }
   }
@@ -123,14 +112,24 @@ final class GameProjectPaths {
     final drive = p.windows.rootPrefix(requested);
     if (!_probe.isFixed(drive)) throw _nonLocal;
     try {
-      final attributes = windowsEntryAttributes(requested);
+      final parent = requested == drive
+          ? drive
+          : _probe.resolveDirectory(p.windows.dirname(requested));
+      if (parent == null) throw _unreadableFolder;
+      final checked = requested == drive
+          ? drive
+          : p.windows.join(
+              _absolute(_stripExtendedDrive(parent), _folder),
+              p.windows.basename(requested),
+            );
+      final attributes = windowsEntryAttributes(checked);
       if (attributes?.has(FILE_ATTRIBUTE_REPARSE_POINT) ?? false) {
         throw _linkedFolder;
       }
-      final tag = _directoryTag(requested);
+      final tag = windowsDirectoryTag(checked);
       if (tag == null) throw _unreadableFolder;
       if (tag != 0) throw _linkedFolder;
-      final resolved = _probe.resolveDirectory(requested);
+      final resolved = _probe.resolveDirectory(checked);
       if (resolved == null) throw _unreadableFolder;
       final canonical = _absolute(_stripExtendedDrive(resolved), _folder);
       final volume = _probe.volumeRoot(canonical);
@@ -179,7 +178,7 @@ final class GameProjectPaths {
       for (final name in names) {
         final step = p.windows.join(existing, name);
         if (!windowsContentDirectoryExists(step)) break;
-        if (_directoryTag(step) != 0) throw _unsafeExport;
+        if (windowsDirectoryTag(step) != 0) throw _unsafeExport;
         existing = step;
         count++;
       }
@@ -234,84 +233,6 @@ String? _below(String root, String path) =>
     ? path.substring(root.length + (root.endsWith(r'\') ? 0 : 1))
     : null;
 
-bool _plainLeaf(String path) {
-  final attrs = windowsEntryAttributes(path);
-  return attrs != null &&
-      attrs.has(FILE_ATTRIBUTE_DIRECTORY) &&
-      !attrs.has(FILE_ATTRIBUTE_REPARSE_POINT) &&
-      _directoryTag(path) == 0;
-}
-
-/// Query the named entry without requesting its contents or following a link.
-int? _directoryTag(String path) => using((arena) {
-  final result = CreateFile(
-    windowsNativePath(path, arena),
-    FILE_READ_ATTRIBUTES,
-    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-    null,
-    OPEN_EXISTING,
-    FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
-    null,
-  );
-  final handle = result.value;
-  if (!handle.isValid) return null;
-  try {
-    final info = arena<_AttributeTag>();
-    if (_fileInformation(
-          handle,
-          FileAttributeTagInfo,
-          info.cast(),
-          sizeOf<_AttributeTag>(),
-        ) ==
-        0) {
-      return null;
-    }
-    final attrs = info.ref.attributes;
-    if (attrs & FILE_ATTRIBUTE_DIRECTORY == 0) return null;
-    if (attrs & FILE_ATTRIBUTE_REPARSE_POINT != 0) return info.ref.tag;
-    // The Cloud Files filter can hide a directory placeholder from the
-    // ordinary attribute query. Ask it using the same metadata-only handle.
-    return _isCloudPlaceholder(handle, arena) ? 0x9000001a : 0;
-  } finally {
-    handle.close();
-  }
-});
-
-final class _AttributeTag extends Struct {
-  @Uint32()
-  external int attributes;
-
-  @Uint32()
-  external int tag;
-}
-
-final _fileInformation = DynamicLibrary.open('kernel32.dll')
-    .lookupFunction<
-      Int32 Function(Pointer, Int32, Pointer<Void>, Uint32),
-      int Function(HANDLE, int, Pointer<Void>, int)
-    >('GetFileInformationByHandleEx');
-
-bool _isCloudPlaceholder(HANDLE handle, Arena arena) {
-  const basicInfo = 0;
-  const basicHeaderSize = 32;
-  final info = arena<Uint64>(basicHeaderSize ~/ sizeOf<Uint64>());
-  final status = _cloudInfo(
-    handle,
-    basicInfo,
-    info.cast(),
-    basicHeaderSize,
-    nullptr,
-  );
-  const moreData = 0x80070000 | ERROR_MORE_DATA;
-  return status == 0 || (status & 0xffffffff) == moreData;
-}
-
-final _cloudInfo = DynamicLibrary.open('CldApi.dll')
-    .lookupFunction<
-      Int32 Function(Pointer, Int32, Pointer<Void>, Uint32, Pointer<Uint32>),
-      int Function(HANDLE, int, Pointer<Void>, int, Pointer<Uint32>)
-    >('CfGetPlaceholderInfo');
-
 GameFolderPreview _inspect(String folder) {
   final fallback = _folderName(folder);
   final marker = _readMarker(p.windows.join(folder, 'project.godot'));
@@ -346,6 +267,11 @@ GameFolderPreview _inspect(String folder) {
 }
 
 String? _readMarker(String path) => using((arena) {
+  try {
+    if (!regularFileExistsAtCheckedParent(path)) return null;
+  } on FileSystemException {
+    throw _unreadableMarker;
+  }
   final opened = CreateFile(
     windowsNativePath(path, arena),
     GENERIC_READ,
@@ -376,7 +302,7 @@ String? _readMarker(String path) => using((arena) {
                     FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS |
                     FILE_ATTRIBUTE_RECALL_ON_OPEN) !=
             0 ||
-        _isCloudPlaceholder(handle, arena)) {
+        windowsIsCloudPlaceholder(handle, arena)) {
       throw _unreadableMarker;
     }
     final size = (info.ref.nFileSizeHigh << 32) | info.ref.nFileSizeLow;

@@ -111,14 +111,6 @@ abstract final class LibrarySecurity {
     checks?.active = LibraryLocationRule.fixedDrive;
     if (!probe.isFixed(requestedDrive)) throw _fixedDrive;
 
-    // ADR-010: resolving the requested leaf first would hide a junction.
-    checks?.active = LibraryLocationRule.directory;
-    try {
-      if (probe.isReparsePoint(requested)) throw _reparseRoot;
-    } on FileSystemException {
-      throw _unresolved;
-    }
-
     checks?.active = LibraryLocationRule.parent;
     final String? parent;
     try {
@@ -142,6 +134,9 @@ abstract final class LibrarySecurity {
     checks?.active = LibraryLocationRule.directory;
     final String? existing;
     try {
+      // Check the requested leaf before canonicalizing it, but only after its
+      // parent is known to resolve to a local directory.
+      if (probe.isReparsePoint(withCanonicalParent)) throw _reparseRoot;
       existing = probe.resolveDirectory(withCanonicalParent);
     } on LocationIsFile {
       throw _fileTarget;
@@ -242,7 +237,7 @@ abstract final class LibrarySecurity {
   static void checkContentRoots(String path) {
     if (!Platform.isWindows) return;
     try {
-      if (!windowsContentDirectoryExists(path)) return;
+      if (localWindowsDirectory(path) == null) return;
       for (final root in ['staging', 'artwork']) {
         windowsContentDirectoryExists(p.join(path, root));
       }

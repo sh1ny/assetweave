@@ -17,7 +17,6 @@ const _maxBytes = 4 * 1024 * 1024;
 const _stagingPrefix = '.assetweave-';
 const _stagingSuffix = '.tmp';
 const stagingIgnoreRule = '$_stagingPrefix*$_stagingSuffix';
-final _driveRoot = RegExp(r'^[A-Za-z]:[\\/]$');
 
 abstract interface class ConfigDocument {
   Map<String, Object?>? get entry;
@@ -50,9 +49,12 @@ bool absoluteConfigPath(String path) =>
     p.isAbsolute(path) && !p.isRootRelative(path) && !path.contains('\u0000');
 
 bool isFixedLocalConfigPath(String path) {
-  final root = p.rootPrefix(path);
-  return _driveRoot.hasMatch(root) &&
-      const Win32LocationProbe().isFixed(p.normalize(root));
+  try {
+    fixedLocalWindowsPath(path);
+    return true;
+  } on FileSystemException {
+    return false;
+  }
 }
 
 bool sameLaunchPath(String a, String b) {
@@ -148,7 +150,15 @@ final class ConfigFile {
   };
 
   Future<bool> _checkParents({required bool create}) async {
-    if (_kind(root) != FileSystemEntityType.directory) throw _unsafePath;
+    try {
+      final checked = localWindowsDirectory(root, allowCloudParents: true);
+      if (checked == null ||
+          localEntryType(checked) != FileSystemEntityType.directory) {
+        throw _unsafePath;
+      }
+    } on FileSystemException {
+      throw _unsafePath;
+    }
     final parent = p.dirname(path);
     if (parent == root) return true;
     if (!p.isWithin(root, parent)) throw _unsafePath;
@@ -187,6 +197,7 @@ final class ConfigFile {
       if (hook != null) await hook(path, ConfigPublishPhase.beforeRecheck);
       if (!_sameBytes(before.bytes, await _readBytes())) throw _changed;
       if (hook != null) await hook(path, ConfigPublishPhase.afterRecheck);
+      if (!await _checkParents(create: false)) throw _changed;
       if (security != null &&
           (!security.matches(_securityDescriptor(path)) ||
               !security.matches(
@@ -206,20 +217,7 @@ final class ConfigFile {
   }
 }
 
-FileSystemEntityType _kind(String path) {
-  final attributes = windowsEntryAttributes(_windowsPath(path));
-  if (attributes == null) return FileSystemEntityType.notFound;
-  if (attributes.has(FILE_ATTRIBUTE_REPARSE_POINT)) {
-    return FileSystemEntityType.link;
-  }
-  if (attributes.has(FILE_ATTRIBUTE_DEVICE)) return FileSystemEntityType.pipe;
-  return attributes.has(FILE_ATTRIBUTE_DIRECTORY)
-      ? FileSystemEntityType.directory
-      : FileSystemEntityType.file;
-}
-
-String _windowsPath(String path) =>
-    path.startsWith(r'\\') ? r'UNC\' + path.substring(2) : path;
+FileSystemEntityType _kind(String path) => localEntryType(path);
 
 bool _sameBytes(Uint8List? before, Uint8List? after) {
   if (before == null || after == null) return before == after;

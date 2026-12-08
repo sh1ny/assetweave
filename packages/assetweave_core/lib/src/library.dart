@@ -3,8 +3,6 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
-import 'package:win32/win32.dart'
-    show FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT;
 
 import 'coordination_lock.dart';
 import 'errors.dart';
@@ -17,7 +15,13 @@ import 'store/migrations/0004_game_projects.dart';
 import 'store/startup_wait.dart';
 import 'store/transaction.dart';
 import 'windows_library_probe.dart'
-    show Win32LocationProbe, sameWindowsDirectory, windowsEntryAttributes;
+    show
+        NotRegularLocalFile,
+        Win32LocationProbe,
+        localWindowsDirectory,
+        regularFileExistsAtCheckedParent,
+        regularLocalFileExists,
+        sameWindowsDirectory;
 
 final class PlatformPaths {
   const PlatformPaths({
@@ -115,12 +119,8 @@ final class LibraryRef {
     final configured = _configured(env, platformPaths);
     if (configured != null) return configured;
     final path = platformPaths.defaultLibrary;
-    if (path == null ||
-        !_isAbsolute(path) ||
-        FileSystemEntity.typeSync(_catalogPath(path), followLinks: false) ==
-            FileSystemEntityType.notFound) {
-      return null;
-    }
+    if (path == null || !_isAbsolute(path)) return null;
+    if (!_checkCatalogFiles(_catalogPath(path))) return null;
     return LibraryRef(path).requireCatalog();
   }
 
@@ -134,8 +134,7 @@ final class LibraryRef {
     if (platformPaths.bootstrapPointer case final pointer?) {
       if (!_isAbsolute(pointer)) throw _invalidPointer;
       try {
-        if (FileSystemEntity.typeSync(pointer, followLinks: false) !=
-            FileSystemEntityType.notFound) {
+        if (regularLocalFileExists(pointer)) {
           final data = jsonDecode(File(pointer).readAsStringSync());
           if (data case {'library': final String path} when _isAbsolute(path)) {
             return LibraryRef._(path, existingOnly: true);
@@ -217,30 +216,19 @@ String _catalogPath(String directory) => p.join(directory, 'catalog.sqlite');
 
 bool _checkCatalogFiles(String path) {
   try {
-    final exists = _plainCatalogFileExists(path);
+    if (Platform.isWindows && localWindowsDirectory(p.dirname(path)) == null) {
+      return false;
+    }
+    final exists = regularFileExistsAtCheckedParent(path);
     for (final suffix in const ['-wal', '-shm', '-journal']) {
-      _plainCatalogFileExists('$path$suffix');
+      regularFileExistsAtCheckedParent('$path$suffix');
     }
     return exists;
+  } on NotRegularLocalFile {
+    throw _unsafeCatalogFiles;
   } on FileSystemException {
     throw _unreadableCatalogFiles;
   }
-}
-
-bool _plainCatalogFileExists(String path) {
-  if (Platform.isWindows) {
-    final attributes = windowsEntryAttributes(path);
-    if (attributes == null) return false;
-    if (!attributes.has(FILE_ATTRIBUTE_DIRECTORY) &&
-        !attributes.has(FILE_ATTRIBUTE_REPARSE_POINT)) {
-      return true;
-    }
-  } else {
-    final type = FileSystemEntity.typeSync(path, followLinks: false);
-    if (type == FileSystemEntityType.notFound) return false;
-    if (type == FileSystemEntityType.file) return true;
-  }
-  throw _unsafeCatalogFiles;
 }
 
 Database _openCheckedCatalog(Sqlite3 engine, String path, OpenMode mode) {

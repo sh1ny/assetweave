@@ -41,6 +41,54 @@ void main() {
   });
 
   test(
+    'refuses redirected settings before reading or replacing them',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'assetweave-settings-path-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final library = await Directory.fromUri(root.uri.resolve('library/'))
+          .create();
+      final target = await Directory.fromUri(root.uri.resolve('target/'))
+          .create();
+      final keep = await File.fromUri(target.uri.resolve('keep'))
+          .writeAsString('keep');
+      final settings = await LibraryPreferences.read(library.path);
+      final redirected = Directory.fromUri(
+        library.uri.resolve('settings.json'),
+      );
+      final link = await Process.run('cmd.exe', [
+        '/d',
+        '/c',
+        'mklink',
+        '/J',
+        redirected.path,
+        target.path,
+      ]);
+      expect(link.exitCode, 0, reason: '${link.stderr}');
+      addTearDown(() => redirected.delete());
+
+      final refused = isA<FileSystemException>().having(
+        (error) => error.message,
+        'reason',
+        contains('regular local file'),
+      );
+      await expectLater(
+        LibraryPreferences.read(library.path),
+        throwsA(refused),
+      );
+      await expectLater(
+        settings.save(ThemeChoice.dark, null),
+        throwsA(refused),
+      );
+      expect(await keep.readAsString(), 'keep');
+      expect(await library.list(followLinks: false).length, 1);
+      expect(settings.theme, ThemeChoice.system);
+    },
+    skip: !Platform.isWindows,
+  );
+
+  test(
     'serializes draft and preference changes without losing other settings',
     () async {
       final folder = await Directory.systemTemp.createTemp('assetweave-prefs-');

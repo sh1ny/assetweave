@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:ffi/ffi.dart';
+import 'package:path/path.dart' as p;
 import 'package:win32/win32.dart';
 
 abstract interface class WindowsLocationProbe {
@@ -47,29 +48,10 @@ final class Win32LocationProbe implements WindowsLocationProbe {
 
   @override
   String? resolveDirectory(String path) {
-    // Dart captures the Windows error inside the native call. typeSync alone
-    // cannot tell an absent path from an inaccessible one.
-    final String canonical;
-    try {
-      canonical = Directory(path).resolveSymbolicLinksSync();
-    } on FileSystemException catch (error) {
-      final code = error.osError?.errorCode;
-      if ((code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND) &&
-          FileSystemEntity.typeSync(path, followLinks: false) ==
-              FileSystemEntityType.notFound) {
-        return null;
-      }
-      rethrow;
-    }
-
-    switch (FileSystemEntity.typeSync(canonical, followLinks: false)) {
-      case FileSystemEntityType.directory:
-        return canonical;
-      case FileSystemEntityType.file:
-        throw LocationIsFile(path);
-      default:
-        throw FileSystemException('Could not inspect directory', path);
-    }
+    final checked = localWindowsDirectory(path, resolveLinks: true);
+    return checked == null
+        ? null
+        : Directory(checked).resolveSymbolicLinksSync();
   }
 
   @override
@@ -195,6 +177,218 @@ bool _visitValues(HKEY key, Arena arena, void Function(String) visit) {
 
 PCWSTR windowsNativePath(String path, Arena arena) =>
     PCWSTR((r'\\?\' + path).toNativeUtf16(allocator: arena));
+
+final _drivePath = RegExp(r'^[A-Za-z]:[\\/]');
+final _invalidComponent = RegExp(
+  r'[<>:"|?*\x00-\x1f]|[ .](?:[\\/]|$)|'
+  r'(?:^|[\\/])(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]) *(?:[.\\/]|$)',
+  caseSensitive: false,
+);
+const _nonLocal = FileSystemException(
+  'Use a regular path on a fixed local drive.',
+);
+const _notDirectory = FileSystemException('Use a regular local directory.');
+
+String fixedLocalWindowsPath(String value) {
+  if (!_drivePath.hasMatch(value) ||
+      value.length > 32760 ||
+      _invalidComponent.hasMatch(value.substring(3))) {
+    throw _nonLocal;
+  }
+  final path = p.windows.normalize(value);
+  if (!const Win32LocationProbe().isFixed(p.windows.rootPrefix(path))) {
+    throw _nonLocal;
+  }
+  return path;
+}
+
+/// Checks a local directory chain before probing anything inside it. Only a
+/// freshly selected directory may use an alias whose target can be checked.
+String? localWindowsDirectory(
+  String path, {
+  bool resolveLinks = false,
+  bool allowCloudParents = false,
+}) {
+  var remainingLinks = 32;
+  String? walk(String path) {
+    final drive = p.windows.rootPrefix(path);
+    if (path.length == drive.length) return drive;
+    var directory = drive;
+    for (final name in p.windows.split(path.substring(drive.length))) {
+      directory = p.windows.join(directory, name);
+      final attrs = windowsEntryAttributes(directory);
+      if (attrs == null) return null;
+      if (!attrs.has(FILE_ATTRIBUTE_DIRECTORY)) throw LocationIsFile(directory);
+      if (!attrs.has(FILE_ATTRIBUTE_REPARSE_POINT)) continue;
+      final tag = windowsDirectoryTag(directory);
+      if (tag != null &&
+          tag & 0x20000000 == 0 &&
+          (resolveLinks || allowCloudParents)) {
+        continue;
+      }
+      if (!resolveLinks || remainingLinks-- == 0 || tag == null) {
+        throw _notDirectory;
+      }
+      // Reading the link entry does not open its destination. Check the
+      // namespace and drive before probing any of the destination's parents.
+      var target = Link(directory).targetSync();
+      if (target.startsWith(r'\\?\') || target.startsWith(r'\??\')) {
+        target = target.substring(4);
+        if (!_drivePath.hasMatch(target)) throw _nonLocal;
+      }
+      if (!p.windows.isAbsolute(target)) {
+        target = p.windows.join(p.windows.dirname(directory), target);
+      }
+      final resolved = walk(fixedLocalWindowsPath(p.windows.normalize(target)));
+      if (resolved == null) throw _notDirectory;
+      directory = resolved;
+    }
+    return directory;
+  }
+
+  return walk(fixedLocalWindowsPath(path));
+}
+
+final class NotRegularLocalFile extends FileSystemException {
+  const NotRegularLocalFile() : super('Expected a regular local file.');
+}
+
+/// Returns false only for an absent file or parent. Unsafe entries throw before
+/// any read, write, or replacement. The caller must pass an absolute path.
+bool regularLocalFileExists(String path) {
+  if (Platform.isWindows) {
+    path = fixedLocalWindowsPath(path);
+    if (localWindowsDirectory(p.windows.dirname(path)) == null) return false;
+  }
+  return regularFileExistsAtCheckedParent(path);
+}
+
+bool regularFileExistsAtCheckedParent(String path) =>
+    switch (localEntryType(path)) {
+      FileSystemEntityType.file => true,
+      FileSystemEntityType.notFound => false,
+      _ => throw const NotRegularLocalFile(),
+    };
+
+/// Classifies a leaf without following it. The caller has checked its parents.
+FileSystemEntityType localEntryType(String path) {
+  if (!Platform.isWindows) {
+    return FileSystemEntity.typeSync(path, followLinks: false);
+  }
+  final attrs = windowsEntryAttributes(path);
+  if (attrs == null) return FileSystemEntityType.notFound;
+  if (attrs.has(FILE_ATTRIBUTE_REPARSE_POINT)) return FileSystemEntityType.link;
+  if (attrs.has(FILE_ATTRIBUTE_DEVICE)) return FileSystemEntityType.pipe;
+  if (attrs.has(FILE_ATTRIBUTE_DIRECTORY)) {
+    return FileSystemEntityType.directory;
+  }
+  if (attrs.has(FILE_ATTRIBUTE_OFFLINE) ||
+      attrs.has(FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS) ||
+      attrs.has(FILE_ATTRIBUTE_RECALL_ON_OPEN)) {
+    return FileSystemEntityType.link;
+  }
+  return FileSystemEntityType.file;
+}
+
+/// Checks the leaf via a metadata-only handle without following it.
+int? windowsDirectoryTag(String path) => using((arena) {
+  final handle = CreateFile(
+    windowsNativePath(path, arena),
+    FILE_READ_ATTRIBUTES,
+    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+    null,
+    OPEN_EXISTING,
+    FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+    null,
+  ).value;
+  if (!handle.isValid) return null;
+  try {
+    final info = arena<_AttributeTag>();
+    if (_fileInformation(
+          handle,
+          FileAttributeTagInfo,
+          info.cast(),
+          sizeOf<_AttributeTag>(),
+        ) ==
+        0) {
+      return null;
+    }
+    final attrs = info.ref.attributes;
+    if (attrs & FILE_ATTRIBUTE_DIRECTORY == 0) return null;
+    if (attrs & FILE_ATTRIBUTE_REPARSE_POINT != 0) return info.ref.tag;
+    // The Cloud Files filter can hide a directory placeholder from the
+    // ordinary attribute query. Ask it using the same metadata-only handle.
+    return windowsIsCloudPlaceholder(handle, arena) ? 0x9000001a : 0;
+  } finally {
+    handle.close();
+  }
+});
+
+final class _AttributeTag extends Struct {
+  @Uint32()
+  external int attributes;
+
+  @Uint32()
+  external int tag;
+}
+
+final _fileInformation = DynamicLibrary.open('kernel32.dll')
+    .lookupFunction<
+      Int32 Function(Pointer, Int32, Pointer<Void>, Uint32),
+      int Function(HANDLE, int, Pointer<Void>, int)
+    >('GetFileInformationByHandleEx');
+
+bool windowsIsCloudPlaceholder(HANDLE handle, Arena arena) {
+  const basicInfo = 0;
+  const basicHeaderSize = 32;
+  final info = arena<Uint64>(basicHeaderSize ~/ sizeOf<Uint64>());
+  final status = _cloudInfo(
+    handle,
+    basicInfo,
+    info.cast(),
+    basicHeaderSize,
+    nullptr,
+  );
+  const moreData = 0x80070000 | ERROR_MORE_DATA;
+  return status == 0 || (status & 0xffffffff) == moreData;
+}
+
+final _cloudInfo = DynamicLibrary.open('CldApi.dll')
+    .lookupFunction<
+      Int32 Function(Pointer, Int32, Pointer<Void>, Uint32, Pointer<Uint32>),
+      int Function(HANDLE, int, Pointer<Void>, int, Pointer<Uint32>)
+    >('CfGetPlaceholderInfo');
+
+/// Rechecks the destination before replacing it with a sibling staged in a
+/// temporary directory. Missing destinations are permitted.
+Future<void> replaceRegularLocalFile(
+  String path,
+  String text, {
+  required String stagePrefix,
+  bool createParent = false,
+}) async {
+  regularLocalFileExists(path);
+  final parent = Directory(p.dirname(path));
+  if (createParent) {
+    await parent.create(recursive: true);
+    regularLocalFileExists(path);
+  }
+  final directory = await parent.createTemp(stagePrefix);
+  try {
+    final stage = File(p.join(directory.path, p.basename(path)));
+    if (regularLocalFileExists(stage.path)) {
+      throw const FileSystemException('The staging file already exists.');
+    }
+    await stage.writeAsString(text, flush: true);
+    if (!regularLocalFileExists(stage.path)) throw const NotRegularLocalFile();
+    regularLocalFileExists(path);
+    await stage.rename(path);
+  } finally {
+    if (!Platform.isWindows || localWindowsDirectory(directory.path) != null) {
+      await directory.delete(recursive: true);
+    }
+  }
+}
 
 /// Attributes of the final entry itself, not the target of a reparse point.
 FILE_FLAGS_AND_ATTRIBUTES? windowsEntryAttributes(

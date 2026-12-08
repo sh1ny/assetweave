@@ -31,19 +31,12 @@ Future<void> publishLibraryPointer(String path, String library) async {
       'The library pointer folder is unavailable.',
     );
   }
-  final pointer = File(path);
-  await pointer.parent.create(recursive: true);
-  final stage = await pointer.parent.createTemp('.assetweave-pointer-');
-  try {
-    final replacement = File(p.join(stage.path, 'library.json'));
-    await replacement.writeAsString(
-      jsonEncode({'library': library}),
-      flush: true,
-    );
-    await replacement.rename(pointer.path);
-  } finally {
-    await stage.delete(recursive: true);
-  }
+  await replaceRegularLocalFile(
+    path,
+    jsonEncode({'library': library}),
+    stagePrefix: '.assetweave-pointer-',
+    createParent: true,
+  );
 }
 
 /// Owns the library lease and setup route, never the transient picker controls.

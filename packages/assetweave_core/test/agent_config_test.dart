@@ -279,6 +279,39 @@ void main() {
     expect(await target.readAsString(), original);
   });
 
+  test(
+    'refuses registrations and notes below a redirected project ancestor',
+    () async {
+      final parent = await Directory(p.join(root.path, 'other')).create();
+      final destination = await Directory(p.join(parent.path, 'selected'))
+          .create();
+      final alias = Directory(p.join(root.path, 'redirected'));
+      final link = await Process.run('cmd.exe', [
+        '/d',
+        '/c',
+        'mklink',
+        '/J',
+        alias.path,
+        parent.path,
+      ]);
+      expect(link.exitCode, 0, reason: '${link.stderr}');
+      addTearDown(() => alias.delete());
+      final path = p.join(alias.path, 'selected');
+      final result = await writer.register(request(_all, projectFolder: path));
+      expect(
+        result.values.map((outcome) => outcome.status),
+        everyElement(AgentConfigStatus.failed),
+      );
+      final notes = await writer.setNote(
+        path,
+        AgentNoteFile.agents,
+        present: true,
+      );
+      expect(notes.status, AgentConfigStatus.failed);
+      expect(await destination.list(followLinks: false).toList(), isEmpty);
+    },
+  );
+
   test('updates only launcher fields in existing entries', () async {
     final json = projectFile('.mcp.json');
     final toml = projectFile('.codex/config.toml');

@@ -179,10 +179,7 @@ String bundledMcpExecutable() => p.join(
 
 Future<bool> usableMcpExecutable(String path) async {
   try {
-    if (await FileSystemEntity.type(path, followLinks: false) !=
-        FileSystemEntityType.file) {
-      return false;
-    }
+    if (!regularLocalFileExists(path)) return false;
     await (await File(path).open()).close();
     return true;
   } on FileSystemException {

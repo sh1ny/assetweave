@@ -90,6 +90,44 @@ void main() {
     }
   }
 
+  test('refuses the bootstrap pointer and bundled launcher under a redirected parent', () async {
+    final target = await Directory(p.join(root.path, 'outside')).create();
+    final existing = File(p.join(target.path, 'library.json'));
+    final original = jsonEncode({'library': fallback});
+    await existing.writeAsString(original);
+    await File(p.join(target.path, 'assetweave-mcp.exe')).create();
+    final alias = Directory(p.dirname(pointer));
+    final link = await Process.run('cmd.exe', [
+      '/d',
+      '/c',
+      'mklink',
+      '/J',
+      alias.path,
+      target.path,
+    ]);
+    expect(link.exitCode, 0, reason: '${link.stderr}');
+    addTearDown(() => alias.delete());
+
+    final paths = PlatformPaths(
+      bootstrapPointer: pointer,
+      defaultLibrary: fallback,
+    );
+    expect(
+      () => LibraryRef.resolve(paths: paths, environment: const {}),
+      throwsA(isA<AssetWeaveError>()),
+    );
+    await expectLater(
+      publishLibraryPointer(pointer, p.join(root.path, 'other')),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(await existing.readAsString(), original);
+    expect(
+      await usableMcpExecutable(p.join(alias.path, 'assetweave-mcp.exe')),
+      isFalse,
+    );
+    expect(await target.list(followLinks: false).length, 2);
+  });
+
   test(
     'does not open a catalog or write a pointer before acceptance',
     () async {

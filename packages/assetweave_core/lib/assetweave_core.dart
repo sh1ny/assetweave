@@ -108,6 +108,8 @@ export 'src/projects.dart'
         UpdateProjectInput,
         compareProjects,
         isProjectId;
+export 'src/windows_library_probe.dart'
+    show regularLocalFileExists, replaceRegularLocalFile;
 
 /// Product name shared by the desktop and console applications.
 const assetWeaveName = 'AssetWeave';

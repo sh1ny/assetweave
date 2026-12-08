@@ -397,7 +397,7 @@ final class ContentStore {
         'The content store requires Windows.',
       );
     }
-    _plainDirectory(_library);
+    if (localWindowsDirectory(_library) == null) throw _invalidContent;
   }
 
   String _stageDirectory(ContentStage stage) {
