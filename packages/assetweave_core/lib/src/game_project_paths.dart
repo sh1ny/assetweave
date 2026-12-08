@@ -83,6 +83,16 @@ final class GameProjectPaths {
     );
   }
 
+  String checkSavedGameFolder(String path) {
+    final requested = _absolute(path, _folder);
+    if (!connected(requested)) {
+      throw _invalidFolder(
+        'The saved game folder is disconnected or no longer a regular folder.',
+      );
+    }
+    return requested;
+  }
+
   bool connected(String storedPath) {
     if (!_drivePath.hasMatch(storedPath)) return false;
     try {

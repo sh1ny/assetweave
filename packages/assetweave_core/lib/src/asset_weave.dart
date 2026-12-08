@@ -120,6 +120,10 @@ final class AssetWeave {
     String exportRoot = defaultGameExportRoot,
   ]) => _gameProjects.paths.inspectExportRoot(gameFolder, exportRoot);
 
+  /// Validates a saved folder before it is opened or passed to the shell.
+  String checkSavedGameFolder(String gameFolder) =>
+      _gameProjects.paths.checkSavedGameFolder(gameFolder);
+
   GameProjectStatus? getGameProject(String projectId) =>
       _gameProjects.status(projectId);
 

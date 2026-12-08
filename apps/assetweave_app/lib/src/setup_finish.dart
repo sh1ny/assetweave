@@ -16,9 +16,10 @@ final class FinishSetup {
   final String executablePath;
 
   Future<void> apply(SetupDraft draft) async {
-    if (draft.finish == null) {
+    final pending = draft.finish;
+    if (pending == null) {
       if (draft.gameFolder case final folder?) {
-        final game = await run(SetupAction.gameFolder(folder));
+        final game = await run(SetupAction.gameFolder(folder, saved: true));
         final export = await run(
           SetupAction.exportRoot(folder, draft.exportRoot),
         );
@@ -38,6 +39,12 @@ final class FinishSetup {
       }
       draft.visit(SetupStep.finish);
       draft.finish = SetupFinishProgress();
+    } else if (draft.gameFolder case final folder?) {
+      final resumesWrites =
+          pending.stage != SetupFinishStage.done || pending.hasFileFailures;
+      if (resumesWrites) {
+        await run(SetupAction.exportRoot(folder, draft.exportRoot));
+      }
     }
     await save(draft);
 

@@ -14,6 +14,7 @@ enum _Operation {
   projects,
   create,
   gameFolder,
+  savedGameFolder,
   exportRoot,
   link,
   saveLink,
@@ -41,8 +42,12 @@ final class SetupAction<T> {
     String id,
     CreateProjectInput input,
   ) => SetupAction._(_Operation.create, (id, input));
-  static SetupAction<GameFolderPreview> gameFolder(String path) =>
-      SetupAction._(_Operation.gameFolder, path);
+  static SetupAction<GameFolderPreview> gameFolder(
+    String path, {
+    bool saved = false,
+  }) => SetupAction._(_Operation.gameFolder, (path, saved));
+  static SetupAction<String> savedGameFolder(String path) =>
+      SetupAction._(_Operation.savedGameFolder, path);
   static SetupAction<GameExportRootPreview> exportRoot(
     String game,
     String root,
@@ -92,11 +97,12 @@ final class SetupAction<T> {
       ),
       (_Operation.create, (final String id, final CreateProjectInput input)) =>
         core.createSetupProject(id, input),
-      (_Operation.gameFolder, final String path) => core.inspectGameFolder(
-        path,
-      ),
+      (_Operation.gameFolder, (final String path, final bool saved)) =>
+        core.inspectGameFolder(saved ? core.checkSavedGameFolder(path) : path),
+      (_Operation.savedGameFolder, final String path) =>
+        core.checkSavedGameFolder(path),
       (_Operation.exportRoot, (final String path, final String root)) =>
-        core.inspectGameExportRoot(path, root),
+        core.inspectGameExportRoot(core.checkSavedGameFolder(path), root),
       (_Operation.link, final String id) => core.getGameProject(id),
       (
         _Operation.saveLink,

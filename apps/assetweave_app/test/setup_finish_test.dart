@@ -114,6 +114,65 @@ void main() {
     expect(core.listProjects().items, hasLength(2));
   });
 
+  for (final (label, redirectGame) in [('game', true), ('export', false)]) {
+    test(
+      'refuses a redirected saved destination before resumed Finish writes ($label)',
+      () async {
+        final selection = draft()..notes.add(AgentNoteFile.agents);
+        final export = await Directory(p.join(game, 'art')).create();
+        await interrupt(selection, SetupFinishStage.linkSaved);
+        await preferences.saveSetup(selection);
+        final id = selection.projectId!;
+        final revision = core.getGameProject(id)!.link.revision;
+
+        final entry = redirectGame ? Directory(game) : export;
+        final moved = await entry.rename('${entry.path}-original');
+        final unrelated = await Directory(p.join(root.path, 'unrelated'))
+            .create();
+        final junction = await Process.run('cmd.exe', [
+          '/d',
+          '/c',
+          'mklink',
+          '/J',
+          entry.path,
+          unrelated.path,
+        ]);
+        expect(junction.exitCode, 0, reason: '${junction.stderr}');
+        var redirected = true;
+        addTearDown(() async {
+          if (redirected) await entry.delete();
+        });
+
+        final reopened = await resume();
+        await expectLater(
+          finish().apply(reopened),
+          throwsA(
+            isA<AssetWeaveError>().having(
+              (error) => error.issues?.single.path,
+              'field',
+              redirectGame ? 'gameFolder' : 'exportRoot',
+            ),
+          ),
+        );
+        expect(await unrelated.list().toList(), isEmpty);
+        final unchanged = redirectGame ? moved.path : game;
+        for (final name in ['.mcp.json', '.gitignore', 'AGENTS.md']) {
+          expect(await File(p.join(unchanged, name)).exists(), isFalse);
+        }
+        expect(core.getGameProject(id)!.link.revision, revision);
+        expect((await resume()).finish!.stage, SetupFinishStage.linkSaved);
+
+        await entry.delete();
+        redirected = false;
+        await moved.rename(entry.path);
+        await finish().apply(await resume());
+        expect(await File(p.join(game, '.mcp.json')).exists(), isTrue);
+        expect(await File(p.join(game, 'AGENTS.md')).exists(), isTrue);
+        expect(core.listProjects().items.single.id, id);
+      },
+    );
+  }
+
   test('starts over with the already created project', () async {
     final selection = draft();
     await interrupt(selection, SetupFinishStage.projectSaved);

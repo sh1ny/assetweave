@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:assetweave_app/src/controls.dart' show AwButton;
 import 'package:assetweave_app/src/setup_actions.dart';
 import 'package:assetweave_app/src/setup_draft.dart';
 import 'package:assetweave_app/src/setup_startup.dart';
@@ -21,7 +23,11 @@ void main() {
   final at = DateTime.utc(2026, 12, 8);
   DateTime clock() => at;
 
-  Future<void> start(WidgetTester tester, {bool override = false}) async {
+  Future<void> start(
+    WidgetTester tester, {
+    bool override = false,
+    Future<String?> Function(String?) pickFolder = chooseSetupFolder,
+  }) async {
     root = (await tester.runAsync(
       () => Directory.systemTemp.createTemp('assetweave-ui-'),
     ))!;
@@ -52,6 +58,7 @@ void main() {
       AssetWeaveApp.desktop(
         setup: desktop,
         setTitle: (_) {},
+        pickFolder: pickFolder,
         onQuit: () => quit = true,
       ),
     );
@@ -140,6 +147,47 @@ void main() {
     expect(Directory(library).existsSync(), isFalse);
     expect(File(pointer).existsSync(), isFalse);
   });
+
+  testWidgets(
+    'only uses a checked local game folder as the Export picker start',
+    (tester) async {
+      late Completer<String?> received;
+      await start(
+        tester,
+        pickFolder: (folder) async {
+          received.complete(folder);
+          return null;
+        },
+      );
+      final game = (await tester.runAsync(() async {
+        await desktop.acceptLibrary(library, await previewLibrary(library));
+        await desktop.advance(SetupStep.export);
+        return Directory(p.join(root.path, 'Harbor')).create();
+      }))!;
+      await tester.pumpAndSettle();
+      expect(find.text('Where should exported art go?'), findsOneWidget);
+      final canonical = game.resolveSymbolicLinksSync();
+      for (final (saved, expected) in [
+        (canonical, canonical),
+        (r'\\?\' + canonical, null),
+      ]) {
+        desktop.draft!.gameFolder = saved;
+        await tester.runAsync(() async {
+          received = Completer<String?>();
+          final choose = tester.widget<AwButton>(
+            find.ancestor(
+              of: find.text('Choose folder…'),
+              matching: find.byType(AwButton),
+            ),
+          );
+          expect(choose.onPressed, isNotNull);
+          choose.onPressed!();
+          expect(await received.future, expected);
+        });
+        await tester.pumpAndSettle();
+      }
+    },
+  );
 
   testWidgets('Discard confirms that previously saved work stays', (
     tester,

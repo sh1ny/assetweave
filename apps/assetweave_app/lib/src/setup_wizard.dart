@@ -185,7 +185,9 @@ final class _SetupWizardState extends State<SetupWizard> {
     _gameError = null;
     final session = _setup.catalog!;
     try {
-      final result = await session.setup(SetupAction.gameFolder(path));
+      final result = await session.setup(
+        SetupAction.gameFolder(path, saved: !prefill),
+      );
       if (!mounted) return;
       final changed = _draft.gameFolder != result.path;
       setState(() {
@@ -264,9 +266,11 @@ final class _SetupWizardState extends State<SetupWizard> {
   void _pick() => _run(() async {
     final step = _draft.step;
     try {
-      final path = await widget.pickFolder(
-        step == SetupStep.export ? _draft.gameFolder : null,
-      );
+      final start = step == SetupStep.export
+          ? await _exportPickerStart()
+          : null;
+      if (!mounted) return;
+      final path = await widget.pickFolder(start);
       if (!mounted || path == null) return;
       switch (step) {
         case SetupStep.library:
@@ -283,6 +287,17 @@ final class _SetupWizardState extends State<SetupWizard> {
       if (mounted) _picker.requestFocus();
     }
   });
+
+  Future<String?> _exportPickerStart() async {
+    final game = _draft.gameFolder;
+    if (game == null) return null;
+    try {
+      return await _setup.catalog!.setup(SetupAction.savedGameFolder(game));
+    } on AssetWeaveError catch (error) {
+      if (error.code != AssetWeaveErrorCode.invalidRequest) rethrow;
+      return null;
+    }
+  }
 
   void _edit(VoidCallback update) {
     setState(update);
