@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | Infer and validate supported image formats | Magic wins over a conflicting label | `packages/assetweave_core/test/media_test.dart` | media magic overrides recorded hints | green |
 | Infer and validate supported image formats | Later corruption invalidates a GIF | `packages/assetweave_core/test/media_test.dart` | later GIF LZW corruption prevents every preview | green |
-| Infer and validate supported image formats | Reject damaged and unsupported inputs distinctly | `packages/assetweave_core/test/media_test.dart` | malformed image data is distinct from opaque content | green |
+| Infer and validate supported image formats | Reject damaged and unsupported inputs distinctly | `packages/assetweave_core/test/media_test.dart`, `packages/assetweave_core/test/media_png_test.dart` | malformed image data is distinct from opaque content; allows PNG copies only from written bytes in the zlib window | green |
 | Bound decode work and report the limit | Accept an image at the size boundary | `packages/assetweave_core/test/media_test.dart` | enforces the inclusive axis and frame pixel caps | green |
 | Bound decode work and report the limit | Distinguish size, frames and aggregate limits | `packages/assetweave_core/test/media_test.dart` | exposes each structural limit and known dimensions | green |
 | Bound decode work and report the limit | Charge the GIF logical screen for every encoded frame | `packages/assetweave_core/test/media_test.dart` | charges every GIF frame at logical screen size | green |

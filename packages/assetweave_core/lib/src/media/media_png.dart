@@ -14,6 +14,12 @@ const _idat = 0x49444154;
 const _iend = 0x49454e44;
 const _invalid = FormatException('Invalid PNG');
 
+/// Absolute start of a DEFLATE copy within already written output.
+int pngCopyStart(int written, int distance, int windowLimit) {
+  if (distance > written || distance > windowLimit) throw _invalid;
+  return written - distance;
+}
+
 /// Validates the still image without inflating ancillary metadata. Raster
 /// decoding only sees the chunks that describe the still's pixel data.
 image.Image? validatePng(Uint8List bytes, int width, int height, bool render) {
@@ -219,8 +225,7 @@ final class _DeflateWindow extends archive.OutputStream {
 
   @override
   void writeBackReference(int distance, int count) {
-    if (distance > _maxDistance) throw _invalid;
-    var match = _length - distance;
+    var match = pngCopyStart(_length, distance, _maxDistance);
     while (count-- > 0) {
       writeByte(_window[match++ & _mask]);
     }
