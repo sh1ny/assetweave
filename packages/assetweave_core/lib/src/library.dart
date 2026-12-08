@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
+import 'package:win32/win32.dart'
+    show FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT;
 
 import 'coordination_lock.dart';
 import 'errors.dart';
@@ -15,7 +17,7 @@ import 'store/migrations/0004_game_projects.dart';
 import 'store/startup_wait.dart';
 import 'store/transaction.dart';
 import 'windows_library_probe.dart'
-    show Win32LocationProbe, sameWindowsDirectory;
+    show Win32LocationProbe, sameWindowsDirectory, windowsEntryAttributes;
 
 final class PlatformPaths {
   const PlatformPaths({
@@ -115,7 +117,8 @@ final class LibraryRef {
     final path = platformPaths.defaultLibrary;
     if (path == null ||
         !_isAbsolute(path) ||
-        !File(_catalogPath(path)).existsSync()) {
+        FileSystemEntity.typeSync(_catalogPath(path), followLinks: false) ==
+            FileSystemEntityType.notFound) {
       return null;
     }
     return LibraryRef(path).requireCatalog();
@@ -200,11 +203,50 @@ const _missingSavedCatalog = AssetWeaveError.unavailable(
 const _occupiedWithoutCatalog = AssetWeaveError.unavailable(
   'The library folder is non-empty and has no catalog.sqlite.',
 );
+const _unsafeCatalogFiles = AssetWeaveError.unavailable(
+  'The catalog and its companion files must be regular files.',
+);
+const _unreadableCatalogFiles = AssetWeaveError.unavailable(
+  'The catalog or its companion files could not be inspected.',
+);
 const _windowsOnly = AssetWeaveError.unavailable(
   'AssetWeave libraries are only supported on Windows.',
 );
 const _migrations = [schemaV1, schemaV2, schemaV3, schemaV4];
 String _catalogPath(String directory) => p.join(directory, 'catalog.sqlite');
+
+bool _checkCatalogFiles(String path) {
+  try {
+    final exists = _plainCatalogFileExists(path);
+    for (final suffix in const ['-wal', '-shm', '-journal']) {
+      _plainCatalogFileExists('$path$suffix');
+    }
+    return exists;
+  } on FileSystemException {
+    throw _unreadableCatalogFiles;
+  }
+}
+
+bool _plainCatalogFileExists(String path) {
+  if (Platform.isWindows) {
+    final attributes = windowsEntryAttributes(path);
+    if (attributes == null) return false;
+    if (!attributes.has(FILE_ATTRIBUTE_DIRECTORY) &&
+        !attributes.has(FILE_ATTRIBUTE_REPARSE_POINT)) {
+      return true;
+    }
+  } else {
+    final type = FileSystemEntity.typeSync(path, followLinks: false);
+    if (type == FileSystemEntityType.notFound) return false;
+    if (type == FileSystemEntityType.file) return true;
+  }
+  throw _unsafeCatalogFiles;
+}
+
+Database _openCheckedCatalog(Sqlite3 engine, String path, OpenMode mode) {
+  if (!_checkCatalogFiles(path)) throw _missingSavedCatalog;
+  return engine.open(path, mode: mode);
+}
 
 final class Library {
   Library._(this.database, this.location, this._engine, this._catalogPath);
@@ -249,7 +291,11 @@ final class Library {
 
   ChangeWatcher watch() {
     try {
-      final reader = _engine.open(_catalogPath, mode: OpenMode.readOnly);
+      final reader = _openCheckedCatalog(
+        _engine,
+        _catalogPath,
+        OpenMode.readOnly,
+      );
       try {
         _configureProbe(reader);
         return ChangeWatcher._(reader);
@@ -310,9 +356,9 @@ final class LibraryStartup {
       return await _atOpen(() async {
         LibrarySecurity.checkContentRoots(location.path);
         final engine = _libraryEngine(sqlite3);
-        final directory = Directory(location.path);
-        final catalog = File(_catalogPath(location.path));
-        if (!await catalog.exists()) {
+        final catalogPath = _catalogPath(location.path);
+        if (!_checkCatalogFiles(catalogPath)) {
+          final directory = Directory(location.path);
           final exists = await directory.exists();
           if (exists && !await directory.list(followLinks: false).isEmpty) {
             return LibraryPreview._(
@@ -331,7 +377,7 @@ final class LibraryStartup {
         }
         final startup = LibraryStartup._(
           location,
-          catalog.path,
+          catalogPath,
           engine,
           StartupWait.real(),
           _migrations,
@@ -388,9 +434,10 @@ final class LibraryStartup {
     LibrarySecurity.checkContentRoots(location.path);
     final engine = _libraryEngine(loadSqlite == null ? sqlite3 : loadSqlite());
     final directory = Directory(location.path);
-    final catalog = File(_catalogPath(location.path));
+    final catalogPath = _catalogPath(location.path);
+    final existingCatalog = _checkCatalogFiles(catalogPath);
     if (existingOnly) {
-      if (!await catalog.exists()) throw _missingSavedCatalog;
+      if (!existingCatalog) throw _missingSavedCatalog;
     } else {
       if (requireDirectory) {
         if (!await directory.exists()) {
@@ -401,13 +448,13 @@ final class LibraryStartup {
       } else {
         await directory.create();
       }
-      if (!await catalog.exists()) {
+      if (!existingCatalog) {
         if (!await directory.list(followLinks: false).isEmpty &&
-            !await catalog.exists()) {
+            !_checkCatalogFiles(catalogPath)) {
           throw _occupiedWithoutCatalog;
         }
         try {
-          await catalog.create(exclusive: true);
+          await File(catalogPath).create(exclusive: true);
         } on PathExistsException {
           // A concurrent opener created it. Never truncate its catalog.
         }
@@ -415,7 +462,7 @@ final class LibraryStartup {
     }
     return LibraryStartup._(
       location,
-      catalog.path,
+      catalogPath,
       engine,
       wait ?? StartupWait.real(),
       migrations,
@@ -544,7 +591,7 @@ final class LibraryStartup {
   int _probe() => _readCatalog(_check);
 
   T _readCatalog<T>(T Function(Database db) action) {
-    final probe = _engine.open(catalogPath, mode: OpenMode.readOnly);
+    final probe = _openCheckedCatalog(_engine, catalogPath, OpenMode.readOnly);
     try {
       _configureProbe(probe, busy: 0);
       return action(probe);
@@ -554,7 +601,7 @@ final class LibraryStartup {
   }
 
   Database _attach() {
-    final db = _engine.open(catalogPath, mode: OpenMode.readWrite);
+    final db = _openCheckedCatalog(_engine, catalogPath, OpenMode.readWrite);
     try {
       _configureProbe(db, busy: 0);
       if (_check(db) != _schema.length) throw _unsupportedCatalog;
@@ -568,7 +615,7 @@ final class LibraryStartup {
   }
 
   void _migrate() {
-    final db = _engine.open(catalogPath, mode: OpenMode.readWrite);
+    final db = _openCheckedCatalog(_engine, catalogPath, OpenMode.readWrite);
     try {
       _configureProbe(db, busy: 0);
       // Set this before the first WAL access. BEGIN EXCLUSIVE alone excludes

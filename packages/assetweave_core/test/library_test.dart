@@ -269,6 +269,56 @@ void main() {
     skip: !Platform.isWindows,
   );
 
+  for (final suffix in ['', '-wal', '-shm', '-journal']) {
+    test(
+      'refuses redirected catalog files before preview or open (catalog.sqlite$suffix)',
+      () async {
+        final ref = LibraryRef(libraryPath);
+        if (suffix.isEmpty) {
+          await Directory(libraryPath).create();
+        } else {
+          (await Library.open(libraryPath)).close();
+          final companion = File('${catalog.path}$suffix');
+          if (await companion.exists()) await companion.delete();
+        }
+        final outside = await Directory(p.join(root.path, 'outside')).create();
+        final sentinel = File(p.join(outside.path, 'keep'));
+        await sentinel.writeAsString('untouched');
+        final redirected = Directory('${catalog.path}$suffix');
+        final link = await Process.run('cmd.exe', [
+          '/d',
+          '/c',
+          'mklink',
+          '/J',
+          redirected.path,
+          outside.path,
+        ]);
+        expect(link.exitCode, 0, reason: '${link.stderr}');
+        addTearDown(() async {
+          if (await redirected.exists()) await redirected.delete();
+        });
+
+        final preview = await ref.preview();
+        const reason =
+            'The catalog and its companion files must be regular files.';
+        expect(preview.kind, LibraryPreviewKind.refused);
+        expect(preview.reason, reason);
+        await expectLater(
+          Library.open(libraryPath).then((opened) => opened.close()),
+          throwsA(
+            unavailable.having((error) => error.message, 'reason', reason),
+          ),
+        );
+        expect(await sentinel.readAsString(), 'untouched');
+        expect(await outside.list().map((entry) => entry.path).toList(), [
+          sentinel.path,
+        ]);
+        expect(await redirected.exists(), isTrue);
+      },
+      skip: !Platform.isWindows,
+    );
+  }
+
   test('counts an older catalog without upgrading and refuses an unsupported catalog', () async {
     final old = await Library.open(libraryPath, migrations: [schemaV1]);
     old.database.execute(
