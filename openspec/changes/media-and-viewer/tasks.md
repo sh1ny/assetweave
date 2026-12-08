@@ -116,7 +116,9 @@ The facts and save tests first surfaced missing correction and output APIs. The 
 
 ## 6. Windows integration
 
-- [ ] 6.1 Verify the real Windows workbench and MCP capture flow on a temporary library, with dark/light and compact/regular viewer layouts, a native save, and exact original bytes after source deletion. Run strict OpenSpec validation plus targeted Dart analysis and format checks. Leave the owner's M3 real artwork workflow for milestone close.
+- [x] 6.1 Verify the real Windows workbench and MCP capture flow on a temporary library, with dark/light and compact/regular viewer layouts, a native save, and exact original bytes after source deletion. Run strict OpenSpec validation plus targeted Dart analysis and format checks. Leave the owner's M3 real artwork workflow for milestone close.
+
+The Windows Debug runner showed the sequence's second file in the dark 1440 × 900 layout and the GIF's first frame and three-frame count in the light 1024 × 700 layout. The first run exposed a clipped made-from row and Zoom out doing nothing at Fit 303×. After rebuilding, the row fit and Zoom out stepped to 32×. A real stdio client captured all three artworks, deleted the sources and read all originals back exactly. The Windows folder picker saved both sequence members under their captured names; both SHA-256 digests matched the source fixtures. The 28 focused tests, fatal-info analysis, formatting and strict OpenSpec validation passed.
 
 ## Workflow follow-up
 

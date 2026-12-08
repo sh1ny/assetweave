@@ -655,6 +655,7 @@ final class _InputRowState extends State<_InputRow> {
       padding: const EdgeInsets.only(bottom: 5),
       child: AwButton(
         quiet: true,
+        size: math.max(44.0, MediaQuery.textScalerOf(context).scale(34) + 10),
         onPressed: widget.go,
         focusNode: _focus,
         label:
@@ -686,6 +687,7 @@ final class _InputRowState extends State<_InputRow> {
             const SizedBox(width: 8),
             Expanded(
               child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(

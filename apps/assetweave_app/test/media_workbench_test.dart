@@ -41,6 +41,10 @@ void main() {
     await tester.pump();
     expect(find.byKey(const ValueKey('media-stage')), findsOneWidget);
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'Artwork stage');
+    await tester.sendKeyEvent(LogicalKeyboardKey.minus);
+    expect(f.media.viewer?.zoom, 32);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    expect(f.media.viewer?.zoom, isNull);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
     await tester.pump();

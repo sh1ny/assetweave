@@ -62,21 +62,15 @@ final class MediaViewer extends StatelessWidget {
           ? '${(scale * 100).round()}%'
           : '${scale.round()}×';
 
+      final zoomIn = pixels == null
+          ? null
+          : nextMediaScale(scale, fit, increase: true);
+      final zoomOut = pixels == null
+          ? null
+          : nextMediaScale(scale, fit, increase: false);
       void zoom(bool more) {
-        if (pixels == null) return;
-        if (more) {
-          final steps = mediaZoomSteps.where((step) => step > scale);
-          if (steps.isNotEmpty) media.setZoom(steps.first);
-        } else {
-          final steps = mediaZoomSteps.where(
-            (step) => step < scale && step > fit,
-          );
-          if (steps.isNotEmpty) {
-            media.setZoom(steps.last);
-          } else {
-            media.setZoom(null);
-          }
-        }
+        final next = more ? zoomIn : zoomOut;
+        if (next != null) media.setZoom(next == fit ? null : next.toInt());
       }
 
       void move(Offset delta) {
@@ -222,7 +216,7 @@ final class MediaViewer extends StatelessWidget {
                   _arrow(
                     Icons.remove,
                     'Zoom out (−)',
-                    pixels != null,
+                    zoomOut != null,
                     () => zoom(false),
                   ),
                   Semantics(
@@ -237,7 +231,7 @@ final class MediaViewer extends StatelessWidget {
                   _arrow(
                     Icons.add,
                     'Zoom in (+)',
-                    pixels != null,
+                    zoomIn != null,
                     () => zoom(true),
                   ),
                   if (files > 1) ...[
@@ -291,8 +285,16 @@ final class MediaViewer extends StatelessWidget {
                   focusNode: stageFocus,
                   child: ListenableBuilder(
                     listenable: stageFocus,
-                    builder: (context, _) => FocusRing(
-                      visible: stageFocus.hasFocus,
+                    builder: (context, _) => DecoratedBox(
+                      position: DecorationPosition.foreground,
+                      decoration: BoxDecoration(
+                        border: stageFocus.hasFocus
+                            ? Border.all(
+                                color: palette[AwColor.focus],
+                                width: 2,
+                              )
+                            : null,
+                      ),
                       child: Listener(
                         onPointerSignal: (event) {
                           if (event is! PointerScrollEvent || pixels == null) {

@@ -20,6 +20,21 @@ double fitMedia(Size image, Size available) {
   return ratio < 1 ? ratio : ratio.floorToDouble();
 }
 
+double? nextMediaScale(double current, double fit, {required bool increase}) {
+  if (increase) {
+    for (final step in mediaZoomSteps) {
+      if (step > current) return step.toDouble();
+    }
+    return null;
+  }
+  for (final step in mediaZoomSteps.reversed) {
+    if (step < current) {
+      return fit < current && fit > step ? fit : step.toDouble();
+    }
+  }
+  return fit < current ? fit : null;
+}
+
 FilterQuality mediaFilter(double scale) =>
     scale < 1 ? FilterQuality.medium : FilterQuality.none;
 
