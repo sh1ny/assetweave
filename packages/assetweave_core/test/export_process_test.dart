@@ -487,6 +487,20 @@ void main() {
         f.core.getSlotExportStatus(untouched.id).state.wireName,
         'not-connected',
       );
+      final summary = f.core.getProjectExportSummary(f.project, [
+        f.capture.asset.id,
+      ]);
+      expect(summary.attentionCount, 2);
+      final counts = summary.assets[f.capture.asset.id]!;
+      expect(
+        (
+          counts.slotCount,
+          counts.selectedCount,
+          counts.exportedCount,
+          counts.attentionCount,
+        ),
+        (3, 2, 0, 2),
+      );
     },
     timeout: captureHangGuard,
   );

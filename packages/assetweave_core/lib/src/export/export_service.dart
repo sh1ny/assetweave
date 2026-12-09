@@ -56,6 +56,18 @@ final class ExportService {
   SlotExportTarget target(String id) => _catalog.readTarget(id);
   SlotExportStatus status(String id) => _catalog.status(id);
 
+  SlotExportStatuses statuses(String projectId, List<String> slotIds) =>
+      _catalog.statuses(projectId, slotIds);
+
+  ProjectExportSummary summary(String projectId, List<String> assetIds) =>
+      _catalog.summary(projectId, assetIds);
+
+  DefaultExportTargetHint targetHint(
+    String assetId,
+    String name,
+    ExportTargetFormat format,
+  ) => _catalog.targetHint(assetId, name, format);
+
   SlotExportTarget setTarget(
     String id,
     String? relativePath,
@@ -63,11 +75,12 @@ final class ExportService {
   ) {
     final slot = protectStorage(() => _catalog.slot(id));
     final link = slot.link;
-    if (link == null)
+    if (link == null) {
       throw const AssetWeaveError(
         AssetWeaveErrorCode.notFound,
         'Game link was not found.',
       );
+    }
     final extension = _catalog.extensionOf(
       slot,
       _catalog.history(slot).attempt,
@@ -133,8 +146,9 @@ final class ExportService {
       );
       if (claims.every(
         (claim) => _catalog.claims.conflict(slot.id, claim) == null,
-      ))
+      )) {
         return (proposed, claims);
+      }
     }
   }
 
@@ -300,8 +314,9 @@ final class ExportService {
         final attempt = state.latestAttempt;
         if (state.state != ExportState.blockedModified ||
             attempt == null ||
-            attempt.modifiedPaths.isEmpty)
+            attempt.modifiedPaths.isEmpty) {
           return null;
+        }
         final disk = await ExportDisk.open(
           slot.link!.gameFolder,
           _library,
@@ -320,8 +335,9 @@ final class ExportService {
               path: observed.stamp,
           };
           if (checked.length != attempt.modifiedPaths.length ||
-              checked.values.any((stamp) => stamp.sha256 == null))
+              checked.values.any((stamp) => stamp.sha256 == null)) {
             return null;
+          }
           final plan = _catalog.history(slot).attempt!['plan_key']! as String;
           return ModifiedExportPreview(
             path: displayExportPath(slot.link, path)!,
@@ -405,7 +421,7 @@ final class ExportService {
       disk = await ExportDisk.open(link.gameFolder, _library, _fs);
       if (history.preserved.isNotEmpty) {
         final remaining = await disk.preserved(history.preserved);
-        if (remaining.isNotEmpty)
+        if (remaining.isNotEmpty) {
           return _catalog.outcome(
             slot,
             plan,
@@ -413,6 +429,7 @@ final class ExportService {
             detail: _backupRemains,
             preserved: remaining,
           );
+        }
         _catalog.resolvedBackups(slot, plan);
       }
       final outstanding = <String>{};
@@ -429,7 +446,7 @@ final class ExportService {
           own(file);
         }
       }
-      if (outstanding.isNotEmpty)
+      if (outstanding.isNotEmpty) {
         return _catalog.outcome(
           slot,
           plan,
@@ -437,6 +454,7 @@ final class ExportService {
           detail: _backupRemains,
           preserved: outstanding.toList(),
         );
+      }
       for (final open in history.pending) {
         for (final file in filesOf(open, 'planned_json')) {
           await disk.cleanTemp(exportTemp(file.path, open['id']! as String));
@@ -457,7 +475,7 @@ final class ExportService {
             if (slot.storedTarget == null) freeze = name;
             break;
           }
-          if (slot.storedTarget != null)
+          if (slot.storedTarget != null) {
             return _catalog.outcome(
               slot,
               plan,
@@ -465,6 +483,7 @@ final class ExportService {
               detail: _claimed,
               conflict: conflict,
             );
+          }
         }
       }
       final planPaths = {for (final entry in plan.files) entry.path: entry};
@@ -538,7 +557,7 @@ final class ExportService {
                           latest['plan_key']! as String,
                           modified,
                         ));
-        if (!approved)
+        if (!approved) {
           return _catalog.outcome(
             slot,
             plan,
@@ -546,6 +565,7 @@ final class ExportService {
             detail: _editDetected,
             modified: modified.keys.toList(),
           );
+        }
       }
       final plannedAlreadyPresent = plan.files.every(
         (file) => matchesStamp(observed[file.path]?.stamp, file),
@@ -580,15 +600,17 @@ final class ExportService {
         final existing = observed[file.path];
         if (existing != null &&
             isKnown(file.path, existing.stamp) &&
-            matchesStamp(existing.stamp, file))
+            matchesStamp(existing.stamp, file)) {
           continue;
-        if (existing != null && !existing.canReplace)
+        }
+        if (existing != null && !existing.canReplace) {
           return _catalog.outcome(
             slot,
             plan,
             ExportAttemptStatus.failed,
             detail: _cannotReplace,
           );
+        }
         replacements.add(file);
       }
       intent = _catalog.writing(
@@ -609,10 +631,11 @@ final class ExportService {
           ordinal,
           observed[file.path]?.stamp,
         );
-        if (checkpoint != null)
+        if (checkpoint != null) {
           _catalog.checkpoint(intent, file.path, checkpoint);
+        }
         final result = await disk.publish(file, intent);
-        if (result.preserved.isNotEmpty)
+        if (result.preserved.isNotEmpty) {
           return _catalog.outcome(
             slot,
             plan,
@@ -621,7 +644,8 @@ final class ExportService {
             detail: _backupRemains,
             preserved: result.preserved,
           );
-        if (result.blocked)
+        }
+        if (result.blocked) {
           return _catalog.outcome(
             slot,
             plan,
@@ -630,6 +654,7 @@ final class ExportService {
             detail: _editDetected,
             modified: [file.path],
           );
+        }
       }
       for (final path in known.keys) {
         if (planPaths.containsKey(path)) continue;
@@ -696,8 +721,9 @@ final class ExportService {
 
   String? _firstConflict(ExportSlot slot, ExportPlan plan) {
     for (final claim in _catalog.planClaims(slot.link!, plan)) {
-      if (_catalog.claims.conflict(slot.id, claim) case final other?)
+      if (_catalog.claims.conflict(slot.id, claim) case final other?) {
         return other;
+      }
     }
     return null;
   }
@@ -770,19 +796,23 @@ final class ExportService {
   }
 
   Future<void> sweep(bool Function() stopped) async {
-    var after = '';
+    var afterProject = '';
     while (!stopped()) {
-      final page = _catalog.sweepPage(after, _pageSize);
-      if (page.isEmpty) return;
-      for (final id in page) {
-        if (stopped()) return;
-        final current = status(id);
-        if (current.state == ExportState.pending ||
-            current.recoveryPaths.isNotEmpty) {
-          await retry(id, overwriteModified: false);
+      final projects = _catalog.sweepProjects(afterProject, _pageSize);
+      if (projects.isEmpty) return;
+      for (final project in projects) {
+        var afterSlot = '';
+        while (!stopped()) {
+          final slots = _catalog.sweepPage(project, afterSlot, _pageSize);
+          if (slots.isEmpty) break;
+          for (final id in slots) {
+            if (stopped()) return;
+            await retry(id, overwriteModified: false);
+          }
+          afterSlot = slots.last;
         }
       }
-      after = page.last;
+      afterProject = projects.last;
     }
   }
 }
@@ -809,8 +839,9 @@ bool _sameFiles(List<ExportFile> first, List<ExportFile> second) {
     final right = second[index];
     if (left.path != right.path ||
         left.sha256 != right.sha256 ||
-        left.byteCount != right.byteCount)
+        left.byteCount != right.byteCount) {
       return false;
+    }
   }
   return true;
 }

@@ -22,7 +22,7 @@ const expectedRevisionField = <String, Object?>{
 
 final class CreateCatalogInput {
   CreateCatalogInput({required String name, String notes = ''})
-    : name = _name(name),
+    : name = validateCatalogName(name),
       notes = _notes(notes);
 
   factory CreateCatalogInput.fromJson(Map<String, Object?> input) {
@@ -44,7 +44,7 @@ final class UpdateCatalogInput {
     required this.expectedRevision,
     String? name,
     String? notes,
-  }) : name = name == null ? null : _name(name),
+  }) : name = name == null ? null : validateCatalogName(name),
        notes = notes == null ? null : _notes(notes) {
     validateExpectedRevision(expectedRevision);
     if (name == null && notes == null) {
@@ -85,13 +85,10 @@ void validateExpectedRevision(int revision) {
   }
 }
 
-String _name(String value) {
+String validateCatalogName(String value, {String field = 'name'}) {
   final name = trimCatalogName(value);
   if (name.isEmpty || name.length > _maxName) {
-    throw AssetWeaveError.invalidField(
-      'name',
-      'Use 1 to $_maxName characters.',
-    );
+    throw AssetWeaveError.invalidField(field, 'Use 1 to $_maxName characters.');
   }
   return name;
 }

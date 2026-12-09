@@ -26,7 +26,7 @@
 | Publish | Do not fall back from guarded replacement | `packages/assetweave_core/test/export_test.dart` | refuses to replace a file held open for writing | green |
 | Publish | Preserve an existing file on an unsupported volume | `packages/assetweave_core/test/export_test.dart` | refuses unsupported replacement before writing intent | green |
 | Preserve | Block an edit and authorize a retry | `packages/assetweave_core/test/export_test.dart` | blocks edited bytes and rechecks overwrite authority | green |
-| Preserve | Read a preview without adopting the game file | `apps/assetweave_app/test/export_host_test.dart` | reads blocked bytes through the app isolate without catalog writes | red |
+| Preserve | Read a preview without adopting the game file | `apps/assetweave_app/test/export_host_test.dart` | reads blocked bytes through the app isolate without catalog writes | green |
 | Preserve | Refuse stale preview consent | `packages/assetweave_core/test/export_test.dart` | does not replace a second edit using a stale preview | green |
 | Preserve | Preserve the file actually displaced by a competing rename | `packages/assetweave_core/test/export_process_test.dart` | preserves a competing rename at the native call boundary | green |
 | Preserve | Clear while game files are edited | `packages/assetweave_core/test/export_test.dart` | keeps edited files under both clear policies | green |
@@ -43,18 +43,18 @@
 | Recover | Change the target or game root | `packages/assetweave_core/test/export_targets_test.dart` | cleans up paths within the same folder and leaves a former folder alone | green |
 | Recover | Lock contention leaves no false failure | `packages/assetweave_core/test/export_process_test.dart` | commits selection before the slot lease deadline | green |
 | Recover | Treat a held game-link lease as pending | `packages/assetweave_core/test/export_process_test.dart` | returns pending when the exclusive link lease remains held | green |
-| Status | Show a completed export and an explicit clear | `apps/assetweave_app/test/export_host_test.dart` | returns the written path and retained paths through the app isolate | red |
+| Status | Show a completed export and an explicit clear | `apps/assetweave_app/test/export_host_test.dart` | returns the written path and retained paths through the app isolate | green |
 | Status | Hide recovery bookkeeping from slot status | `packages/assetweave_core/test/export_process_test.dart` | keeps unresolved recovery paths visible across retry | green |
 | Status | Distinguish stale outcomes and a missing link | `packages/assetweave_core/test/export_test.dart` | classifies current status by plan epoch and selection audit | green |
 | Status | Preserve current status when a target edit does not move the file | `packages/assetweave_core/test/export_targets_test.dart` | stays current after changing target mode at the same path | green |
-| Status | Count current failures when the game folder is unreachable | `packages/assetweave_core/test/export_process_test.dart` | keeps an unreachable backup and current selection in attention | red |
-| Summaries | Count attention beyond the visible asset page | `apps/assetweave_app/test/export_host_test.dart` | summarizes visible assets and computes attention for the whole project | red |
-| Summaries | Refuse an invalid summary scope | `apps/assetweave_app/test/export_host_test.dart` | rejects summary inputs outside the page and project scope | red |
-| Visible slot status | Read a visible slot page in one snapshot | `apps/assetweave_app/test/export_host_test.dart` | reads only requested slot states with a common watermark | red |
-| Visible slot status | Reject invalid visible slot scope | `apps/assetweave_app/test/export_host_test.dart` | rejects oversized duplicate missing and foreign slots | red |
-| Proposed target | Show a format-aware unreserved default | `apps/assetweave_app/test/export_host_test.dart` | hints target formats without claiming a path or requiring a link | red |
-| Proposed target | Mark a hint that needs the eventual slot ID | `apps/assetweave_app/test/export_host_test.dart` | hints ID-dependent and Windows-reserved default names | red |
-| Proposed target | Reject an invalid hint request | `apps/assetweave_app/test/export_host_test.dart` | rejects missing assets and invalid prospective slot inputs without writing | red |
+| Status | Count current failures when the game folder is unreachable | `packages/assetweave_core/test/export_process_test.dart` | keeps an unreachable backup and current selection in attention | green |
+| Summaries | Count attention beyond the visible asset page | `apps/assetweave_app/test/export_host_test.dart` | summarizes visible assets and computes attention for the whole project | green |
+| Summaries | Refuse an invalid summary scope | `apps/assetweave_app/test/export_host_test.dart` | rejects summary inputs outside the page and project scope | green |
+| Visible slot status | Read a visible slot page in one snapshot | `apps/assetweave_app/test/export_host_test.dart` | reads only requested slot states with a common watermark | green |
+| Visible slot status | Reject invalid visible slot scope | `apps/assetweave_app/test/export_host_test.dart` | rejects oversized duplicate missing and foreign slots | green |
+| Proposed target | Show a format-aware unreserved default | `apps/assetweave_app/test/export_host_test.dart` | hints target formats without claiming a path or requiring a link | green |
+| Proposed target | Mark a hint that needs the eventual slot ID | `apps/assetweave_app/test/export_host_test.dart` | hints ID-dependent and Windows-reserved default names | green |
+| Proposed target | Reject an invalid hint request | `apps/assetweave_app/test/export_host_test.dart` | rejects missing assets and invalid prospective slot inputs without writing | green |
 | Upgrade | Open a library with a stored selection | `packages/assetweave_core/test/export_migration_test.dart` | preserves a v5 selection and audit on upgrade | green |
 | Upgrade | Reject absent or rewritten ledger data | `packages/assetweave_core/test/export_migration_test.dart` | rejects missing schema and immutable row rewrites | green |
 | Clear policy | Set and retain the clear policy | `packages/assetweave_core/test/export_migration_test.dart` | updates clear policy once and preserves it across save and reopen | green |
@@ -78,9 +78,9 @@
 
 ## 3. Desktop contract and integration
 
-- [ ] 3.1 Write the desktop isolate cases in `export_host_test.dart`, including startup recovery, both grouped reads and proposed-target hints. Run `flutter test --no-pub test/export_host_test.dart` from `apps/assetweave_app` and observe the missing service contracts first.
-- [ ] 3.2 Implement the typed command family extensions, bounded grouped reads, proposed-target hint, and startup reconciliation. Carry C6 into both grouped status requirements. Record the new reads and their limits in DESIGN §§6.1, 18.2 and 20.1. Re-run the focused desktop tests and existing core host tests. Mark the passing rows green.
-- [ ] 3.3 Verify the affected Dart packages with scoped analysis, the shipped formatter check on touched Dart files, the existing affected decision and workspace metadata tests, and `openspec validate --all --strict`. Check the test map covers every delta scenario.
+- [x] 3.1 Write the desktop isolate cases in `export_host_test.dart`, including startup recovery, both grouped reads and proposed-target hints. Run `flutter test --no-pub test/export_host_test.dart` from `apps/assetweave_app` and observe the missing service contracts first.
+- [x] 3.2 Implement the typed command family extensions, bounded grouped reads, proposed-target hint, and startup reconciliation. Carry C6 into both grouped status requirements. Record the new reads and their limits in DESIGN §§6.1, 18.2 and 20.1. Re-run the focused desktop tests and existing core host tests. Mark the passing rows green.
+- [x] 3.3 Verify the affected Dart packages with scoped analysis, the shipped formatter check on touched Dart files, the existing affected decision and workspace metadata tests, and `openspec validate --all --strict`. Check the test map covers every delta scenario.
 
 ## Workflow follow-up
 

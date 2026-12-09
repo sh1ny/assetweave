@@ -25,8 +25,9 @@ String validateExportRelative(String raw, {bool internal = false}) {
         if (part.isEmpty ||
             part == '.' ||
             part == '..' ||
-            _unsafeComponent.hasMatch(part))
+            _unsafeComponent.hasMatch(part)) {
           return true;
+        }
         if (internal) return false;
         final lower = part.toLowerCase();
         return lower == '.godot' ||
@@ -60,8 +61,9 @@ String memberExtension(ContentMember member, List<int> prefix) {
 
   if (starts(pngSignature)) return 'png';
   if (starts(const [71, 73, 70, 56, 55, 97]) ||
-      starts(const [71, 73, 70, 56, 57, 97]))
+      starts(const [71, 73, 70, 56, 57, 97])) {
     return 'gif';
+  }
   final ext = p.extension(member.sourceName).toLowerCase();
   return ext.length > 1 && _opaqueExtensions.contains(ext.substring(1))
       ? ext.substring(1)

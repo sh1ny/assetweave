@@ -51,8 +51,9 @@ Future<void> main(List<String> args) async {
   if (mode == 'lease') {
     final lock = (await CoordinationLock.open(library, slot, create: true))!;
     try {
-      if (!await lock.tryAcquire(FileLock.exclusive))
+      if (!await lock.tryAcquire(FileLock.exclusive)) {
         throw StateError('Lease already held');
+      }
       await barrier('leased');
     } finally {
       await lock.close();

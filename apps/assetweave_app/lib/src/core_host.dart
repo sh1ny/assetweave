@@ -107,7 +107,13 @@ final class LocalCoreHost implements CoreHost, SetupHost {
       openLease: openLease,
     );
     try {
-      return LocalCoreHost._(core.location.path, core, core.watchCatalog());
+      final host = LocalCoreHost._(
+        core.location.path,
+        core,
+        core.watchCatalog(),
+      );
+      host._exportSweep = host._recoverExports();
+      return host;
     } catch (_) {
       core.close();
       rethrow;
@@ -121,6 +127,18 @@ final class LocalCoreHost implements CoreHost, SetupHost {
   CaptureControl? _captureControl;
   Future<CaptureReceipt>? _capture;
   final _mediaInFlight = <Future<void>>{};
+  final _decisionsInFlight = <Future<void>>{};
+  Future<void>? _exportSweep;
+  bool _closing = false;
+
+  Future<void> _recoverExports() async {
+    try {
+      await _core.reconcilePendingExports(stopped: () => _closing);
+    } on AssetWeaveError {
+      // The catalog remains available when recovery can't start. The
+      // pending intents remain available for the next retry.
+    }
+  }
 
   @override
   Future<ProjectWindow> page(String cursor) => _classifyBusy(() {
@@ -207,8 +225,17 @@ final class LocalCoreHost implements CoreHost, SetupHost {
   }
 
   @override
-  Future<T> decision<T>(DecisionCommand<T> command) =>
-      _classifyBusy(() => command.run(_core));
+  Future<T> decision<T>(DecisionCommand<T> command) async {
+    if (_closing) throw const CoreHostLost();
+    final work = _classifyBusy(() => command.run(_core));
+    final settled = work.then<void>((_) {}, onError: (Object _) {});
+    _decisionsInFlight.add(settled);
+    try {
+      return await work;
+    } finally {
+      _decisionsInFlight.remove(settled);
+    }
+  }
 
   @override
   Future<CaptureReceipt> capture(
@@ -250,9 +277,14 @@ final class LocalCoreHost implements CoreHost, SetupHost {
 
   @override
   Future<void> close() async {
+    _closing = true;
     stopCapture();
     await _capture?.then<void>((_) {}, onError: (Object _, StackTrace _) {});
-    await Future.wait(_mediaInFlight);
+    await Future.wait([
+      ..._mediaInFlight,
+      ..._decisionsInFlight,
+      ?_exportSweep,
+    ]);
     try {
       _watcher.close();
     } finally {
@@ -465,8 +497,24 @@ final class IsolateCoreHost implements CoreHost, SetupHost {
   Future<RecoveryCounts> reconcileContent() => _send(_Op.reconcile);
 
   @override
-  Future<T> decision<T>(DecisionCommand<T> command) =>
-      _send(_Op.decision, command);
+  Future<T> decision<T>(DecisionCommand<T> command) async {
+    final value = await _send<Object?>(_Op.decision, command);
+    return switch (value) {
+      (
+        final String path,
+        final DateTime at,
+        final String token,
+        final TransferableTypedData data,
+      ) =>
+        ModifiedExportPreview(
+          path: path,
+          bytes: data.materialize().asUint8List(),
+          modifiedAt: at,
+          confirmation: token,
+        ),
+      _ => value,
+    } as T;
+  }
 
   @override
   Future<T> setup<T>(SetupAction<T> action) => _send(_Op.setup, action);
@@ -511,6 +559,18 @@ Future<void> _serve(
             pixels.height,
             TransferableTypedData.fromList([pixels.rgba]),
           ),
+          ModifiedExportPreview(
+            :final path,
+            :final modifiedAt,
+            :final confirmation,
+            :final bytes,
+          ) =>
+            (
+              path,
+              modifiedAt,
+              confirmation,
+              TransferableTypedData.fromList([bytes]),
+            ),
           Uint8List() => TransferableTypedData.fromList([value]),
           _ => value,
         },
@@ -576,7 +636,10 @@ Future<void> _serve(
           _ => throw StateError('Invalid host request'),
         },
       );
-      if (op == _Op.capture || op == _Op.reconcile || op == _Op.media) {
+      if (op == _Op.capture ||
+          op == _Op.reconcile ||
+          op == _Op.media ||
+          op == _Op.decision) {
         unawaited(work);
       } else {
         await work;

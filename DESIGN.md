@@ -305,6 +305,7 @@ prototype returned `browserLink` (ADR-007).
 | Export | 128 members, at most 32 MiB for one original or modified-file preview | Export writer | `failed` if the original cannot be verified or transferred; unavailable preview outside the cap |
 | Export leases | Shared 30 s deadline for the slot and link leases | Export writer | pending; no new attempt |
 | Project export summary | 50 distinct requested asset IDs in one project | Export writer | `INVALID_REQUEST` |
+| Visible slot export statuses | 50 distinct requested slot IDs in one project | Export writer | `INVALID_REQUEST` |
 
 ### 6.2 Failure visibility
 
@@ -1919,6 +1920,14 @@ Additive tools are not part of parity. Other than `workspace_info`, they have no
 | `export_set_target` | `{slotId, expectedRevision, relativePath}`. This is a mutation. The path is validated (§20.1). |
 | `export_retry` | `{slotId, overwriteModified?: bool, instruction?}`. `overwriteModified: true` requires an instruction (`MISSING_AUTHORITY` otherwise), because it overwrites human work. |
 
+The desktop decision service exposes target, retry, clear policy and an
+app-only modified-file preview. `ReadProjectExportSummary` counts project
+attention across every slot and returns counts for its requested assets.
+`ReadSlotExportStatuses` returns only the requested slots with the same
+classifier as single-slot status and the summary. Each batch reads a
+single catalog snapshot. Its watermark does not version drive
+reachability. These reads are not additional MCP tools.
+
 ### 18.3 Resources
 
 M3 exposes `preserved-original` and `verified-preview` in
@@ -2078,6 +2087,12 @@ when the user chooses to repair them.
   old claims until successful reconciliation. A different game folder
   retires all prior claims in the same audited save; returning to that
   folder does not revive its history as ownership.
+- **Proposed target hint.** `ReadDefaultExportTargetHint` applies the same
+  naming rules to an existing asset, proposed slot name, and format. The
+  hint neither checks nor reserves a destination and does not require a
+  link. Opaque hints use `.bin`; a real opaque export can use an allowed
+  source extension. When the slot name has no ASCII slug, the hint contains
+  the display-only `slot_{id}` token until a slot record provides the ID.
 
 ### 20.2 What is written (EXP-3)
 

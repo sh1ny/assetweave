@@ -30,6 +30,35 @@ enum ExportState {
 
 enum ExportTargetMode { defaultTarget, custom }
 
+enum ExportTargetFormat {
+  png('png'),
+  gif('gif'),
+  pngSequence('png'),
+  opaque('bin');
+
+  const ExportTargetFormat(this.extension);
+  final String extension;
+}
+
+final class DefaultExportTargetHint {
+  const DefaultExportTargetHint({
+    required this.relativePath,
+    required this.needsSlotId,
+  });
+
+  /// Unreserved display hint; `{id}` is literal when a slot ID is needed.
+  final String relativePath;
+  final bool needsSlotId;
+}
+
+final class SlotExportStatuses {
+  const SlotExportStatuses({required this.watermark, required this.slots});
+
+  /// Catalog consistency only, not a version for the game folder's connectivity.
+  final int watermark;
+  final Map<String, SlotExportStatus> slots;
+}
+
 final class SlotExportTarget implements JsonRecord {
   const SlotExportTarget(this.mode, this.relativePath, this.revision);
 

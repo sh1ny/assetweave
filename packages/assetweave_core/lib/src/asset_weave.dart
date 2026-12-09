@@ -345,6 +345,22 @@ final class AssetWeave {
   SlotExportStatus getSlotExportStatus(String slotId) =>
       _exports.status(slotId);
 
+  SlotExportStatuses getSlotExportStatuses(
+    String projectId,
+    List<String> slotIds,
+  ) => _exports.statuses(projectId, slotIds);
+
+  ProjectExportSummary getProjectExportSummary(
+    String projectId,
+    List<String> assetIds,
+  ) => _exports.summary(projectId, assetIds);
+
+  DefaultExportTargetHint getDefaultExportTargetHint(
+    String assetId, {
+    required String slotName,
+    required ExportTargetFormat format,
+  }) => _exports.targetHint(assetId, slotName, format);
+
   Future<ExportResult> retryExport(
     String slotId, {
     bool overwriteModified = false,

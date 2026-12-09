@@ -280,12 +280,14 @@ final class _DiskSession {
         try {
           await fs.install(scope.absolute(target), scope.absolute(temp));
         } on FileSystemException {
-          if (scope.fileIdentity(target) != null)
+          if (scope.fileIdentity(target) != null) {
             return (blocked: true, preserved: const <String>[]);
+          }
           rethrow;
         }
-        if (!_matches(target, stage, file.sha256))
+        if (!_matches(target, stage, file.sha256)) {
           return (blocked: true, preserved: const <String>[]);
+        }
         return (blocked: false, preserved: const <String>[]);
       }
       final folder = exportBackupFolder(target, intent);
@@ -293,10 +295,12 @@ final class _DiskSession {
       final restore = restoreBackup(folder);
       if (scope.directoryIdentity(folder) != checkpoint.directory ||
           scope.fileIdentity(displaced) != null ||
-          scope.fileIdentity(restore) != null)
+          scope.fileIdentity(restore) != null) {
         throw _unsafe;
-      if (scope.fileIdentity(target) != checkpoint.observed)
+      }
+      if (scope.fileIdentity(target) != checkpoint.observed) {
         return (blocked: true, preserved: const <String>[]);
+      }
       try {
         await fs.replace(
           scope.absolute(target),
@@ -334,23 +338,26 @@ final class _DiskSession {
             edit,
             restore,
           );
-          if (!restored)
+          if (!restored) {
             return (blocked: false, preserved: preserved([displaced, restore]));
+          }
           final cleaned = remove(restore, (
             identity: checkpoint.staged,
             sha256: file.sha256,
             byteCount: file.byteCount,
           ));
-          if (!cleaned)
+          if (!cleaned) {
             return (blocked: false, preserved: preserved([displaced, restore]));
+          }
           backup.delete();
           safeToRemoveDirectory = true;
           return (blocked: true, preserved: const <String>[]);
         }
       } finally {
         backup.close();
-        if (safeToRemoveDirectory)
+        if (safeToRemoveDirectory) {
           scope.removeBackupDirectory(folder, checkpoint.directory);
+        }
       }
       return (blocked: false, preserved: const <String>[]);
     } on FileSystemException {
@@ -383,13 +390,15 @@ final class _DiskSession {
       try {
         if (current.identity != checkpoint.staged ||
             current.sha256OfFile() != file.sha256 ||
-            edit.sha256 == null)
+            edit.sha256 == null) {
           return false;
+        }
         final restored = scope.stage(temp, backup.stream);
         if (scope.fileIdentity(file.path) != checkpoint.staged ||
             scope.fileIdentity(temp) != restored ||
-            scope.fileIdentity(secondBackup) != null)
+            scope.fileIdentity(secondBackup) != null) {
           return false;
+        }
         await fs.replace(
           scope.absolute(file.path),
           scope.absolute(temp),
@@ -434,8 +443,9 @@ final class _DiskSession {
             if (backup != null) {
               try {
                 if (backup.identity == checkpoint.observed &&
-                    backup.sha256OfFile() == checkpoint.sha256)
+                    backup.sha256OfFile() == checkpoint.sha256) {
                   backup.delete();
+                }
               } finally {
                 backup.close();
               }

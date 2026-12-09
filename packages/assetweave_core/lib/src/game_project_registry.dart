@@ -128,9 +128,8 @@ final class GameProjectRegistry {
     this._library,
     this._projects,
     this._mutation, {
-    required void Function(String linkId, int epoch) retireClaims,
-  }) : _retireClaims = retireClaims,
-       paths = GameProjectPaths(_library.location.path);
+    required this._retireClaims,
+  }) : paths = GameProjectPaths(_library.location.path);
 
   final Library _library;
   final ProjectCatalog _projects;
@@ -215,8 +214,9 @@ final class GameProjectRegistry {
                 ],
               );
             } else {
-              if (folderChanges)
+              if (folderChanges) {
                 _retireClaims(current.id, current.ownershipEpoch);
+              }
               _db.execute(
                 '''
             UPDATE game_projects SET root_path = ?, engine = ?, engine_name = ?, export_root = ?,

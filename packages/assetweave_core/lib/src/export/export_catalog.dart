@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:uuid/uuid.dart';
 
+import '../catalog_records.dart' show validateCatalogName;
 import '../catalog_store.dart';
 import '../errors.dart';
 import '../game_project_paths.dart' show GameEngine;
@@ -36,7 +37,7 @@ final class ExportSlot {
   (String, String)? get defaultNames =>
       storedTarget == null ? (assetName, slotName) : null;
   String get proposedStem =>
-      '${exportSlug(assetName, 'asset_$assetId')}/${exportSlug(slotName, 'slot_$id')}';
+      _defaultStem(assetId, assetName, slotName, 'slot_$id');
   String get stem => storedTarget ?? proposedStem;
 
   SlotExportTarget target(String extension) => SlotExportTarget(
@@ -97,11 +98,12 @@ final class ExportCatalog {
   Database get _db => _library.database;
 
   ExportSlot slot(String id) {
-    if (!isProjectId(id))
+    if (!isProjectId(id)) {
       throw AssetWeaveError.invalidField(
         'slotId',
         'Expected a canonical UUID v4.',
       );
+    }
     final rows = _db.select(
       '''
       SELECT s.id, s.revision AS slot_revision, s.selected_candidate_id, s.name AS slot_name,
@@ -204,14 +206,10 @@ final class ExportCatalog {
         [slot.artifactId],
       ),
     );
-    final name = (member?['source_name'] as String?)?.toLowerCase();
-    return switch (member?['media_type']) {
-      'image/png' => 'png',
-      'image/gif' => 'gif',
-      _ when name?.endsWith('.png') ?? false => 'png',
-      _ when name?.endsWith('.gif') ?? false => 'gif',
-      _ => 'bin',
-    };
+    return _hintExtension(
+      member?['source_name'] as String?,
+      member?['media_type'] as String?,
+    );
   }
 
   SlotExportTarget readTarget(String id) => protectStorage(
@@ -236,8 +234,9 @@ final class ExportCatalog {
       _checkTarget(current, expected, extension);
       if (current.link?.revision != before.link?.revision ||
           current.selectionAudit != before.selectionAudit ||
-          !custom && current.proposedStem != before.proposedStem)
+          !custom && current.proposedStem != before.proposedStem) {
         throw busyStorageError;
+      }
       return current;
     },
     unchanged: (observed) =>
@@ -290,14 +289,16 @@ final class ExportCatalog {
         yield claims.inLink(link, file.path);
       }
       final fields = planFields(pending);
-      if (fields[0] case final String path)
+      if (fields[0] case final String path) {
         yield claims.inLink(link, path, tree: fields[2] == 1);
+      }
     }
   }
 
   Iterable<Claim> planClaims(GameProjectRecord link, ExportPlan plan) sync* {
-    if (plan.target case final path?)
+    if (plan.target case final path?) {
       yield claims.inLink(link, path, tree: plan.sequence);
+    }
     if (plan.targetClaim case final path?) yield claims.inLink(link, path);
     for (final file in plan.files) {
       if (file.path != plan.target) yield claims.inLink(link, file.path);
@@ -323,8 +324,9 @@ final class ExportCatalog {
             current.link?.exportRoot != link.exportRoot ||
             current.selectionAudit != before.selectionAudit ||
             current.targetRevision != before.targetRevision ||
-            freeze != null && current.proposedStem != before.proposedStem)
+            freeze != null && current.proposedStem != before.proposedStem) {
           throw busyStorageError;
+        }
         return current;
       },
       write: (context, observed) {
@@ -333,8 +335,9 @@ final class ExportCatalog {
           ...claims.heldBy(current.id),
           ...planClaims(current.link!, plan),
         });
-        if (freeze != null)
+        if (freeze != null) {
           _setTarget(current, freeze, custom: false, at: context.at);
+        }
         _insert(before, plan, 'writing', context, id);
         return MutationChange(
           after: {
@@ -529,84 +532,273 @@ final class ExportCatalog {
     );
   }
 
+  DefaultExportTargetHint targetHint(
+    String asset,
+    String slotName,
+    ExportTargetFormat format,
+  ) {
+    validateCatalogId(asset, 'assetId');
+    final name = validateCatalogName(slotName, field: 'slotName');
+    return protectStorage(() {
+      final row = _first(
+        _db.select('SELECT name FROM assets WHERE id = ?', [asset]),
+      );
+      if (row == null) CatalogTable.asset.notFound();
+      const marker = 'slot_{id}';
+      final stem = _defaultStem(asset, row['name']! as String, name, marker);
+      return DefaultExportTargetHint(
+        relativePath: targetPath(
+          stem,
+          format.extension,
+          sequence: format == ExportTargetFormat.pngSequence,
+        ),
+        needsSlotId: stem.endsWith('/$marker'),
+      );
+    });
+  }
+
   SlotExportStatus status(String id) => protectStorage(
     () => inTransaction(_db, 'BEGIN', () {
-      final current = slot(id);
-      final link = current.link;
-      final connected = link != null && _game.paths.connected(link.gameFolder);
-      final result = _db
-          .select(
-            '$_classification SELECT state FROM classified',
-            _bind(link, connected, id),
-          )
-          .single;
-      final history = this.history(current);
-      final target = current.target(extensionOf(current, history.attempt));
-      final state = ExportState.values.firstWhere(
-        (state) => state.wireName == result['state'],
-      );
-      final attempt = publicAttempt(history.attempt, link);
-      final relative = current.custom && current.sequence
-          ? sequencePath(target.relativePath)
-          : target.relativePath;
-      return SlotExportStatus(
-        state: state,
-        target: target,
-        path: displayExportPath(
-          link,
-          link == null ? null : '${link.exportRoot}/$relative',
-        ),
-        latestAttempt: attempt,
-        retainedPaths: history.retained,
-        recoveryPaths: history.preserved,
+      final snapshot = slot(id);
+      return _slotStatus(
+        _statusRows(snapshot.projectId, snapshot.link, [id]).single,
+        snapshot.link,
       );
     }),
   );
 
-  List<String> sweepPage(String after, int limit) => protectStorage(
+  SlotExportStatuses statuses(String projectId, List<String> slotIds) {
+    validateCatalogId(projectId, 'projectId');
+    _validateScope(slotIds, 'slotIds');
+    return protectStorage(
+      () => inTransaction(_db, 'BEGIN', () {
+        CatalogTable.project.requireId(_db, projectId);
+        if (slotIds.isEmpty) {
+          return SlotExportStatuses(
+            watermark: _library.watermark,
+            slots: const {},
+          );
+        }
+        final link = _game.find(projectId);
+        final rows = _statusRows(projectId, link, slotIds);
+        if (rows.length != slotIds.length) throw _outsideProject('slotIds');
+        return SlotExportStatuses(
+          watermark: _library.watermark,
+          slots: {
+            for (final row in rows)
+              row['id']! as String: _slotStatus(row, link),
+          },
+        );
+      }),
+    );
+  }
+
+  ResultSet _statusRows(
+    String projectId,
+    GameProjectRecord? link,
+    List<String> ids,
+  ) => _db.select('''
+    $_classification
+    SELECT x.id, x.asset_id, x.state, a.name AS asset_name, s.name AS slot_name,
+      x.selected AS selected_candidate_id, c.artifact_id, art.kind,
+      t.path AS target_path, t.mode AS target_mode, t.revision AS target_revision,
+      m.source_name, m.media_type, e.artifact_id AS attempt_artifact_id,
+      e.status, e.audit_event_id, e.selection_audit_event_id, e.recorded_at,
+      e.plan_key, e.detail, e.retained_json, e.preserved_json,
+      b.retained_json AS retained_now, x.preserved_now
+    FROM classified x JOIN slots s ON s.id = x.id JOIN assets a ON a.id = x.asset_id
+    LEFT JOIN slot_export_targets t ON t.slot_id = x.id
+    LEFT JOIN candidates c ON c.id = x.selected
+    LEFT JOIN artifacts art ON art.id = c.artifact_id
+    LEFT JOIN content_members m ON m.artifact_id = art.id AND m.ordinal = 0
+    LEFT JOIN exports e ON e.audit_event_id = x.latest_id
+    LEFT JOIN exports b ON b.audit_event_id = x.baseline_id
+  ''', _bind(projectId, link, ids: ids));
+
+  SlotExportStatus _slotStatus(Row row, GameProjectRecord? link) {
+    final current = ExportSlot(row, link);
+    final attemptRow = row['audit_event_id'] == null ? null : row;
+    final extension = current.sequence || current.candidateId == null
+        ? 'png'
+        : attemptRow != null && row['attempt_artifact_id'] == current.artifactId
+        ? planFields(row)[1]! as String
+        : _hintExtension(
+            row['source_name'] as String?,
+            row['media_type'] as String?,
+          );
+    final target = current.target(extension);
+    final relative = current.custom && current.sequence
+        ? sequencePath(target.relativePath)
+        : target.relativePath;
+    return SlotExportStatus(
+      state: ExportState.values.firstWhere(
+        (state) => state.wireName == row['state'],
+      ),
+      target: target,
+      path: displayExportPath(
+        link,
+        link == null ? null : '${link.exportRoot}/$relative',
+      ),
+      latestAttempt: publicAttempt(attemptRow, link),
+      retainedPaths: pathsOf(row, 'retained_now'),
+      recoveryPaths: pathsOf(row, 'preserved_now'),
+    );
+  }
+
+  ProjectExportSummary summary(String projectId, List<String> assetIds) {
+    validateCatalogId(projectId, 'projectId');
+    _validateScope(assetIds, 'assetIds');
+    return protectStorage(
+      () => inTransaction(_db, 'BEGIN', () {
+        CatalogTable.project.requireId(_db, projectId);
+        final requested = jsonEncode(assetIds);
+        if (assetIds.isNotEmpty &&
+            _db
+                    .select(
+                      '''
+        SELECT count(*) AS found FROM assets WHERE project_id = ? AND id IN (SELECT value FROM json_each(?))
+      ''',
+                      [projectId, requested],
+                    )
+                    .single['found'] !=
+                assetIds.length) {
+          throw _outsideProject('assetIds');
+        }
+        final link = _game.find(projectId);
+        final rows = _db.select(
+          '''
+        $_classification
+        SELECT NULL AS asset_id, 0 AS slot_count, 0 AS selected_count, 0 AS exported_count,
+          count(CASE WHEN state IN ('failed', 'blocked-modified') THEN 1 END) AS attention
+        FROM classified
+        UNION ALL
+        SELECT a.id, count(c.id), count(c.selected),
+          count(CASE WHEN c.selected IS NOT NULL AND c.state = 'in-sync' THEN 1 END),
+          count(CASE WHEN c.state IN ('failed', 'blocked-modified') THEN 1 END)
+        FROM assets a LEFT JOIN classified c ON c.asset_id = a.id
+        WHERE a.project_id = ? AND a.id IN (SELECT value FROM json_each(?))
+        GROUP BY a.id
+      ''',
+          [..._bind(projectId, link), projectId, requested],
+        );
+        return ProjectExportSummary(
+          watermark: _library.watermark,
+          attentionCount: rows.first['attention']! as int,
+          assets: {
+            for (final row in rows.skip(1))
+              row['asset_id']! as String: AssetExportSummary(
+                slotCount: row['slot_count']! as int,
+                selectedCount: row['selected_count']! as int,
+                exportedCount: row['exported_count']! as int,
+                attentionCount: row['attention']! as int,
+              ),
+          },
+        );
+      }),
+    );
+  }
+
+  List<String> sweepProjects(String after, int limit) => protectStorage(
     () => _db
         .select(
-          '''
-    SELECT s.id FROM slots s JOIN assets a ON a.id = s.asset_id JOIN game_projects g ON g.project_id = a.project_id
-    WHERE s.id > ? AND (s.selected_candidate_id IS NOT NULL OR EXISTS (
-      SELECT 1 FROM exports e WHERE e.slot_id = s.id AND e.epoch = g.ownership_epoch
-      AND (e.status = 'writing' OR e.preserved_json IS NOT NULL)
-    )) ORDER BY s.id LIMIT ?
-  ''',
+          'SELECT project_id FROM game_projects WHERE project_id > ? ORDER BY project_id LIMIT ?',
           [after, limit],
         )
-        .map((row) => row['id']! as String)
+        .map((row) => row['project_id']! as String)
         .toList(growable: false),
   );
+
+  List<String> sweepPage(String projectId, String after, int limit) =>
+      protectStorage(
+        () => inTransaction(_db, 'BEGIN', () {
+          final link = _game.find(projectId);
+          if (link == null) return const [];
+          return _db
+              .select(
+                '''
+        $_classification SELECT id FROM classified
+        WHERE state = 'pending' OR json_array_length(preserved_now) > 0
+        ORDER BY id LIMIT ?
+      ''',
+                [..._bind(projectId, link, after: after), limit],
+              )
+              .map((row) => row['id']! as String)
+              .toList(growable: false);
+        }),
+      );
+
+  List<Object?> _bind(
+    String projectId,
+    GameProjectRecord? link, {
+    List<String>? ids,
+    String after = '',
+  }) => [
+    link?.ownershipEpoch,
+    link?.exportRoot,
+    link != null && _game.paths.connected(link.gameFolder) ? 1 : 0,
+    link?.onClear,
+    projectId,
+    ids == null ? null : jsonEncode(ids),
+    after,
+  ];
 }
 
 Row? _first(ResultSet rows) => rows.isEmpty ? null : rows.first;
 
 void _checkTarget(ExportSlot current, int expected, String extension) {
-  if (expected < 0)
+  if (expected < 0) {
     throw AssetWeaveError.invalidField(
       'expectedRevision',
       'Use a nonnegative target revision.',
     );
-  if (current.targetRevision != expected)
+  }
+  if (current.targetRevision != expected) {
     throw AssetWeaveError(
       AssetWeaveErrorCode.conflict,
       'The target changed. Reload it before editing.',
       expectedRevision: expected,
       current: current.target(extension).toJson(),
     );
+  }
 }
 
-List<Object?> _bind(GameProjectRecord? link, bool connected, String id) => [
-  link?.ownershipEpoch,
-  link?.exportRoot,
-  connected ? 1 : 0,
-  id,
-];
+String _defaultStem(
+  String assetId,
+  String assetName,
+  String slotName,
+  String fallback,
+) =>
+    '${exportSlug(assetName, 'asset_$assetId')}/${exportSlug(slotName, fallback)}';
+
+String _hintExtension(String? label, String? type) {
+  final name = label?.toLowerCase();
+  return switch (type) {
+    'image/png' => 'png',
+    'image/gif' => 'gif',
+    _ when name?.endsWith('.png') ?? false => 'png',
+    _ when name?.endsWith('.gif') ?? false => 'gif',
+    _ => 'bin',
+  };
+}
+
+void _validateScope(List<String> ids, String field) {
+  if (ids.length > 50 || ids.toSet().length != ids.length) {
+    throw AssetWeaveError.invalidField(field, 'Use up to 50 distinct IDs.');
+  }
+  for (final id in ids) {
+    validateCatalogId(id, field);
+  }
+}
+
+AssetWeaveError _outsideProject(String field) => AssetWeaveError.invalidField(
+  field,
+  'All requested IDs must belong to this project.',
+);
 
 const _classification = '''
-WITH settings(epoch, root, connected) AS (VALUES (?, ?, ?)),
-current_slots AS (
+WITH settings(epoch, root, connected, clear_policy, project_id, scope, after_id)
+  AS (VALUES (?, ?, ?, ?, ?, ?, ?)),
+current_slots AS MATERIALIZED (
   SELECT s.id, a.id AS asset_id, a.name AS asset_name, s.name AS slot_name,
     s.selected_candidate_id AS selected, t.path AS target, t.mode AS mode,
     (SELECT ss.audit_event_id FROM slot_selections ss WHERE ss.slot_id = s.id ORDER BY ss.revision DESC LIMIT 1) AS selection_audit,
@@ -614,13 +806,14 @@ current_slots AS (
       AND e.status <> 'recovery-cleared' ORDER BY e.audit_event_id DESC LIMIT 1) AS latest_id,
     (SELECT e.audit_event_id FROM exports e WHERE e.slot_id = s.id AND e.epoch = settings.epoch
       AND e.status IN ('written','kept','removed') ORDER BY e.audit_event_id DESC LIMIT 1) AS baseline_id,
-    (SELECT json_array_length(e.preserved_json) FROM exports e WHERE e.slot_id = s.id AND e.epoch = settings.epoch
-      AND e.preserved_json IS NOT NULL ORDER BY e.audit_event_id DESC LIMIT 1) AS backup_count
+    (SELECT e.preserved_json FROM exports e WHERE e.slot_id = s.id AND e.epoch = settings.epoch
+      AND e.preserved_json IS NOT NULL ORDER BY e.audit_event_id DESC LIMIT 1) AS preserved_now
   FROM slots s JOIN assets a ON s.asset_id = a.id
   LEFT JOIN slot_export_targets t ON t.slot_id = s.id, settings
-  WHERE s.id = ?
+  WHERE a.project_id = settings.project_id AND s.id > settings.after_id
+    AND (settings.scope IS NULL OR s.id IN (SELECT value FROM json_each(settings.scope)))
 ), comparable AS (
-  SELECT cs.id, cs.asset_id, cs.selected, cs.backup_count, current.status,
+  SELECT cs.id, cs.asset_id, cs.selected, cs.preserved_now, cs.latest_id, cs.baseline_id, current.status,
     settings.connected, settings.epoch,
     current.selection_audit_event_id IS cs.selection_audit AND (
       cs.selected IS NULL OR (
@@ -632,7 +825,10 @@ current_slots AS (
         AND (cs.target IS NOT NULL OR (current.plan_key ->> 3 = cs.asset_name AND current.plan_key ->> 4 = cs.slot_name))
       )
     ) AS current_attempt,
-    json_array_length(base.files_json) > 0 OR EXISTS(
+    (json_array_length(base.files_json) > 0 AND NOT (
+      cs.selected IS NULL AND current.selection_audit_event_id IS cs.selection_audit
+      AND (current.status = 'removed' OR (current.status = 'kept' AND settings.clear_policy = 'keep'))
+    )) OR EXISTS(
       SELECT 1 FROM exports e WHERE e.slot_id = cs.id AND e.epoch = settings.epoch
       AND e.status = 'writing' AND e.audit_event_id > coalesce(cs.baseline_id, 0)
     ) AS has_files
@@ -640,8 +836,8 @@ current_slots AS (
   LEFT JOIN exports current ON current.audit_event_id = cs.latest_id
   LEFT JOIN exports base ON base.audit_event_id = cs.baseline_id
 ), classified AS (
-  SELECT id, asset_id, selected, CASE
-    WHEN backup_count > 0 THEN 'failed'
+  SELECT id, asset_id, selected, latest_id, baseline_id, preserved_now, CASE
+    WHEN json_array_length(preserved_now) > 0 THEN 'failed'
     WHEN epoch IS NULL THEN 'not-connected'
     WHEN connected = 0 AND (selected IS NOT NULL OR has_files) THEN 'failed'
     WHEN connected = 0 THEN 'not-connected'

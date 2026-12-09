@@ -75,8 +75,9 @@ T readContentFile<T>(
 
 Uint8List readContentPrefix(String path, int expectedLength, int count) =>
     _readContent(path, (length, read) {
-      if (length != expectedLength)
+      if (length != expectedLength) {
         throw FileSystemException('Content size changed', path);
+      }
       final prefix = Uint8List(math.min(length, count));
       var offset = 0;
       read((bytes, size) {

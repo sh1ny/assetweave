@@ -63,8 +63,9 @@ class WindowsExportFs {
     String backup,
   ) async => using((arena) {
     final replace = _replaceFile;
-    if (replace == null)
+    if (replace == null) {
       throw const FileSystemException('Replacement unavailable');
+    }
     GetLastError(); // Resolve the binding before the operation sets last error.
     final succeeded = replace(
       windowsNativePath(target, arena),
@@ -85,8 +86,9 @@ final class ExportPathScope {
   ExportPathScope(String root) : root = _path(root) {
     try {
       final canonical = _pinDirectory(this.root, create: false);
-      if (canonical == null || !sameWindowsDirectory(this.root, canonical))
+      if (canonical == null || !sameWindowsDirectory(this.root, canonical)) {
         throw _unsafe;
+      }
     } catch (_) {
       close();
       rethrow;
@@ -104,8 +106,9 @@ final class ExportPathScope {
 
   String relative(String absolute) {
     if (absolute.length <= root.length ||
-        !windowsDirectoryContains(root, absolute))
+        !windowsDirectoryContains(root, absolute)) {
       throw _unsafe;
+    }
     return absolute
         .substring(root.length + (root.endsWith(r'\') ? 0 : 1))
         .replaceAll(r'\', '/');
@@ -232,8 +235,9 @@ final class ExportPathScope {
     final name = p.windows.join(parent, p.windows.basename(path));
     _mkdir(name, exclusive: true);
     final canonical = _pinDirectory(name, create: false);
-    if (canonical == null || !sameWindowsDirectory(name, canonical))
+    if (canonical == null || !sameWindowsDirectory(name, canonical)) {
       throw _unsafe;
+    }
     return directoryIdentity(gameRelative) ?? (throw _unsafe);
   }
 
@@ -251,8 +255,9 @@ final class ExportPathScope {
     );
     if (entry == null) return;
     try {
-      if (entry.identity != id || !sameWindowsDirectory(name, entry.path))
+      if (entry.identity != id || !sameWindowsDirectory(name, entry.path)) {
         throw _unsafe;
+      }
       entry.delete(ignoreNotEmpty: true);
     } finally {
       entry.close();
@@ -287,8 +292,9 @@ final class ExportPathScope {
             WriteFile(entry.handle, native, count, written, null),
             'Write export staging file',
           );
-          if (written.value != count)
+          if (written.value != count) {
             throw const FileSystemException('Short export write');
+          }
         });
       });
       _require(FlushFileBuffers(entry.handle), 'Flush export staging file');
@@ -421,13 +427,15 @@ _PinnedEntry? _open(
   if (!handle.isValid) {
     if (!create) {
       final error = opened.error;
-      if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND)
+      if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND) {
         return null;
+      }
       // The Win32 binding can lose last-error at a Dart safepoint. Confirm
       // absence without following links; do not treat an unknown failure as
       // permission to create or replace a file.
-      if (error == ERROR_SUCCESS && windowsEntryAttributes(path) == null)
+      if (error == ERROR_SUCCESS && windowsEntryAttributes(path) == null) {
         return null;
+      }
     }
     _fail('Open export entry', opened.error);
   }
@@ -459,8 +467,9 @@ _PinnedEntry? _open(
     final finalPath = name.toDartString(length: named.value);
     if (!finalPath.startsWith(r'\\?\') ||
         finalPath.length < 7 ||
-        finalPath[5] != ':')
+        finalPath[5] != ':') {
       throw _unsafe;
+    }
     final id = arena<_FileId>();
     final stable =
         _fileInfo(handle, FileIdInfo, id.cast(), sizeOf<_FileId>()) != 0;
