@@ -197,14 +197,16 @@ void main() {
       expectedRevision: old.revision,
     );
     final before = core.watermark;
-    expect(
-      () => core.setGameProjectClearPolicy(
-        project.id,
-        policy: ExportClearPolicy.removeUnmodified,
-        expectedRevision: old.revision,
-      ),
-      throwsA(captureError(AssetWeaveErrorCode.conflict)),
-    );
+    for (final policy in ExportClearPolicy.values) {
+      expect(
+        () => core.setGameProjectClearPolicy(
+          project.id,
+          policy: policy,
+          expectedRevision: old.revision,
+        ),
+        throwsA(captureError(AssetWeaveErrorCode.conflict)),
+      );
+    }
     expect(core.getGameProject(project.id)!.link.toJson(), current.toJson());
     expect(core.watermark, before);
     expect(game.listSync(), isEmpty);

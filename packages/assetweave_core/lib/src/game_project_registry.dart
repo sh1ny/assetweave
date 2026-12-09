@@ -259,31 +259,37 @@ final class GameProjectRegistry {
     _validateProjectId(projectId);
     _validatePositiveRevision(expectedRevision);
     final link = protectStorage(() => _requireLink(projectId));
-    return _mutation.mutate<GameProjectRecord, GameProjectRecord>(
-      targetType: 'game-project',
-      targetId: link.id,
-      checkRevisions: () {
-        final current = _requireLink(projectId);
-        _checkRevision(current, expectedRevision);
-        return current;
-      },
-      unchanged: (current) => current!.onClear == policy.value ? current : null,
-      write: (context, observed) {
-        final current = observed!;
-        _db.execute(
-          '''
-          UPDATE game_projects SET on_clear = ?, revision = revision + 1,
-              updated_at = ? WHERE id = ?
-          ''',
-          [policy.value, context.at, current.id],
-        );
-        final updated = _requireLink(projectId);
-        return MutationChange(
-          before: current.toJson(),
-          after: updated.toJson(),
-          result: updated,
-        );
-      },
+    _checkRevision(link, expectedRevision);
+    if (link.onClear == policy.value) return link;
+    return underCoordinationLock(
+      _library.location.path,
+      gameLinkLockName(link.id),
+      FileLock.exclusive,
+      () => _mutation.mutate<GameProjectRecord, GameProjectRecord>(
+        targetType: 'game-project',
+        targetId: link.id,
+        checkRevisions: () {
+          final current = _requireLink(projectId);
+          _checkRevision(current, expectedRevision);
+          return current;
+        },
+        write: (context, observed) {
+          final current = observed!;
+          _db.execute(
+            '''
+            UPDATE game_projects SET on_clear = ?, revision = revision + 1,
+                updated_at = ? WHERE id = ?
+            ''',
+            [policy.value, context.at, current.id],
+          );
+          final updated = _requireLink(projectId);
+          return MutationChange(
+            before: current.toJson(),
+            after: updated.toJson(),
+            result: updated,
+          );
+        },
+      ),
     );
   }
 

@@ -298,12 +298,6 @@ void main() {
       );
       expect(f.core.getGameProject(f.project)!.link.toJson(), before.toJson());
       expect(f.core.watermark, watermark);
-      final policy = f.core.setGameProjectClearPolicy(
-        f.project,
-        policy: ExportClearPolicy.removeUnmodified,
-        expectedRevision: before.revision,
-      );
-      expect(policy.onClear, 'remove-unmodified');
       await writer.go();
       expect(await writer.status(), 'written');
       expect(f.icon.readAsBytesSync(), original(png));
@@ -311,6 +305,46 @@ void main() {
     },
     timeout: captureHangGuard,
   );
+
+  test('refuses a policy change while another process clears files', () async {
+    await f.select(await f.artwork([png]));
+    final otherFile = f.file('art/gear/user.txt')..writeAsStringSync('notes');
+    final before = f.core.setGameProjectClearPolicy(
+      f.project,
+      policy: ExportClearPolicy.removeUnmodified,
+      expectedRevision: f.core.getGameProject(f.project)!.link.revision,
+    );
+    final writer = await _Writer.start(f, 'clear');
+    expect(await writer.read(), 'before-clear-removal');
+    final watermark = f.core.watermark;
+    GameProjectRecord save(ExportClearPolicy policy) =>
+        f.core.setGameProjectClearPolicy(
+          f.project,
+          policy: policy,
+          expectedRevision: before.revision,
+        );
+    expect(
+      () => save(ExportClearPolicy.keep),
+      throwsA(
+        captureError(AssetWeaveErrorCode.serviceUnavailable)
+            .having((error) => error.isBusy, 'busy', isTrue),
+      ),
+    );
+    expect(save(ExportClearPolicy.removeUnmodified).toJson(), before.toJson());
+    expect(f.core.getGameProject(f.project)!.link.toJson(), before.toJson());
+    expect(f.core.watermark, watermark);
+    expect(f.icon.existsSync(), isTrue);
+    expect(otherFile.readAsStringSync(), 'notes');
+    await writer.go();
+    expect(await writer.status(), 'removed');
+    expect(f.icon.existsSync(), isFalse);
+
+    final afterClear = f.core.watermark;
+    expect(save(ExportClearPolicy.keep).onClear, 'keep');
+    expect(f.core.watermark, afterClear + 1);
+    expect(f.icon.existsSync(), isFalse);
+    expect(otherFile.readAsStringSync(), 'notes');
+  }, timeout: captureHangGuard);
 
   test(
     'resumes after a dead writer without deleting unrelated temp files',

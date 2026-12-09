@@ -20,8 +20,21 @@ Future<void> barrier(String event) async {
 }
 
 class _BarrierFiles extends WindowsExportFs {
-  const _BarrierFiles(this.mode);
+  _BarrierFiles(this.mode);
   final String mode;
+  var _pausedClear = false;
+
+  @override
+  bool supportsReplacement(PinnedExportFile file) {
+    if (mode == 'clear' && !_pausedClear) {
+      _pausedClear = true;
+      stdout.writeln('before-clear-removal');
+      if (stdin.readLineSync() != 'go') {
+        throw StateError('Expected clear barrier release.');
+      }
+    }
+    return super.supportsReplacement(file);
+  }
 
   @override
   Future<void> install(String target, String staged) async {
@@ -89,8 +102,10 @@ Future<void> main(List<String> args) async {
       slot,
       SelectCandidateInput(
         expectedSlotRevision: state.slot.revision,
-        nextCandidateId: candidate,
-        expectedCandidateRevision: core.getCandidate(candidate).revision,
+        nextCandidateId: candidate.isEmpty ? null : candidate,
+        expectedCandidateRevision: candidate.isEmpty
+            ? null
+            : core.getCandidate(candidate).revision,
         instruction: 'Select this original for the export.',
       ),
     );
