@@ -12,10 +12,15 @@ enum Channel { app, agent }
 typedef Clock = DateTime Function();
 
 final class MutationContext {
-  const MutationContext({required this.eventId, required this.at});
+  const MutationContext({
+    required this.eventId,
+    required this.at,
+    this.authorityId,
+  });
 
   final int eventId;
   final String at;
+  final String? authorityId;
 }
 
 final class MutationChange<T> {
@@ -26,7 +31,7 @@ final class MutationChange<T> {
   });
 
   final Map<String, Object?>? before;
-  final Map<String, Object?> after;
+  final Map<String, Object?>? after;
   final T result;
 }
 
@@ -103,7 +108,11 @@ final class MutationEngine {
             ],
           );
         }
-        final context = MutationContext(eventId: eventId, at: at);
+        final context = MutationContext(
+          eventId: eventId,
+          at: at,
+          authorityId: authorityId,
+        );
         final change = write(context, observed);
         _db.execute(
           '''

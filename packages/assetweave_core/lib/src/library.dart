@@ -12,6 +12,7 @@ import 'store/migrations/0001_v1.dart';
 import 'store/migrations/0002_catalog.dart';
 import 'store/migrations/0003_capture.dart';
 import 'store/migrations/0004_game_projects.dart';
+import 'store/migrations/0005_decisions.dart';
 import 'store/startup_wait.dart';
 import 'store/transaction.dart';
 import 'windows_library_probe.dart'
@@ -211,7 +212,7 @@ const _unreadableCatalogFiles = AssetWeaveError.unavailable(
 const _windowsOnly = AssetWeaveError.unavailable(
   'AssetWeave libraries are only supported on Windows.',
 );
-const _migrations = [schemaV1, schemaV2, schemaV3, schemaV4];
+const _migrations = [schemaV1, schemaV2, schemaV3, schemaV4, schemaV5];
 String _catalogPath(String directory) => p.join(directory, 'catalog.sqlite');
 
 bool _checkCatalogFiles(String path) {
@@ -764,6 +765,7 @@ int _checkSchema(Database db, String path, int supportedVersion) {
     final hasAssetCatalog = version >= 2;
     final hasCapture = version >= 3;
     final hasGameProjects = version >= 4;
+    final hasDecisions = version >= 5;
     final tables = db.select('''
       SELECT count(*) AS present FROM sqlite_schema WHERE type = 'table' AND name IN (
         'mutation_clock', 'authorities', 'audit_events', 'projects', 'project_revisions'
@@ -777,13 +779,17 @@ int _checkSchema(Database db, String path, int supportedVersion) {
         ${hasGameProjects ? ''',
         'game_projects', 'game_project_agent_targets'
         ''' : ''}
+        ${hasDecisions ? ''',
+        'candidate_reviews', 'slot_selections', 'asset_stage_decisions'
+        ''' : ''}
       )
     ''').single['present'];
     final expected = switch (version) {
       1 => 5,
       2 => 11,
       3 => 19,
-      _ => 21,
+      4 => 21,
+      _ => 24,
     };
     if (tables != expected) throw _unsupportedCatalog;
   }

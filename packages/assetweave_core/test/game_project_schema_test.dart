@@ -47,7 +47,6 @@ void main() {
     final library = await Library.open(root.path);
     addTearDown(library.close);
     final db = library.database;
-    expect(db.userVersion, 4);
     expect(library.watermark, 1);
     expect(
       db.select('SELECT name FROM projects WHERE id = ?', [

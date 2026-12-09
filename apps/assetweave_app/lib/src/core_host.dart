@@ -6,6 +6,7 @@ import 'package:assetweave_core/assetweave_core.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'capture_lease_owner.dart';
+import 'decision_commands.dart';
 import 'media/media_commands.dart';
 import 'setup_actions.dart';
 
@@ -56,6 +57,7 @@ abstract interface class CoreHost {
   );
   Future<List<String>> producerSuggestions(String assetId);
   Future<T> media<T>(MediaCommand<T> command);
+  Future<T> decision<T>(DecisionCommand<T> command);
   Future<CaptureReceipt> capture(
     CaptureInput input, {
     void Function(CaptureProgress)? onProgress,
@@ -205,6 +207,10 @@ final class LocalCoreHost implements CoreHost, SetupHost {
   }
 
   @override
+  Future<T> decision<T>(DecisionCommand<T> command) =>
+      _classifyBusy(() => command.run(_core));
+
+  @override
   Future<CaptureReceipt> capture(
     CaptureInput input, {
     void Function(CaptureProgress)? onProgress,
@@ -271,6 +277,7 @@ enum _Op {
   stopCapture,
   reconcile,
   media,
+  decision,
   setup,
 }
 
@@ -458,6 +465,10 @@ final class IsolateCoreHost implements CoreHost, SetupHost {
   Future<RecoveryCounts> reconcileContent() => _send(_Op.reconcile);
 
   @override
+  Future<T> decision<T>(DecisionCommand<T> command) =>
+      _send(_Op.decision, command);
+
+  @override
   Future<T> setup<T>(SetupAction<T> action) => _send(_Op.setup, action);
 
   @override
@@ -559,6 +570,8 @@ Future<void> _serve(
           (_Op.media, final MediaCommand<Object?> command) => host.media(
             command,
           ),
+          (_Op.decision, final DecisionCommand<Object?> command) =>
+            host.decision(command),
           (_Op.setup, final SetupAction<Object?> action) => host.setup(action),
           _ => throw StateError('Invalid host request'),
         },

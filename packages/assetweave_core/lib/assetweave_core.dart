@@ -62,6 +62,22 @@ export 'src/content/content_recovery.dart'
     show ContentRecovery, ContentRecoveryEntry;
 export 'src/coordination_lock.dart' show CoordinationLease;
 export 'src/desktop_ownership.dart' show DesktopOwnership, FocusDeliveryFailure;
+export 'src/decisions/decision_inputs.dart'
+    show
+        ReviewCandidateInput,
+        SelectCandidateInput,
+        SelectionDisposition,
+        SetAssetStageInput;
+export 'src/decisions/decision_records.dart'
+    show
+        AssetStageDecision,
+        CandidateReviewDecision,
+        ReviewResult,
+        SelectionResult,
+        SelectionTarget,
+        SlotDecisionState,
+        SlotSelectionDecision,
+        StageResult;
 export 'src/errors.dart'
     show
         AssetWeaveError,

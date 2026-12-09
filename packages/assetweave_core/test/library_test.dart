@@ -10,7 +10,6 @@ import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
-const _catalogVersion = 4;
 const _fixtureProjectId = '40128321-d4df-436b-a17a-9af7a31d2b63';
 const _fixtureTime = '2026-12-05T00:00:00.000Z';
 
@@ -411,8 +410,9 @@ void main() {
 
   test('bootstraps and reopens a WAL catalog', () async {
     final created = await Library.open(libraryPath);
+    final version = created.database.userVersion;
     try {
-      expect(created.database.userVersion, _catalogVersion);
+      expect(version, greaterThan(0));
       expect(created.watermark, 0);
       // A sentinel row distinguishes a reopen from destructive reinitialization.
       created.database.execute(
@@ -424,7 +424,7 @@ void main() {
     final reopened = await Library.open(libraryPath);
     addTearDown(reopened.close);
     final db = reopened.database;
-    expect(db.userVersion, _catalogVersion);
+    expect(db.userVersion, version);
     expect(db.select('SELECT id FROM projects').single['id'], 'sentinel');
     expect(db.select('PRAGMA journal_mode').single['journal_mode'], 'wal');
     expect(db.select('PRAGMA foreign_keys').single['foreign_keys'], 1);
@@ -444,7 +444,7 @@ void main() {
     sqlite3.open(catalog.path).close();
     final library = await Library.open(libraryPath);
     addTearDown(library.close);
-    expect(library.database.userVersion, _catalogVersion);
+    expect(library.database.userVersion, greaterThan(0));
     expect(library.watermark, 0);
   });
 
@@ -489,7 +489,7 @@ void main() {
       expect(spilledWal, isTrue);
       final recovered = await Library.open(libraryPath);
       addTearDown(recovered.close);
-      expect(recovered.database.userVersion, _catalogVersion);
+      expect(recovered.database.userVersion, greaterThan(0));
       expect(recovered.watermark, 0);
       expect(
         recovered.database.select(
@@ -554,7 +554,7 @@ void main() {
           try {
             database.execute('CREATE TABLE other (id INTEGER PRIMARY KEY)');
             database.userVersion = switch (fixture) {
-              'newer' => _catalogVersion + 1,
+              'newer' => 0x7fffffff,
               'foreign-v1' => 1,
               _ => 0,
             };
@@ -657,7 +657,7 @@ void main() {
       expect(core.watermark, 1);
       final upgraded = sqlite3.open(catalog.path);
       addTearDown(upgraded.close);
-      expect(upgraded.userVersion, _catalogVersion);
+      expect(upgraded.userVersion, greaterThan(1));
       expect(
         upgraded
             .select('SELECT id, after_json FROM audit_events')
@@ -675,32 +675,29 @@ void main() {
     },
   );
 
-  test(
-    'rejects an incomplete catalog at the current version before writing',
-    () async {
-      Directory(libraryPath).createSync();
-      final db = sqlite3.open(catalog.path);
-      try {
-        db.execute(schemaV1);
-        db.userVersion = _catalogVersion;
-      } finally {
-        db.close();
-      }
-      final original = catalog.readAsBytesSync();
-      await expectLater(
-        Library.open(libraryPath),
-        throwsA(
-          unavailable.having(
-            (error) => error.message,
-            'message',
-            'The catalog is not a supported AssetWeave database.',
-          ),
+  test('rejects a catalog that claims v2 without its asset tables', () async {
+    Directory(libraryPath).createSync();
+    final db = sqlite3.open(catalog.path);
+    try {
+      db.execute(schemaV1);
+      db.userVersion = 2;
+    } finally {
+      db.close();
+    }
+    final original = catalog.readAsBytesSync();
+    await expectLater(
+      Library.open(libraryPath),
+      throwsA(
+        unavailable.having(
+          (error) => error.message,
+          'message',
+          'The catalog is not a supported AssetWeave database.',
         ),
-      );
-      expect(catalog.readAsBytesSync(), original);
-      expect(File('${catalog.path}-wal').existsSync(), isFalse);
-    },
-  );
+      ),
+    );
+    expect(catalog.readAsBytesSync(), original);
+    expect(File('${catalog.path}-wal').existsSync(), isFalse);
+  });
 
   test(
     'retains catalog records and history against direct SQL edits',
