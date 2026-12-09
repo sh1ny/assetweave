@@ -104,7 +104,7 @@ A stage decision SHALL require `expectedAssetRevision` and a trimmed free-text s
 
 ### Requirement: Expose decision results and histories through the core and app service
 
-Decision results SHALL expose the written record and the matching typed decision. A review SHALL also return slot decision state if the reviewed candidate was selected before the review, and a selection decision only for `clear` or `replace`. No request or result SHALL expose clip or playback fields. Reads SHALL NOT write reviews, stage decisions, or selections.
+Decision results SHALL expose the written record and the matching typed decision. A review SHALL also return slot decision state if the reviewed candidate was selected before the review, and a selection decision only for `clear` or `replace`. No request or result SHALL expose clip or playback fields. Reads SHALL NOT write reviews, stage decisions, or selections. Results that record a selection SHALL include its post-commit export outcome, or `null` when the project has no game link.
 
 #### Scenario: Return the audit reference for a committed selection write
 - **WHEN** the app service selects a candidate or rejects the selected candidate with `clear` or `replace`
@@ -121,6 +121,17 @@ Decision results SHALL expose the written record and the matching typed decision
 #### Scenario: Reject an invalid history request
 - **WHEN** a caller requests decision state or history for a missing parent, or reuses a history cursor for a different parent, history kind, or limit
 - **THEN** the core returns `NOT_FOUND` for the missing parent or `INVALID_REQUEST` for the cursor mismatch without writing anything
+
+#### Scenario: Return an export outcome without undoing selection
+- **WHEN** a linked slot commits a selection but exporting it fails or finds a modified target
+- **THEN** the result returns the committed decision, its audit event ID, and the export outcome
+- **AND** the selection and its authority are committed before export starts
+- **AND** the slot remains on the committed selection rather than rolling it back
+
+#### Scenario: Keep a decision durable while waiting to export
+- **WHEN** a selection commits but its post-commit export reaches the slot lock deadline
+- **THEN** the asynchronous result contains the committed decision, its audit event ID, and `export.status = pending`
+- **AND** another connection can read the durable selection before the result completes
 
 ### Requirement: Commit decisions and audit atomically
 
