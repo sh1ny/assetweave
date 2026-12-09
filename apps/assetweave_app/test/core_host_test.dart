@@ -4,6 +4,7 @@ import 'dart:isolate';
 
 import 'package:assetweave_app/src/catalog_session.dart';
 import 'package:assetweave_app/src/core_host.dart';
+import 'package:assetweave_app/src/decision_commands.dart';
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -83,6 +84,169 @@ void main() {
       }
       await expectLater(host.poll(), throwsA(isA<CoreHostLost>()));
     },
+  );
+
+  test(
+    'relays decision state history and conflicts through the isolate',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'assetweave-decisions-host-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final ref = LibraryRef(directory.uri.resolve('library').toFilePath());
+      final now = DateTime.utc(2026, 12, 9);
+      final writer = await AssetWeave.open(
+        ref,
+        channel: Channel.agent,
+        clock: () => now,
+      );
+      addTearDown(writer.close);
+      final project = writer.createProject(CreateProjectInput(name: 'Harbor'));
+      final asset = writer.createAsset(
+        project.id,
+        CreateCatalogInput(name: 'Gate'),
+      );
+      final slot = writer.createSlot(
+        asset.id,
+        CreateCatalogInput(name: 'Icon'),
+      );
+      final source = File.fromUri(directory.uri.resolve('art.png'))
+        ..writeAsBytesSync([5, 0, 3]);
+      Future<CandidateRecord> capture(int index) async {
+        final result = await writer.captureFiles(
+          CaptureInput(
+            operationId: 'aa5bd1a2-c48c-4121-be50-73566661949$index',
+            projectId: project.id,
+            assetId: asset.id,
+            slotId: slot.id,
+            kind: 'opaque',
+            name: 'Draft $index',
+            sources: [FileSource(source.path)],
+          ),
+        );
+        return writer.getCandidate(result.artifact!.candidateId!);
+      }
+
+      final first = await capture(1);
+      final second = await capture(2);
+      final host = await IsolateCoreHost.open(ref: ref, fixedTime: now);
+      addTearDown(host.close);
+      expect((await host.decision(ReadSlotDecision(slot.id))).selected, isNull);
+      final before = writer.watermark;
+      final approved = await host.decision(
+        ReviewCandidate(
+          first.id,
+          ReviewCandidateInput(
+            expectedCandidateRevision: first.revision,
+            nextState: CandidateReviewState.approved,
+          ),
+        ),
+      );
+      expect(approved.selectionDecision, isNull);
+      expect(approved.decision.authority.recordedBy, Channel.app);
+      final selected = await host.decision(
+        SelectCandidate(
+          slot.id,
+          SelectCandidateInput(
+            expectedSlotRevision: slot.revision,
+            nextCandidateId: first.id,
+            expectedCandidateRevision: approved.candidate.revision,
+          ),
+        ),
+      );
+      expect(
+        selected.selection.selected!.candidate.toJson(),
+        approved.candidate.toJson(),
+      );
+      expect(selected.decision.auditEventId, before + 2);
+      final replaced = await host.decision(
+        ReviewCandidate(
+          first.id,
+          ReviewCandidateInput(
+            expectedCandidateRevision: approved.candidate.revision,
+            nextState: CandidateReviewState.rejected,
+            expectedSlotRevision: selected.selection.slot.revision,
+            disposition: SelectionDisposition.replace,
+            replacementCandidateId: second.id,
+            expectedReplacementCandidateRevision: second.revision,
+          ),
+        ),
+      );
+      expect(replaced.selection!.selected!.candidate.toJson(), second.toJson());
+      expect(
+        replaced.selectionDecision!.auditEventId,
+        replaced.decision.auditEventId,
+      );
+      final kept = await host.decision(
+        ReviewCandidate(
+          second.id,
+          ReviewCandidateInput(
+            expectedCandidateRevision: second.revision,
+            nextState: CandidateReviewState.rejected,
+            expectedSlotRevision: replaced.selection!.slot.revision,
+            disposition: SelectionDisposition.keep,
+          ),
+        ),
+      );
+      expect(kept.selectionDecision, isNull);
+      expect(
+        (await host.decision(ReadSlotDecision(slot.id))).toJson(),
+        kept.selection!.toJson(),
+      );
+      final stage = await host.decision(
+        SetAssetStage(
+          asset.id,
+          SetAssetStageInput(
+            expectedAssetRevision: asset.revision,
+            stage: '  Exploring  ',
+            rationale: 'Compare the gate drafts.',
+          ),
+        ),
+      );
+      expect(writer.getAsset(asset.id).stage, 'Exploring');
+      expect(stage.decision.at, now.toIso8601String());
+      expect(
+        (await host.decision(ReadAssetStageHistory(asset.id))).items.single
+            .toJson(),
+        stage.decision.toJson(),
+      );
+      expect(
+        (await host.decision(ReadCandidateReviewHistory(first.id))).items
+            .map((entry) => entry.auditEventId),
+        [approved.decision.auditEventId, replaced.decision.auditEventId],
+      );
+      expect(
+        (await host.decision(ReadSlotSelectionHistory(slot.id))).items.last
+            .toJson(),
+        replaced.selectionDecision!.toJson(),
+      );
+      await expectLater(
+        host.decision(
+          SelectCandidate(
+            slot.id,
+            SelectCandidateInput(
+              expectedSlotRevision: slot.revision,
+              nextCandidateId: null,
+            ),
+          ),
+        ),
+        throwsA(
+          isA<AssetWeaveError>()
+              .having(
+                (error) => error.code,
+                'code',
+                AssetWeaveErrorCode.conflict,
+              )
+              .having(
+                (error) => error.current,
+                'current',
+                kept.selection!.slot.toJson(),
+              ),
+        ),
+      );
+      expect(writer.watermark, stage.decision.auditEventId);
+    },
+    skip: !Platform.isWindows,
   );
 
   test(

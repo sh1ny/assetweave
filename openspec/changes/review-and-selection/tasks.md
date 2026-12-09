@@ -20,10 +20,10 @@
 | Selection | Read slot decision state without writing | `packages/assetweave_core/test/decisions_test.dart` | selects rejected hidden artwork and records repeated selections | green |
 | Stage | Set and clear a stage | `packages/assetweave_core/test/decisions_test.dart` | sets and clears human stage across reopen | green |
 | Stage | Refuse an invalid or stale stage decision | `packages/assetweave_core/test/decisions_test.dart` | rejects invalid and conflicting stage decisions | green |
-| Results and history | Return the audit reference for a committed selection write | `apps/assetweave_app/test/core_host_test.dart` | relays decision state history and conflicts through the isolate | red |
+| Results and history | Return the audit reference for a committed selection write | `apps/assetweave_app/test/core_host_test.dart` | relays decision state history and conflicts through the isolate | green |
 | Results and history | Page decision history across changes and reopen | `packages/assetweave_core/test/decisions_test.dart` | pages each decision history across revisions and reopen | green |
 | Results and history | Reject an invalid history request | `packages/assetweave_core/test/decisions_test.dart` | binds history cursors to parent kind and limit | green |
-| Atomicity | One concurrent decision wins across channels | `packages/assetweave_core/test/decision_process_test.dart` | mixed-channel processes commit one review and one authority | red |
+| Atomicity | One concurrent decision wins across channels | `packages/assetweave_core/test/decision_process_test.dart` | mixed-channel processes commit one review and one authority | green |
 | Atomicity | A late transaction failure leaves no partial decision | `packages/assetweave_core/test/decisions_test.dart` | rolls back review selection and authority after a late audit error | green |
 | Atomicity | History cannot be rewritten | `packages/assetweave_core/test/decisions_test.dart` | guards all immutable decision history keys | green |
 | Artwork independence | Capture and rename without making decisions | `packages/assetweave_core/test/decisions_test.dart` | capture catalog edits and reads do not decide | green |
@@ -38,8 +38,8 @@
 
 ## 2. App service and cross-process verification
 
-- [ ] 2.1 Add the isolate-host test from the map and confirm `flutter test --no-pub test/core_host_test.dart` fails for the missing decision operation family before adding it. Add the event-gated app/agent process race and check that its expected state and persisted rows reflect exactly one winner.
-- [ ] 2.2 Implement typed decision commands through both desktop host implementations without adding screens. Run the two mapped service and race tests, mark their rows green, and run scoped analysis and strict OpenSpec validation.
+- [x] 2.1 Add the isolate-host test from the map and confirm `flutter test --no-pub test/core_host_test.dart` fails for the missing decision operation family before adding it. Add the event-gated app/agent process race and check that its expected state and persisted rows reflect exactly one winner.
+- [x] 2.2 Implement typed decision commands through both desktop host implementations without adding screens. Run the two mapped service and race tests, mark their rows green, and run scoped analysis and strict OpenSpec validation.
 
 ## Workflow follow-up
 
