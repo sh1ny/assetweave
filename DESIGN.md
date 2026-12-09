@@ -929,17 +929,20 @@ alternative, and the cost of reversing it.
 
 - **Decision.** Acquire the exclusive slot lease, shared game-link lease,
   then a short SQLite transaction. Release SQLite before game-file I/O.
-  Link destination edits take only the exclusive link lease before the
-  transaction. They open it synchronously, try a nonblocking byte lock,
-  and release it in `finally`. Registry saves never wait for slots.
+  Link destination and actual clear-policy edits take only the exclusive
+  link lease before the transaction. They open it synchronously, try a
+  nonblocking byte lock, and release it in `finally`. Registry saves
+  never wait for slots.
   Relinks record a new ownership epoch and retire the old claims in the
   same audited mutation; they do not clean the former folder.
 - Existing destinations need a no-write-sharing guard and a same-volume
   `ReplaceFileW` backup on NTFS or ReFS. Check what was displaced before
   reporting success. An unresolved backup blocks further publication.
 - **Why.** A concurrent relink could redirect an export or leave it
-  writing outside the active link. A competing rename can replace the
-  guarded name; the guard alone cannot prove which bytes were displaced.
+  writing outside the active link. Serializing policy writes keeps a clear
+  from removing files after a save switches the link to `keep`. A competing
+  rename can replace the guarded name; the guard alone cannot prove which
+  bytes were displaced.
 - **Rejected.** Hold SQLite during file writes, or rely on rename plus
   the old target handle. One stalls unrelated catalog writers; the
   other can silently lose a concurrent edit.
@@ -1137,9 +1140,9 @@ ported.
   subsequent shared link lease. On timeout, leave the slot pending
   without recording a new attempt.
 - **`game-<linkId>.lock`.** Shared for export and target edits; exclusive
-  and nonblocking for a registry write that changes the game folder or
-  export root. Take all leases before opening a SQLite transaction.
-  Policy-only updates take neither export lease.
+  and nonblocking for a registry write that changes the game folder,
+  export root, or clear policy. A policy no-op does not take a lease.
+  Take all leases before opening a SQLite transaction.
 
 The MCP executable does not start an export sweep. Both adapters share
 the catalog's migration and capture locks.

@@ -13,8 +13,18 @@ The game link SHALL retain `keep` or `remove-unmodified` as its clear policy. It
 - **AND** repeating the identical policy save at the current revision leaves the revision and watermark unchanged
 
 #### Scenario: Refuse a stale policy edit
-- **WHEN** the app changes the clear policy using a stale link revision
+- **WHEN** the app submits a stale link revision to save either the current clear policy or a different one
 - **THEN** the core returns `CONFLICT` and records no change to the link, its audit history, or any game file
+
+### Requirement: Serialize clear-policy changes with exports
+
+An actual policy change SHALL take the same nonblocking exclusive link lease as a destination change, before opening the write transaction. The core SHALL check the link revision again in the transaction. Saving the current policy against the current revision is a no-op and SHALL NOT take a lease.
+
+#### Scenario: Do not change the clear policy during export
+- **WHEN** another process holds the shared link lease while a clear is paused before file removal, and a caller tries to change the policy at the current revision
+- **THEN** the save returns `SERVICE_UNAVAILABLE` with the busy classification and changes neither the saved policy, the audit history, nor a game file
+- **AND** an identical save at the current revision remains an audit-free no-op, and after the clear releases the lease the caller can save a new policy without touching the game files
+- **AND** when resumed, the clear finishes under the policy it read
 
 ### Requirement: Protect active exports when updating a game link
 
@@ -28,7 +38,6 @@ Changing the game folder SHALL retire the former location's claims in the same a
 #### Scenario: Do not redirect a running export
 - **WHEN** a caller tries to change the game folder or export root during publication for that link
 - **THEN** the save returns `SERVICE_UNAVAILABLE` with a path-free message, and the saved link and its audit history do not change
-- **AND** a save that only changes the clear policy does not take the export link lease
 
 #### Scenario: Release former claims as part of a relink
 - **WHEN** the app relinks from folder A to folder B and another project claims the former destination in A

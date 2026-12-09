@@ -59,6 +59,7 @@
 | Upgrade | Reject absent or rewritten ledger data | `packages/assetweave_core/test/export_migration_test.dart` | rejects missing schema and immutable row rewrites | green |
 | Clear policy | Set and retain the clear policy | `packages/assetweave_core/test/export_migration_test.dart` | updates clear policy once and preserves it across save and reopen | green |
 | Clear policy | Refuse a stale policy edit | `packages/assetweave_core/test/export_migration_test.dart` | rejects a stale clear policy without writing | green |
+| Clear policy | Do not change the clear policy during export | `packages/assetweave_core/test/export_process_test.dart` | refuses a policy change while another process clears files | red |
 | Link ownership | Relink without adopting previous exports | `packages/assetweave_core/test/export_targets_test.dart` | does not adopt files across game-folder epochs | green |
 | Link ownership | Do not redirect a running export | `packages/assetweave_core/test/export_process_test.dart` | blocks a link destination edit under another process's shared lease | green |
 | Link ownership | Release former claims as part of a relink | `packages/assetweave_core/test/export_process_test.dart` | releases retired claims even for interrupted owners | green |
@@ -81,6 +82,10 @@
 - [x] 3.1 Write the desktop isolate cases in `export_host_test.dart`, including startup recovery, both grouped reads and proposed-target hints. Run `flutter test --no-pub test/export_host_test.dart` from `apps/assetweave_app` and observe the missing service contracts first.
 - [x] 3.2 Implement the typed command family extensions, bounded grouped reads, proposed-target hint, and startup reconciliation. Carry C6 into both grouped status requirements. Record the new reads and their limits in DESIGN §§6.1, 18.2 and 20.1. Re-run the focused desktop tests and existing core host tests. Mark the passing rows green.
 - [x] 3.3 Verify the affected Dart packages with scoped analysis, the shipped formatter check on touched Dart files, the existing affected decision and workspace metadata tests, and `openspec validate --all --strict`. Check the test map covers every delta scenario.
+
+## 4. Keep clear policy stable during export
+
+- [ ] 4.1 Under a shared link lease, reject an actual clear-policy change while allowing a current-revision no-op. Use a Windows process barrier before file removal. Cover a stale identical save in the registry test. Record the lock in DESIGN ADR-031 and §9.6, rerun the process and registry regressions, and mark the new scenario green.
 
 ## Workflow follow-up
 
