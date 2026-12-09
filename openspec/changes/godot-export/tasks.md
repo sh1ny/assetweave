@@ -50,6 +50,11 @@
 | Status | Count current failures when the game folder is unreachable | `packages/assetweave_core/test/export_process_test.dart` | keeps an unreachable backup and current selection in attention | red |
 | Summaries | Count attention beyond the visible asset page | `apps/assetweave_app/test/export_host_test.dart` | summarizes visible assets and computes attention for the whole project | red |
 | Summaries | Refuse an invalid summary scope | `apps/assetweave_app/test/export_host_test.dart` | rejects summary inputs outside the page and project scope | red |
+| Visible slot status | Read a visible slot page in one snapshot | `apps/assetweave_app/test/export_host_test.dart` | reads only requested slot states with a common watermark | red |
+| Visible slot status | Reject invalid visible slot scope | `apps/assetweave_app/test/export_host_test.dart` | rejects oversized duplicate missing and foreign slots | red |
+| Proposed target | Show a format-aware unreserved default | `apps/assetweave_app/test/export_host_test.dart` | hints target formats without claiming a path or requiring a link | red |
+| Proposed target | Mark a hint that needs the eventual slot ID | `apps/assetweave_app/test/export_host_test.dart` | hints ID-dependent and Windows-reserved default names | red |
+| Proposed target | Reject an invalid hint request | `apps/assetweave_app/test/export_host_test.dart` | rejects missing assets and invalid prospective slot inputs without writing | red |
 | Upgrade | Open a library with a stored selection | `packages/assetweave_core/test/export_migration_test.dart` | preserves a v5 selection and audit on upgrade | green |
 | Upgrade | Reject absent or rewritten ledger data | `packages/assetweave_core/test/export_migration_test.dart` | rejects missing schema and immutable row rewrites | green |
 | Clear policy | Set and retain the clear policy | `packages/assetweave_core/test/export_migration_test.dart` | updates clear policy once and preserves it across save and reopen | green |
@@ -73,8 +78,8 @@
 
 ## 3. Desktop contract and integration
 
-- [ ] 3.1 Write the desktop isolate cases in `export_host_test.dart`, including startup recovery and grouped summary bounds. Run `flutter test --no-pub test/export_host_test.dart` from `apps/assetweave_app` and observe the missing service contract first.
-- [ ] 3.2 Implement the typed command family extensions, bounded grouped read and startup reconciliation. Carry C6 into the grouped status requirement. Re-run the focused desktop tests and existing core host tests. Mark the passing rows green.
+- [ ] 3.1 Write the desktop isolate cases in `export_host_test.dart`, including startup recovery, both grouped reads and proposed-target hints. Run `flutter test --no-pub test/export_host_test.dart` from `apps/assetweave_app` and observe the missing service contracts first.
+- [ ] 3.2 Implement the typed command family extensions, bounded grouped reads, proposed-target hint, and startup reconciliation. Carry C6 into both grouped status requirements. Record the new reads and their limits in DESIGN §§6.1, 18.2 and 20.1. Re-run the focused desktop tests and existing core host tests. Mark the passing rows green.
 - [ ] 3.3 Verify the affected Dart packages with scoped analysis, the shipped formatter check on touched Dart files, the existing affected decision and workspace metadata tests, and `openspec validate --all --strict`. Check the test map covers every delta scenario.
 
 ## Workflow follow-up

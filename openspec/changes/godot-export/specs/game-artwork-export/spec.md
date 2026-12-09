@@ -224,6 +224,39 @@ A typed desktop read SHALL take a project ID and up to 50 distinct asset IDs fro
 - **WHEN** the request lists more than 50 asset IDs, repeats an ID, or names an asset not owned by the project
 - **THEN** the read rejects the request without writes or a partial count
 
+### Requirement: Read export status for visible slots
+
+`ReadSlotExportStatuses(projectId, slotIds)` and core `getSlotExportStatuses` SHALL return `SlotExportStatuses {watermark, slots}` with at most 50 distinct slots from one project. The map SHALL key `SlotExportStatus` records by ID. One snapshot SHALL use the individual slot and project summary classifier, check the saved link at most once, and read no per-slot game files or artwork.
+
+#### Scenario: Read a visible slot page in one snapshot
+- **WHEN** the app requests visible slots with different export states from the same project
+- **THEN** the map contains only those slots and each entry agrees with the corresponding single-slot result at the returned watermark
+- **AND** an empty request returns the watermark and an empty map without writes
+- **AND** the watermark describes catalog state, not whether the folder is currently reachable
+
+#### Scenario: Reject invalid visible slot scope
+- **WHEN** a request contains more than 50 slots, duplicate IDs, an unknown slot, or a slot outside the project
+- **THEN** the read rejects the request without writes or partial results
+
+### Requirement: Preview a default target before creating a slot
+
+`ReadDefaultExportTargetHint(assetId, {slotName, format})` and core `getDefaultExportTargetHint` SHALL return `DefaultExportTargetHint {relativePath, needsSlotId}` for an existing asset, proposed catalog slot name, and format. The hint SHALL use default naming and escaping, be relative to the export root, and require no slot record, saved link, filesystem check, or reservation.
+
+#### Scenario: Show a format-aware unreserved default
+- **WHEN** the app asks for a hint under an asset before the slot exists
+- **THEN** a PNG or GIF hint includes its extension, a PNG sequence hint names its folder, and an opaque hint ends in `.bin`
+- **AND** the read leaves the catalog and files unchanged, even if an existing slot owns the hinted path
+
+#### Scenario: Mark a hint that needs the eventual slot ID
+- **WHEN** the proposed slot name has no ASCII slug
+- **THEN** the hint uses `slot_{id}` and sets `needsSlotId` without allocating an ID
+- **AND** a name that normalizes to a reserved Windows component uses the default underscore escape without needing an ID
+- **AND** for an asset name with no ASCII slug, the hint uses `asset_<assetId>`; the asset fallback alone does not set `needsSlotId`
+
+#### Scenario: Reject an invalid hint request
+- **WHEN** a caller supplies a malformed asset ID, an unknown asset ID, or a proposed name that is empty or longer than 200 UTF-16 units after catalog trimming
+- **THEN** the request returns `NOT_FOUND` for the unknown asset or `INVALID_REQUEST` on `assetId` or `slotName` for invalid input, with no hint or writes
+
 ### Requirement: Upgrade the export catalog without rewriting earlier decisions
 
 Opening a supported library SHALL preserve existing catalog records and decisions while adding export targets, an immutable ledger and immutable member checkpoints. The core SHALL refuse a catalog claiming the new version without its required tables.

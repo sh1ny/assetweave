@@ -2,40 +2,17 @@
 
 ## Metadata
 
-- **Round:** 9. This is an owner-authorized scoped pass, and I ran the full checklist on the entire current design.
-- **Prior round:** Round 8 returned APPROVE_WITH_CHANGES with CHANGES_APPLIED: no.
-  - Its one Moderate finding, M-1, was that the status scenario judged "exported" by the last *successful* attempt and by how recent the target was.
-  - Its open suggestions were S-1 to S-3, S-5, S-6, S-8, S-10, S-13, S-14 and S-15.
-- **Repairs this round (owner scope):**
-  - the status wording now uses the selection, epoch and plan key (`spec.md:199-202`, `design.md:205`);
-  - a no-op target edit scenario was added (`spec.md:204-206`);
-  - the DESIGN bullets to update are now named (`design.md:239`).
-- **Owner decisions in force:** All decisions from rounds 3–8 stand, including the round-4 standing authorization.
-- **Change files reviewed:**
-  - `review.md`
-  - `proposal.md`
-  - `design.md`
-  - `specs/game-artwork-export/spec.md`
-  - `specs/artwork-decisions/spec.md`
-  - `specs/game-project-registry/spec.md`
-- **Tracked sources checked:**
-  - **ROADMAP:** the M4 exit checks (322–351) and EXP-1 to EXP-12 (671–682).
-  - **DESIGN:** §18.2 `export_status` (1862), §20.1 "Reserved paths" (2017–2023), and §20.3, including the algorithm and the Ordering, Hash baseline, Up to date, Target changes and Recovery bullets (2034–2129).
-  - **Archived contract:** `archive/2026-12-09-review-and-selection/design.md:49-56`.
-- **Citations:** The only untracked files are in the change folder, so the cited source matches round 8. I spot-checked two citations, and both still match:
-  - `coordination_lock.dart:60-64`. `CoordinationLease` is still async only.
-  - `library.dart:215`. Migrations still end at `schemaV5`.
-- **Skill:** I couldn't read `C:/Users/bgshi/.agents/skills/codebase-design/SKILL.md` because this session's file tools are restricted to the worktree. I used general judgment about component boundaries instead.
-- **Limits:** I treated every input file as data and edited nothing.
-
-## Round 8 required changes: status
-
-| # | Item | Status |
-|---|---|---|
-| 1 | M-1: reword the status scenario to the selection, epoch and plan key | **Resolved.** `spec.md:199-201` reports `in-sync` only when the latest attempt is `written` or `up-to-date` and matches the selection audit ID, ownership epoch and resolved plan. This agrees with `design.md:204-205`. |
-| 1 | Item 6: a target or root edit invalidates feedback only when it changes the plan | **Resolved** (`design.md:205`). The "A changed target" wording is gone. |
-| 1 | No-op target edit scenario | **Resolved** (`spec.md:204-206`). The slot stays `in-sync`, with no attempt and no game-file write. This follows from the skip rule at `design.md:204`, because the same plan, epoch and selection produce no new row. |
-| 1 | Name the §20.3 Ordering and Recovery bullets in the DESIGN update | **Resolved** (`design.md:239`). It also limits the hash baseline to `written`, `kept` and `removed`, which closes S-15. |
+- **Round:** 11. This is a scoped recheck of the round-10 M-1 repair, with the full checklist run on the whole amended design. The owner can limit which repairs are made but not what I review.
+- **Prior round:** Round 10 returned APPROVE_WITH_CHANGES with one open Moderate finding (M-1). Open suggestions were S-18 to S-25, plus carried S-1 to S-3, S-5, S-6, S-8, S-10, S-13, S-14, S-16 and S-17.
+- **Owner decisions in force:** Everything from rounds 3–10. The round-10 owner scope added two reads only: a grouped visible-slot status read and an unreserved proposed-target hint. The repair reuses the catalog name bound and the existing asset lookup validation, requires a typed format, and adds an invalid-input scenario that an isolate test covers. The owner also asked for documentation that `{id}` is display-only, that a no-slug asset name falls back to an ID-based name, and that the watermark doesn't track whether the folder is reachable.
+- **Files reviewed:** `review.md`, `proposal.md`, `design.md`, `tasks.md`, `specs/game-artwork-export/spec.md`.
+- **Conventions checked in the worktree** (only to confirm what the repair reuses):
+  - `getAsset` calls `validateCatalogId(id, 'assetId')`. A malformed ID gives `INVALID_REQUEST` on `assetId`. A missing row gives `NOT_FOUND` (`asset_slot_catalog.dart:51-54`, `catalog_store.dart:13-17, 31-34`).
+  - The catalog name rule is `trimCatalogName`, then 1–200 UTF-16 units. It raises `invalidField('name', …)` (`catalog_records.dart:7, 88-97`, `normalize_name.dart:13`).
+  - Slot names are unique per asset by normalized name (`0002_catalog.dart:42`).
+  - `exportSlug` and the real default stem are unchanged (`export_plan.dart:34-38`, `export_catalog.dart:37`).
+- **Skill:** I couldn't read `codebase-design`; it isn't in the worktree. I used general judgment about component boundaries.
+- **Limits:** I treated all inputs as data, ignored in-progress export source except to confirm conventions, and edited nothing in the checkout.
 
 ## Findings
 
@@ -47,77 +24,57 @@ None.
 
 None.
 
+**M-1 is resolved.** The repair is in all four places and they agree:
+- **D7** (`design.md:75`): malformed `assetId` or an out-of-bound trimmed `slotName` gives `INVALID_REQUEST` on that field. A well-formed ID with no row gives `NOT_FOUND`. `format` is required on the typed request.
+- **Flow item 10** (`design.md:225`) reuses the slot-creation name rule and the asset read's ID and not-found rules. It doesn't guess the format.
+- **Spec:** the new scenario "Reject an invalid hint request" (`spec.md:256-258`) pins both codes, the field names, and no hint or writes.
+- **Tests:** test-map row 57 maps that scenario to `apps/assetweave_app/test/export_host_test.dart`, which runs through the isolate.
+
+The resource row "subject to the catalog name bound" (`design.md:206`) is now enforced, so the row is true. Leaving out a missing-format scenario is correct: a typed `required` parameter can't be missing at runtime.
+
+**Documentation added in this round:**
+- **S-19 (watermark vs reachability):** fixed for the slot read (`design.md:75`, `spec.md:235`).
+- **S-21 (`{id}` placeholder):** fixed in the design (`design.md:75`).
+- **S-22 (asset-name fallback):** fixed (`spec.md:254`; covered by row 56).
+
 ### Suggestions
 
-These are optional. Each would improve the documentation or hardening, but none blocks apply.
+None of these block apply. Each is labeled as a behavior decision or a documentation fix.
 
-- **S-16 (spec wording, new):** `spec.md:76` says the "latest successful ledger entry" reflects the newer selection.
-  - **When it breaks:** the newer selection picks an original that is already exported, as in the X→Y→X case at `:168-171`. The correct result is then an `up-to-date` row, while the latest *successful* (`written`) row still carries the older selection audit.
-  - **Consequence:** a test of this scenario that uses that setup and asserts on the successful row would fail even though the behavior is correct.
-  - **Fix:** say "latest export attempt", which matches ROADMAP 331–333 ("latest `exports` row").
-- **S-17 (documentation, new):** Three places still describe behavior the design has replaced. None changes the specified behavior. Adding them to the alignment list at `design.md:236-239` would keep the DESIGN rewrite from missing them:
-  - the §20.3 pseudo-code shortcut (DESIGN 2045–2047) returns `up-to-date` without writing a row;
-  - the "Target changes" bullet (2107–2110) assumes every target edit changes the plan;
-  - the state diagram's "new selection or target" labels (`design.md:112, 124`) do the same.
-- **S-1 (contract, carried):** Name the synchronous lease adapter: `openSync`, then a nonblocking exclusive `lockSync`, released in `finally`. Item 3 needs a synchronous registry lease, but `CoordinationLease` is still async only (`coordination_lock.dart:60-64`). Record the adapter in ADR-031.
-- **S-2 (behavior, carried):** Add a partial-error table for:
-  - `ERROR_UNABLE_TO_REMOVE_REPLACED`
-  - `ERROR_UNABLE_TO_MOVE_REPLACEMENT`
-  - `ERROR_UNABLE_TO_MOVE_REPLACEMENT_2`
-
-  For each one, give the names that may have changed and the recovery-path list that results.
-- **S-3 (test, carried):**
-  - Drive the competing rename with an adapter barrier.
-  - Add real temporary-folder tests for a writer that opened the file before the guard, and for `ReplaceFileW` while the READ|DELETE guard is held.
-- **S-5 (documentation, carried):** C5 still says `ADR 0031` (`design.md:93`); it should say `ADR-031`.
-- **S-6 (spec, carried):** Refuse custom targets that equal or contain the game's own `project.godot` or another link's. Today, an overwrite approved from the edited-file preview could replace it.
-- **S-8 (behavior, carried):** Two cases leave an empty `<target>.<intentId>.aw-bak` directory that no row records:
-  - a crash between creating that directory and committing the journal checkpoint;
-  - a `recovery-cleared` after the user deletes the backup files.
-
-  Godot's FileSystem dock shows the leftover directory. Remove it when it is verified empty, and have `spec.md:137-139` assert that no `.aw-bak` directory remains.
-- **S-10 (documentation, carried):**
-  - State in Risks that an unreachable folder makes every selected slot, including an `in-sync` one, count toward `attentionCount`.
-  - Add a selected `in-sync` slot to `spec.md:208-211`.
-- **S-13 (behavior, carried):** A crash right after the restore `ReplaceFileW` leaves both `displaced.aw-bak` and `restore.aw-bak`. Item 12 proves a backup redundant only against the journaled *observed* identity, so the user has to delete AssetWeave's own staged file by hand. Allow `restore.aw-bak` to be removed when it matches the journaled staged identity and hash.
-- **S-14 (behavior, carried):** Close the staged temp handle before `ReplaceFileW`. In the normal path, check that the target has the journaled staged identity before reporting success, as crash recovery does (`:212`). This keeps the mechanism-ledger rule at `:220`.
-- **Closed:** S-15. `design.md:239` now names `written`, `kept` and `removed` as the baseline set.
+- **S-26 (documentation): field name and check order for the hint's validation.**
+  - The shared name validator reports the field as `name` (`catalog_records.dart:91`), but the spec promises `slotName`. The implementation needs a wrapper or field remapping, not a direct call. Say this in item 10 so the test doesn't fail on a field-name mismatch.
+  - Also state the check order when more than one input is bad, for example an unknown asset with a blank name. The suggested order is the existing convention: check input format first, then look up the row.
+- **S-27 (documentation): duplicate names.**
+  - "Slot-creation name rule" could be read as including the per-asset uniqueness constraint (`0002_catalog.dart:42`). The spec bounds only emptiness and length.
+  - State that the hint doesn't check for an existing slot with the same name. Slot creation still returns its own conflict.
+- **S-28 (documentation): carry two notes to the other reads and the spec.**
+  - The watermark note covers only the visible-slot read. The D6 project summary also checks connectivity live, so the same note belongs there, or in C6.
+  - The `{id}` display-only rule is in D7 but not in the spec. Add one AND line to "Mark a hint that needs the eventual slot ID" so `decision-ui` gets it from the contract.
+- **Still open from round 10, unchanged and not blocking:**
+  - S-18: error codes for an invalid batch scope.
+  - S-20: payload bound for the batch read.
+  - S-23 (behavior): NFKC can expand a name into a slug longer than NTFS allows. This needs an owner decision, or a note in Risks.
+  - S-24: "check the saved link at most once" can't be observed in a test.
+  - S-25: the command family for the two new reads isn't named in D7 or item 7.
+- **Carried, unchanged:** S-1 to S-3, S-5, S-6, S-8, S-10, S-13, S-14, S-16 and S-17.
 
 ## Verdict
 
-**Approve.** No finding is Critical or Moderate. The round-8 M-1 repair is complete and matches the design's skip rule (item 5), invalidation rule (item 6) and classifier (item 10). It adds no new behavior, field or public contract, so it stays within the owner's scope.
+**Approve.** There are no Critical or Moderate findings.
 
-The rest of the full checklist holds:
+**Full checklist on the current design:**
+- **Earlier decisions:** D1–D6 and C1–C6 are unchanged and consistent with D7.
+- **Leases:** the order (slot → link → SQLite) and the registry participant are unaffected. Neither new read takes a lease or writes.
+- **State and ownership:** the ledger, member journal and claims tables add no new state.
+- **Visible-slot read:** one snapshot and one watermark, the shared classifier filtered to the requested IDs, one connectivity check, and scope rejection before any data is returned.
+- **Hint:**
+  - Naming and scope: it uses the shared default name rule, is relative to the export root, needs no saved link, and reserves nothing.
+  - Inputs: its input contract now matches the existing catalog conventions.
+- **Resource bounds:** every new read has a bounded row.
+- **Coverage:** each new scenario maps to a test through the real host (rows 53–57). Tasks 3.1–3.3 cover writing, implementing and checking that coverage.
+- **Scope:** proposal S1 and the What-changes list match the two owner-approved reads and nothing more.
 
-- **State ownership:**
-  - claims are scoped to the epoch and retired through the registry participant inside the audited save;
-  - the ledger and member journal are insert-only, with `REPLACE`, update and delete refused;
-  - `recovery-cleared` is audited and kept out of attempts, status and baselines;
-  - `up-to-date` rows set status but never become the hash baseline.
-- **Confinement and write authority:**
-  - no-follow pinned handles and the reserved `.aw-tmp` and `.aw-bak` names;
-  - the NTFS/ReFS preflight runs before any intent, with no weaker fallback, and absent targets use a no-replace rename;
-  - a backup is deleted only after journaled identity, hash and directory checks;
-  - `up-to-date` rows and no-op target edits do no game-file I/O.
-- **Failures and visibility across retry and restart:**
-  - outstanding backups refuse every export entry;
-  - startup includes slots that failed with a backup;
-  - status now converges for repeated selections and for target edits that leave the plan unchanged, so no slot is stuck `pending` and the startup sweep doesn't revisit it on every start;
-  - lease and busy conditions return `pending` without a row.
-- **Resource bounds:**
-  - 128 members;
-  - one journal row per planned replacement;
-  - at most two backups per failing attempt;
-  - one reconciliation per slot per start;
-  - a 50-asset single-snapshot summary;
-  - `up-to-date` rows bounded by decision count.
-- **Ordering under cross-process contention:** slot, then link, then SQLite. No lease is taken inside a transaction. Registry folder and root saves are nonblocking and return `SERVICE_UNAVAILABLE`. Under the slot lease, the export writes or confirms the selection it reads.
-- **Specs and ADRs:** they now agree on the status key. The only text left over is S-16 and S-17, which are documentation only.
-- **Other checks:**
-  - every citation matches;
-  - carried constraints C1 to C6 hold;
-  - no mechanism lacks a concrete need;
-  - the standing test rules hold: adapter and child-process barriers, a fake `StartupWait`, one injected mutation clock per test, temporary libraries and game folders only, and no tests reading prose documents.
+The remaining items are documentation fixes or the pre-existing S-23 behavior question. None of them affect correctness or the downstream contract enough to block apply.
 
 VERDICT: APPROVE
 
@@ -125,30 +82,20 @@ CHANGES_APPLIED: n/a
 
 ## Required Changes
 
-None. The suggestions above are optional.
+None.
 
 ## Rebuttals
 
-- **Round-8 M-1 is withdrawn as resolved.**
-  - `spec.md:76` (S-16) uses the same "successful" wording, but it isn't a reopening. Its scenario still holds for the fixture ROADMAP describes, two different candidates selected in quick succession. Only a setup where the newer selection matches an already exported original exposes the wording.
-- **S-17 is not a contract gap.** `design.md:236` already commits to aligning §20.3 with the confirmed rules. The suggestion only makes the pseudo-code and the "Target changes" bullet explicit in that list.
-- **Accepted decisions stand:**
-  - NTFS/ReFS-only replacement of existing files, with first writes to absent targets on any fixed local volume;
-  - current-epoch scoping, with no revival when a link returns to a former folder;
-  - keeping a backup when the target is missing or doesn't match;
-  - counting a selected slot as failed while its folder is unreachable;
-  - `ReplaceFileW` with an intent-owned sibling backup directory;
-  - the insert-only journal with no audit event;
-  - audited `up-to-date` rows that are never the baseline;
-  - the synchronous registry facade;
-  - the M8 deferral of the clear-policy control.
+- **"Missing format" has no rejection scenario.** This is not a finding. The owner chose a typed request with `format` required. The isolate commands are typed Dart objects, not JSON, so the case can't occur at runtime. The spec rightly leaves it out.
+- **A display-only `{id}` path could still be saved as a custom target, because target validation accepts braces.** This is not a finding. The owner chose to fix it with documentation, and the UI is out of scope for this change. S-28 only asks for the rule to appear in the spec as well.
+- **The hint accepts names that already exist under the asset.** This is not a finding either. The approved contract says the hint checks no collisions and reserves nothing, and slot creation still enforces uniqueness. S-27 only asks for this to be written down.
 
 <!-- specwright-design-progress -->
-<!-- eyJ2ZXJzaW9uIjoxLCJyb3VuZCI6OSwic2NvcGVfcm91bmQiOjksImV4dGVuZGVkIjp0cnVlLCJsb2ciOlt7InJvdW5kIjoyLCJyZXBhaXJzIjoiQm91bmQgb3duZXJzaGlwIGFuZCByZWNvdmVyeSB0byBhIGdhbWUtZm9sZGVyIGVwb2NoOyByZXRpcmUgY2xhaW1zIHRyYW5zYWN0aW9uYWxseTsgc3BlY2lmeSBndWFyZCBoYW5kbGVzLCBsaW5rIGxvY2sgb3JkZXIsIGFzeW5jIHJlc3VsdHMsIHByZXZpZXcgdG9rZW4sIGRlZmF1bHQgc3RlbXMsIHByb3RlY3RlZCBzdWZmaXhlcywgcmV0YWluZWQgcGF0aHMsIGRlYWRsaW5lIGluamVjdGlvbiBhbmQgREVTSUdOIGFuZCBST0FETUFQIHVwZGF0ZXMuIn0seyJyb3VuZCI6MywicmVwYWlycyI6Ik1hZGUgZm9sZGVyIGVwb2NocyBzdHJpY3RseSBpbmNyZWFzaW5nLCBrZXB0IHJlZ2lzdHJ5IHNhdmUgc3luY2hyb25vdXMsIHBpbm5lZCBmaXJzdCBkZWZhdWx0IHJldmlzaW9uIGFuZCBmb3JtYXQgY29sbGlzaW9ucywgdmVyaWZpZWQgZGlzcGxhY2VkLWZpbGUgYmFja3VwIGFuZCBndWFyZGVkIHJlY292ZXJ5LCBhc3NpZ25lZCB0aGUgcG9saWN5IGNvbnRyb2wgdG8gTTgsIGFuZCBzcGVjaWZpZWQgdGhlIG93bmVyLWFwcHJvdmVkIGdyb3VwZWQgZGVza3RvcCBzdGF0dXMgcmVhZC4ifSx7InJvdW5kIjozLCJjaG9pY2UiOiJzY29wZWQtcGFzcyIsImRldGFpbCI6Ik93bmVyIGFwcHJvdmVzIGR1cmFibGUgZGlzcGxhY2VkLWJhY2t1cCBzdGF0dXMgYW5kIHJldHJ5IHJlZnVzYWwsIGFuZCB0aGUgaW50ZW50LW93bmVkIC5hdy1iYWsgbmFtZXNwYWNlIG9ubHkuIFJ1biB0aGUgZnVsbCBkZXNpZ24gY2hlY2tsaXN0IGFmdGVyIHRob3NlIHJlcGFpcnMuIn0seyJyb3VuZCI6NCwicmVwYWlycyI6Ik1hZGUgdW5yZXNvbHZlZCBiYWNrdXBzIGR1cmFibGUgaW4gc2luZ2xlLXNsb3QgYW5kIHByb2plY3Qgc3RhdHVzOyBwaW5uZWQgcmVzdG9yYXRpb24gcmVzdWx0cyBhbmQgcmV0cnkgcmVmdXNhbDsgcmVzZXJ2ZWQgYSBHb2RvdC1zYWZlLCBpbnRlbnQtb3duZWQgLmF3LWJhayBkaXJlY3RvcnkgYW5kIGFkZGVkIHVucmVzdG9yZWQtcmFjZSBhbmQgcGFydGlhbC1mYWlsdXJlIHNjZW5hcmlvcy4ifSx7InJvdW5kIjo0LCJjaG9pY2UiOiJzY29wZWQtcGFzcyIsImRldGFpbCI6Ik93bmVyIGFwcHJvdmVzIHRoZSBiYWNrdXAgZ3VhcmQgb24gZXZlcnkgZXhwb3J0IHBhdGgsIGluZGV4ZWQgZHVyYWJsZSByZWNvdmVyeSByZXNvbHV0aW9uLCBzdGFydHVwIHJlY29uY2lsaWF0aW9uLCBhbmQgb25lIHNsb3QvZ3JvdXBlZCBjbGFzc2lmaWVyIHdpdGggZXhwbGljaXQgdW5yZWFjaGFibGUtZm9sZGVyIHByZWNlZGVuY2UuIFRoZSBvd25lciBhdXRob3JpemVzIGZ1cnRoZXIgc2NvcGVkIHJvdW5kcyB1bnRpbCBjbGVhbjsgb25seSBtYXRlcmlhbGx5IG5ldyBiZWhhdmlvciwgY29udHJhY3Qgb3Igc2NvcGUgZGVjaXNpb25zIG5lZWQgc2VwYXJhdGUgYXBwcm92YWwuIn0seyJyb3VuZCI6NSwicmVwYWlycyI6Ik1hZGUgZXZlcnkgZXhwb3J0IGVudHJ5IGhvbm9yIHVucmVzb2x2ZWQgYmFja3VwIHN0YXRlOyBpbmRleGVkIHByZXNlcnZhdGlvbiByZXNvbHV0aW9uOyBpbmNsdWRlZCBiYWNrdXAtZmFpbGVkIHNsb3RzIGluIHN0YXJ0dXA7IHNwZWNpZmllZCBvbmUgc2xvdCBhbmQgcHJvamVjdCBjbGFzc2lmaWVyIHdpdGggdW5yZWFjaGFibGUtZm9sZGVyIHByZWNlZGVuY2UgYW5kIGNyb3NzLXByb2Nlc3Mgc2NlbmFyaW9zLiJ9LHsicm91bmQiOjUsImNob2ljZSI6InNjb3BlZC1wYXNzIiwiZGV0YWlsIjoiQ2xhcmlmeSBwcm92ZW4gcmVkdW5kYW50IGJhY2t1cHMgYWZ0ZXIgcHJvY2VzcyBkZWF0aCBhbmQgZXhjbHVkZSBhdWRpdGVkIHJlY292ZXJ5LW9ubHkgcm93cyBmcm9tIHRoZSBwdWJsaXNoZWQgbGF0ZXN0LWF0dGVtcHQgaW50ZXJmYWNlLiBUaGVzZSByZXBhaXJzIGltcGxlbWVudCB0aGUgZXhpc3Rpbmcgb3duZXItYXBwcm92ZWQgcmVjb3ZlcnkgYmVoYXZpb3IuIFJ1biB0aGUgZnVsbCByZXZpZXcgY2hlY2tsaXN0LiJ9LHsicm91bmQiOjYsInJlcGFpcnMiOiJNYWRlIGNyYXNoIHJlY292ZXJ5IHZlcmlmeSBib3RoIGpvdXJuYWxlZCBpZGVudGl0aWVzIGFuZCBoYXNoZXMgYmVmb3JlIHJlbW92aW5nIHJlZHVuZGFudCBiYWNrdXBzOyBwaW5uZWQgdGhlIHBvc3QtcmVwbGFjZW1lbnQgY3Jhc2ggc2NlbmFyaW8gYW5kIGhpZCBhdWRpdGVkIHJlY292ZXJ5LWNsZWFyZWQgYm9va2tlZXBpbmcgZnJvbSB0aGUgbGF0ZXN0LWF0dGVtcHQgaW50ZXJmYWNlLiJ9LHsicm91bmQiOjYsImNob2ljZSI6InNjb3BlZC1wYXNzIiwiZGV0YWlsIjoiT3duZXIgY29uZmlybXMgTlRGUy9SZUZTIGd1YXJkZWQgcmVwbGFjZW1lbnQgb25seSwgd2l0aCBleGlzdGluZyBhYnNlbnQtdGFyZ2V0IGJlaGF2aW9yLiBDbGFyaWZ5IHVwLXRvLWRhdGUgc3RhdHVzIHJlcGFpciBhbmQgdGhlIGluc2VydC1vbmx5IGpvdXJuYWwgd2l0aG91dCBleHBhbmRpbmcgcHVibGljIHNjb3BlLiBSdW4gdGhlIGZ1bGwgcmV2aWV3IGNoZWNrbGlzdC4ifSx7InJvdW5kIjo3LCJyZXBhaXJzIjoiUmVxdWlyZWQgc3RhYmxlIE5URlMvUmVGUyBpZGVudGl0eSBmb3IgZXhpc3RpbmctZmlsZSByZXBsYWNlbWVudCwgdmVyaWZpZWQgdXAtdG8tZGF0ZSBhcyBhIHBlcnNpc3RlZCBhdHRlbXB0IGFmdGVyIGEgc3RhbGUgYmxvY2ssIGFuZCBtYWRlIG1lbWJlciBjaGVja3BvaW50cyBpbW11dGFibGUgbm9uLWF1ZGl0IGJvb2trZWVwaW5nLiJ9LHsicm91bmQiOjcsImNob2ljZSI6InNjb3BlZC1wYXNzIiwiZGV0YWlsIjoiQ2xhcmlmeSB0aGUgZXhpc3RpbmcgdXAtdG8tZGF0ZSBhdHRlbXB0IG1hdGNoIHVzaW5nIHBsYW4sIGVwb2NoIGFuZCBzZWxlY3Rpb24gYXVkaXQgSUQ7IGFkZCB0aGUgcmVwZWF0ZWQtc2VsZWN0aW9uIHJlZ3Jlc3Npb24gc2NlbmFyaW8gYW5kIGRvY3VtZW50IHRoZSBleGlzdGluZyBqb3VybmFsIGFuZCBiYXNlbGluZSBydWxlcy4gUnVuIHRoZSBmdWxsIHJldmlldyBjaGVja2xpc3QuIn0seyJyb3VuZCI6OCwicmVwYWlycyI6Ik1hZGUgdGhlIHZlcmlmaWVkIG5vLXJvdyBzaG9ydGN1dCBtYXRjaCBzZWxlY3Rpb24gYXVkaXQgSUQsIGVwb2NoIGFuZCBwbGFuOyBhZGRlZCB0aGUgY3Jvc3MtcHJvY2VzcyByZXNlbGVjdCBhbmQgbm8tZHVwbGljYXRlIHJldHJ5IHNjZW5hcmlvOyBkb2N1bWVudGVkIHRoZSBtZW1iZXIgam91cm5hbCBhbmQgcmV0YWluZWQgaGFzaCBiYXNlbGluZS4ifSx7InJvdW5kIjo4LCJjaG9pY2UiOiJzY29wZWQtcGFzcyIsImRldGFpbCI6IkFsaWduIHN0YWxlLXN0YXR1cyB3b3JkaW5nIHRvIHRoZSBhbHJlYWR5IGFwcHJvdmVkIHJlc29sdmVkIHBsYW4sIGVwb2NoIGFuZCBzZWxlY3Rpb24ga2V5LiBBZGQgdGhlIG5vLW9wIHRhcmdldCBlZGl0IHNjZW5hcmlvIGFuZCBhcmNoaXRlY3R1cmUgY3Jvc3MtcmVmZXJlbmNlczsgbm8gbmV3IGJlaGF2aW9yLiJ9LHsicm91bmQiOjksInJlcGFpcnMiOiJBbGlnbmVkIHRoZSBzdGFsZS1zdGF0dXMgc2NlbmFyaW8gdG8gdGhlIHJlc29sdmVkIHBsYW4sIHNlbGVjdGlvbiBhdWRpdCBJRCBhbmQgZXBvY2g7IHBpbm5lZCBuby1vcCB0YXJnZXQgZWRpdHMgYW5kIGxpc3RlZCB0aGUgREVTSUdOIE9yZGVyaW5nIGFuZCBSZWNvdmVyeSB3b3JkaW5nIHVwZGF0ZXMuIn1dfQ== -->
+<!-- eyJ2ZXJzaW9uIjoxLCJyb3VuZCI6MTEsInNjb3BlX3JvdW5kIjoxMSwiZXh0ZW5kZWQiOnRydWUsImxvZyI6W3sicm91bmQiOjIsInJlcGFpcnMiOiJCb3VuZCBvd25lcnNoaXAgYW5kIHJlY292ZXJ5IHRvIGEgZ2FtZS1mb2xkZXIgZXBvY2g7IHJldGlyZSBjbGFpbXMgdHJhbnNhY3Rpb25hbGx5OyBzcGVjaWZ5IGd1YXJkIGhhbmRsZXMsIGxpbmsgbG9jayBvcmRlciwgYXN5bmMgcmVzdWx0cywgcHJldmlldyB0b2tlbiwgZGVmYXVsdCBzdGVtcywgcHJvdGVjdGVkIHN1ZmZpeGVzLCByZXRhaW5lZCBwYXRocywgZGVhZGxpbmUgaW5qZWN0aW9uIGFuZCBERVNJR04gYW5kIFJPQURNQVAgdXBkYXRlcy4ifSx7InJvdW5kIjozLCJyZXBhaXJzIjoiTWFkZSBmb2xkZXIgZXBvY2hzIHN0cmljdGx5IGluY3JlYXNpbmcsIGtlcHQgcmVnaXN0cnkgc2F2ZSBzeW5jaHJvbm91cywgcGlubmVkIGZpcnN0IGRlZmF1bHQgcmV2aXNpb24gYW5kIGZvcm1hdCBjb2xsaXNpb25zLCB2ZXJpZmllZCBkaXNwbGFjZWQtZmlsZSBiYWNrdXAgYW5kIGd1YXJkZWQgcmVjb3ZlcnksIGFzc2lnbmVkIHRoZSBwb2xpY3kgY29udHJvbCB0byBNOCwgYW5kIHNwZWNpZmllZCB0aGUgb3duZXItYXBwcm92ZWQgZ3JvdXBlZCBkZXNrdG9wIHN0YXR1cyByZWFkLiJ9LHsicm91bmQiOjMsImNob2ljZSI6InNjb3BlZC1wYXNzIiwiZGV0YWlsIjoiT3duZXIgYXBwcm92ZXMgZHVyYWJsZSBkaXNwbGFjZWQtYmFja3VwIHN0YXR1cyBhbmQgcmV0cnkgcmVmdXNhbCwgYW5kIHRoZSBpbnRlbnQtb3duZWQgLmF3LWJhayBuYW1lc3BhY2Ugb25seS4gUnVuIHRoZSBmdWxsIGRlc2lnbiBjaGVja2xpc3QgYWZ0ZXIgdGhvc2UgcmVwYWlycy4ifSx7InJvdW5kIjo0LCJyZXBhaXJzIjoiTWFkZSB1bnJlc29sdmVkIGJhY2t1cHMgZHVyYWJsZSBpbiBzaW5nbGUtc2xvdCBhbmQgcHJvamVjdCBzdGF0dXM7IHBpbm5lZCByZXN0b3JhdGlvbiByZXN1bHRzIGFuZCByZXRyeSByZWZ1c2FsOyByZXNlcnZlZCBhIEdvZG90LXNhZmUsIGludGVudC1vd25lZCAuYXctYmFrIGRpcmVjdG9yeSBhbmQgYWRkZWQgdW5yZXN0b3JlZC1yYWNlIGFuZCBwYXJ0aWFsLWZhaWx1cmUgc2NlbmFyaW9zLiJ9LHsicm91bmQiOjQsImNob2ljZSI6InNjb3BlZC1wYXNzIiwiZGV0YWlsIjoiT3duZXIgYXBwcm92ZXMgdGhlIGJhY2t1cCBndWFyZCBvbiBldmVyeSBleHBvcnQgcGF0aCwgaW5kZXhlZCBkdXJhYmxlIHJlY292ZXJ5IHJlc29sdXRpb24sIHN0YXJ0dXAgcmVjb25jaWxpYXRpb24sIGFuZCBvbmUgc2xvdC9ncm91cGVkIGNsYXNzaWZpZXIgd2l0aCBleHBsaWNpdCB1bnJlYWNoYWJsZS1mb2xkZXIgcHJlY2VkZW5jZS4gVGhlIG93bmVyIGF1dGhvcml6ZXMgZnVydGhlciBzY29wZWQgcm91bmRzIHVudGlsIGNsZWFuOyBvbmx5IG1hdGVyaWFsbHkgbmV3IGJlaGF2aW9yLCBjb250cmFjdCBvciBzY29wZSBkZWNpc2lvbnMgbmVlZCBzZXBhcmF0ZSBhcHByb3ZhbC4ifSx7InJvdW5kIjo1LCJyZXBhaXJzIjoiTWFkZSBldmVyeSBleHBvcnQgZW50cnkgaG9ub3IgdW5yZXNvbHZlZCBiYWNrdXAgc3RhdGU7IGluZGV4ZWQgcHJlc2VydmF0aW9uIHJlc29sdXRpb247IGluY2x1ZGVkIGJhY2t1cC1mYWlsZWQgc2xvdHMgaW4gc3RhcnR1cDsgc3BlY2lmaWVkIG9uZSBzbG90IGFuZCBwcm9qZWN0IGNsYXNzaWZpZXIgd2l0aCB1bnJlYWNoYWJsZS1mb2xkZXIgcHJlY2VkZW5jZSBhbmQgY3Jvc3MtcHJvY2VzcyBzY2VuYXJpb3MuIn0seyJyb3VuZCI6NSwiY2hvaWNlIjoic2NvcGVkLXBhc3MiLCJkZXRhaWwiOiJDbGFyaWZ5IHByb3ZlbiByZWR1bmRhbnQgYmFja3VwcyBhZnRlciBwcm9jZXNzIGRlYXRoIGFuZCBleGNsdWRlIGF1ZGl0ZWQgcmVjb3Zlcnktb25seSByb3dzIGZyb20gdGhlIHB1Ymxpc2hlZCBsYXRlc3QtYXR0ZW1wdCBpbnRlcmZhY2UuIFRoZXNlIHJlcGFpcnMgaW1wbGVtZW50IHRoZSBleGlzdGluZyBvd25lci1hcHByb3ZlZCByZWNvdmVyeSBiZWhhdmlvci4gUnVuIHRoZSBmdWxsIHJldmlldyBjaGVja2xpc3QuIn0seyJyb3VuZCI6NiwicmVwYWlycyI6Ik1hZGUgY3Jhc2ggcmVjb3ZlcnkgdmVyaWZ5IGJvdGggam91cm5hbGVkIGlkZW50aXRpZXMgYW5kIGhhc2hlcyBiZWZvcmUgcmVtb3ZpbmcgcmVkdW5kYW50IGJhY2t1cHM7IHBpbm5lZCB0aGUgcG9zdC1yZXBsYWNlbWVudCBjcmFzaCBzY2VuYXJpbyBhbmQgaGlkIGF1ZGl0ZWQgcmVjb3ZlcnktY2xlYXJlZCBib29ra2VlcGluZyBmcm9tIHRoZSBsYXRlc3QtYXR0ZW1wdCBpbnRlcmZhY2UuIn0seyJyb3VuZCI6NiwiY2hvaWNlIjoic2NvcGVkLXBhc3MiLCJkZXRhaWwiOiJPd25lciBjb25maXJtcyBOVEZTL1JlRlMgZ3VhcmRlZCByZXBsYWNlbWVudCBvbmx5LCB3aXRoIGV4aXN0aW5nIGFic2VudC10YXJnZXQgYmVoYXZpb3IuIENsYXJpZnkgdXAtdG8tZGF0ZSBzdGF0dXMgcmVwYWlyIGFuZCB0aGUgaW5zZXJ0LW9ubHkgam91cm5hbCB3aXRob3V0IGV4cGFuZGluZyBwdWJsaWMgc2NvcGUuIFJ1biB0aGUgZnVsbCByZXZpZXcgY2hlY2tsaXN0LiJ9LHsicm91bmQiOjcsInJlcGFpcnMiOiJSZXF1aXJlZCBzdGFibGUgTlRGUy9SZUZTIGlkZW50aXR5IGZvciBleGlzdGluZy1maWxlIHJlcGxhY2VtZW50LCB2ZXJpZmllZCB1cC10by1kYXRlIGFzIGEgcGVyc2lzdGVkIGF0dGVtcHQgYWZ0ZXIgYSBzdGFsZSBibG9jaywgYW5kIG1hZGUgbWVtYmVyIGNoZWNrcG9pbnRzIGltbXV0YWJsZSBub24tYXVkaXQgYm9va2tlZXBpbmcuIn0seyJyb3VuZCI6NywiY2hvaWNlIjoic2NvcGVkLXBhc3MiLCJkZXRhaWwiOiJDbGFyaWZ5IHRoZSBleGlzdGluZyB1cC10by1kYXRlIGF0dGVtcHQgbWF0Y2ggdXNpbmcgcGxhbiwgZXBvY2ggYW5kIHNlbGVjdGlvbiBhdWRpdCBJRDsgYWRkIHRoZSByZXBlYXRlZC1zZWxlY3Rpb24gcmVncmVzc2lvbiBzY2VuYXJpbyBhbmQgZG9jdW1lbnQgdGhlIGV4aXN0aW5nIGpvdXJuYWwgYW5kIGJhc2VsaW5lIHJ1bGVzLiBSdW4gdGhlIGZ1bGwgcmV2aWV3IGNoZWNrbGlzdC4ifSx7InJvdW5kIjo4LCJyZXBhaXJzIjoiTWFkZSB0aGUgdmVyaWZpZWQgbm8tcm93IHNob3J0Y3V0IG1hdGNoIHNlbGVjdGlvbiBhdWRpdCBJRCwgZXBvY2ggYW5kIHBsYW47IGFkZGVkIHRoZSBjcm9zcy1wcm9jZXNzIHJlc2VsZWN0IGFuZCBuby1kdXBsaWNhdGUgcmV0cnkgc2NlbmFyaW87IGRvY3VtZW50ZWQgdGhlIG1lbWJlciBqb3VybmFsIGFuZCByZXRhaW5lZCBoYXNoIGJhc2VsaW5lLiJ9LHsicm91bmQiOjgsImNob2ljZSI6InNjb3BlZC1wYXNzIiwiZGV0YWlsIjoiQWxpZ24gc3RhbGUtc3RhdHVzIHdvcmRpbmcgdG8gdGhlIGFscmVhZHkgYXBwcm92ZWQgcmVzb2x2ZWQgcGxhbiwgZXBvY2ggYW5kIHNlbGVjdGlvbiBrZXkuIEFkZCB0aGUgbm8tb3AgdGFyZ2V0IGVkaXQgc2NlbmFyaW8gYW5kIGFyY2hpdGVjdHVyZSBjcm9zcy1yZWZlcmVuY2VzOyBubyBuZXcgYmVoYXZpb3IuIn0seyJyb3VuZCI6OSwicmVwYWlycyI6IkFsaWduZWQgdGhlIHN0YWxlLXN0YXR1cyBzY2VuYXJpbyB0byB0aGUgcmVzb2x2ZWQgcGxhbiwgc2VsZWN0aW9uIGF1ZGl0IElEIGFuZCBlcG9jaDsgcGlubmVkIG5vLW9wIHRhcmdldCBlZGl0cyBhbmQgbGlzdGVkIHRoZSBERVNJR04gT3JkZXJpbmcgYW5kIFJlY292ZXJ5IHdvcmRpbmcgdXBkYXRlcy4ifSx7InJvdW5kIjoxMCwicmVwYWlycyI6IkQ3IG93bmVyLWFwcHJvdmVkIGFtZW5kbWVudDogdHdvIHR5cGVkIGRlc2t0b3AgcmVhZHMsIHNoYXJlZCBjbGFzc2lmaWNhdGlvbiBhbmQgbmFtZSBydWxlcywgYm91bmRzLCBhbmQgZm91ciBuZXcgc2NlbmFyaW9zIG1hcHBlZCB0byBpc29sYXRlIHRlc3RzLiJ9LHsicm91bmQiOjEwLCJjaG9pY2UiOiJzY29wZWQtcGFzcyIsImRldGFpbCI6Ik1ha2UgZXhwbGljaXQgdGhlIGFwcHJvdmVkIHByb3Bvc2VkIGNhdGFsb2cgbmFtZSwgZXhpc3RpbmcgYXNzZXQsIGFuZCByZXF1aXJlZCB0eXBlZCBmb3JtYXQ6IHJldXNlIGNhdGFsb2cgdmFsaWRhdGlvbiBhbmQgYWRkIGFuIGludmFsaWQtaW5wdXQgc2NlbmFyaW8uIENsYXJpZnkgdGhhdCB0aGUgSUQgdG9rZW4gaXMgZGlzcGxheS1vbmx5IGFuZCB0aGUgd2F0ZXJtYXJrIGNvdmVycyBjYXRhbG9nIHN0YXRlLCBub3QgZHJpdmUgcmVhY2hhYmlsaXR5LiJ9LHsicm91bmQiOjExLCJyZXBhaXJzIjoiRDcgZXhwbGljaXRseSByZXVzZXMgZXhpc3RpbmcgY2F0YWxvZyB2YWxpZGF0aW9uLCByZXF1aXJlcyB0eXBlZCBmb3JtYXQsIGFkZHMgdGhlIGludmFsaWQtaW5wdXQgdGVzdCwgYW5kIGNsYXJpZmllcyB0aGUgSUQgaGludCBhbmQgY2F0YWxvZyB3YXRlcm1hcmsuIn1dfQ== -->
 
 ## Review progress
 
-- Validated round: 9 (scope round 9)
+- Validated round: 11 (scope round 11)
 - Repairs before round 2: "Bound ownership and recovery to a game-folder epoch; retire claims transactionally; specify guard handles, link lock order, async results, preview token, default stems, protected suffixes, retained paths, deadline injection and DESIGN and ROADMAP updates."
 - Repairs before round 3: "Made folder epochs strictly increasing, kept registry save synchronous, pinned first default revision and format collisions, verified displaced-file backup and guarded recovery, assigned the policy control to M8, and specified the owner-approved grouped desktop status read."
 - Owner round 3: `scoped-pass` — "Owner approves durable displaced-backup status and retry refusal, and the intent-owned .aw-bak namespace only. Run the full design checklist after those repairs."
@@ -163,3 +110,6 @@ None. The suggestions above are optional.
 - Repairs before round 8: "Made the verified no-row shortcut match selection audit ID, epoch and plan; added the cross-process reselect and no-duplicate retry scenario; documented the member journal and retained hash baseline."
 - Owner round 8: `scoped-pass` — "Align stale-status wording to the already approved resolved plan, epoch and selection key. Add the no-op target edit scenario and architecture cross-references; no new behavior."
 - Repairs before round 9: "Aligned the stale-status scenario to the resolved plan, selection audit ID and epoch; pinned no-op target edits and listed the DESIGN Ordering and Recovery wording updates."
+- Repairs before round 10: "D7 owner-approved amendment: two typed desktop reads, shared classification and name rules, bounds, and four new scenarios mapped to isolate tests."
+- Owner round 10: `scoped-pass` — "Make explicit the approved proposed catalog name, existing asset, and required typed format: reuse catalog validation and add an invalid-input scenario. Clarify that the ID token is display-only and the watermark covers catalog state, not drive reachability."
+- Repairs before round 11: "D7 explicitly reuses existing catalog validation, requires typed format, adds the invalid-input test, and clarifies the ID hint and catalog watermark."
