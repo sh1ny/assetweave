@@ -88,7 +88,11 @@ export 'src/errors.dart'
 export 'src/game_project_paths.dart'
     show GameEngine, GameExportRootPreview, GameFolderPreview;
 export 'src/game_project_registry.dart'
-    show GameProjectAgentTarget, GameProjectRecord, GameProjectStatus;
+    show
+        ExportClearPolicy,
+        GameProjectAgentTarget,
+        GameProjectRecord,
+        GameProjectStatus;
 export 'src/library.dart'
     show
         ChangeWatcher,

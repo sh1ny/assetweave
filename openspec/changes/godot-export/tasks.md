@@ -50,10 +50,10 @@
 | Status | Count current failures when the game folder is unreachable | `packages/assetweave_core/test/export_process_test.dart` | keeps an unreachable backup and current selection in attention | red |
 | Summaries | Count attention beyond the visible asset page | `apps/assetweave_app/test/export_host_test.dart` | summarizes visible assets and computes attention for the whole project | red |
 | Summaries | Refuse an invalid summary scope | `apps/assetweave_app/test/export_host_test.dart` | rejects summary inputs outside the page and project scope | red |
-| Upgrade | Open a library with a stored selection | `packages/assetweave_core/test/export_migration_test.dart` | preserves a v5 selection and audit on upgrade | red |
-| Upgrade | Reject absent or rewritten ledger data | `packages/assetweave_core/test/export_migration_test.dart` | rejects missing schema and immutable row rewrites | red |
-| Clear policy | Set and retain the clear policy | `packages/assetweave_core/test/export_migration_test.dart` | updates clear policy once and preserves it across save and reopen | red |
-| Clear policy | Refuse a stale policy edit | `packages/assetweave_core/test/export_migration_test.dart` | rejects a stale clear policy without writing | red |
+| Upgrade | Open a library with a stored selection | `packages/assetweave_core/test/export_migration_test.dart` | preserves a v5 selection and audit on upgrade | green |
+| Upgrade | Reject absent or rewritten ledger data | `packages/assetweave_core/test/export_migration_test.dart` | rejects missing schema and immutable row rewrites | green |
+| Clear policy | Set and retain the clear policy | `packages/assetweave_core/test/export_migration_test.dart` | updates clear policy once and preserves it across save and reopen | green |
+| Clear policy | Refuse a stale policy edit | `packages/assetweave_core/test/export_migration_test.dart` | rejects a stale clear policy without writing | green |
 | Link ownership | Relink without adopting previous exports | `packages/assetweave_core/test/export_targets_test.dart` | does not adopt files across game-folder epochs | red |
 | Link ownership | Do not redirect a running export | `packages/assetweave_core/test/export_process_test.dart` | blocks a link destination edit under another process's shared lease | red |
 | Link ownership | Release former claims as part of a relink | `packages/assetweave_core/test/export_targets_test.dart` | releases retired claims even for interrupted owners | red |
@@ -61,9 +61,9 @@
 
 ## 1. Export catalog and registry contract
 
-- [ ] 1.1 Add the four migration and registry cases from the test map; run `dart test test/export_migration_test.dart` from `packages/assetweave_core` and verify the missing migration or policy contract fails first.
-- [ ] 1.2 Record ADR-031 and C5 in DESIGN, including lease order and the §9.6 inventory. Update DESIGN §§3–4, 6 and 10 for ownership, limits, and schema. Verify ADR-031 is indexed and covers the ordering used by the registry and export module.
-- [ ] 1.3 Add migration 0006, extend the schema probe, write the insert-only journal and ledger protections, and add audited clear policy, folder epochs, claim retirement and the registry lease. Re-run the migration and game-project registry tests, plus the existing tests of affected migration and workspace metadata contracts. Mark the passing rows green.
+- [x] 1.1 Add the four migration and registry cases from the test map; run `dart test test/export_migration_test.dart` from `packages/assetweave_core` and verify the missing migration or policy contract fails first.
+- [x] 1.2 Record ADR-031 and C5 in DESIGN, including lease order and the §9.6 inventory. Update DESIGN §§3–4, 6 and 10 for ownership, limits, and schema. Verify ADR-031 is indexed and covers the ordering used by the registry and export module.
+- [x] 1.3 Add migration 0006, extend the schema probe, write the insert-only journal and ledger protections, and add audited clear policy, folder epochs, claim retirement and the registry lease. Re-run the migration and game-project registry tests, plus the existing tests of affected migration and workspace metadata contracts. Mark the passing rows green.
 
 ## 2. Guarded publication, targets and recovery
 

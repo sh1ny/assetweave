@@ -175,7 +175,7 @@ flowchart LR
 | **Search & projection** | Search documents and FTS5, artifact filters, text corpus, revision detail, lineage traversal | `search_documents`, `search_fts` | Store, Mutation engine (projection hook) |
 | **Context** | Fresh-agent context reconstruction | none (read-only) | Catalog, Decisions, History, Search |
 | **Game project registry** | Validates game folders and export roots, records links and repair targets, and checks whether a saved folder is connected | `game_projects`, `game_project_agent_targets` | File system, Mutation engine |
-| **Export writer** | Writes selected originals into game projects; hash ledger; conflict detection | `slot_export_targets`, `exports` | Game project registry, File system, Mutation engine |
+| **Export writer** | Resolves, reserves and writes selected originals into game projects; verifies displaced files and reconciles interrupted attempts | `slot_export_targets`, `export_claims`, `exports`, `export_member_journal` | Game project registry, File system, Mutation engine |
 | **Agent config writer** | Merge-writes MCP configs and agent notes; detects a stale exe path | none (writes into game projects) | File system |
 | **Release tooling** (`tool/`) | Build both exes, assemble and smoke-test the zip | `dist/` | Flutter and Dart CLIs |
 
@@ -197,9 +197,10 @@ flowchart LR
 | Requests, outcomes, claims, edges, gaps | Production history | tables | Search, Context, UI | pointer or outcome mutable, revisions immutable |
 | Search documents | Search projection (written inside each mutation) | `search_documents`, `search_fts` | Search | append + `current` flag flip |
 | Game links and successful agent config targets | Game project registry (via mutations) | `game_projects`, `game_project_agent_targets` | Export, MCP `workspace_info`, wizard | mutable, audited |
-| Slot export targets | Export writer (via mutations) | `slot_export_targets` | Export and its status tools | mutable, audited |
-| Export ledger | Export writer | `exports` | UI status, MCP `export_status` | append-only |
-| Files in game projects | **the user** (we write derived copies) | the project folder | Godot | we only overwrite what we wrote and what is unchanged |
+| Slot export targets and claims | Export writer (via mutations; registry retires claims on relink) | `slot_export_targets`, `export_claims` | Export and its status service | targets audited; claims retain only current ownership |
+| Export ledger and publication checkpoints | Export writer | `exports`, `export_member_journal` | Slot and project status; recovery | append-only; only ledger rows advance the watermark |
+| Files in game projects | **the user** (we write derived copies) | the project folder | Godot | unmodified owned copies can be replaced; changed files require explicit overwrite consent |
+| Export leases | Export writer and game project registry | `locks/export-<slotId>.lock`, `locks/game-<linkId>.lock` | processes using the library | lifetime of the attempt or link edit |
 | Library location pointer | App shell (wizard) | `%APPDATA%\AssetWeave\library.json` | both exes at start | user-editable |
 | UI preferences | App shell | `<library>/settings.json` | App shell | mutable |
 | MCP config files | Agent config writer (only the `assetweave` entry) | the game project | agent clients | merge-written |
@@ -303,7 +304,9 @@ prototype returned `browserLink` (ADR-007).
 | SQLite busy wait | 5 s busy timeout | Store | `SERVICE_UNAVAILABLE` "The library is busy; nothing was changed." |
 | Change watcher | Polls `data_version` every 500 ms while the window is visible, every 5 s while minimised | App shell | n/a |
 | Thumbnails | 2 concurrent per surface, lazy | App shell | queue |
-| Export | 128 files per selection (a sequence's member count) | Export writer | n/a (member cap) |
+| Export | 128 members, at most 32 MiB for one original or modified-file preview | Export writer | `failed` if the original cannot be verified or transferred; unavailable preview outside the cap |
+| Export leases | Shared 30 s deadline for the slot and link leases | Export writer | pending; no new attempt |
+| Project export summary | 50 distinct requested asset IDs in one project | Export writer | `INVALID_REQUEST` |
 
 ### 6.2 Failure visibility
 
@@ -319,6 +322,8 @@ prototype returned `browserLink` (ADR-007).
 | Decode failure or budget | Media | Explicit reason text per member; the original is still available | `preview: unavailable` + reason | no |
 | Export blocked (hand-edited target) | Export writer | Export status "Changed in the game project", with "Overwrite" / "Keep theirs" | `export.status = blocked-modified` in the decision result and `export_status` | no |
 | Export failed (I/O, locked, folder missing) | Export writer | Export status "Failed: <reason>" plus Retry | `export.status = failed` | yes |
+| Existing-file replacement unsupported | Export writer | Failed; existing file unchanged. Only NTFS and ReFS with stable file IDs support replacement. | `export.status = failed` | yes |
+| Displaced backup unresolved | Export writer | Failed with the recovery paths; export does not write until the backup is resolved. | `export.status = failed` | yes |
 | Game project folder missing | Export / app start | Project shown as disconnected | `workspace_info.gameProject.connected = false` | no |
 | `.mcp.json` points at an old exe | App start | Banner "Agent setup points to an older location" plus Repair | n/a (the agent fails to launch) | no |
 | Internal error | anywhere | Generic alert; details in the log | `SERVICE_UNAVAILABLE` generic | App: full details, never in the envelope. M1 MCP: fixed stderr message, no paths or stack trace. |
@@ -921,6 +926,27 @@ alternative, and the cost of reversing it.
 - **Reversal cost.** Medium. The wizard and export writer rely on a stable
   link ID and explicit changes to its destination.
 
+### ADR-031 — Order export leases and preserve displaced bytes
+
+- **Decision.** Acquire the exclusive slot lease, shared game-link lease,
+  then a short SQLite transaction. Release SQLite before game-file I/O.
+  Link destination edits take only the exclusive link lease before the
+  transaction. They open it synchronously, try a nonblocking byte lock,
+  and release it in `finally`. Registry saves never wait for slots.
+  Relinks record a new ownership epoch and retire the old claims in the
+  same audited mutation; they do not clean the former folder.
+- Existing destinations need a no-write-sharing guard and a same-volume
+  `ReplaceFileW` backup on NTFS or ReFS. Check what was displaced before
+  reporting success. An unresolved backup blocks further publication.
+- **Why.** A concurrent relink could redirect an export or leave it
+  writing outside the active link. A competing rename can replace the
+  guarded name; the guard alone cannot prove which bytes were displaced.
+- **Rejected.** Hold SQLite during file writes, or rely on rename plus
+  the old target handle. One stalls unrelated catalog writers; the
+  other can silently lose a concurrent edit.
+- **Reversal cost.** High. A different protocol must preserve claims
+  through interruptions and either prove or retain displaced bytes.
+
 ---
 
 # Part II — Detailed design
@@ -1107,12 +1133,17 @@ ported.
   malformed or unreadable lock fails closed. The kernel releases held locks
   when the process exits.
 
-- **`export-<slotId>.lock`.** Taken with `blockingExclusive` and a 30 s
-  deadline by whichever process exports the slot (§20.3). On timeout the
-  export records nothing and stays pending.
+- **`export-<slotId>.lock`.** Exclusive while exporting or recovering a
+  slot. Use nonblocking attempts with the same 30 s deadline as the
+  subsequent shared link lease. On timeout, leave the slot pending
+  without recording a new attempt.
+- **`game-<linkId>.lock`.** Shared for export and target edits; exclusive
+  and nonblocking for a registry write that changes the game folder or
+  export root. Take all leases before opening a SQLite transaction.
+  Policy-only updates take neither export lease.
 
-The MCP exe takes no lock other than per-capture locks, per-slot export
-locks, and the migration lock.
+The MCP executable does not start an export sweep. Both adapters share
+the catalog's migration and capture locks.
 
 ### 9.7 Change watcher (RT-8)
 
@@ -1349,6 +1380,7 @@ CREATE TABLE game_projects (id TEXT PRIMARY KEY,
   root_path TEXT NOT NULL, engine TEXT NOT NULL CHECK (engine IN ('godot','generic')),
   engine_name TEXT NOT NULL, export_root TEXT NOT NULL DEFAULT 'art',
   on_clear TEXT NOT NULL DEFAULT 'keep' CHECK (on_clear IN ('keep','remove-unmodified')),
+  ownership_epoch INTEGER NOT NULL DEFAULT 0 CHECK (ownership_epoch >= 0),
   revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT;
 CREATE TABLE game_project_agent_targets (
@@ -1357,16 +1389,32 @@ CREATE TABLE game_project_agent_targets (
   user_config_path TEXT CHECK (user_config_path IS NULL OR length(user_config_path) > 0),
   PRIMARY KEY (game_project_id, client)) STRICT;
 CREATE TABLE slot_export_targets (slot_id TEXT PRIMARY KEY REFERENCES slots(id),
-  relative_path TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL) STRICT;
+  mode TEXT NOT NULL CHECK (mode IN ('default','custom')),
+  path TEXT NOT NULL, revision INTEGER NOT NULL CHECK (revision > 0),
+  updated_at TEXT NOT NULL) STRICT;
+CREATE TABLE export_claims (
+  slot_id TEXT NOT NULL REFERENCES slots(id),
+  game_project_id TEXT NOT NULL REFERENCES game_projects(id),
+  epoch INTEGER NOT NULL, path TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('file','tree')),
+  PRIMARY KEY (slot_id, path, kind)) STRICT;
 CREATE TABLE exports (id TEXT PRIMARY KEY, slot_id TEXT NOT NULL REFERENCES slots(id),
   game_project_id TEXT NOT NULL REFERENCES game_projects(id),
+  epoch INTEGER NOT NULL, game_folder TEXT NOT NULL, export_root TEXT NOT NULL,
   slot_revision INTEGER NOT NULL, candidate_id TEXT, artifact_id TEXT,
-  status TEXT NOT NULL CHECK (status IN ('writing','written','kept','removed','failed','blocked-modified')),
-  planned_json TEXT NOT NULL CHECK (json_valid(planned_json)),  -- the selection's plan: [{path, sha256, byteCount}]
-  files_json TEXT NOT NULL CHECK (json_valid(files_json)),  -- AssetWeave's files left on disk: [{path, sha256, byteCount}]
-  detail TEXT, audit_event_id INTEGER NOT NULL REFERENCES audit_events(id) DEFERRABLE INITIALLY DEFERRED,
+  status TEXT NOT NULL CHECK (status IN
+    ('writing','written','up-to-date','kept','removed','failed','blocked-modified','recovery-cleared')),
+  plan_key TEXT NOT NULL, intent_id TEXT REFERENCES exports(id),
+  planned_json TEXT NOT NULL, files_json TEXT NOT NULL, retained_json TEXT NOT NULL,
+  preserved_json TEXT, detail TEXT,
+  selection_audit_event_id INTEGER REFERENCES slot_selections(audit_event_id),
+  audit_event_id INTEGER NOT NULL UNIQUE REFERENCES audit_events(id) DEFERRABLE INITIALLY DEFERRED,
   recorded_at TEXT NOT NULL) STRICT;
-CREATE INDEX exports_slot ON exports(slot_id, recorded_at DESC, id);
+CREATE TABLE export_member_journal (
+  intent_id TEXT NOT NULL REFERENCES exports(id), path TEXT NOT NULL,
+  staged_identity TEXT NOT NULL, observed_identity TEXT NOT NULL,
+  observed_sha256 TEXT NOT NULL, backup_directory_identity TEXT NOT NULL,
+  PRIMARY KEY (intent_id, path)) STRICT;
 
 -- App-local state (not audited, not searched); backlog, not created in v1 (ADR-023) ------
 CREATE TABLE app_pending_captures (operation_id TEXT PRIMARY KEY, project_id TEXT NOT NULL,
@@ -1380,6 +1428,14 @@ Notes:
   link or agent target batch records a `game-project` event for the link.
   `export-target` and `export` are separate target types. These records have
   no search documents.
+- Migration 0006 adds export tables and assigns existing game links epoch
+  zero. Each new folder claim uses the event ID that authorized it. Ledger
+  entries sort by `audit_event_id`; the selection audit ID is separate.
+  `planned_json` lists intended files; `files_json` lists owned hashes
+  left on disk. Retained paths without ownership and preserved backups
+  have separate fields. A journal row checkpoints the observed, staged
+  and backup-directory identities before replacement and writes no audit
+  or watermark of its own.
 - **`app_pending_captures`** is backlog (ADR-023). If it comes back, it is
   written outside `mutate()`. It holds no
   history, and it carries file labels, sizes, hashes, and media types, never

@@ -85,7 +85,7 @@ void main() {
     addTearDown(core.close);
     final db = sqlite3.open(catalog.path, mode: OpenMode.readOnly);
     addTearDown(db.close);
-    expect(db.userVersion, _previous.length + 1);
+    expect(db.userVersion, greaterThan(_previous.length));
     for (final MapEntry(key: table, value: rows) in before.entries) {
       expect(
         db.select('SELECT * FROM $table ORDER BY rowid'),

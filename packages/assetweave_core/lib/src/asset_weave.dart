@@ -17,6 +17,7 @@ import 'content/content_recovery.dart';
 import 'decisions/decision_catalog.dart';
 import 'decisions/decision_inputs.dart';
 import 'decisions/decision_records.dart';
+import 'export/export_claims.dart';
 import 'game_project_paths.dart';
 import 'game_project_registry.dart';
 import 'library.dart';
@@ -82,7 +83,13 @@ final class AssetWeave {
         capture.artifacts,
         mediaRuntime ?? MediaRuntime.shared,
       ),
-      GameProjectRegistry(library, projects, mutation),
+      GameProjectRegistry(
+        library,
+        projects,
+        mutation,
+        retireClaims: (linkId, epoch) =>
+            retireExportClaims(library.database, linkId, epoch),
+      ),
     );
   }
 
@@ -144,6 +151,16 @@ final class AssetWeave {
     projectId,
     gameFolder: gameFolder,
     exportRoot: exportRoot,
+    expectedRevision: expectedRevision,
+  );
+
+  GameProjectRecord setGameProjectClearPolicy(
+    String projectId, {
+    required ExportClearPolicy policy,
+    required int expectedRevision,
+  }) => _gameProjects.setClearPolicy(
+    projectId,
+    policy: policy,
     expectedRevision: expectedRevision,
   );
 
