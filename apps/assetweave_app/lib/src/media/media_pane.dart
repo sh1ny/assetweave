@@ -12,6 +12,7 @@ import '../stage.dart';
 import '../theme.dart';
 import 'media_commands.dart';
 import 'media_session.dart';
+import 'review_widgets.dart';
 import 'media_stage.dart';
 import 'media_thumbnails.dart';
 import 'media_viewer.dart';
@@ -203,6 +204,19 @@ final class _MediaPaneState extends State<MediaPane> {
             undo: null,
             reload: null,
             dismiss: media.clearSaveNotice,
+          ),
+        if (media.review.failure case final failure?)
+          DecisionAlert(failure: failure, dismiss: media.review.dismiss)
+        else if (media.review.notice case final notice?)
+          _Notice(
+            message: notice,
+            warning: false,
+            undo: media.review.canUndo
+                ? () => unawaited(media.review.undo())
+                : null,
+            undoKey: const ValueKey('decision-undo'),
+            reload: null,
+            dismiss: media.review.dismiss,
           ),
         Expanded(
           child: inViewer
@@ -834,10 +848,12 @@ final class _Notice extends StatelessWidget {
     required this.undo,
     required this.reload,
     required this.dismiss,
+    this.undoKey,
   });
   final String message;
   final bool warning;
   final VoidCallback? undo;
+  final Key? undoKey;
   final VoidCallback? reload;
   final VoidCallback dismiss;
   @override
@@ -852,7 +868,12 @@ final class _Notice extends StatelessWidget {
         children: [
           Expanded(child: Text(message, style: awCaption)),
           if (undo != null)
-            AwButton(quiet: true, onPressed: undo, child: const Text('Undo')),
+            AwButton(
+              key: undoKey,
+              quiet: true,
+              onPressed: undo,
+              child: const Text('Undo'),
+            ),
           if (reload != null)
             AwButton(
               quiet: true,

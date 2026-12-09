@@ -57,6 +57,7 @@ final class AwButton extends StatefulWidget {
     this.blocked = false,
     this.quiet = false,
     this.size,
+    this.pressedColors,
   });
 
   final VoidCallback? onPressed;
@@ -71,6 +72,7 @@ final class AwButton extends StatefulWidget {
   final bool primary;
   final bool quiet;
   final double? size;
+  final (AwColor fill, AwColor ink)? pressedColors;
 
   @override
   State<AwButton> createState() => _AwButtonState();
@@ -90,14 +92,14 @@ final class _AwButtonState extends State<AwButton> {
         : widget.primary
         ? palette[AwColor.accent]
         : active
-        ? palette[AwColor.accentFill]
+        ? palette[widget.pressedColors?.$1 ?? AwColor.accentFill]
         : Colors.transparent;
     final fg = !enabled
         ? palette[AwColor.disabledInk]
         : widget.primary
         ? palette[AwColor.onAccent]
         : active
-        ? palette[AwColor.accentInk]
+        ? palette[widget.pressedColors?.$2 ?? AwColor.accentInk]
         : widget.icon
         ? palette[AwColor.muted]
         : palette[AwColor.text];

@@ -16,13 +16,13 @@
 | Desktop workbench → Create assets and slots | Create and focus the new record | `apps/assetweave_app/test/decision_catalog_workbench_test.dart` | creates and focuses both kinds of child outside the loaded page | green |
 | Desktop workbench → Create assets and slots | Fix an invalid, duplicate, or failed create | `apps/assetweave_app/test/decision_catalog_workbench_test.dart` | keeps invalid and duplicate drafts and opens the existing slot | green |
 | Desktop workbench → Create assets and slots | Recover from an unknown create outcome | `apps/assetweave_app/test/decision_catalog_workbench_test.dart` | refreshes an unknown create before another explicit submit | green |
-| Desktop workbench → Review workspace | Navigate alternatives and return to the same grid | `apps/assetweave_app/test/media_workbench_test.dart` | pages the filmstrip and restores the filtered grid without deciding | red |
-| Desktop workbench → Review workspace | Keep viewing after a placement no longer matches | `apps/assetweave_app/test/media_workbench_test.dart` | keeps the stage but refuses decisions for a placement outside scope | red |
-| Desktop workbench → Review and select | Select a candidate and undo that choice | `apps/assetweave_app/test/decision_workbench_test.dart` | selects rejected artwork and records Undo to the prior or empty slot | red |
-| Desktop workbench → Review and select | Refuse to overwrite a newer selection from Undo | `apps/assetweave_app/test/decision_workbench_test.dart` | refuses stale Undo after an external selection | red |
-| Desktop workbench → Review and select | Keep keyboard review separate from writing a reason | `apps/assetweave_app/test/decision_workbench_test.dart` | gates decision shortcuts while typing and in modal focus | red |
-| Desktop workbench → Selected rejection | Choose a disposition for the selected candidate | `apps/assetweave_app/test/decision_workbench_test.dart` | records keep clear and replace only after a disposition choice | red |
-| Desktop workbench → Selected rejection | Cancel or reject when no other candidate exists | `apps/assetweave_app/test/decision_workbench_test.dart` | does not reject on cancel and disables replace with no other candidate | red |
+| Desktop workbench → Review workspace | Navigate alternatives and return to the same grid | `apps/assetweave_app/test/media_workbench_test.dart` | pages the filmstrip and restores the filtered grid without deciding | green |
+| Desktop workbench → Review workspace | Keep viewing after a placement no longer matches | `apps/assetweave_app/test/media_workbench_test.dart` | keeps the stage but refuses decisions for a placement outside scope | green |
+| Desktop workbench → Review and select | Select a candidate and undo that choice | `apps/assetweave_app/test/decision_workbench_test.dart` | selects rejected artwork and records Undo to the prior or empty slot | green |
+| Desktop workbench → Review and select | Refuse to overwrite a newer selection from Undo | `apps/assetweave_app/test/decision_workbench_test.dart` | refuses stale Undo after an external selection | green |
+| Desktop workbench → Review and select | Keep keyboard review separate from writing a reason | `apps/assetweave_app/test/decision_workbench_test.dart` | gates decision shortcuts while typing and in modal focus | green |
+| Desktop workbench → Selected rejection | Choose a disposition for the selected candidate | `apps/assetweave_app/test/decision_workbench_test.dart` | records keep clear and replace only after a disposition choice | green |
+| Desktop workbench → Selected rejection | Cancel or reject when no other candidate exists | `apps/assetweave_app/test/decision_workbench_test.dart` | does not reject on cancel and disables replace with no other candidate | green |
 | Desktop workbench → Decision drafts | Keep or discard a draft after a competing write | `apps/assetweave_app/test/decision_workbench_test.dart` | keeps conflicts scoped and retries only after an explicit choice | red |
 | Desktop workbench → Decision drafts | Save after returning to an unchanged draft | `apps/assetweave_app/test/decision_workbench_test.dart` | restores draft rationale after navigating and retains a failed save | red |
 | Desktop workbench → Stage and history | Record stage and open its audit entry | `apps/assetweave_app/test/decision_workbench_test.dart` | sets and clears stage then expands its audit record | red |
@@ -48,8 +48,8 @@
 
 ## 3. Candidate review and selection
 
-- [ ] 3.1 Add failing cases for filmstrip and viewer navigation, placement mismatch, review shortcuts and rationale, stale and first-selection Undo, and the selected-rejection choices from the map. Assert resulting revisions, no writes on navigation or dismiss, focus, and slot selection. Run the affected tests in `media_workbench_test.dart` and `decision_workbench_test.dart` before implementation.
-- [ ] 3.2 Extend the current media viewer rather than replacing it. Add the state cells, IDs, badges, filmstrip and decision bar; preserve the grid's filters, sizes and anchor and keep decisions out of artwork-only scope. Route review, immediate Select, Undo and rejection through typed revision-guarded commands. Verify C3, then run the mapped media and decision tests and their host callers.
+- [x] 3.1 Add failing cases for filmstrip and viewer navigation, placement mismatch, review shortcuts and rationale, stale and first-selection Undo, and the selected-rejection choices from the map. Assert resulting revisions, no writes on navigation or dismiss, focus, and slot selection. Run the affected tests in `media_workbench_test.dart` and `decision_workbench_test.dart` before implementation.
+- [x] 3.2 Extend the current media viewer rather than replacing it. Add the state cells, IDs, badges, filmstrip and decision bar; preserve the grid's filters, sizes and anchor and keep decisions out of artwork-only scope. Route review, immediate Select, Undo and rejection through typed revision-guarded commands. Verify C3, then run the mapped media and decision tests and their host callers.
 
 ## 4. Decision drafts, stage, and history
 

@@ -478,6 +478,7 @@ final class CatalogSession extends ChangeNotifier {
   Future<void> _close() async {
     final capture = _capture?.close();
     if (_media?.saving case final saving?) await saving;
+    if (_media?.review.pending case final pending?) await pending;
     _media?.dispose();
     await capture;
     _closed = true;

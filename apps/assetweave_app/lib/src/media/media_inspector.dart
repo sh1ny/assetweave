@@ -14,6 +14,7 @@ import 'media_commands.dart';
 import 'media_session.dart';
 import 'media_stage.dart';
 import 'media_thumbnails.dart';
+import 'review_widgets.dart';
 
 final class MediaInspector extends StatefulWidget {
   const MediaInspector({
@@ -111,14 +112,14 @@ final class _MediaInspectorState extends State<MediaInspector> {
         else ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Row(
+            child: Wrap(
               children: [
                 AwButton(
                   quiet: true,
-                  toggled: !shown,
+                  toggled: media.inspector == MediaInspectorTab.facts,
                   onPressed: () =>
                       media.chooseInspector(MediaInspectorTab.facts),
-                  child: const Text('Facts'),
+                  child: const Text('Facts', style: awCaption),
                 ),
                 if (row != null)
                   AwButton(
@@ -126,14 +127,27 @@ final class _MediaInspectorState extends State<MediaInspector> {
                     toggled: shown,
                     onPressed: () =>
                         media.chooseInspector(MediaInspectorTab.placement),
-                    child: const Text('Placement'),
+                    child: const Text('Placement', style: awCaption),
+                  ),
+                if (media.viewer?.candidateId != null)
+                  AwButton(
+                    quiet: true,
+                    toggled: media.inspector == MediaInspectorTab.decisions,
+                    onPressed: () =>
+                        media.chooseInspector(MediaInspectorTab.decisions),
+                    child: const Text('Decisions', style: awCaption),
                   ),
               ],
             ),
           ),
           const Divider(),
           Expanded(
-            child: shown && row != null
+            child: media.inspector == MediaInspectorTab.decisions
+                ? DecisionEditor(
+                    key: ValueKey(media.viewer?.candidateId),
+                    media: media,
+                  )
+                : shown && row != null
                 ? _Placement(media, row)
                 : facts == null
                 ? const SizedBox.shrink()

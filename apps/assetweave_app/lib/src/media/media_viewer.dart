@@ -12,8 +12,9 @@ import '../stage.dart';
 import '../theme.dart';
 import 'media_session.dart';
 import 'media_stage.dart';
+import 'review_widgets.dart';
 
-final class MediaViewer extends StatelessWidget {
+final class MediaViewer extends StatefulWidget {
   const MediaViewer({
     super.key,
     required this.media,
@@ -29,15 +30,38 @@ final class MediaViewer extends StatelessWidget {
   final ValueChanged<String> onSave;
 
   @override
+  State<MediaViewer> createState() => _MediaViewerState();
+}
+
+final class _MediaViewerState extends State<MediaViewer> {
+  bool _ids = false;
+  MediaSession get media => widget.media;
+  StageBackdrop get backdrop => widget.backdrop;
+  FocusNode get stageFocus => widget.stageFocus;
+  VoidCallback get onBack => widget.onBack;
+  ValueChanged<String> get onSave => widget.onSave;
+
+  @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final palette = AwPalette.of(context);
       final view = media.viewer!;
+      final candidate = view.candidateId != null;
+      final compact = MediaQuery.sizeOf(context).width < 1280;
+      final wrapBar = constraints.maxWidth < 650;
+      final mismatch = candidate && media.review.placed == null;
+      final reviewHeight = candidate
+          ? 66 +
+                (_ids ? 32 : 0) +
+                (wrapBar ? 90 : 56) +
+                (compact ? 152 : 178) +
+                (mismatch ? 84 : 0)
+          : 0;
       final member = media.displayMember;
       final pixels = media.frame?.pixels;
       final stage = Size(
         constraints.maxWidth,
-        math.max(0, constraints.maxHeight - 136),
+        math.max(0, constraints.maxHeight - 136 - reviewHeight),
       );
       final actualSize = pixels == null
           ? Size.zero
@@ -100,6 +124,17 @@ final class MediaViewer extends StatelessWidget {
             const SingleActivator(LogicalKeyboardKey.keyH): () =>
                 unawaited(media.toggleHidden()),
           },
+          if (candidate && media.review.canDecide) ...{
+            for (final (_, key, state) in reviewActions)
+              SingleActivator(switch (key) {
+                'A' => LogicalKeyboardKey.keyA,
+                'U' => LogicalKeyboardKey.keyU,
+                _ => LogicalKeyboardKey.keyR,
+              }): () =>
+                  unawaited(requestReview(context, media, state)),
+            const SingleActivator(LogicalKeyboardKey.keyS): () =>
+                unawaited(media.review.selectCurrent()),
+          },
           if (files > 1) ...{
             const SingleActivator(LogicalKeyboardKey.comma): () =>
                 unawaited(media.stepFile(-1)),
@@ -124,10 +159,16 @@ final class MediaViewer extends StatelessWidget {
                       children: [
                         const Icon(Icons.arrow_back, size: 15),
                         const SizedBox(width: 6),
-                        Text(
-                          view.candidateId == null
-                              ? 'Back'
-                              : media.slot?.name ?? 'Back',
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 140),
+                          child: Text(
+                            view.candidateId == null
+                                ? 'Back'
+                                : media.slot?.name ?? 'Back',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: awCaption,
+                          ),
                         ),
                       ],
                     ),
@@ -143,6 +184,7 @@ final class MediaViewer extends StatelessWidget {
                   ),
                   MediaBadges(
                     media.current,
+                    unreviewed: candidate,
                     hidden:
                         media.current?.candidate.hidden == true ||
                         (view.candidateId == null &&
@@ -154,7 +196,10 @@ final class MediaViewer extends StatelessWidget {
                       onPressed: () => unawaited(media.toggleHidden()),
                       tooltip:
                           '${row.candidate.hidden ? 'Unhide' : 'Hide'} (H)',
-                      child: Text(row.candidate.hidden ? 'Unhide' : 'Hide'),
+                      child: Text(
+                        row.candidate.hidden ? 'Unhide' : 'Hide',
+                        style: awCaption,
+                      ),
                     ),
                     const SizedBox(width: 6),
                   ],
@@ -165,7 +210,7 @@ final class MediaViewer extends StatelessWidget {
                     tooltip: media.damaged
                         ? "The stored copy is damaged, so it can't be saved."
                         : null,
-                    child: const Text('Save original as…'),
+                    child: const Text('Save original as…', style: awCaption),
                   ),
                   if (view.candidateId != null) ...[
                     const SizedBox(width: 8),
@@ -194,6 +239,13 @@ final class MediaViewer extends StatelessWidget {
                 ],
               ),
             ),
+            if (candidate)
+              ReviewCells(
+                media: media,
+                ids: _ids,
+                toggleIds: () => setState(() => _ids = !_ids),
+              ),
+            if (mismatch) ReviewMismatch(media: media, back: onBack),
             Container(
               height: 44,
               color: palette[AwColor.chrome],
@@ -424,6 +476,13 @@ final class MediaViewer extends StatelessWidget {
                 style: awCaption.copyWith(color: palette[AwColor.muted]),
               ),
             ),
+            if (candidate) ReviewBar(media: media, compact: wrapBar),
+            if (candidate)
+              ReviewFilmstrip(
+                media: media,
+                backdrop: backdrop,
+                compact: compact,
+              ),
           ],
         ),
       );

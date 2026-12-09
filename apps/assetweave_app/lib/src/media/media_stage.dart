@@ -222,6 +222,19 @@ String reviewLabel(CandidateReviewState state) => switch (state) {
   CandidateReviewState.reviewedUndecided => 'Undecided',
 };
 
+(AwColor, AwColor) reviewColors(CandidateReviewState state) => switch (state) {
+  CandidateReviewState.approved => (AwColor.approvedFill, AwColor.approvedInk),
+  CandidateReviewState.rejected => (AwColor.rejectedFill, AwColor.rejectedInk),
+  CandidateReviewState.reviewedUndecided => (
+    AwColor.undecidedFill,
+    AwColor.undecidedInk,
+  ),
+  CandidateReviewState.unreviewed => (
+    AwColor.unreviewedFill,
+    AwColor.unreviewedInk,
+  ),
+};
+
 final class MediaBadges extends StatelessWidget {
   const MediaBadges(
     this.row, {
@@ -229,11 +242,13 @@ final class MediaBadges extends StatelessWidget {
     this.unreviewed = false,
     this.isNew = false,
     this.hidden = false,
+    this.showSelected = true,
   });
   final CandidateArtwork? row;
   final bool unreviewed;
   final bool isNew;
   final bool hidden;
+  final bool showSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -252,26 +267,12 @@ final class MediaBadges extends StatelessWidget {
       ),
     );
     final state = row?.candidate.reviewState;
-    final (bg, fg) = switch (state) {
-      CandidateReviewState.approved => (
-        AwColor.approvedFill,
-        AwColor.approvedInk,
-      ),
-      CandidateReviewState.rejected => (
-        AwColor.rejectedFill,
-        AwColor.rejectedInk,
-      ),
-      CandidateReviewState.reviewedUndecided => (
-        AwColor.undecidedFill,
-        AwColor.undecidedInk,
-      ),
-      _ => (AwColor.unreviewedFill, AwColor.unreviewedInk),
-    };
+    final (bg, fg) = reviewColors(state ?? CandidateReviewState.unreviewed);
     return Wrap(
       spacing: 4,
       runSpacing: 4,
       children: [
-        if (row?.selected == true)
+        if (showSelected && row?.selected == true)
           badge('✓ Selected', AwColor.accent, AwColor.onAccent),
         if (state != null &&
             (unreviewed || state != CandidateReviewState.unreviewed))
