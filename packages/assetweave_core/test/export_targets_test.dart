@@ -111,6 +111,39 @@ void main() {
     expect(f.icon.readAsBytesSync(), original(png));
     expect(f.file('art/gear/icon.gif').existsSync(), isFalse);
     expect(f.file('art/gear/icon_2.gif').existsSync(), isFalse);
+    expect((await f.select(null)).export!.status, ExportAttemptStatus.kept);
+    expect(f.core.getSlotExportTarget(f.slot).relativePath, 'gear/icon.png');
+    expect(f.icon.readAsBytesSync(), original(png));
+  });
+
+  test('an ancestor claim cannot be escaped by a default suffix', () async {
+    final blocker = another('Blocker');
+    target('gear', slot: blocker.id);
+    final selection = await f.select(await f.artwork([png]));
+    expect(selection.export!.status, ExportAttemptStatus.failed);
+    expect(selection.export!.conflictingSlotId, blocker.id);
+    expect(f.core.getSlotExportTarget(f.slot).revision, 0);
+    expect(() => target(null), conflictsWith(blocker.id));
+    expect(f.game.listSync(), isEmpty);
+  });
+
+  test('retains the claimed default extension after clearing a GIF', () async {
+    await f.select(await f.artwork([gif]));
+    expect((await f.select(null)).export!.status, ExportAttemptStatus.kept);
+    expect(f.core.getSlotExportTarget(f.slot).relativePath, 'gear/icon.gif');
+    expect(
+      f.core.getSlotExportStatus(f.slot).target.relativePath,
+      'gear/icon.gif',
+    );
+    final other = another('Other');
+    expect(
+      () => target('gear/icon.gif', slot: other.id),
+      conflictsWith(f.slot),
+    );
+    expect(
+      target('gear/icon.png', slot: other.id).relativePath,
+      'gear/icon.png',
+    );
   });
 
   test('derives safe paths from empty and reserved slugs', () async {
@@ -215,6 +248,32 @@ void main() {
     expect(() => target('other.png', slot: slot.id), conflictsWith(f.slot));
   });
 
+  test(
+    'classifies canonical custom targets and previews a blocked edit',
+    () async {
+      final directory = Directory(f.file('art/Étage').path)
+        ..createSync(recursive: true);
+      final customPath = 'Étage/face.png';
+      expect(target('étage/face.png').relativePath, customPath);
+      final selected = await f.select(await f.artwork([png]));
+      expect(selected.export!.status, ExportAttemptStatus.written);
+      expect(f.core.getSlotExportStatus(f.slot).state, ExportState.inSync);
+      final written = File(p.join(directory.path, 'face.png'));
+      written.writeAsStringSync('edited artwork');
+      expect(
+        (await f.core.retryExport(f.slot)).status,
+        ExportAttemptStatus.blockedModified,
+      );
+      expect(
+        f.core.getSlotExportStatus(f.slot).state,
+        ExportState.blockedModified,
+      );
+      final preview = (await f.core.readModifiedExportPreview(f.slot))!;
+      expect(preview.path, 'art/$customPath');
+      expect(String.fromCharCodes(preview.bytes), 'edited artwork');
+    },
+  );
+
   test('refuses a canonicalized short path alias', () async {
     final other = another('Other');
     final directory = Directory(f.file('art/Long Artwork Folder').path)
@@ -238,6 +297,13 @@ void main() {
       () => target('$alternate/FACE.PNG', slot: other.id),
       conflictsWith(f.slot),
     );
+    final same = target('$alternate/face.png');
+    expect(same.relativePath, 'Long Artwork Folder/face.png');
+    expect(
+      (await f.select(await f.artwork([png]))).export!.status,
+      ExportAttemptStatus.written,
+    );
+    expect(f.core.getSlotExportStatus(f.slot).state, ExportState.inSync);
   });
 
   test('releases old paths only after their owner cleans them up', () async {

@@ -389,6 +389,38 @@ void main() {
   }, timeout: captureHangGuard);
 
   test(
+    'sweeps without duplicating backup failures online or offline',
+    () async {
+      await f.select(await f.artwork([png]));
+      expect(
+        await (await renamed(await f.artwork([otherPng]))).status(),
+        'failed',
+      );
+      final preserved = recovery();
+      final watermark = f.core.watermark;
+      await f.core.reconcilePendingExports(stopped: () => false);
+      expect(f.core.watermark, watermark);
+      expect(recovery(), preserved);
+
+      final offline = f.game.renameSync(p.join(f.capture.root.path, 'Offline'));
+      await f.core.reconcilePendingExports(stopped: () => false);
+      expect(f.core.watermark, watermark);
+      expect(recovery(), preserved);
+
+      offline.renameSync(f.game.path);
+      expect(
+        f.file(preserved.single).readAsStringSync(),
+        'first external edit',
+      );
+      f.file(preserved.single).deleteSync();
+      await f.core.reconcilePendingExports(stopped: () => false);
+      expect(recovery(), isEmpty);
+      expect(getStatus(), 'blocked-modified');
+    },
+    timeout: captureHangGuard,
+  );
+
+  test(
     'reports a partial native replacement and retains recovery bytes',
     () async {
       await f.select(await f.artwork([png]));

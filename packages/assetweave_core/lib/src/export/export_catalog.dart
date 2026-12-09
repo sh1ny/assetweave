@@ -58,6 +58,7 @@ final class ExportHistory {
   final Row? baseline;
   final List<Row> pending;
   final List<String> preserved;
+  Row? get reservedPlan => pending.lastOrNull ?? baseline;
   List<ExportFile> get owned => filesOf(baseline, 'files_json');
   List<String> get retained => pathsOf(baseline, 'retained_json');
 }
@@ -87,6 +88,15 @@ final class ExportCatalog {
     _db.createFunction(
       functionName: 'export_sequence_path',
       function: (args) => sequencePath(args[0]! as String),
+      argumentCount: const AllowedArgumentCount(1),
+      deterministic: true,
+    );
+    _db.createFunction(
+      functionName: 'export_path_key',
+      function: (args) => switch (args[0]) {
+        final String path => exportPathKey(path),
+        _ => null,
+      },
       argumentCount: const AllowedArgumentCount(1),
       deterministic: true,
     );
@@ -195,11 +205,13 @@ final class ExportCatalog {
         ),
       );
 
-  String extensionOf(ExportSlot slot, Row? attempt) {
-    if (slot.sequence || slot.candidateId == null) return 'png';
-    if (attempt != null && attempt['artifact_id'] == slot.artifactId) {
-      return planFields(attempt)[1]! as String;
-    }
+  String extensionOf(ExportSlot slot, ExportHistory history) {
+    final stored = _storedExtension(
+      slot,
+      history.attempt,
+      history.reservedPlan?['plan_key'] as String?,
+    );
+    if (stored != null) return stored;
     final member = _first(
       _db.select(
         'SELECT source_name, media_type FROM content_members WHERE artifact_id = ? AND ordinal = 0',
@@ -215,7 +227,7 @@ final class ExportCatalog {
   SlotExportTarget readTarget(String id) => protectStorage(
     () => inTransaction(_db, 'BEGIN', () {
       final snapshot = slot(id);
-      return snapshot.target(extensionOf(snapshot, history(snapshot).attempt));
+      return snapshot.target(extensionOf(snapshot, history(snapshot)));
     }),
   );
 
@@ -605,6 +617,12 @@ final class ExportCatalog {
       m.source_name, m.media_type, e.artifact_id AS attempt_artifact_id,
       e.status, e.audit_event_id, e.selection_audit_event_id, e.recorded_at,
       e.plan_key, e.detail, e.retained_json, e.preserved_json,
+      CASE WHEN x.selected IS NULL THEN coalesce(
+        (SELECT plan_key FROM exports
+          WHERE slot_id = x.id AND epoch = (SELECT epoch FROM settings)
+            AND status = 'writing' AND audit_event_id > coalesce(x.baseline_id, 0)
+          ORDER BY audit_event_id DESC LIMIT 1), b.plan_key)
+      END AS reserved_plan_key,
       b.retained_json AS retained_now, x.preserved_now
     FROM classified x JOIN slots s ON s.id = x.id JOIN assets a ON a.id = x.asset_id
     LEFT JOIN slot_export_targets t ON t.slot_id = x.id
@@ -618,14 +636,16 @@ final class ExportCatalog {
   SlotExportStatus _slotStatus(Row row, GameProjectRecord? link) {
     final current = ExportSlot(row, link);
     final attemptRow = row['audit_event_id'] == null ? null : row;
-    final extension = current.sequence || current.candidateId == null
-        ? 'png'
-        : attemptRow != null && row['attempt_artifact_id'] == current.artifactId
-        ? planFields(row)[1]! as String
-        : _hintExtension(
-            row['source_name'] as String?,
-            row['media_type'] as String?,
-          );
+    final extension =
+        _storedExtension(
+          current,
+          attemptRow,
+          row['reserved_plan_key'] as String?,
+        ) ??
+        _hintExtension(
+          row['source_name'] as String?,
+          row['media_type'] as String?,
+        );
     final target = current.target(extension);
     final relative = current.custom && current.sequence
         ? sequencePath(target.relativePath)
@@ -770,6 +790,22 @@ String _defaultStem(
 ) =>
     '${exportSlug(assetName, 'asset_$assetId')}/${exportSlug(slotName, fallback)}';
 
+String? _storedExtension(
+  ExportSlot slot,
+  Row? attempt,
+  String? reservedPlanKey,
+) {
+  if (slot.sequence) return 'png';
+  if (slot.candidateId == null) {
+    return reservedPlanKey == null
+        ? 'png'
+        : (jsonDecode(reservedPlanKey) as List<Object?>)[1]! as String;
+  }
+  return attempt != null && attempt['artifact_id'] == slot.artifactId
+      ? planFields(attempt)[1]! as String
+      : null;
+}
+
 String _hintExtension(String? label, String? type) {
   final name = label?.toLowerCase();
   return switch (type) {
@@ -817,11 +853,14 @@ current_slots AS MATERIALIZED (
     settings.connected, settings.epoch,
     current.selection_audit_event_id IS cs.selection_audit AND (
       cs.selected IS NULL OR (
-        (current.plan_key ->> 0) COLLATE NOCASE = settings.root || '/' ||
-          CASE WHEN cs.target IS NULL THEN substr(current.plan_key ->> 0, length(current.export_root) + 2)
+        export_path_key(settings.root || '/' ||
+          CASE WHEN cs.target IS NULL THEN substr(
+            coalesce(current.plan_key ->> 5, current.plan_key ->> 0), length(current.export_root) + 2)
             WHEN cs.mode = 'custom' AND current.plan_key ->> 2 = 1 THEN export_sequence_path(cs.target)
             WHEN cs.mode = 'custom' OR current.plan_key ->> 2 = 1 THEN cs.target
-            ELSE cs.target || '.' || (current.plan_key ->> 1) END
+            ELSE cs.target || '.' || (current.plan_key ->> 1) END) IN (
+          export_path_key(current.plan_key ->> 0), export_path_key(current.plan_key ->> 5)
+        )
         AND (cs.target IS NOT NULL OR (current.plan_key ->> 3 = cs.asset_name AND current.plan_key ->> 4 = cs.slot_name))
       )
     ) AS current_attempt,

@@ -25,16 +25,21 @@ final class ExportClaims {
     String gameRelative, {
     bool tree = false,
   }) => (
-    path: _ordinalKey(
+    path: exportPathKey(
       p.windows.join(link.gameFolder, gameRelative.replaceAll('/', r'\')),
     ),
     tree: tree,
   );
 
-  String? conflict(String slotId, Claim claim) {
-    final path = claim.path;
+  String? conflict(String slotId, Claim claim) =>
+      _conflict(slotId, claim.path, ancestorsOnly: false);
+
+  String? ancestorConflict(String slotId, Claim claim) =>
+      _conflict(slotId, claim.path, ancestorsOnly: true);
+
+  String? _conflict(String slotId, String path, {required bool ancestorsOnly}) {
     final root = p.windows.rootPrefix(path);
-    final ancestors = [path];
+    final ancestors = [if (!ancestorsOnly) path];
     for (
       var index = path.lastIndexOf(r'\');
       index >= root.length;
@@ -42,15 +47,20 @@ final class ExportClaims {
     ) {
       ancestors.add(path.substring(0, index));
     }
+    if (ancestors.isEmpty) return null;
     final marks = List.filled(ancestors.length, '?').join(',');
     final hits = _db.select(
       '''
       SELECT slot_id FROM export_claims WHERE slot_id <> ? AND (
-        path COLLATE NOCASE IN ($marks) OR
-        path COLLATE NOCASE >= ? AND path COLLATE NOCASE < ?
+        path COLLATE NOCASE IN ($marks)
+        ${ancestorsOnly ? '' : 'OR path COLLATE NOCASE >= ? AND path COLLATE NOCASE < ?'}
       ) LIMIT 1
     ''',
-      [slotId, ...ancestors, '$path\\', '$path]'],
+      [
+        slotId,
+        ...ancestors,
+        if (!ancestorsOnly) ...['$path\\', '$path]'],
+      ],
     );
     return hits.isEmpty ? null : hits.single['slot_id']! as String;
   }
@@ -88,7 +98,7 @@ final class ExportClaims {
 
 // Use the Windows case table rather than SQLite's ASCII-only NOCASE or a
 // linguistic expansion such as treating one character as multiple letters.
-String _ordinalKey(String path) {
+String exportPathKey(String path) {
   final output = <int>[];
   for (final code in path.codeUnits) {
     output.add(switch (code) {

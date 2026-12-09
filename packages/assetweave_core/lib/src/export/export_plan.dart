@@ -105,10 +105,12 @@ final class ExportPlan {
     required this.files,
     required this.defaultNames,
     this.targetClaim,
+    this.requestedTarget,
   });
 
   /// Effective path relative to the game folder, absent when cleared.
   final String? target;
+  final String? requestedTarget;
   final String extension;
   final bool sequence;
   final List<ExportFile> files;
@@ -124,6 +126,7 @@ final class ExportPlan {
     sequence ? 1 : 0,
     defaultNames?.$1,
     defaultNames?.$2,
+    requestedTarget,
   ]);
 }
 

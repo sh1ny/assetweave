@@ -81,10 +81,7 @@ final class ExportService {
         'Game link was not found.',
       );
     }
-    final extension = _catalog.extensionOf(
-      slot,
-      _catalog.history(slot).attempt,
-    );
+    final extension = _catalog.extensionOf(slot, _catalog.history(slot));
     _catalog.guardTarget(slot, expectedRevision, extension);
     final custom = relativePath == null
         ? null
@@ -149,6 +146,14 @@ final class ExportService {
       )) {
         return (proposed, claims);
       }
+      if (_catalog.claims.ancestorConflict(slot.id, claims.single)
+          case final other?) {
+        throw AssetWeaveError(
+          AssetWeaveErrorCode.conflict,
+          _claimed,
+          current: {'slotId': other},
+        );
+      }
     }
   }
 
@@ -163,14 +168,13 @@ final class ExportService {
     final lexical = validateExportRelative('$root/$path');
     final relative = validateExportRelative(scope.resolve(lexical));
     final folder = slot.sequence && deriveFolder
-        ? sequencePath(lexical)
+        ? sequencePath(relative)
         : relative;
     final checkedFolder = folder == relative
         ? relative
         : validateExportRelative(scope.resolve(folder, directory: true));
-    // Resolve short names for claims, but keep the caller's root-relative spelling.
     return (
-      path,
+      relative.split('/').skip(root.split('/').length).join('/'),
       [
         _catalog.claims.inLink(
           link,
@@ -235,6 +239,21 @@ final class ExportService {
         'Use 1 to 16384 characters for an overwrite retry.',
       );
     }
+    return _retry(
+      slotId,
+      overwriteModified: overwriteModified,
+      instruction: text,
+      confirmation: confirmation,
+    );
+  }
+
+  Future<ExportResult> _retry(
+    String slotId, {
+    bool overwriteModified = false,
+    String? instruction,
+    String? confirmation,
+    bool reconciling = false,
+  }) async {
     final before = protectStorage(() => _catalog.slot(slotId));
     try {
       return await _withLeases(
@@ -242,8 +261,9 @@ final class ExportService {
             (slot) => _write(
               slot,
               overwrite: overwriteModified,
-              instruction: text,
+              instruction: instruction,
               confirmation: confirmation,
+              reconciling: reconciling,
             ),
           ) ??
           _withoutAttempt(
@@ -391,15 +411,42 @@ final class ExportService {
         .toString();
   }
 
+  ExportResult _recoveryFailure(
+    ExportSlot slot,
+    ExportPlan plan,
+    ExportHistory history,
+    List<String> paths, {
+    required bool reconciling,
+  }) {
+    if (reconciling) {
+      final previous = _catalog.publicAttempt(history.attempt, slot.link);
+      if (previous != null &&
+          previous.status == ExportAttemptStatus.failed &&
+          previous.selectionAuditEventId == slot.selectionAudit &&
+          previous.recoveryPaths.length == paths.length &&
+          previous.recoveryPaths.toSet().containsAll(paths)) {
+        return previous;
+      }
+    }
+    return _catalog.outcome(
+      slot,
+      plan,
+      ExportAttemptStatus.failed,
+      detail: _backupRemains,
+      preserved: paths,
+    );
+  }
+
   Future<ExportResult> _write(
     ExportSlot slot, {
     bool overwrite = false,
     String? instruction,
     String? confirmation,
+    bool reconciling = false,
   }) async {
     final link = slot.link!;
     final history = protectStorage(() => _catalog.history(slot));
-    final extension = _catalog.extensionOf(slot, history.attempt);
+    final extension = _catalog.extensionOf(slot, history);
     var plan = _logicalPlan(slot, extension, const []);
     if (slot.selectionAudit == null &&
         slot.candidateId == null &&
@@ -407,12 +454,20 @@ final class ExportService {
       return _withoutAttempt(ExportAttemptStatus.notConnected, null);
     }
     if (!_registry.paths.connected(link.gameFolder)) {
+      if (history.preserved.isNotEmpty) {
+        return _recoveryFailure(
+          slot,
+          plan,
+          history,
+          history.preserved,
+          reconciling: reconciling,
+        );
+      }
       return _catalog.outcome(
         slot,
         plan,
         ExportAttemptStatus.failed,
-        detail: history.preserved.isEmpty ? _disconnected : _backupRemains,
-        preserved: history.preserved.isEmpty ? null : history.preserved,
+        detail: _disconnected,
       );
     }
     ExportDisk? disk;
@@ -422,12 +477,12 @@ final class ExportService {
       if (history.preserved.isNotEmpty) {
         final remaining = await disk.preserved(history.preserved);
         if (remaining.isNotEmpty) {
-          return _catalog.outcome(
+          return _recoveryFailure(
             slot,
             plan,
-            ExportAttemptStatus.failed,
-            detail: _backupRemains,
-            preserved: remaining,
+            history,
+            remaining,
+            reconciling: reconciling,
           );
         }
         _catalog.resolvedBackups(slot, plan);
@@ -447,12 +502,12 @@ final class ExportService {
         }
       }
       if (outstanding.isNotEmpty) {
-        return _catalog.outcome(
+        return _recoveryFailure(
           slot,
           plan,
-          ExportAttemptStatus.failed,
-          detail: _backupRemains,
-          preserved: outstanding.toList(),
+          history,
+          outstanding.toList(),
+          reconciling: reconciling,
         );
       }
       for (final open in history.pending) {
@@ -475,13 +530,19 @@ final class ExportService {
             if (slot.storedTarget == null) freeze = name;
             break;
           }
-          if (slot.storedTarget != null) {
+          final ancestor = slot.storedTarget == null
+              ? _catalog.claims.ancestorConflict(
+                  slot.id,
+                  _catalog.claims.inLink(link, plan.target!),
+                )
+              : null;
+          if (slot.storedTarget != null || ancestor != null) {
             return _catalog.outcome(
               slot,
               plan,
               ExportAttemptStatus.failed,
               detail: _claimed,
-              conflict: conflict,
+              conflict: ancestor ?? conflict,
             );
           }
         }
@@ -741,6 +802,7 @@ final class ExportService {
     final targetClaim = plan.targetClaim;
     return ExportPlan(
       target: resolved,
+      requestedTarget: target == resolved ? null : target,
       extension: plan.extension,
       sequence: plan.sequence,
       defaultNames: plan.defaultNames,
@@ -807,7 +869,7 @@ final class ExportService {
           if (slots.isEmpty) break;
           for (final id in slots) {
             if (stopped()) return;
-            await retry(id, overwriteModified: false);
+            await _retry(id, reconciling: true);
           }
           afterSlot = slots.last;
         }
