@@ -210,6 +210,29 @@ final class ContentStore {
         )!,
       );
 
+  /// Inspect a format signature. Publication still hashes the entire member
+  /// against its authenticated registration before installing any bytes.
+  Uint8List readRegisteredPrefix(
+    String artifactId,
+    ContentMember member,
+    int count,
+  ) => _read(
+    () => readContentPrefix(
+      p.join(_publishedDirectory(artifactId), member.storedName),
+      member.byteCount,
+      count,
+    ),
+  );
+
+  /// Write no more than one verified member, one native read chunk at a time.
+  void copyRegisteredMember(
+    String artifactId,
+    ContentMember member,
+    void Function(Uint8List, int) write,
+  ) => _read(() {
+    _readMember(_publishedDirectory(artifactId), member, consume: write);
+  });
+
   /// Checks each member against one previously validated manifest. Keep only
   /// the requested member's bytes, and never return them on partial success.
   Uint8List? verifyPublished(
@@ -483,6 +506,7 @@ Uint8List? _readMember(
   String directory,
   ContentMember member, {
   bool keepBytes = false,
+  void Function(Uint8List, int)? consume,
 }) {
   return readContentFile(p.join(directory, member.storedName), (length, read) {
     if (length != member.byteCount) throw _invalidContent;
@@ -493,6 +517,7 @@ Uint8List? _readMember(
     read((buffer, count) {
       hashing.addSlice(buffer, 0, count, false);
       if (bytes != null) bytes.setRange(offset, offset + count, buffer);
+      consume?.call(buffer, count);
       offset += count;
     });
     hashing.close();

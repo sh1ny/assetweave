@@ -14,6 +14,60 @@ const migrationBlocked = AssetWeaveError.unavailable(
   'and try again.',
 );
 
+String gameLinkLockName(String linkId) => 'game-$linkId.lock';
+
+/// Take the same byte lease as [CoordinationLock] without making a synchronous
+/// registry operation wait. Closing the handle releases the lease.
+T underCoordinationLock<T>(
+  String library,
+  String name,
+  FileLock mode,
+  T Function() action,
+) {
+  final directory = p.join(library, 'locks');
+  final file = File(p.join(directory, name));
+  late final RandomAccessFile handle;
+  try {
+    if (coordinationKind(directory) == CoordinationKind.missing) {
+      Directory(directory).createSync();
+    }
+    if (coordinationKind(directory) != CoordinationKind.directory) {
+      throw coordinationUnavailable;
+    }
+    if (coordinationKind(file.path) == CoordinationKind.missing) {
+      try {
+        file.createSync(exclusive: true);
+      } on PathExistsException {
+        // Another process published the empty lock file.
+      }
+    }
+    if (coordinationKind(file.path) != CoordinationKind.file) {
+      throw coordinationUnavailable;
+    }
+    handle = file.openSync(mode: FileMode.append);
+  } on FileSystemException {
+    throw coordinationUnavailable;
+  }
+  try {
+    try {
+      if (handle.lengthSync() != 0) throw coordinationUnavailable;
+      handle.lockSync(mode, 0, 1);
+    } on FileSystemException catch (error) {
+      if (error.osError?.errorCode == ERROR_LOCK_VIOLATION) {
+        throw busyStorageError;
+      }
+      throw coordinationUnavailable;
+    }
+    return action();
+  } finally {
+    try {
+      handle.closeSync();
+    } on FileSystemException {
+      throw coordinationUnavailable;
+    }
+  }
+}
+
 enum CoordinationKind { missing, directory, file, other }
 
 /// Inspect the entry itself. Missing and unreadable are not interchangeable.

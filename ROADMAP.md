@@ -417,7 +417,7 @@ Version 1 ships 34 MCP tools: 3 in M1, 1 in M2, 23 in M3, and 7 in M4
 |---|---|---|
 | `mcp-surface-review` | Measure which tools agents call and how much context the tool list costs, then add or fold tools (ADR-020). Golden `tools/list` and `resources/templates/list` snapshots. | MCP-T |
 | `cross-process-parity-suite` | Port the rest of `parity.test.ts`, `workflow.test.ts`, and `restart.test.ts`. The "browser" side runs as an app-channel core instance, and MCP runs as a real child process. Also test deep links into the app. | INT-1, INT-3 |
-| `ui-and-accessibility` | Navigation back and forward, deep links and `assetweave://` registration, history panel, narrow layout with the drawer. Contrast floors. Reduced motion. Semantics labels. | UI-3, UI-5, UI-120, UI-132, A11Y-1, A11Y-3..A11Y-7 |
+| `ui-and-accessibility` | Navigation back and forward, deep links and `assetweave://` registration, history panel, narrow layout with the drawer. Contrast floors. Reduced motion. Semantics labels. Per-project control for keeping or removing unmodified exports on clear. | UI-3, UI-5, UI-120, UI-132, A11Y-1, A11Y-3..A11Y-7, EXP-6 |
 | `security-review` | Walk the security checklist (Appendix B §SEC) with evidence for each item. Fuzz the capture and media inputs. Confirm no path, credential, or internal message leaks in errors. | SEC-1..SEC-20 |
 
 **Exit criteria**
@@ -672,14 +672,14 @@ rows, apart from the open questions in Appendix D.
 | EXP-2 | Each slot has an optional export target, a relative path under the export root. The default is `<asset-slug>/<slot-slug>.<ext>`, and the extension comes from the member's format. No two slots in a game project may have overlapping targets (DESIGN §20.1). | M4 |
 | EXP-3 | Selecting a candidate writes the selected original (member 0 for a single member; a sequence follows the slot's configured rule, which by default writes members to `<slot-slug>/NNNN.png`) to the target with a temp file and an atomic rename in the same directory. | M4 |
 | EXP-4 | Export is recorded in an `exports` row: slot, candidate, artifact, member hashes, target path, time, and the audit event that triggered it. | M4 |
-| EXP-5 | Before overwriting, the current file's hash is compared with the last recorded export. A mismatch (a hand-edited file) blocks the export with status `blocked-modified`. The app asks the user to overwrite or keep theirs. An agent sees the status in the decision result's `export` field, and can overwrite only through `export_retry` with `overwriteModified` plus a reported instruction. Nothing is overwritten silently, and the decision itself stays committed. | M4 |
-| EXP-6 | Clearing a selection keeps the exported file and marks the export stale. An opt-in per-project setting removes the file instead, but only when it is unmodified. | M4 |
-| EXP-7 | Export failures (locked file, permissions, missing project folder) never roll back the decision. The export status shows the failure and a retry. | M4 |
+| EXP-5 | Edited game files block replacement. `godot-export` reports `blocked-modified` and guards retries with consent. `decision-ui` offers Overwrite and Keep theirs. An agent uses `export_retry` with `overwriteModified` and a fresh reported instruction. The decision stays committed. | M4 |
+| EXP-6 | Clearing a selection keeps game files by default. The `godot-export` service can opt in to removing unmodified files per project; edited files always stay. The project policy control ships in M8 `ui-and-accessibility`. | M4/M8 |
+| EXP-7 | Locked files, permissions and disconnected folders never roll back a decision. `godot-export` reports the failure and `decision-ui` shows feedback and Retry. | M4 |
 | EXP-8 | Writing while the Godot editor is open is safe. Godot reimports on focus. `.import` sidecar files are never written or deleted. | M4 |
 | EXP-9 | Export paths are canonicalised, and a path that would escape the project folder (`..`, absolute, reparse point) is refused. | M4 |
 | EXP-10 | The MCP tools `workspace_info`, `export_status`, `export_set_target`, and `export_retry` are additive and not part of prototype parity (DESIGN §18.2). | M4 |
 | EXP-11 | Exported files are never read back into the content store. | M4 |
-| EXP-12 | The export target is shown in the slot details. The candidate card shows "Exported to res://..." for the selected candidate. | M4 |
+| EXP-12 | `godot-export` supplies the effective target and status; `decision-ui` shows the target in slot details and the selected candidate's “Exported to res://…” feedback. | M4 |
 
 ### Onboarding (ONB), new
 
