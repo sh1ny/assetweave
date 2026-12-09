@@ -4,9 +4,12 @@ import 'package:material_ui/material_ui.dart';
 
 import 'capture_workbench.dart';
 import 'controls.dart';
+import 'media/decision_history_widgets.dart';
 import 'media/media_commands.dart';
+import 'media/media_session.dart';
 import 'media/media_stage.dart';
 import 'media/media_thumbnails.dart';
+import 'media/stage_widgets.dart';
 import 'preferences.dart';
 import 'stage.dart';
 import 'theme.dart';
@@ -586,6 +589,7 @@ final class InspectorPane extends StatelessWidget {
     this.close,
     this.add,
     this.editNotes,
+    this.stage,
   });
   final ProjectRecord? project;
   final AssetRecord? asset;
@@ -595,6 +599,7 @@ final class InspectorPane extends StatelessWidget {
   final VoidCallback? close;
   final VoidCallback? add;
   final VoidCallback? editNotes;
+  final AssetStageSession? stage;
 
   @override
   Widget build(BuildContext context) {
@@ -621,97 +626,128 @@ final class InspectorPane extends StatelessWidget {
                 ),
         ),
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              if (p != null) ...[
-                Text(
-                  a?.name ?? p.name,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-                Text('Revision ${a?.revision ?? p.revision}', style: awCaption),
-                if (a != null)
-                  Text('Stage: ${a.stage ?? 'Not set'}', style: awCaption),
-                if (count case final value?)
-                  Text(
-                    '$value $noun${value == 1 ? '' : 's'}',
-                    style: awCaption,
-                  ),
-                if (add != null) ...[
-                  const Divider(height: 24),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: AwButton(onPressed: add, child: Text('New $noun…')),
-                  ),
-                ],
-                const Divider(height: 24),
-                Text('Notes', style: Theme.of(context).textTheme.titleSmall),
-                const SizedBox(height: 6),
-                Text(
-                  (a?.notes ?? p.notes).isEmpty
-                      ? 'No notes.'
-                      : a?.notes ?? p.notes,
-                ),
-                if (editNotes != null) ...[
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: AwButton(
-                      onPressed: editNotes,
-                      child: const Text('Edit notes'),
-                    ),
-                  ),
-                ],
-              ] else ...[
-                Text(
-                  'Select a project to see its details.',
-                  style: TextStyle(color: palette[AwColor.subtle]),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Stage backdrop',
-                  style: Theme.of(context).textTheme.labelSmall,
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
+          child: CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.all(16),
+                sliver: SliverList.list(
                   children: [
-                    for (final choice in StageBackdrop.values)
-                      AwButton(
-                        label: choice.label,
-                        toggled: choice == backdrop,
-                        icon: true,
-                        onPressed: () => chooseBackdrop(choice),
-                        child: SizedBox.square(
-                          dimension: 32,
-                          child: StageSurface(backdrop: choice),
+                    if (p != null) ...[
+                      Text(
+                        a?.name ?? p.name,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      Text(
+                        'Revision ${a?.revision ?? p.revision}',
+                        style: awCaption,
+                      ),
+                      if (a != null && stage?.asset?.id == a.id) ...[
+                        const Divider(height: 24),
+                        AssetStageControls(stage!),
+                      ],
+                      if (count case final value?)
+                        Text(
+                          '$value $noun${value == 1 ? '' : 's'}',
+                          style: awCaption,
+                        ),
+                      if (add != null) ...[
+                        const Divider(height: 24),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: AwButton(
+                            onPressed: add,
+                            child: Text('New $noun…'),
+                          ),
+                        ),
+                      ],
+                      const Divider(height: 24),
+                      Text(
+                        'Notes',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        (a?.notes ?? p.notes).isEmpty
+                            ? 'No notes.'
+                            : a?.notes ?? p.notes,
+                      ),
+                      if (editNotes != null) ...[
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: AwButton(
+                            onPressed: editNotes,
+                            child: const Text('Edit notes'),
+                          ),
+                        ),
+                      ],
+                      if (stage?.history != null) ...[
+                        const Divider(height: 24),
+                        const Text('Stage history', style: awCaption),
+                      ],
+                    ] else ...[
+                      Text(
+                        'Select a project to see its details.',
+                        style: TextStyle(color: palette[AwColor.subtle]),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Stage backdrop',
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final choice in StageBackdrop.values)
+                            AwButton(
+                              label: choice.label,
+                              toggled: choice == backdrop,
+                              icon: true,
+                              onPressed: () => chooseBackdrop(choice),
+                              child: SizedBox.square(
+                                dimension: 32,
+                                child: StageSurface(backdrop: choice),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      ExcludeSemantics(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: SizedBox(
+                            height: 112,
+                            child: StageSurface(
+                              key: const ValueKey('inspector-stage'),
+                              backdrop: backdrop,
+                              child: const Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceEvenly,
+                                children: [
+                                  StageSprite(PreviewSprite.crate, size: 80),
+                                  StageSprite(PreviewSprite.gear, size: 80),
+                                  StageSprite(PreviewSprite.drop, size: 80),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       ),
+                    ],
                   ],
                 ),
-                const SizedBox(height: 8),
-                ExcludeSemantics(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: SizedBox(
-                      height: 112,
-                      child: StageSurface(
-                        key: const ValueKey('inspector-stage'),
-                        backdrop: backdrop,
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: [
-                            StageSprite(PreviewSprite.crate, size: 80),
-                            StageSprite(PreviewSprite.gear, size: 80),
-                            StageSprite(PreviewSprite.drop, size: 80),
-                          ],
-                        ),
-                      ),
-                    ),
+              ),
+              if (stage?.history case final history?)
+                for (final section in decisionHistorySlivers(
+                  history: history,
+                  tinted: const {},
+                ))
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    sliver: section,
                   ),
-                ),
-              ],
             ],
           ),
         ),

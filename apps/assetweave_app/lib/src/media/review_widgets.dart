@@ -10,6 +10,7 @@ import '../controls.dart';
 import '../preferences.dart';
 import '../stage.dart';
 import '../theme.dart';
+import 'decision_history_widgets.dart';
 import 'media_commands.dart';
 import 'media_session.dart';
 import 'media_stage.dart';
@@ -20,6 +21,7 @@ Future<void> requestReview(
   MediaSession media,
   CandidateReviewState state, {
   ReviewDraft? form,
+  String? initialReason,
 }) async {
   final review = media.review;
   final row = review.placed;
@@ -38,14 +40,21 @@ Future<void> requestReview(
         media: media,
         slot: slot,
         row: row,
-        reason: form?.reason ?? '',
+        reason: form?.reason ?? initialReason ?? '',
       ),
     );
     if (!context.mounted) return;
     if (focus?.context != null) focus?.requestFocus();
     if (rejection == null) return;
   }
-  await review.saveReview(row, slot, state, form: form, rejection: rejection);
+  await review.saveReview(
+    row,
+    slot,
+    state,
+    form: form,
+    rejection: rejection,
+    initialReason: initialReason,
+  );
 }
 
 final class ReviewCells extends StatelessWidget {
@@ -64,6 +73,9 @@ final class ReviewCells extends StatelessWidget {
     final palette = AwPalette.of(context);
     final row = media.current;
     final slot = media.slot;
+    final review = media.review;
+    final reviewEntry = review.candidateHistory?.latest;
+    final selectionEntry = review.selectionHistory?.latest;
     final member = media.displayMember;
     final dims = member?.width == null
         ? null
@@ -73,11 +85,22 @@ final class ReviewCells extends StatelessWidget {
       dims,
       if (row != null) 'revision ${row.candidate.revision}',
     ].nonNulls.join(' · ');
-    Widget cell(String label, Widget value, {String? detail}) => Expanded(
-      child: Container(
+    Widget cell(
+      String label,
+      Widget value, {
+      String? detail,
+      DecisionRecord? entry,
+    }) => Expanded(
+      child: AnimatedContainer(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 180),
         height: 66,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
+          color: review.decisionTints.contains(entry?.auditEventId)
+              ? palette[AwColor.accentFill]
+              : null,
           border: Border(right: BorderSide(color: palette[AwColor.line])),
         ),
         child: Column(
@@ -92,6 +115,7 @@ final class ReviewCells extends StatelessWidget {
             value,
             if (detail != null)
               Text(detail, style: awCaption, overflow: TextOverflow.ellipsis),
+            if (entry != null) DecisionByline(entry, compact: true),
           ],
         ),
       ),
@@ -117,6 +141,7 @@ final class ReviewCells extends StatelessWidget {
                   unreviewed: true,
                   showSelected: false,
                 ),
+                entry: reviewEntry,
               ),
               cell(
                 '${slot?.name ?? 'Slot'} selection',
@@ -124,6 +149,7 @@ final class ReviewCells extends StatelessWidget {
                   media.review.selectionLabel,
                   overflow: TextOverflow.ellipsis,
                 ),
+                entry: selectionEntry,
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -426,12 +452,22 @@ final class _ReviewFilmstripState extends State<ReviewFilmstrip> {
                                   ),
                                 ),
                               ),
-                              child: Container(
+                              child: AnimatedContainer(
+                                duration:
+                                    MediaQuery.disableAnimationsOf(context)
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 180),
                                 margin: const EdgeInsets.fromLTRB(4, 5, 4, 2),
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 4,
                                 ),
                                 decoration: BoxDecoration(
+                                  color:
+                                      media.review.candidateTints.contains(
+                                        row.candidate.id,
+                                      )
+                                      ? palette[AwColor.accentFill]
+                                      : null,
                                   border: Border.all(
                                     color: focused
                                         ? palette[AwColor.focus]
@@ -877,6 +913,7 @@ final class DecisionEditor extends StatefulWidget {
 
 final class _DecisionEditorState extends State<DecisionEditor> {
   final _reason = TextEditingController();
+  bool _slotHistory = false;
 
   @override
   void dispose() {
@@ -937,6 +974,9 @@ final class _DecisionEditorState extends State<DecisionEditor> {
       );
     }
     if (_reason.text != draft.reason) _reason.text = draft.reason;
+    final history = _slotHistory
+        ? review.selectionHistory
+        : review.candidateHistory;
     final canEdit = review.canDecide && draft.failure?.current == null;
     final canSave =
         canEdit &&
@@ -949,92 +989,140 @@ final class _DecisionEditorState extends State<DecisionEditor> {
         if (canSave)
           const SingleActivator(LogicalKeyboardKey.enter, control: true): save,
       },
-      child: ListView(
-        padding: const EdgeInsets.all(14),
-        children: [
-          Text(
-            'Status',
-            style: awCaption.copyWith(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '${reviewLabel(row.candidate.reviewState)} · revision ${row.candidate.revision}',
-          ),
-          Text(review.selectionLabel, style: awCaption),
-          if (media.asset?.stage case final stage?)
-            Text('Stage: $stage', style: awCaption),
-          const Divider(height: 24),
-          const Text('Review with a reason'),
-          const Text(
-            'The buttons under the image save at once. Use this to add a reason.',
-            style: awCaption,
-          ),
-          const SizedBox(height: 8),
-          if (draft.failure case final failure?)
-            DecisionAlert(
-              failure: failure,
-              dismiss: failure.current == null
-                  ? null
-                  : () => review.resolveDraft(keep: false),
-              adopt: failure.current == null
-                  ? null
-                  : () => review.resolveDraft(keep: true),
-            ),
-          Wrap(
-            runSpacing: 4,
-            spacing: 4,
-            children: [
-              for (final state in CandidateReviewState.values)
-                AwButton(
-                  key: ValueKey('decision-state-${state.wireName}'),
-                  quiet: true,
-                  toggled: draft.state == state,
-                  onPressed: canEdit
-                      ? () => review.updateDraft(state: state)
-                      : null,
-                  child: Text(reviewLabel(state), style: awCaption),
+      child: CustomScrollView(
+        key: const ValueKey('decision-inspector-scroll'),
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.all(14),
+            sliver: SliverList.list(
+              children: [
+                Text(
+                  'Status',
+                  style: awCaption.copyWith(fontWeight: FontWeight.w600),
                 ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            key: const ValueKey('decision-reason'),
-            controller: _reason,
-            enabled: !review.writing,
-            maxLines: 2,
-            onChanged: (value) => review.updateDraft(reason: value),
-            decoration: const InputDecoration(
-              labelText: 'Reason (optional)',
-              hintText: 'Why, in a sentence. Kept in the history.',
+                const SizedBox(height: 8),
+                Text(
+                  '${reviewLabel(row.candidate.reviewState)} · revision ${row.candidate.revision}',
+                ),
+                if (review.candidateHistory?.latest case final latest?)
+                  DecisionByline(latest),
+                Text(review.selectionLabel, style: awCaption),
+                if (media.asset?.stage case final stage?)
+                  Text('Stage: $stage', style: awCaption),
+                const Divider(height: 24),
+                const Text('Review with a reason'),
+                const Text(
+                  'The buttons under the image save at once. Use this to add a reason.',
+                  style: awCaption,
+                ),
+                const SizedBox(height: 8),
+                if (draft.failure case final failure?)
+                  DecisionAlert(
+                    failure: failure,
+                    dismiss: failure.current == null
+                        ? null
+                        : () => review.resolveDraft(keep: false),
+                    adopt: failure.current == null
+                        ? null
+                        : () => review.resolveDraft(keep: true),
+                  ),
+                Wrap(
+                  runSpacing: 4,
+                  spacing: 4,
+                  children: [
+                    for (final state in CandidateReviewState.values)
+                      AwButton(
+                        key: ValueKey('decision-state-${state.wireName}'),
+                        quiet: true,
+                        toggled: draft.state == state,
+                        pressedColors: reviewColors(state),
+                        onPressed: canEdit
+                            ? () => review.updateDraft(state: state)
+                            : null,
+                        child: Text(reviewLabel(state), style: awCaption),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  key: const ValueKey('decision-reason'),
+                  controller: _reason,
+                  enabled: !review.writing,
+                  maxLines: 2,
+                  maxLength: 16384,
+                  maxLengthEnforcement: MaxLengthEnforcement.none,
+                  onChanged: (value) => review.updateDraft(reason: value),
+                  decoration: const InputDecoration(
+                    labelText: 'Reason (optional)',
+                    hintText: 'Why, in a sentence. Kept in the history.',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: [
+                    AwButton(
+                      key: const ValueKey('decision-save-review'),
+                      primary: true,
+                      onPressed: canSave ? save : null,
+                      child: const Text('Save review'),
+                    ),
+                    if (review.isSelected)
+                      AwButton(
+                        key: const ValueKey('decision-clear'),
+                        onPressed: canEdit
+                            ? () => unawaited(_clear(draft))
+                            : null,
+                        child: const Text('Clear selection…'),
+                      )
+                    else
+                      AwButton(
+                        key: const ValueKey('decision-select-reason'),
+                        onPressed: canEdit
+                            ? () => unawaited(review.selectCurrent(form: draft))
+                            : null,
+                        child: const Text('Select with this reason'),
+                      ),
+                  ],
+                ),
+                const Divider(height: 24),
+                const Text('History', style: awCaption),
+                Wrap(
+                  spacing: 4,
+                  children: [
+                    AwButton(
+                      quiet: true,
+                      toggled: !_slotHistory,
+                      onPressed: () => setState(() => _slotHistory = false),
+                      child: const Text('This candidate', style: awCaption),
+                    ),
+                    AwButton(
+                      quiet: true,
+                      toggled: _slotHistory,
+                      onPressed: () => setState(() => _slotHistory = true),
+                      child: Text(
+                        '${media.slot?.name ?? 'Slot'} selections',
+                        style: awCaption,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 4,
-            runSpacing: 4,
-            children: [
-              AwButton(
-                key: const ValueKey('decision-save-review'),
-                primary: true,
-                onPressed: canSave ? save : null,
-                child: const Text('Save review'),
+          if (history != null)
+            for (final section in decisionHistorySlivers(
+              history: history,
+              tinted: review.decisionTints,
+              target: (target) =>
+                  review.candidateName(target.candidateId) ??
+                  target.candidateId,
+            ))
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                sliver: section,
               ),
-              if (review.isSelected)
-                AwButton(
-                  key: const ValueKey('decision-clear'),
-                  onPressed: canEdit ? () => unawaited(_clear(draft)) : null,
-                  child: const Text('Clear selection…'),
-                )
-              else
-                AwButton(
-                  key: const ValueKey('decision-select-reason'),
-                  onPressed: canEdit
-                      ? () => unawaited(review.selectCurrent(form: draft))
-                      : null,
-                  child: const Text('Select with this reason'),
-                ),
-            ],
-          ),
         ],
       ),
     );
@@ -1047,10 +1135,12 @@ final class DecisionAlert extends StatefulWidget {
     required this.failure,
     this.dismiss,
     this.adopt,
+    this.immediate = false,
   });
   final DecisionFailure failure;
   final VoidCallback? dismiss;
   final VoidCallback? adopt;
+  final bool immediate;
   @override
   State<DecisionAlert> createState() => _DecisionAlertState();
 }
@@ -1085,6 +1175,12 @@ final class _DecisionAlertState extends State<DecisionAlert> {
     final alert = widget.failure;
     final current = alert.current;
     final revision = current?['revision'];
+    final latest = alert.latest;
+    final value = latest == null
+        ? (current?['reviewState'] ??
+              current?['stage'] ??
+              current?['selectedCandidateId'])
+        : decisionTitle(latest);
     return Focus(
       focusNode: _focus,
       child: CapturePanel(
@@ -1093,7 +1189,20 @@ final class _DecisionAlertState extends State<DecisionAlert> {
         kind: CaptureNoticeKind.error,
         details: revision == null
             ? null
-            : Text('Latest revision $revision', style: awCaption),
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Latest revision $revision${value == null ? '' : ' · $value'}',
+                    style: awCaption,
+                  ),
+                  if (latest != null) DecisionByline(latest),
+                  if (latest?.actor == Channel.agent)
+                    Text(latest!.authority.instruction, style: awCaption),
+                  if (latest?.rationale case final reason?)
+                    Text('Reason: $reason', style: awCaption),
+                ],
+              ),
         actions: [
           if (widget.dismiss != null)
             AwButton(
@@ -1103,8 +1212,17 @@ final class _DecisionAlertState extends State<DecisionAlert> {
             ),
           if (widget.adopt != null)
             AwButton(
+              key: const ValueKey('decision-adopt'),
+              size: 44,
               onPressed: widget.adopt,
-              child: Text('Adopt revision $revision as base, keep my draft'),
+              child: Text(
+                widget.immediate
+                    ? 'Adopt revision $revision and retry'
+                    : 'Adopt revision $revision as base, keep my draft',
+                style: awCaption,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
         ],
       ),

@@ -81,6 +81,7 @@ export 'src/decisions/decision_records.dart'
         AssetStageDecision,
         CandidateReviewDecision,
         DecisionHistoryOrder,
+        DecisionRecord,
         ReviewResult,
         SelectionResult,
         SelectionTarget,

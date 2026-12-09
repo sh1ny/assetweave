@@ -917,6 +917,9 @@ final class _WorkbenchState extends State<_Workbench> {
                       : InspectorPane(
                           project: details,
                           asset: _formVisible ? null : asset,
+                          stage: !_formVisible && asset != null
+                              ? _media.review.stage
+                              : null,
                           count: asset != null
                               ? _captures.assetOverview?.slotCount
                               : _captures.projectOverview?.assetCount,
@@ -1629,6 +1632,13 @@ final class _WorkbenchState extends State<_Workbench> {
             ),
           if (_media.announcement case final announcement?)
             Semantics(
+              liveRegion: true,
+              label: announcement,
+              child: const SizedBox(width: 1, height: 1),
+            ),
+          if (_media.review.announcement case final announcement?)
+            Semantics(
+              key: ValueKey(announcement),
               liveRegion: true,
               label: announcement,
               child: const SizedBox(width: 1, height: 1),

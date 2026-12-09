@@ -178,17 +178,201 @@ void main() {
       expect(find.byKey(const ValueKey('decision-rejection')), findsNothing);
     },
   );
+
+  testWidgets(
+    'keeps conflicts scoped and retries only after an explicit choice',
+    (tester) async {
+      final other = (await tester.runAsync(() => f.capture('Other')))!;
+      final candidate = (await tester.runAsync(() => f.capture('Current')))!;
+      await f.mount(tester, candidate);
+      await tester.enterText(_key('decision-reason'), 'My retained draft');
+      await tapDecision(tester, 'decision-state-approved');
+      f.report(candidate, CandidateReviewState.reviewedUndecided, '<Hold>');
+      await f.refresh(tester);
+      final before = f.core.watermark;
+      await tapDecision(tester, 'decision-save-review');
+      expect(f.core.watermark, before);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'Decision alert');
+      expect(find.textContaining('Latest revision 2'), findsOneWidget);
+      expect(find.textContaining('<Hold>'), findsWidgets);
+      await f.view(tester, other);
+      expect(f.field(tester, 'decision-reason'), isEmpty);
+      await f.view(tester, candidate);
+      await f.reveal(tester, 'decision-reason');
+      expect(f.field(tester, 'decision-reason'), 'My retained draft');
+      await f.reveal(tester, 'decision-adopt', delta: -160);
+      await tapDecision(tester, 'decision-adopt');
+      expect(f.core.watermark, before);
+      await f.reveal(tester, 'decision-save-review');
+      await tapDecision(tester, 'decision-save-review');
+      expect(
+        f.core.getCandidate(candidate).reviewState,
+        CandidateReviewState.approved,
+      );
+      expect(
+        f.core.candidateReviewHistory(candidate).items.last.rationale,
+        'My retained draft',
+      );
+    },
+  );
+
+  testWidgets(
+    'restores draft rationale after navigating and retains a failed save',
+    (tester) async {
+      final item = (await tester.runAsync(() => f.capture('Gear detail')))!;
+      await f.mount(tester, item);
+      await tester.enterText(_key('decision-reason'), 'Keeps contrast');
+      await tapDecision(tester, 'decision-state-approved');
+      await tester.tap(find.text('Facts'));
+      await tester.pumpAndSettle();
+      expect(_key('decision-reason'), findsNothing);
+      await tester.tap(find.text('Decisions'));
+      await tester.pumpAndSettle();
+      expect(f.field(tester, 'decision-reason'), 'Keeps contrast');
+      f.host.failReview = true;
+      final before = f.core.watermark;
+      await tapDecision(tester, 'decision-save-review');
+      expect(f.core.watermark, before);
+      expect(f.field(tester, 'decision-reason'), 'Keeps contrast');
+      expect(
+        find.text('The library is busy; nothing was saved.'),
+        findsOneWidget,
+      );
+      f.host.failReview = false;
+      await tapDecision(tester, 'decision-save-review');
+      expect(
+        f.core.candidateReviewHistory(item).items.single.rationale,
+        'Keeps contrast',
+      );
+    },
+  );
+
+  testWidgets('sets and clears stage then expands its audit record', (
+    tester,
+  ) async {
+    final previous = f.core.createAsset(
+      f.asset.projectId,
+      CreateCatalogInput(name: 'Elsewhere'),
+    );
+    f.core.setAssetStage(
+      previous.id,
+      SetAssetStageInput(
+        expectedAssetRevision: previous.revision,
+        stage: 'Final',
+      ),
+    );
+    await f.mount(tester, null);
+    await tapDecision(tester, 'stage-change');
+    await tapDecision(tester, 'stage-suggestion-Final');
+    expect(f.field(tester, 'stage-name'), 'Final');
+    await tester.enterText(_key('stage-reason'), 'Fits the scene.');
+    await tapDecision(tester, 'stage-save');
+    expect(f.core.getAsset(f.asset.id).stage, 'Final');
+    await tapDecision(tester, 'stage-change');
+    await tapDecision(tester, 'stage-clear');
+    final entries = f.core.assetStageHistory(f.asset.id).items;
+    expect(entries.map((entry) => entry.nextStage), ['Final', null]);
+    expect(entries.first.rationale, 'Fits the scene.');
+    await tester.ensureVisible(
+      _key('history-audit-${entries.last.auditEventId}'),
+    );
+    await tapDecision(tester, 'history-audit-${entries.last.auditEventId}');
+    expect(
+      find.text('Audit event ID: ${entries.last.auditEventId}'),
+      findsOneWidget,
+    );
+    expect(find.text('Recorded by: app'), findsOneWidget);
+  });
+
+  testWidgets(
+    'announces current reported decisions and bridges a multi-page history gap',
+    (tester) async {
+      final item = (await tester.runAsync(() => f.capture('Gear detail')))!;
+      for (var index = 0; index < 25; index++) {
+        f.report(item, CandidateReviewState.approved, 'Earlier report $index');
+      }
+      await f.mount(tester, item);
+      final review = f.session.mediaWorkbench.review;
+      final history = review.candidateHistory!;
+      await tester.runAsync(history.loadMore);
+      await tester.pumpAndSettle();
+      expect(history.rows.length, 25);
+      expect(review.announcement, isNull);
+      await tester.enterText(_key('decision-reason'), 'Not yet saved');
+      for (var batch = 0; batch < 2; batch++) {
+        for (var index = 0; index < 24; index++) {
+          f.report(
+            item,
+            CandidateReviewState.reviewedUndecided,
+            '<Reported $batch/$index>',
+          );
+        }
+        await f.refresh(tester);
+      }
+      expect(history.rows.length, 20);
+      await tester.runAsync(() => f.ticks.fire(const Duration(seconds: 2)));
+      await tester.pump();
+      expect(review.announcement, contains('<Reported 1/23>'));
+      expect(f.field(tester, 'decision-reason'), 'Not yet saved');
+      final expected = [
+        for (var revision = 74; revision >= 2; revision--) revision,
+      ];
+      for (var page = 0; history.hasMore && page < 4; page++) {
+        await tester.runAsync(history.loadMore);
+        expect(
+          history.rows.map((row) => row.revision),
+          expected.take(history.rows.length),
+        );
+      }
+      expect(history.rows.map((row) => row.revision), expected);
+      expect(history.hasMore, isFalse);
+    },
+  );
+
+  testWidgets(
+    'preserves history and its draft on read failure and retries on request',
+    (tester) async {
+      final item = (await tester.runAsync(() => f.capture('Gear detail')))!;
+      f.report(item, CandidateReviewState.reviewedUndecided, '<Before>');
+      await f.mount(tester, item);
+      await tester.enterText(_key('decision-reason'), 'My reason');
+      f.host.failHistory = true;
+      f.report(item, CandidateReviewState.approved, '<After>');
+      await f.refresh(tester);
+      final history = f.session.mediaWorkbench.review.candidateHistory!;
+      expect(history.rows.single.authority.instruction, '<Before>');
+      expect(f.field(tester, 'decision-reason'), 'My reason');
+      expect(history.failed, isTrue);
+      await f.reveal(tester, 'history-retry');
+      f.host.failHistory = false;
+      await tapDecision(tester, 'history-retry');
+      expect(history.rows.map((entry) => entry.authority.instruction), [
+        '<After>',
+        '<Before>',
+      ]);
+    },
+  );
 }
 
 Finder _key(String name) => find.byKey(ValueKey(name));
 
 final class _Fixture {
-  _Fixture(this.core, this.session, this.asset, this.slot, this.host);
+  _Fixture(
+    this.core,
+    this.session,
+    this.asset,
+    this.slot,
+    this.host,
+    this.agent,
+    this.ticks,
+  );
   final AssetWeave core;
   final CatalogSession session;
   final AssetRecord asset;
   final SlotRecord slot;
   final _DecisionHost host;
+  final AssetWeave agent;
+  final ManualTicks ticks;
 
   static Future<_Fixture> open() async {
     final root = await Directory.systemTemp.createTemp(
@@ -201,6 +385,12 @@ final class _Fixture {
       channel: Channel.app,
       clock: () => now,
     );
+    final agent = await AssetWeave.open(
+      ref,
+      channel: Channel.agent,
+      clock: () => now,
+    );
+    final ticks = ManualTicks();
     final project = core.createProject(CreateProjectInput(name: 'Harbor'));
     final asset = core.createAsset(
       project.id,
@@ -211,18 +401,19 @@ final class _Fixture {
     final session = CatalogSession(
       connect: () async => host,
       clock: () => now,
-      schedule: ManualTicks().schedule,
+      schedule: ticks.schedule,
     );
     addTearDown(() async {
       await session.close();
       session.dispose();
+      agent.close();
       core.close();
       await root.delete(recursive: true);
     });
     await session.open();
     session.select(project);
     await session.captureWorkbench.select(asset, slot);
-    return _Fixture(core, session, asset, slot, host);
+    return _Fixture(core, session, asset, slot, host, agent, ticks);
   }
 
   Future<String> capture(String name) async {
@@ -265,6 +456,55 @@ final class _Fixture {
     ),
   );
 
+  void report(String id, CandidateReviewState state, String instruction) =>
+      agent.reviewCandidate(
+        id,
+        ReviewCandidateInput(
+          expectedCandidateRevision: agent.getCandidate(id).revision,
+          nextState: state,
+          instruction: instruction,
+        ),
+      );
+
+  String field(WidgetTester tester, String key) => tester
+      .widget<EditableText>(
+        find.descendant(of: _key(key), matching: find.byType(EditableText)),
+      )
+      .controller
+      .text;
+
+  Future<void> reveal(
+    WidgetTester tester,
+    String key, {
+    double delta = 160,
+  }) async {
+    final target = _key(key);
+    if (target.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        target,
+        delta,
+        scrollable: find
+            .descendant(
+              of: _key('decision-inspector-scroll'),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+    }
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> view(WidgetTester tester, String id) async {
+    await tester.runAsync(() async {
+      final media = session.mediaWorkbench;
+      await media.viewAlternative(
+        media.items.firstWhere((row) => row.candidate.id == id),
+      );
+    });
+    await tester.pumpAndSettle();
+  }
+
   Future<void> refresh(WidgetTester tester) async {
     await tester.runAsync(() async {
       await session.pollNow();
@@ -274,16 +514,20 @@ final class _Fixture {
     await tester.pumpAndSettle();
   }
 
-  Future<void> mount(WidgetTester tester, String candidate) async {
+  Future<void> mount(WidgetTester tester, String? candidate) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     await tester.runAsync(() async {
-      final media = session.mediaWorkbench;
-      await media.refresh();
-      media.selectCandidate(candidate);
-      await media.openCandidate();
+      if (candidate == null) {
+        await session.captureWorkbench.select(asset);
+      } else {
+        final media = session.mediaWorkbench;
+        await media.refresh();
+        media.selectCandidate(candidate);
+        await media.openCandidate();
+      }
     });
     await tester.pumpWidget(AssetWeaveApp(session: session, setTitle: (_) {}));
     await tester.pumpAndSettle();
@@ -296,6 +540,8 @@ final class _DecisionHost extends Fake implements CoreHost {
   _DecisionHost(this.inner);
   final LocalCoreHost inner;
   final _thumbnails = <String, ArtworkFrame>{};
+  bool failReview = false;
+  bool failHistory = false;
 
   Future<void> primeThumbnails(String id) async {
     _thumbnails[id] = await inner.media(ReadThumbnail(id, 96, 96));
@@ -304,7 +550,14 @@ final class _DecisionHost extends Fake implements CoreHost {
   @override
   String get path => inner.path;
   @override
-  Future<T> decision<T>(DecisionCommand<T> command) => inner.decision(command);
+  Future<T> decision<T>(DecisionCommand<T> command) async {
+    if ((command is ReadCandidateReviewHistory && failHistory) ||
+        (command is ReviewCandidate && failReview)) {
+      throw const CoreBusy();
+    }
+    return inner.decision(command);
+  }
+
   @override
   Future<T> workspace<T>(WorkspaceCommand<T> command) =>
       inner.workspace(command);

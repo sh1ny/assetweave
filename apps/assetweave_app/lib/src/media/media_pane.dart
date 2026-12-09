@@ -206,7 +206,29 @@ final class _MediaPaneState extends State<MediaPane> {
             dismiss: media.clearSaveNotice,
           ),
         if (media.review.failure case final failure?)
-          DecisionAlert(failure: failure, dismiss: media.review.dismiss)
+          DecisionAlert(
+            failure: failure,
+            dismiss: media.review.dismiss,
+            immediate: true,
+            adopt: media.review.retry == null
+                ? null
+                : () {
+                    final retry = media.review.retry!;
+                    media.review.dismiss();
+                    if (retry.state case final state?) {
+                      unawaited(
+                        requestReview(
+                          context,
+                          media,
+                          state,
+                          initialReason: retry.reason,
+                        ),
+                      );
+                    } else {
+                      unawaited(media.review.selectCurrent(clear: retry.clear));
+                    }
+                  },
+          )
         else if (media.review.notice case final notice?)
           _Notice(
             message: notice,

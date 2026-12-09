@@ -23,11 +23,11 @@
 | Desktop workbench → Review and select | Keep keyboard review separate from writing a reason | `apps/assetweave_app/test/decision_workbench_test.dart` | gates decision shortcuts while typing and in modal focus | green |
 | Desktop workbench → Selected rejection | Choose a disposition for the selected candidate | `apps/assetweave_app/test/decision_workbench_test.dart` | records keep clear and replace only after a disposition choice | green |
 | Desktop workbench → Selected rejection | Cancel or reject when no other candidate exists | `apps/assetweave_app/test/decision_workbench_test.dart` | does not reject on cancel and disables replace with no other candidate | green |
-| Desktop workbench → Decision drafts | Keep or discard a draft after a competing write | `apps/assetweave_app/test/decision_workbench_test.dart` | keeps conflicts scoped and retries only after an explicit choice | red |
-| Desktop workbench → Decision drafts | Save after returning to an unchanged draft | `apps/assetweave_app/test/decision_workbench_test.dart` | restores draft rationale after navigating and retains a failed save | red |
-| Desktop workbench → Stage and history | Record stage and open its audit entry | `apps/assetweave_app/test/decision_workbench_test.dart` | sets and clears stage then expands its audit record | red |
-| Desktop workbench → Stage and history | Notice a reported decision without losing a draft | `apps/assetweave_app/test/decision_workbench_test.dart` | announces current reported decisions and bridges a multi-page history gap | red |
-| Desktop workbench → Stage and history | Report a failed history page | `apps/assetweave_app/test/decision_workbench_test.dart` | preserves history and its draft on read failure and retries on request | red |
+| Desktop workbench → Decision drafts | Keep or discard a draft after a competing write | `apps/assetweave_app/test/decision_workbench_test.dart` | keeps conflicts scoped and retries only after an explicit choice | green |
+| Desktop workbench → Decision drafts | Save after returning to an unchanged draft | `apps/assetweave_app/test/decision_workbench_test.dart` | restores draft rationale after navigating and retains a failed save | green |
+| Desktop workbench → Stage and history | Record stage and open its audit entry | `apps/assetweave_app/test/decision_workbench_test.dart` | sets and clears stage then expands its audit record | green |
+| Desktop workbench → Stage and history | Notice a reported decision without losing a draft | `apps/assetweave_app/test/decision_workbench_test.dart` | announces current reported decisions and bridges a multi-page history gap | green |
+| Desktop workbench → Stage and history | Report a failed history page | `apps/assetweave_app/test/decision_workbench_test.dart` | preserves history and its draft on read failure and retries on request | green |
 | Desktop workbench → Export feedback | Follow an export or a clear | `apps/assetweave_app/test/decision_export_workbench_test.dart` | distinguishes active pending written cleared and disconnected export states | red |
 | Desktop workbench → Export feedback | Retry a failed export without repeating Select | `apps/assetweave_app/test/decision_export_workbench_test.dart` | retries failed export without a decision and drops obsolete results | red |
 | Desktop workbench → Edited game file | Review the two images and confirm overwrite | `apps/assetweave_app/test/decision_export_workbench_test.dart` | prompts only on direct Select and overwrites only with preview consent | red |
@@ -53,8 +53,8 @@
 
 ## 4. Decision drafts, stage, and history
 
-- [ ] 4.1 Add failing cases in `decision_workbench_test.dart` for draft scope and explicit conflict choices, stage and audit details, reported instructions and announcements, failed history reads and repeated gaps across pages. Use a single test clock and event barriers. Run the new cases before implementation.
-- [ ] 4.2 Implement the Decisions and stage inspectors, stage suggestions, typed history paging, audit detail and reported decision arrivals. Keep the written revision separate from navigating and use the explicit conflict actions. Verify C7 at its delta requirement and run `decision_workbench_test.dart` and the affected media and host tests.
+- [x] 4.1 Add failing cases in `decision_workbench_test.dart` for draft scope and explicit conflict choices, stage and audit details, reported instructions and announcements, failed history reads and repeated gaps across pages. Use a single test clock and event barriers. Run the new cases before implementation.
+- [x] 4.2 Implement the Decisions and stage inspectors, stage suggestions, typed history paging, audit detail and reported decision arrivals. Keep the written revision separate from navigating and use the explicit conflict actions. Verify C7 at its delta requirement and run `decision_workbench_test.dart` and the affected media and host tests.
 
 ## 5. Godot export feedback and target editor
 

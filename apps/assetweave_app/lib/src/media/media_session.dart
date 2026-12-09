@@ -9,11 +9,13 @@ import '../capture_workbench.dart';
 import '../catalog_session.dart';
 import '../core_host.dart';
 import '../decision_commands.dart';
+import 'decision_timeline.dart';
 import 'media_commands.dart';
 import 'media_save.dart';
 import 'media_stage.dart' show reviewLabel;
 
 part 'review_session.dart';
+part 'stage_session.dart';
 
 enum MediaScope { candidate, artwork }
 
@@ -256,6 +258,7 @@ final class MediaSession extends ChangeNotifier {
       _reset();
       _signal();
     }
+    review.stage._sync(slot == null ? asset : null);
     if (changed || versionChanged) unawaited(refresh());
   }
 
@@ -370,6 +373,7 @@ final class MediaSession extends ChangeNotifier {
         }
         if (!_live(epoch)) return;
         await readFacts();
+        await review._syncHistory();
       } on Exception {
         if (!_live(epoch)) return;
         gridError = true;
@@ -510,7 +514,11 @@ final class MediaSession extends ChangeNotifier {
     _openRevision = null;
     if (placement == null) inspector = MediaInspectorTab.facts;
     _signal();
-    await Future.wait([readFacts(checkRevision: false), tryAgain()]);
+    await Future.wait([
+      readFacts(checkRevision: false),
+      tryAgain(),
+      review._syncHistory(),
+    ]);
   }
 
   bool back() {
@@ -530,6 +538,7 @@ final class MediaSession extends ChangeNotifier {
       restoredInput = _gridInputOrigin;
       _gridInputOrigin = null;
       _viewerPlacement = null;
+      unawaited(review._syncHistory());
       if (inspector == MediaInspectorTab.decisions) {
         inspector = MediaInspectorTab.facts;
       }
@@ -955,6 +964,8 @@ final class MediaSession extends ChangeNotifier {
     _loadingDelay?.call();
     _fade?.call();
     _announce?.call();
+    review._reset();
+    review.stage._reset();
     for (final cancel in _corrected.values) {
       cancel();
     }
