@@ -18,11 +18,10 @@ The visual authority is the app-shell design, with the capture design for
 alerts and the arrival tint, and the M3 viewer design for the grid, stage
 and inspector. Images are the content and the chrome stays neutral: the
 only colour on screen comes from the artwork, the four review states, the
-solid Selected badge and the export state. The owner couldn't be asked
-during this pass; the design follows the task brief, ROADMAP M4, DESIGN.md
-(ADR-006, ADR-008, §12, §20, §21), the archived M3 specs, issues #28 and
-#29, and the project notes. Open points are under
-[Open questions](#open-questions).
+solid Selected badge and the export state. The design follows the task
+brief, ROADMAP M4, DESIGN.md (ADR-006, ADR-008, §12, §20, §21), the archived
+M3 specs, issues #28 and #29, and the project notes. The owner approved it on 2026-12-09; see
+[Decisions (owner, 2026-12-09)](#decisions-owner-2026-12-09).
 
 ## Who uses it and for what
 
@@ -200,7 +199,7 @@ keeps Facts and Placement from M3.
 - **Select saves at once** with the expected slot and candidate revisions
   (DEC-9), then the export runs. The toast reads "Selected gear_v9.png for
   Held 48." with **Undo**, which selects the previous candidate again as a
-  new decision (open question 2).
+  new decision (owner decision 2).
 - **A rejected candidate can be selected** (DEC-3). Nothing warns; the
   badges show both facts.
 - **Viewing never decides** (DEC-20, UI-7). Opening, stepping, comparing and
@@ -328,8 +327,9 @@ in your face; it shows as the warning state.
   the footprint, nearest-neighbour, the way the game draws it. A 48 px sprite
   in a 1 × 1 footprint at 48 px per tile shows at exactly 1×.
 - **Stage:** the flat mid-grey backdrop with a 1 px tile grid and a ground
-  line. The reference sprite (here Base body › Front 64's selection) stands
-  next to the candidate for scale. The tag "1 tile = 48 px, as on a 1920 ×
+  line. The reference sprite, the selection of the slot pinned for this game
+  project (here Base body › Front 64), stands next to the candidate for
+  scale. With no slot pinned, no reference shows. The tag "1 tile = 48 px, as on a 1920 ×
   1080 screen · nearest-neighbour" sits bottom right, and a 3× detail inset
   top left.
 - **Large images:** a 1280 × 960 concept shrinks to its footprint with
@@ -480,45 +480,31 @@ motion.
 13. **The compact filmstrip goes below UI-76's 112 px.** At 1024 × 720 the
     stage would otherwise shrink to about 150 px high.
 
-## Open questions
+## Decisions (owner, 2026-12-09)
 
-1. **How should game size be scaled?**
-   - a) A tile size per game project plus a footprint in tiles per slot.
-     *Recommended:* it works whatever resolution the art was generated at,
-     and the roadmap's 48 px default is a tile size. Needs one small slot
-     field (core lane).
-   - b) One scale factor per project (screen pixels per art pixel). Only
-     right if art is always drawn at game resolution.
-   - c) A target size in pixels per slot.
-2. **Should the S key select at once?** It writes into the game project.
-   - a) At once, with Undo in the toast that selects the previous candidate
-     again as a new decision. *Recommended:* the export is atomic and
-     reversible, and a confirm would slow the main loop.
-   - b) S opens a small confirm; Enter selects.
-   - c) No key; Select is pointer-only.
-3. **Show a preview of the edited game file in the prompt?**
-   - a) Yes, read it for the dialog only and never store it (EXP-11 still
-     holds). *Recommended:* "keep theirs or overwrite" is a visual choice.
-   - b) No preview, only the file's time and size.
-4. **Who builds the export feedback UI?**
-   - a) `decision-ui`, using the statuses `godot-export` returns.
-     *Recommended:* it owns Select, and every message sits in its screens.
-   - b) `godot-export`, adding to `decision-ui`'s screens afterwards.
-5. **Set the export target in the new slot form?**
-   - a) No: name only, the default target shown as a hint, change it in slot
-     details. *Recommended:* one write, one error to explain.
-   - b) Yes, an optional field, which needs the core to create a slot and its
-     target in one transaction.
-6. **Which sprite stands next to the candidate in game size?**
-   - a) A reference slot the developer pins per game project ("Show next to:
-     Base body › Front 64"), off until pinned. *Recommended:* the right
-     reference is a game decision, not a guess.
-   - b) Always the first selected slot of the same asset.
-   - c) No reference, only the tile grid.
-7. **Where does "Reset to unreviewed" live?**
-   - a) Only in the Decisions tab. *Recommended:* it's rare, and a fourth
-     button in the decision bar adds noise.
-   - b) A fourth button with Shift+U.
+The owner approved this design on 2026-12-09 and settled the seven open
+points as recommended.
+
+1. **Game-size scale:** a tile size per game project (default 48 px, range 8
+   to 256) plus a footprint in tiles per slot (default 1 × 1). It works
+   whatever resolution the art was generated at. `compare-and-game-size`
+   adds both fields, the project tile size and the slot footprint; the core
+   lane does not.
+2. **The S key selects at once.** The confirmation message has **Undo**,
+   which selects the previous candidate again as a new decision. There is no
+   confirm step.
+3. **The edited-game-file prompt shows a preview** of the file now in the
+   game. AssetWeave reads it for the dialog only and never stores it, so
+   EXP-11 still holds.
+4. **`decision-ui` builds the export feedback,** using the statuses
+   `godot-export` returns.
+5. **The new slot form asks for the name only.** It shows the default export
+   path as a hint; the path changes in the slot details after creation.
+6. **The game-size reference sprite is a slot pinned per game project**
+   ("Show next to: Base body › Front 64"). No reference shows until one is
+   pinned.
+7. **"Reset to unreviewed" lives only in the Decisions tab.** The decision
+   bar keeps three review buttons.
 
 ## Screenshots
 
