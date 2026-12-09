@@ -11,6 +11,7 @@ import 'capture/capture_lineage.dart';
 import 'capture/capture_service.dart';
 import 'capture/provenance_catalog.dart';
 import 'capture/windows_capture_reader.dart';
+import 'catalog_overview.dart';
 import 'catalog_records.dart';
 import 'content/content_manifest.dart' show ContentMember;
 import 'content/content_recovery.dart';
@@ -114,6 +115,7 @@ final class AssetWeave {
   final AssetSlotCatalog _assetsAndSlots;
   final CandidateCatalog _candidates;
   final DecisionCatalog _decisions;
+  late final _overview = CatalogOverview(_library, _candidates);
   final CaptureService _capture;
   final MediaReader _media;
   final GameProjectRegistry _gameProjects;
@@ -274,6 +276,15 @@ final class AssetWeave {
     PageInput input = PageInput.defaults,
   ]) => _assetsAndSlots.listSlots(assetId, input);
 
+  ProjectOverview projectOverview(
+    String projectId,
+    List<String> assetIds, {
+    int previewLimit = 0,
+  }) => _overview.project(projectId, assetIds, previewLimit);
+
+  AssetOverview assetOverview(String assetId, List<String> slotIds) =>
+      _overview.asset(assetId, slotIds);
+
   QueryPage<CatalogHistoryEntry<SlotRecord>> slotHistory(
     String slotId, [
     PageInput input = PageInput.defaults,
@@ -391,17 +402,22 @@ final class AssetWeave {
   QueryPage<CandidateReviewDecision> candidateReviewHistory(
     String candidateId, [
     PageInput input = PageInput.defaults,
-  ]) => _decisions.reviewHistory(candidateId, input);
+    DecisionHistoryOrder order = DecisionHistoryOrder.oldestFirst,
+  ]) => _decisions.reviewHistory(candidateId, input, order);
 
   QueryPage<SlotSelectionDecision> slotSelectionHistory(
     String slotId, [
     PageInput input = PageInput.defaults,
-  ]) => _decisions.selectionHistory(slotId, input);
+    DecisionHistoryOrder order = DecisionHistoryOrder.oldestFirst,
+  ]) => _decisions.selectionHistory(slotId, input, order);
 
   QueryPage<AssetStageDecision> assetStageHistory(
     String assetId, [
     PageInput input = PageInput.defaults,
-  ]) => _decisions.stageHistory(assetId, input);
+    DecisionHistoryOrder order = DecisionHistoryOrder.oldestFirst,
+  ]) => _decisions.stageHistory(assetId, input, order);
+
+  List<String> recentStages() => _decisions.recentStages();
 
   QueryPage<CandidateRecord> listCandidates(
     String slotId, {

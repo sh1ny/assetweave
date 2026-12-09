@@ -4,12 +4,12 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| Artwork decisions → Newest-first history | Continue from the newest decisions after another write | `packages/assetweave_core/test/decisions_test.dart` | continues all newest-first histories across writes and reopen | red |
-| Artwork decisions → Newest-first history | Refuse a cursor from the opposite order | `packages/assetweave_core/test/decisions_test.dart` | rejects history cursors from the opposite order | red |
-| Artwork decisions → Stage suggestions | Suggest distinct recent stages across assets | `packages/assetweave_core/test/decisions_test.dart` | suggests bounded distinct recent stages across assets | red |
-| Artwork decisions → Stage suggestions | No suggestion before any stage is set | `packages/assetweave_core/test/decisions_test.dart` | returns no suggestions for an empty stage history | red |
-| Asset-slot catalog → Overview window | Count records beyond the loaded page and resolve a hidden selection | `packages/assetweave_core/test/catalog_overview_test.dart` | counts beyond the loaded page and includes hidden selections | red |
-| Asset-slot catalog → Overview window | Reject an invalid overview window without returning partial counts | `packages/assetweave_core/test/catalog_overview_test.dart` | refuses out-of-scope and oversized overview windows | red |
+| Artwork decisions → Newest-first history | Continue from the newest decisions after another write | `packages/assetweave_core/test/decisions_test.dart` | continues all newest-first histories across writes and reopen | green |
+| Artwork decisions → Newest-first history | Refuse a cursor from the opposite order | `packages/assetweave_core/test/decisions_test.dart` | rejects history cursors from the opposite order | green |
+| Artwork decisions → Stage suggestions | Suggest distinct recent stages across assets | `packages/assetweave_core/test/decisions_test.dart` | suggests bounded distinct recent stages across assets | green |
+| Artwork decisions → Stage suggestions | No suggestion before any stage is set | `packages/assetweave_core/test/decisions_test.dart` | returns no suggestions for an empty stage history | green |
+| Asset-slot catalog → Overview window | Count records beyond the loaded page and resolve a hidden selection | `packages/assetweave_core/test/catalog_overview_test.dart` | counts beyond the loaded page and includes hidden selections | green |
+| Asset-slot catalog → Overview window | Reject an invalid overview window without returning partial counts | `packages/assetweave_core/test/catalog_overview_test.dart` | refuses out-of-scope and oversized overview windows | green |
 | Desktop workbench → Project and asset browse | Open a populated project and an asset | `apps/assetweave_app/test/decision_export_workbench_test.dart` | opens project and asset overviews with current export and artwork | red |
 | Desktop workbench → Project and asset browse | Distinguish an empty overview from a failed read | `apps/assetweave_app/test/decision_catalog_workbench_test.dart` | distinguishes loading empty and failed overviews | red |
 | Desktop workbench → Project and asset browse | Keep overview rows when a summary fails | `apps/assetweave_app/test/decision_export_workbench_test.dart` | preserves navigation when grouped catalog or export summary fails | red |
@@ -38,8 +38,8 @@
 
 ## 1. Core overview and decision reads
 
-- [ ] 1.1 Add the six core tests in the map and confirm their red results. Cover two or more pages, an older ascending cursor, a fresh read after an intervening write, distinct stages across assets, shown versus hidden counts, preview order and limits, wrong parents, and no change to the watermark. Run `dart test test/decisions_test.dart test/catalog_overview_test.dart` from `packages/assetweave_core`.
-- [ ] 1.2 Implement opt-in history ordering, bounded stage suggestions, and typed grouped catalog overview reads in one snapshot per request. Reuse indexed reads and keep artwork bytes out of summaries. Verify C1 and C6 at their delta requirements and mark the core tests green only after the group command passes.
+- [x] 1.1 Add the six core tests in the map and confirm their red results. Cover two or more pages, an older ascending cursor, a fresh read after an intervening write, distinct stages across assets, shown versus hidden counts, preview order and limits, wrong parents, and no change to the watermark. Run `dart test test/decisions_test.dart test/catalog_overview_test.dart` from `packages/assetweave_core`.
+- [x] 1.2 Implement opt-in history ordering, bounded stage suggestions, and typed grouped catalog overview reads in one snapshot per request. Reuse indexed reads and keep artwork bytes out of summaries. Verify C1 and C6 at their delta requirements and mark the core tests green only after the group command passes.
 
 ## 2. Project and asset pages and creation forms
 

@@ -48,6 +48,14 @@ export 'src/capture/windows_capture_reader.dart'
         captureSourceAttributes;
 export 'src/catalog_operations.dart'
     show CatalogOperation, catalogOperations, workspaceInfoOperation;
+export 'src/catalog_overview.dart'
+    show
+        AssetOverview,
+        OverviewSelection,
+        OverviewSlot,
+        ProjectAssetOverview,
+        ProjectOverview,
+        SlotSelectionPreview;
 export 'src/catalog_records.dart'
     show
         AssetRecord,
@@ -72,6 +80,7 @@ export 'src/decisions/decision_records.dart'
     show
         AssetStageDecision,
         CandidateReviewDecision,
+        DecisionHistoryOrder,
         ReviewResult,
         SelectionResult,
         SelectionTarget,

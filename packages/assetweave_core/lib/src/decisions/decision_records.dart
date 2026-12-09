@@ -5,6 +5,8 @@ import '../mutation/mutation.dart';
 import '../pagination.dart';
 import 'decision_inputs.dart';
 
+enum DecisionHistoryOrder { oldestFirst, newestFirst }
+
 typedef DecisionMetadata = ({
   int auditEventId,
   Channel actor,
