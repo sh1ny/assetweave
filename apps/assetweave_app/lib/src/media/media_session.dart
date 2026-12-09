@@ -128,8 +128,6 @@ final class MediaSession extends ChangeNotifier {
   int _catalogVersion = -1;
   int _factsRequest = 0;
   int _frameRequest = 0;
-  int _treeRequest = 0;
-  List<String> _treeIds = const [];
   String? _cursor;
   int? _watermark;
   String? _active;
@@ -161,7 +159,6 @@ final class MediaSession extends ChangeNotifier {
   SlotRecord? slot;
   AssetRecord? asset;
   List<CandidateArtwork> items = const [];
-  Map<String, SlotCandidateCounts> treeCounts = const {};
   SlotCandidateCounts counts = (shown: 0, hidden: 0);
   final arrivals = <String>{};
   final tinted = <String>{};
@@ -234,7 +231,6 @@ final class MediaSession extends ChangeNotifier {
     asset = target?.asset;
     slot = target?.slot;
     if (libraryChanged) {
-      treeCounts = const {};
       _drafts.clear();
       _damagedArtwork.clear();
       for (final cancel in _corrected.values) {
@@ -246,13 +242,6 @@ final class MediaSession extends ChangeNotifier {
       includeHidden = false;
       _reset();
       _signal();
-    }
-    final ids = library == null
-        ? const <String>[]
-        : [for (final row in _captures.slots) row.id];
-    if (changed || versionChanged || !listEquals(_treeIds, ids)) {
-      _treeIds = ids;
-      unawaited(_readTree());
     }
     if (changed || versionChanged) unawaited(refresh());
   }
@@ -293,22 +282,6 @@ final class MediaSession extends ChangeNotifier {
     saveNotice = null;
     _editing = null;
     inspector = MediaInspectorTab.facts;
-  }
-
-  Future<void> _readTree() async {
-    final token = ++_treeRequest;
-    if (_treeIds.isEmpty) {
-      treeCounts = const {};
-      return;
-    }
-    try {
-      final result = await request(ReadTreeCounts(_treeIds));
-      if (_disposed || token != _treeRequest) return;
-      treeCounts = result;
-      _signal();
-    } on Exception {
-      // A refused count never masquerades as zero.
-    }
   }
 
   Future<void> setIncludeHidden(bool value) {
@@ -906,7 +879,7 @@ final class MediaSession extends ChangeNotifier {
           ? 'Hid $name. It stays in the record; turn on Show hidden to see it.'
           : (name == null ? 'Restored candidate visibility.' : 'Unhid $name.');
       await refresh();
-      await _readTree();
+      await _captures.refresh();
     } on AssetWeaveError catch (error) {
       if (_live(epoch)) {
         visibilityConflict = error.code == AssetWeaveErrorCode.conflict;

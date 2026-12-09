@@ -8,6 +8,7 @@ import 'capture_draft.dart';
 import 'capture_io.dart';
 import 'catalog_session.dart';
 import 'core_host.dart';
+import 'workspace_commands.dart';
 
 export 'capture_draft.dart';
 
@@ -37,6 +38,9 @@ final class CaptureWorkbench extends ChangeNotifier {
   int _assetsDepth = 1;
   int _slotDepth = 1;
   int _artworkDepth = 1;
+  int _previewLimit = 0;
+  AssetRecord? _pinnedAsset;
+  SlotRecord? _pinnedSlot;
   Future<void>? _refreshing;
   bool _refreshAgain = false;
   VoidCallback? _fade;
@@ -53,6 +57,11 @@ final class CaptureWorkbench extends ChangeNotifier {
   List<String> producers = const [];
   CaptureDestination? destination;
   CaptureDraft? draft;
+  ProjectOverview? projectOverview;
+  AssetOverview? assetOverview;
+  bool overviewFailed = false;
+  bool viewLoading = false;
+  int catalogReadVersion = 0;
   String? loadError;
   String? announcement;
   int announcementVersion = 0;
@@ -90,6 +99,13 @@ final class CaptureWorkbench extends ChangeNotifier {
       draft = null;
       assets = const [];
       slots = const [];
+      _pinnedAsset = null;
+      _pinnedSlot = null;
+      projectOverview = null;
+      assetOverview = null;
+      overviewFailed = false;
+      viewLoading = projectId != null;
+      loadError = null;
       _assetsCursor = _slotCursor = null;
       _assetsDepth = _slotDepth = 1;
       _resetArtworks();
@@ -173,21 +189,60 @@ final class CaptureWorkbench extends ChangeNotifier {
           }
           return (
             assetPage,
-            (slots: slotPage, artworks: artworkPage, arrivals: arrivals),
+            (
+              asset:
+                  assetPage.items
+                      .where((row) => row.id == asset.id)
+                      .firstOrNull ??
+                  await host.workspace<AssetRecord>(
+                    ReadWorkspaceAsset(asset.id),
+                  ),
+              slots: slotPage,
+              artworks: artworkPage,
+              arrivals: arrivals,
+            ),
           );
         });
         if (revision != _viewRevision || _disposed) continue;
+        final pinnedAsset = _pinnedAsset;
         assets = assetPage.items;
+        if (pinnedAsset != null) {
+          if (assets.any((row) => row.id == pinnedAsset.id)) {
+            _pinnedAsset = null;
+          } else {
+            assets = [...assets, pinnedAsset];
+          }
+        }
         _assetsCursor = assetPage.cursor;
         if (assetData != null) {
           slots = assetData.slots.items;
           _slotCursor = assetData.slots.cursor;
+          final pinnedSlot = _pinnedSlot;
+          if (pinnedSlot != null) {
+            if (slots.any((row) => row.id == pinnedSlot.id)) {
+              _pinnedSlot = null;
+            } else {
+              slots = [...slots, pinnedSlot];
+            }
+          }
+          if (destination case final current?
+              when current.asset.id == assetData.asset.id) {
+            final id = current.slot?.id;
+            destination = CaptureDestination(
+              assetData.asset,
+              slots.where((row) => row.id == id).firstOrNull ?? current.slot,
+            );
+          }
           artworks = assetData.artworks.items;
           _artworkCursor = assetData.artworks.cursor;
           _artworkWatermark = assetData.artworks.watermark;
           _showArrivals(assetData.arrivals);
         }
         loadError = null;
+        catalogReadVersion++;
+        viewLoading = false;
+        _signal();
+        await _readOverview(revision, projectId);
       } on CoreHostLost {
         loadError = 'The library is unavailable.';
       } on CoreBusy {
@@ -195,6 +250,8 @@ final class CaptureWorkbench extends ChangeNotifier {
       } on AssetWeaveError {
         loadError = 'AssetWeave could not refresh the artwork.';
       }
+      if (revision != _viewRevision || _disposed) continue;
+      viewLoading = false;
       _signal();
     } while (_refreshAgain);
   }
@@ -214,6 +271,62 @@ final class CaptureWorkbench extends ChangeNotifier {
       cursor = next.nextCursor;
     }
     return (items: items, cursor: cursor, watermark: first.watermark);
+  }
+
+  void previewLimit(int limit) {
+    if (_previewLimit == limit) return;
+    _previewLimit = limit;
+    if (destination == null) unawaited(refresh());
+  }
+
+  Future<T> workspace<T>(WorkspaceCommand<T> operation) =>
+      catalog.withHost((host) => host.workspace(operation));
+
+  Future<void> _readOverview(int revision, String projectId) async {
+    final assetId = destination?.asset.id;
+    final ids = assetId == null
+        ? [for (final row in assets) row.id]
+        : [for (final row in slots) row.id];
+    final project = <String, ProjectAssetOverview>{};
+    final slotData = <String, OverviewSlot>{};
+    int? total;
+    var failed = false;
+    for (var start = 0; start == 0 || start < ids.length; start += _pageSize) {
+      if (_disposed || revision != _viewRevision) return;
+      final end = math.min(start + _pageSize, ids.length);
+      final window = ids.sublist(start, end);
+      try {
+        if (assetId == null) {
+          final result = await workspace(
+            ReadProjectOverview(projectId, window, _previewLimit),
+          );
+          total = result.assetCount;
+          project.addAll(result.assets);
+        } else {
+          final result = await workspace(ReadAssetOverview(assetId, window));
+          total = result.slotCount;
+          slotData.addAll(result.slots);
+        }
+      } on CoreBusy {
+        failed = true;
+      } on AssetWeaveError {
+        failed = true;
+      } on CoreHostLost {
+        failed = true;
+        break;
+      }
+    }
+    if (_disposed || revision != _viewRevision) return;
+    overviewFailed = failed;
+    if (assetId == null) {
+      projectOverview = total == null
+          ? null
+          : (assetCount: total, assets: project);
+    } else {
+      assetOverview = total == null
+          ? null
+          : (slotCount: total, slots: slotData);
+    }
   }
 
   void _showArrivals(List<ArtifactSummary> added) {
@@ -267,6 +380,7 @@ final class CaptureWorkbench extends ChangeNotifier {
     _assetsCursor = page.nextCursor;
     _assetsDepth++;
     _signal();
+    await refresh();
   }
 
   Future<void> loadMoreSlots() async {
@@ -291,6 +405,7 @@ final class CaptureWorkbench extends ChangeNotifier {
     _slotCursor = page.nextCursor;
     _slotDepth++;
     _signal();
+    await refresh();
   }
 
   Future<void> loadMoreArtwork() async {
@@ -336,9 +451,29 @@ final class CaptureWorkbench extends ChangeNotifier {
     return refresh();
   }
 
+  Future<void> openCreatedAsset(AssetRecord record) {
+    _pinnedAsset = record;
+    if (!assets.any((asset) => asset.id == record.id)) {
+      assets = [...assets, record];
+    }
+    return select(record);
+  }
+
+  Future<void> openCreatedSlot(AssetRecord asset, SlotRecord record) async {
+    if (destination?.asset.id != asset.id) await select(asset);
+    _pinnedSlot = record;
+    slots = [...slots, if (!slots.any((slot) => slot.id == record.id)) record];
+    await select(asset, record);
+  }
+
   void _select(CaptureDestination target) {
     if (destination?.asset.id != target.asset.id) {
       _viewRevision++;
+      assetOverview = null;
+      overviewFailed = false;
+      viewLoading = true;
+      loadError = null;
+      _pinnedSlot = null;
       slots = const [];
       _slotCursor = null;
       _slotDepth = 1;
@@ -382,10 +517,14 @@ final class CaptureWorkbench extends ChangeNotifier {
     destination = null;
     draft = null;
     slots = const [];
+    assetOverview = null;
+    overviewFailed = false;
+    viewLoading = projectOverview == null;
     _slotCursor = null;
     _slotDepth = 1;
     _resetArtworks();
     _signal();
+    unawaited(refresh());
   }
 
   void details(CaptureField field, String value) =>

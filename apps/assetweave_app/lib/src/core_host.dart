@@ -9,6 +9,7 @@ import 'capture_lease_owner.dart';
 import 'decision_commands.dart';
 import 'media/media_commands.dart';
 import 'setup_actions.dart';
+import 'workspace_commands.dart';
 
 final class ProjectWindow {
   const ProjectWindow(
@@ -58,6 +59,7 @@ abstract interface class CoreHost {
   Future<List<String>> producerSuggestions(String assetId);
   Future<T> media<T>(MediaCommand<T> command);
   Future<T> decision<T>(DecisionCommand<T> command);
+  Future<T> workspace<T>(WorkspaceCommand<T> command);
   Future<CaptureReceipt> capture(
     CaptureInput input, {
     void Function(CaptureProgress)? onProgress,
@@ -238,6 +240,10 @@ final class LocalCoreHost implements CoreHost, SetupHost {
   }
 
   @override
+  Future<T> workspace<T>(WorkspaceCommand<T> command) =>
+      _classifyBusy(() => command.run(_core));
+
+  @override
   Future<CaptureReceipt> capture(
     CaptureInput input, {
     void Function(CaptureProgress)? onProgress,
@@ -310,6 +316,7 @@ enum _Op {
   reconcile,
   media,
   decision,
+  workspace,
   setup,
 }
 
@@ -517,6 +524,10 @@ final class IsolateCoreHost implements CoreHost, SetupHost {
   }
 
   @override
+  Future<T> workspace<T>(WorkspaceCommand<T> command) =>
+      _send(_Op.workspace, command);
+
+  @override
   Future<T> setup<T>(SetupAction<T> action) => _send(_Op.setup, action);
 
   @override
@@ -632,6 +643,8 @@ Future<void> _serve(
           ),
           (_Op.decision, final DecisionCommand<Object?> command) =>
             host.decision(command),
+          (_Op.workspace, final WorkspaceCommand<Object?> command) =>
+            host.workspace(command),
           (_Op.setup, final SetupAction<Object?> action) => host.setup(action),
           _ => throw StateError('Invalid host request'),
         },

@@ -12,6 +12,7 @@ import 'capture_panels.dart';
 import 'capture_workbench.dart';
 import 'catalog_session.dart';
 import 'controls.dart';
+import 'core_host.dart';
 import 'media/media_inspector.dart';
 import 'media/media_pane.dart';
 import 'media/media_session.dart';
@@ -23,6 +24,8 @@ import 'setup_repair.dart';
 import 'setup_startup.dart';
 import 'setup_wizard.dart';
 import 'theme.dart';
+import 'workspace_commands.dart';
+import 'workspace_forms.dart';
 
 final class AssetWeaveApp extends StatelessWidget {
   const AssetWeaveApp({
@@ -173,6 +176,10 @@ final class _WorkbenchState extends State<_Workbench> {
   final _form = GlobalKey<ProjectFormState>();
   var _captureForm = GlobalKey<ArtworkCaptureFormState>();
   (String, String?)? _shownDraft;
+  final _workspaceDrafts = <(WorkspaceEdit, String), WorkspaceDraft>{};
+  WorkspaceDraft? _shownEditor;
+  ((String, String?), FocusNode)? _treeFocus;
+  (String, String)? _createdSlotNotice;
   final _captureButton = FocusNode(debugLabel: 'Capture artwork');
   final _projectHeading = FocusNode(
     debugLabel: 'Project heading',
@@ -201,13 +208,14 @@ final class _WorkbenchState extends State<_Workbench> {
   CaptureWorkbench get _captures => _session.captureWorkbench;
   MediaSession get _media => _session.mediaWorkbench;
 
-  double get _treeHeight => _captures.assets.isEmpty
-      ? _treeRowHeight
-      : _treeRowHeight *
-            (_captures.assets.length +
-                _captures.slots.length +
-                (_captures.hasMoreAssets ? 1 : 0) +
-                (_captures.hasMoreSlots ? 1 : 0));
+  double get _treeHeight =>
+      _treeRowHeight *
+      (_captures.assets.length +
+          _captures.slots.length +
+          1 +
+          (_captures.destination == null ? 0 : 1) +
+          (_captures.hasMoreAssets ? 1 : 0) +
+          (_captures.hasMoreSlots ? 1 : 0));
 
   @override
   void initState() {
@@ -511,6 +519,231 @@ final class _WorkbenchState extends State<_Workbench> {
     _new.requestFocus();
   }
 
+  WorkspaceDraft? get _editor {
+    final draft = _shownEditor;
+    if (_formVisible || draft == null) return null;
+    final target = _captures.destination;
+    final parent = switch (draft.kind) {
+      WorkspaceEdit.asset || WorkspaceEdit.projectNotes =>
+        target == null ? _session.selected?.id : null,
+      WorkspaceEdit.slot || WorkspaceEdit.assetNotes => target?.asset.id,
+    };
+    return parent == draft.parentId ? draft : null;
+  }
+
+  void _editWorkspace(WorkspaceEdit kind) {
+    final p = _session.selected;
+    if (p == null ||
+        !_session.available ||
+        _captures.running ||
+        _captures.closing) {
+      return;
+    }
+    final a = _captures.destination?.asset;
+    final (id, name, revision, notes) = switch (kind) {
+      WorkspaceEdit.asset => (p.id, p.name, null, ''),
+      WorkspaceEdit.projectNotes => (p.id, p.name, p.revision, p.notes),
+      WorkspaceEdit.slot when a != null => (a.id, a.name, null, ''),
+      WorkspaceEdit.assetNotes when a != null => (
+        a.id,
+        a.name,
+        a.revision,
+        a.notes,
+      ),
+      _ => (null, '', null, ''),
+    };
+    if (id == null) return;
+    if (kind == WorkspaceEdit.asset && a != null) _captures.showProject();
+    setState(() {
+      _formVisible = false;
+      _dockedInspector = _compactInspector = true;
+      _shownEditor = _workspaceDrafts.putIfAbsent(
+        (kind, id),
+        () => WorkspaceDraft(kind, id, name, revision: revision, notes: notes),
+      );
+    });
+  }
+
+  bool _canSubmitWorkspace(WorkspaceDraft draft) =>
+      _session.available &&
+      !_captures.running &&
+      !_captures.closing &&
+      !draft.saving &&
+      (draft.unknownAt == null ||
+          (!_captures.viewLoading &&
+              _captures.loadError == null &&
+              _captures.catalogReadVersion > draft.unknownAt!));
+
+  void _dismissWorkspace(WorkspaceDraft draft) {
+    _workspaceDrafts.remove((draft.kind, draft.parentId));
+    if (identical(_shownEditor, draft)) _shownEditor = null;
+  }
+
+  Future<void> _submitWorkspace(WorkspaceDraft draft) async {
+    if (!_canSubmitWorkspace(draft) || draft.current != null) return;
+    final length = draft.name.trim().length;
+    setState(() {
+      draft.nameIssue = !draft.creating
+          ? null
+          : length == 0
+          ? 'Enter a name for the ${draft.subject}.'
+          : length > 200
+          ? 'Use 200 characters or fewer. This has $length.'
+          : null;
+      draft.notesIssue = draft.notes.length > 16384
+          ? 'Use 16,384 characters or fewer.'
+          : null;
+      draft.failure = null;
+      draft.duplicateId = draft.duplicateName = null;
+    });
+    if (draft.nameIssue != null || draft.notesIssue != null) return;
+    final asset = _captures.destination?.asset;
+    setState(() => draft.saving = true);
+    try {
+      final result = switch (draft.kind) {
+        WorkspaceEdit.asset => await _captures.workspace(
+          CreateWorkspaceAsset(
+            draft.parentId,
+            CreateCatalogInput(name: draft.name, notes: draft.notes),
+          ),
+        ),
+        WorkspaceEdit.slot => await _captures.workspace(
+          CreateWorkspaceSlot(
+            draft.parentId,
+            CreateCatalogInput(name: draft.name),
+          ),
+        ),
+        WorkspaceEdit.projectNotes => await _captures.workspace(
+          EditWorkspaceProjectNotes(
+            draft.parentId,
+            UpdateProjectInput(
+              expectedRevision: draft.revision!,
+              notes: draft.notes,
+            ),
+          ),
+        ),
+        WorkspaceEdit.assetNotes => await _captures.workspace(
+          EditWorkspaceAssetNotes(
+            draft.parentId,
+            UpdateCatalogInput(
+              expectedRevision: draft.revision!,
+              notes: draft.notes,
+            ),
+          ),
+        ),
+      };
+      if (!mounted) return;
+      final stillHere = identical(_editor, draft);
+      setState(() => _dismissWorkspace(draft));
+      if (!stillHere) return;
+      switch (result) {
+        case AssetRecord() when draft.kind == WorkspaceEdit.asset:
+          final refresh = _captures.openCreatedAsset(result);
+          _focusTree(CaptureDestination(result));
+          await refresh;
+        case SlotRecord():
+          final refresh = _captures.openCreatedSlot(asset!, result);
+          setState(
+            () => _createdSlotNotice = (
+              result.id,
+              'Created ${result.name} in ${asset.name}. Capture artwork into it, or ask an agent to.',
+            ),
+          );
+          _focusTree(CaptureDestination(asset, result));
+          await refresh;
+        case ProjectRecord():
+          _session.selectFromSetup(result, created: false);
+          _afterFrame(_projectHeading.requestFocus);
+        case AssetRecord():
+          await _captures.refresh();
+      }
+    } on CoreBusy {
+      draft.unknownAt = null;
+      draft.failure = 'The library is busy right now. Your draft is still here. Try again in a moment.';
+    } on CoreHostLost {
+      draft.unknownAt = _captures.catalogReadVersion;
+      draft.failure = draft.creating
+          ? 'The ${draft.subject} may have been created. Check the refreshed list before saving again.'
+          : 'The notes may have been saved. Check the refreshed record before saving again.';
+    } on AssetWeaveError catch (error) {
+      draft.unknownAt = null;
+      final current = error.current;
+      if (error.code == AssetWeaveErrorCode.conflict && current != null) {
+        if (draft.kind == WorkspaceEdit.slot) {
+          final otherId = current['id'] as String;
+          final otherName = current['name'] as String;
+          draft.duplicateId = otherId;
+          draft.duplicateName = otherName;
+          draft.failure =
+              '${draft.parentName} already has a slot called $otherName. Slot names count as the same when they differ only in case or spacing. Nothing was created.';
+        } else {
+          draft.current = current;
+        }
+      } else {
+        for (final issue in error.issues ?? const <ValidationIssue>[]) {
+          if (issue.path == 'name') draft.nameIssue = issue.message;
+          if (issue.path == 'notes') draft.notesIssue = issue.message;
+        }
+        if (draft.nameIssue == null && draft.notesIssue == null) {
+          draft.failure = error.message;
+        }
+      }
+    } finally {
+      if (mounted) setState(() => draft.saving = false);
+    }
+  }
+
+  Future<void> _openDuplicate(WorkspaceDraft draft) async {
+    final id = draft.duplicateId;
+    final asset = _captures.destination?.asset;
+    if (id == null || asset == null) return;
+    try {
+      final slot = await _captures.workspace(ReadWorkspaceSlot(id));
+      if (!mounted || !identical(_editor, draft)) return;
+      setState(() => _dismissWorkspace(draft));
+      final refresh = _captures.openCreatedSlot(asset, slot);
+      _focusTree(CaptureDestination(asset, slot));
+      await refresh;
+    } on Exception {
+      if (mounted) {
+        setState(() => draft.failure = "Couldn't open that slot. Try again.");
+      }
+    }
+  }
+
+  void _focusTree(CaptureDestination target) {
+    final label = target.slot == null ? 'Asset' : 'Slot';
+    final node = FocusNode(debugLabel: '$label ${target.label}');
+    final previous = _treeFocus?.$2;
+    setState(() => _treeFocus = (target.key, node));
+    _afterFrame(() {
+      previous?.dispose();
+      void request() {
+        if (node.context case final context?) {
+          node.requestFocus();
+          unawaited(
+            Scrollable.ensureVisible(
+              context,
+              alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+            ),
+          );
+        }
+      }
+
+      if (node.context == null && _scroll.hasClients) {
+        final index = _session.projects.indexWhere(
+          (row) => row.id == target.asset.projectId,
+        );
+        if (index >= 0) {
+          _jump(_top(index, index));
+          _afterFrame(request);
+        }
+      } else {
+        request();
+      }
+    });
+  }
+
   void _select(ProjectRecord row, {bool scroll = false}) {
     if ((_form.currentState?.saving ?? false) || _captures.running) return;
     setState(() => _formVisible = false);
@@ -586,6 +819,7 @@ final class _WorkbenchState extends State<_Workbench> {
     _io.dispose();
     _captureButton.dispose();
     _projectHeading.dispose();
+    _treeFocus?.$2.dispose();
     _session.removeListener(_changed);
     _new.dispose();
     _inspector.dispose();
@@ -619,6 +853,8 @@ final class _WorkbenchState extends State<_Workbench> {
               ? StageBackdrop.darkChecker
               : StageBackdrop.lightChecker);
       final details = _formVisible ? null : _session.selected;
+      final editor = _editor;
+      final asset = _captures.destination?.asset;
       final inspector = inspectorVisible
           ? SizedBox(
               key: const ValueKey('inspector'),
@@ -641,7 +877,29 @@ final class _WorkbenchState extends State<_Workbench> {
                           ]
                         : null,
                   ),
-                  child: !_formVisible && _captures.draft != null
+                  child: editor != null
+                      ? WorkspaceEditor(
+                          key: ObjectKey(editor),
+                          draft: editor,
+                          enabled: _canSubmitWorkspace(editor),
+                          submit: () => _submitWorkspace(editor),
+                          cancel: () =>
+                              setState(() => _dismissWorkspace(editor)),
+                          openDuplicate: () =>
+                              unawaited(_openDuplicate(editor)),
+                          keepLatest: () {
+                            setState(() => _dismissWorkspace(editor));
+                            unawaited(_session.pollNow());
+                            unawaited(_captures.refresh());
+                          },
+                          adoptLatest: () => setState(() {
+                            editor.revision =
+                                editor.current!['revision'] as int;
+                            editor.current = null;
+                          }),
+                          close: compact ? () => _toggleInspector(true) : null,
+                        )
+                      : !_formVisible && _captures.draft != null
                       ? CaptureInspector(
                           draft: _captures.draft!,
                           slots: _captures.slots,
@@ -658,6 +916,24 @@ final class _WorkbenchState extends State<_Workbench> {
                         )
                       : InspectorPane(
                           project: details,
+                          asset: _formVisible ? null : asset,
+                          count: asset != null
+                              ? _captures.assetOverview?.slotCount
+                              : _captures.projectOverview?.assetCount,
+                          add: details == null
+                              ? null
+                              : () => _editWorkspace(
+                                  asset == null
+                                      ? WorkspaceEdit.asset
+                                      : WorkspaceEdit.slot,
+                                ),
+                          editNotes: details == null
+                              ? null
+                              : () => _editWorkspace(
+                                  asset == null
+                                      ? WorkspaceEdit.projectNotes
+                                      : WorkspaceEdit.assetNotes,
+                                ),
                           backdrop: backdrop,
                           close: compact ? () => _toggleInspector(true) : null,
                           chooseBackdrop: (value) =>
@@ -1382,17 +1658,6 @@ final class _WorkbenchState extends State<_Workbench> {
   }
 
   List<Widget> _assetTree(BuildContext context) => [
-    if (_captures.assets.isEmpty)
-      const SizedBox(
-        height: _treeRowHeight,
-        child: Padding(
-          padding: EdgeInsets.only(left: 20),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text('No assets yet.', style: awCaption),
-          ),
-        ),
-      ),
     for (final asset in _captures.assets) ...[
       _treeRow(CaptureDestination(asset)),
       if (_captures.destination?.asset.id == asset.id) ...[
@@ -1407,6 +1672,7 @@ final class _WorkbenchState extends State<_Workbench> {
               child: const Text('Load more slots'),
             ),
           ),
+        _treeAdd('New slot', WorkspaceEdit.slot, indent: 26),
       ],
     ],
     if (_captures.hasMoreAssets)
@@ -1418,7 +1684,26 @@ final class _WorkbenchState extends State<_Workbench> {
           child: const Text('Load more assets'),
         ),
       ),
+    _treeAdd('New asset', WorkspaceEdit.asset, indent: 14),
   ];
+
+  Widget _treeAdd(String label, WorkspaceEdit kind, {required double indent}) =>
+      SizedBox(
+        height: _treeRowHeight,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: EdgeInsets.only(left: indent),
+            child: AwButton(
+              quiet: true,
+              onPressed: _session.available && !_captures.running
+                  ? () => _editWorkspace(kind)
+                  : null,
+              child: Text('+ $label'),
+            ),
+          ),
+        ),
+      );
 
   Widget _treeRow(CaptureDestination target) => _dropBox(
     target.region,
@@ -1427,7 +1712,9 @@ final class _WorkbenchState extends State<_Workbench> {
       target: target,
       selected: _captures.destination?.key == target.key,
       arrivals: target.slot == null ? _captures.newOn(target.asset.id) : 0,
-      candidateCount: _media.treeCounts[target.slot?.id]?.shown,
+      candidateCount:
+          _captures.assetOverview?.slots[target.slot?.id]?.counts.shown,
+      focusNode: _treeFocus?.$1 == target.key ? _treeFocus?.$2 : null,
       hover: _hoverFor(target.region),
       enabled: _session.available && !_captures.running && !_captures.closing,
       onSelected: () {
@@ -1467,26 +1754,46 @@ final class _WorkbenchState extends State<_Workbench> {
           onCancel: _cancelCapture,
         ),
       ),
-      (final destination?, _) when destination.slot != null => MediaPane(
-        key: ValueKey(destination.slot!.id),
-        media: _media,
-        backdrop: backdrop,
-        captureFocus: _captureButton,
-        onCapture: () => unawaited(_pick()),
-        onSave: _media.saveOriginal,
-        active: !_formVisible,
+      (final destination?, _) when destination.slot != null => Column(
+        children: [
+          if (_createdSlotNotice case (final id, final text)
+              when id == destination.slot!.id)
+            CapturePanel(
+              title: 'Slot created',
+              message: text,
+              kind: CaptureNoticeKind.success,
+            ),
+          Expanded(
+            child: MediaPane(
+              key: ValueKey(destination.slot!.id),
+              media: _media,
+              backdrop: backdrop,
+              captureFocus: _captureButton,
+              onCapture: () => unawaited(_pick()),
+              onSave: _media.saveOriginal,
+              active: !_formVisible,
+            ),
+          ),
+        ],
       ),
       (final destination?, _) => ArtworkPane(
         key: ValueKey(destination.asset.id),
         capture: _captures,
         onPick: () => unawaited(_pick()),
         pickFocus: _captureButton,
+        backdrop: backdrop,
+        newSlot: () => _editWorkspace(WorkspaceEdit.slot),
+        openSlot: (slot) =>
+            unawaited(_captures.select(destination.asset, slot)),
       ),
       _ =>
         details == null
             ? _emptyContent(context)
             : ProjectDetail(
                 project: details,
+                capture: _captures,
+                newAsset: () => _editWorkspace(WorkspaceEdit.asset),
+                openAsset: (asset) => unawaited(_captures.select(asset)),
                 backdrop: backdrop,
                 headingFocus: _projectHeading,
               ),

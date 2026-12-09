@@ -8,6 +8,7 @@ import 'package:assetweave_app/src/media/media_session.dart';
 import 'package:assetweave_app/src/media/media_stage.dart';
 import 'package:assetweave_app/src/media/media_thumbnails.dart';
 import 'package:assetweave_app/src/workbench.dart';
+import 'package:assetweave_app/src/workspace_commands.dart';
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:assetweave_core/src/media/media_runtime.dart' show MediaRuntime;
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
@@ -102,7 +103,17 @@ void main() {
       expect(f.media.current?.candidate.id, anchor);
       expect(f.media.arrivals, {artwork.candidateId});
       expect(f.media.counts.shown, 44);
-      expect(f.media.treeCounts[f.slot.id]?.shown, 44);
+      await f.session.captureWorkbench.refresh();
+      expect(
+        f
+            .session
+            .captureWorkbench
+            .assetOverview
+            ?.slots[f.slot.id]
+            ?.counts
+            .shown,
+        44,
+      );
       await f.media.loadMore();
       expect(
         f.media.items.map((row) => row.candidate.id).toSet(),
@@ -796,6 +807,10 @@ final class _ProbeHost extends Fake implements CoreHost {
   _ProbeHost(this.host, this.probe);
   final LocalCoreHost host;
   final _Probe probe;
+
+  @override
+  Future<T> workspace<T>(WorkspaceCommand<T> command) =>
+      host.workspace(command);
 
   @override
   Future<T> media<T>(MediaCommand<T> command) async {

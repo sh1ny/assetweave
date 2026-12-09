@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'package:assetweave_app/src/catalog_session.dart';
 import 'package:assetweave_app/src/core_host.dart';
 import 'package:assetweave_app/src/decision_commands.dart';
+import 'package:assetweave_app/src/workspace_commands.dart';
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -84,6 +85,57 @@ void main() {
       }
       await expectLater(host.poll(), throwsA(isA<CoreHostLost>()));
     },
+  );
+
+  test(
+    'relays typed overview, creation and guarded notes through the isolate',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'assetweave-host-workspace-',
+      );
+      final ref = LibraryRef(root.uri.resolve('library').toFilePath());
+      final now = DateTime.utc(2026, 12, 9);
+      final writer = await AssetWeave.open(
+        ref,
+        channel: Channel.app,
+        clock: () => now,
+      );
+      addTearDown(() async {
+        writer.close();
+        await root.delete(recursive: true);
+      });
+      final project = writer.createProject(CreateProjectInput(name: 'Harbor'));
+      final host = await IsolateCoreHost.open(ref: ref, fixedTime: now);
+      addTearDown(host.close);
+      final asset = await host.workspace(
+        CreateWorkspaceAsset(project.id, CreateCatalogInput(name: 'Gear')),
+      );
+      final slot = await host.workspace(
+        CreateWorkspaceSlot(asset.id, CreateCatalogInput(name: 'Held')),
+      );
+      final assetOverview = await host.workspace(
+        ReadAssetOverview(asset.id, [slot.id]),
+      );
+      expect(assetOverview.slots[slot.id]?.counts.shown, 0);
+      final projectOverview = await host.workspace(
+        ReadProjectOverview(project.id, [asset.id], 0),
+      );
+      expect(projectOverview.assetCount, 1);
+      expect(projectOverview.assets.keys, [asset.id]);
+      final changed = await host.workspace(
+        EditWorkspaceAssetNotes(
+          asset.id,
+          UpdateCatalogInput(
+            expectedRevision: asset.revision,
+            notes: 'Keep silhouette.',
+          ),
+        ),
+      );
+      expect(changed.revision, asset.revision + 1);
+      expect(writer.getAsset(asset.id).notes, 'Keep silhouette.');
+      expect(writer.getProject(project.id).revision, project.revision);
+    },
+    skip: !Platform.isWindows,
   );
 
   test(
