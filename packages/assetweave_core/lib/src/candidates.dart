@@ -205,7 +205,7 @@ final class CandidateCatalog {
 
   CandidateRecord get(String id) {
     validateCatalogId(id, 'candidateId');
-    return protectStorage(() => _find(id) ?? CatalogTable.candidate.notFound());
+    return protectStorage(() => find(id) ?? CatalogTable.candidate.notFound());
   }
 
   CandidateRecord setHidden(
@@ -218,7 +218,7 @@ final class CandidateCatalog {
     return _mutation.mutate<CandidateRecord, CandidateRecord>(
       targetType: 'candidate',
       targetId: id,
-      checkRevisions: () => requireCatalogRevision(_find(id), expectedRevision),
+      checkRevisions: () => requireCatalogRevision(find(id), expectedRevision),
       write: (context, observed) {
         final current = observed!;
         final record = CandidateRecord(
@@ -373,7 +373,7 @@ final class CandidateCatalog {
     _candidateFromRow,
   );
 
-  CandidateRecord? _find(String id) {
+  CandidateRecord? find(String id) {
     final rows = _db.select('SELECT * FROM candidates WHERE id = ?', [id]);
     return rows.isEmpty ? null : _candidateFromRow(rows.single);
   }
@@ -391,6 +391,26 @@ final class CandidateCatalog {
       eventId,
     ],
   );
+
+  CandidateRecord reviseReview(
+    CandidateRecord current,
+    CandidateReviewState state,
+    MutationContext context,
+  ) {
+    final record = _candidateFromRow(
+      _db
+          .select(
+            '''
+      UPDATE candidates SET review_state = ?, revision = revision + 1
+      WHERE id = ? RETURNING *
+    ''',
+            [state.wireName, current.id],
+          )
+          .single,
+    );
+    _recordRevision(record, context.eventId);
+    return record;
+  }
 }
 
 CandidateRecord _candidateFromRow(Row row) => CandidateRecord(

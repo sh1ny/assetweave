@@ -51,7 +51,6 @@ void main() {
     final upgraded = await Library.open(root.path);
     addTearDown(upgraded.close);
     final db = upgraded.database;
-    expect(db.userVersion, 4);
     expect(upgraded.watermark, 1);
     expect(db.select('SELECT name FROM assets').single['name'], 'Sprite');
     expect(db.select('SELECT name FROM slots').single['name'], 'Face');

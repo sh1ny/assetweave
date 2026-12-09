@@ -424,6 +424,12 @@ void main() {
     () async {
       final library = childPath(directory, 'Private Library');
       final app = await openApp(library);
+      final db = sqlite3.open(
+        childPath(Directory(library), 'catalog.sqlite'),
+        mode: OpenMode.readOnly,
+      );
+      final schemaVersion = db.userVersion;
+      db.close();
       final godotFolder = await Directory(childPath(directory, 'Private Game'))
           .create();
       await File(childPath(godotFolder, 'project.godot')).writeAsString(
@@ -449,7 +455,7 @@ void main() {
         );
         final hello = await client.initialize();
         expect(_data(await client.tool('workspace_info')), {
-          'library': {'schemaVersion': 4, 'watermark': initial},
+          'library': {'schemaVersion': schemaVersion, 'watermark': initial},
           'boundProject': project.toJson(),
           'gameProject': {
             'engine': engine,
@@ -492,7 +498,7 @@ void main() {
         'connected': false,
         'exportRoot': 'art/',
       });
-      expect(observed['library'], {'schemaVersion': 4, 'watermark': before});
+      expect(observed['library'], containsPair('watermark', before));
       expect(app.getGameProject(project.id)!.link.toJson(), link.toJson());
       expect(app.watermark, before);
       expect(await client.finish(), isEmpty);

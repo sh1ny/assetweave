@@ -14,6 +14,9 @@ import 'capture/windows_capture_reader.dart';
 import 'catalog_records.dart';
 import 'content/content_manifest.dart' show ContentMember;
 import 'content/content_recovery.dart';
+import 'decisions/decision_catalog.dart';
+import 'decisions/decision_inputs.dart';
+import 'decisions/decision_records.dart';
 import 'game_project_paths.dart';
 import 'game_project_registry.dart';
 import 'library.dart';
@@ -33,6 +36,7 @@ final class AssetWeave {
     this._projects,
     this._assetsAndSlots,
     this._candidates,
+    this._decisions,
     this._capture,
     this._media,
     this._gameProjects,
@@ -58,6 +62,8 @@ final class AssetWeave {
       clock: clock,
     );
     final projects = ProjectCatalog(library, mutation);
+    final catalog = AssetSlotCatalog(library, mutation);
+    final candidates = CandidateCatalog(library, mutation);
     final capture = CaptureService(
       library,
       mutation,
@@ -67,8 +73,9 @@ final class AssetWeave {
     return AssetWeave._(
       library,
       projects,
-      AssetSlotCatalog(library, mutation),
-      CandidateCatalog(library, mutation),
+      catalog,
+      candidates,
+      DecisionCatalog(library, mutation, catalog, candidates),
       capture,
       MediaReader(
         library.location.path,
@@ -83,6 +90,7 @@ final class AssetWeave {
   final ProjectCatalog _projects;
   final AssetSlotCatalog _assetsAndSlots;
   final CandidateCatalog _candidates;
+  final DecisionCatalog _decisions;
   final CaptureService _capture;
   final MediaReader _media;
   final GameProjectRegistry _gameProjects;
@@ -252,6 +260,37 @@ final class AssetWeave {
     expectedRevision: expectedRevision,
     hidden: hidden,
   );
+
+  /// Records a review on this core's app or agent channel. The MCP decision
+  /// tools own registration and the agent-facing instruction descriptions.
+  ReviewResult reviewCandidate(
+    String candidateId,
+    ReviewCandidateInput input,
+  ) => _decisions.review(candidateId, input);
+
+  SelectionResult selectCandidate(String slotId, SelectCandidateInput input) =>
+      _decisions.select(slotId, input);
+
+  StageResult setAssetStage(String assetId, SetAssetStageInput input) =>
+      _decisions.setStage(assetId, input);
+
+  SlotDecisionState getSlotDecision(String slotId) =>
+      _decisions.getSlot(slotId);
+
+  QueryPage<CandidateReviewDecision> candidateReviewHistory(
+    String candidateId, [
+    PageInput input = PageInput.defaults,
+  ]) => _decisions.reviewHistory(candidateId, input);
+
+  QueryPage<SlotSelectionDecision> slotSelectionHistory(
+    String slotId, [
+    PageInput input = PageInput.defaults,
+  ]) => _decisions.selectionHistory(slotId, input);
+
+  QueryPage<AssetStageDecision> assetStageHistory(
+    String assetId, [
+    PageInput input = PageInput.defaults,
+  ]) => _decisions.stageHistory(assetId, input);
 
   QueryPage<CandidateRecord> listCandidates(
     String slotId, {
