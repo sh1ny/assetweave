@@ -88,6 +88,18 @@ void main() {
     return app;
   }
 
+  int catalogSchemaVersion(String library) {
+    final db = sqlite3.open(
+      childPath(Directory(library), 'catalog.sqlite'),
+      mode: OpenMode.readOnly,
+    );
+    try {
+      return db.userVersion;
+    } finally {
+      db.close();
+    }
+  }
+
   Future<StdioSession> gated(String library, File release, String mode) async {
     final client = StdioSession(
       await Process.start(Platform.resolvedExecutable, [
@@ -424,12 +436,7 @@ void main() {
     () async {
       final library = childPath(directory, 'Private Library');
       final app = await openApp(library);
-      final db = sqlite3.open(
-        childPath(Directory(library), 'catalog.sqlite'),
-        mode: OpenMode.readOnly,
-      );
-      final schemaVersion = db.userVersion;
-      db.close();
+      final schemaVersion = catalogSchemaVersion(library);
       final godotFolder = await Directory(childPath(directory, 'Private Game'))
           .create();
       await File(childPath(godotFolder, 'project.godot')).writeAsString(
@@ -478,6 +485,7 @@ void main() {
     () async {
       final library = childPath(directory, 'library');
       final app = await openApp(library);
+      final schemaVersion = catalogSchemaVersion(library);
       final project = app.createProject(CreateProjectInput(name: 'Harbor'));
       final game = await Directory(childPath(directory, 'Game')).create();
       final link = app.saveGameProject(project.id, gameFolder: game.path);
@@ -498,7 +506,8 @@ void main() {
         'connected': false,
         'exportRoot': 'art/',
       });
-      expect(observed['library'], containsPair('watermark', before));
+      final expected = {'schemaVersion': schemaVersion, 'watermark': before};
+      expect(observed['library'], expected);
       expect(app.getGameProject(project.id)!.link.toJson(), link.toJson());
       expect(app.watermark, before);
       expect(await client.finish(), isEmpty);
