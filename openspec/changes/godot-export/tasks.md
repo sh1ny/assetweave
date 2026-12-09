@@ -7,46 +7,46 @@
 | Decision results | Return the audit reference for a committed selection write | `apps/assetweave_app/test/core_host_test.dart` | relays decision state history and conflicts through the isolate | green |
 | Decision results | Page decision history across changes and reopen | `packages/assetweave_core/test/decisions_test.dart` | pages each decision history across revisions and reopen | green |
 | Decision results | Reject an invalid history request | `packages/assetweave_core/test/decisions_test.dart` | binds history cursors to parent kind and limit | green |
-| Decision results | Return an export outcome without undoing selection | `packages/assetweave_core/test/export_test.dart` | returns a failed export with the durable selection audit | red |
-| Decision results | Keep a decision durable while waiting to export | `packages/assetweave_core/test/export_process_test.dart` | commits selection before the slot lease deadline | red |
-| Targets | Resolve and edit a safe target | `packages/assetweave_core/test/export_targets_test.dart` | reads a default hint and changes and resets guarded targets | red |
-| Targets | Reserve a format-aware default | `packages/assetweave_core/test/export_targets_test.dart` | reserves default formats and suffixes at revision one | red |
-| Targets | Freeze a default stem and follow the format | `packages/assetweave_core/test/export_targets_test.dart` | keeps the stem and moves unmodified bytes on format change | red |
-| Targets | Do not silently move a frozen stem on a format collision | `packages/assetweave_core/test/export_targets_test.dart` | refuses a format collision without changing files or stem | red |
-| Targets | Resolve an empty or reserved slug | `packages/assetweave_core/test/export_targets_test.dart` | derives safe paths from empty and reserved slugs | red |
-| Targets | Resolve the default sequence folder | `packages/assetweave_core/test/export_targets_test.dart` | places default sequence frames in ordinal order | red |
-| Targets | Refuse unsafe or stale targets | `packages/assetweave_core/test/export_targets_test.dart` | refuses unsafe paths and stale target revisions | red |
-| Targets | Refuse overlap across case, sequence folders, and nested links | `packages/assetweave_core/test/export_targets_test.dart` | refuses nested case and sequence ownership collisions | red |
-| Targets | Refuse a short-name alias of another slot's path | `packages/assetweave_core/test/export_targets_test.dart` | refuses a canonicalized short path alias | red |
-| Targets | Keep a moved target reserved until cleanup | `packages/assetweave_core/test/export_targets_test.dart` | releases old paths only after their owner cleans them up | red |
-| Publish | Select then reselect with a new original | `packages/assetweave_core/test/export_test.dart` | publishes and atomically replaces exact originals and audits hashes | red |
-| Publish | Replace a longer sequence with a shorter one | `packages/assetweave_core/test/export_test.dart` | shrinks the sequence without touching sidecars | red |
-| Publish | Serialize two selection writes across processes | `packages/assetweave_core/test/export_process_test.dart` | serializes exports and publishes the latest committed selection | red |
-| Publish | Report an unavailable destination or source | `packages/assetweave_core/test/export_test.dart` | distinguishes an absent link from unreachable folders and damaged originals | red |
-| Publish | Do not fall back from guarded replacement | `packages/assetweave_core/test/export_test.dart` | refuses to replace a file held open for writing | red |
-| Publish | Preserve an existing file on an unsupported volume | `packages/assetweave_core/test/export_test.dart` | refuses unsupported replacement before writing intent | red |
-| Preserve | Block an edit and authorize a retry | `packages/assetweave_core/test/export_test.dart` | blocks edited bytes and rechecks overwrite authority | red |
+| Decision results | Return an export outcome without undoing selection | `packages/assetweave_core/test/export_test.dart` | returns a failed export with the durable selection audit | green |
+| Decision results | Keep a decision durable while waiting to export | `packages/assetweave_core/test/export_process_test.dart` | commits selection before the slot lease deadline | green |
+| Targets | Resolve and edit a safe target | `packages/assetweave_core/test/export_targets_test.dart` | reads a default hint and changes and resets guarded targets | green |
+| Targets | Reserve a format-aware default | `packages/assetweave_core/test/export_targets_test.dart` | reserves default formats and suffixes at revision one | green |
+| Targets | Freeze a default stem and follow the format | `packages/assetweave_core/test/export_targets_test.dart` | keeps the stem and moves unmodified bytes on format change | green |
+| Targets | Do not silently move a frozen stem on a format collision | `packages/assetweave_core/test/export_targets_test.dart` | refuses a format collision without changing files or stem | green |
+| Targets | Resolve an empty or reserved slug | `packages/assetweave_core/test/export_targets_test.dart` | derives safe paths from empty and reserved slugs | green |
+| Targets | Resolve the default sequence folder | `packages/assetweave_core/test/export_targets_test.dart` | places default sequence frames in ordinal order | green |
+| Targets | Refuse unsafe or stale targets | `packages/assetweave_core/test/export_targets_test.dart` | refuses unsafe paths and stale target revisions | green |
+| Targets | Refuse overlap across case, sequence folders, and nested links | `packages/assetweave_core/test/export_targets_test.dart` | refuses nested case and sequence ownership collisions | green |
+| Targets | Refuse a short-name alias of another slot's path | `packages/assetweave_core/test/export_targets_test.dart` | refuses a canonicalized short path alias | green (conditional on short names) |
+| Targets | Keep a moved target reserved until cleanup | `packages/assetweave_core/test/export_targets_test.dart` | releases old paths only after their owner cleans them up | green |
+| Publish | Select then reselect with a new original | `packages/assetweave_core/test/export_test.dart` | publishes and atomically replaces exact originals and audits hashes | green |
+| Publish | Replace a longer sequence with a shorter one | `packages/assetweave_core/test/export_test.dart` | shrinks the sequence without touching sidecars | green |
+| Publish | Serialize two selection writes across processes | `packages/assetweave_core/test/export_process_test.dart` | serializes exports and publishes the latest committed selection | green |
+| Publish | Report an unavailable destination or source | `packages/assetweave_core/test/export_test.dart` | distinguishes an absent link from unreachable folders and damaged originals | green |
+| Publish | Do not fall back from guarded replacement | `packages/assetweave_core/test/export_test.dart` | refuses to replace a file held open for writing | green |
+| Publish | Preserve an existing file on an unsupported volume | `packages/assetweave_core/test/export_test.dart` | refuses unsupported replacement before writing intent | green |
+| Preserve | Block an edit and authorize a retry | `packages/assetweave_core/test/export_test.dart` | blocks edited bytes and rechecks overwrite authority | green |
 | Preserve | Read a preview without adopting the game file | `apps/assetweave_app/test/export_host_test.dart` | reads blocked bytes through the app isolate without catalog writes | red |
-| Preserve | Refuse stale preview consent | `packages/assetweave_core/test/export_test.dart` | does not replace a second edit using a stale preview | red |
-| Preserve | Preserve the file actually displaced by a competing rename | `packages/assetweave_core/test/export_process_test.dart` | preserves a competing rename at the native call boundary | red |
-| Preserve | Clear while game files are edited | `packages/assetweave_core/test/export_test.dart` | keeps edited files under both clear policies | red |
-| Preserve | Reuse an unchanged kept file | `packages/assetweave_core/test/export_test.dart` | uses kept owned hashes when selecting again | red |
-| Recover | Retry after an interrupted export of an older selection | `packages/assetweave_core/test/export_process_test.dart` | resumes after a dead writer without deleting unrelated temp files | red |
-| Recover | Recover a verified backup left just after replacement | `packages/assetweave_core/test/export_process_test.dart` | removes a proven redundant backup after process death | red |
-| Recover | Keep an unrestored edit visible on retry | `packages/assetweave_core/test/export_process_test.dart` | keeps unresolved recovery paths visible across retry | red |
-| Recover | Preserve the backup after a partial replacement fails | `packages/assetweave_core/test/export_process_test.dart` | reports a partial native replacement and retains recovery bytes | red |
-| Recover | Refuse publication after another process selects with a backup outstanding | `packages/assetweave_core/test/export_process_test.dart` | commits a new selection but blocks publication until backup resolution | red |
-| Recover | Retry a failed sequence replacement | `packages/assetweave_core/test/export_test.dart` | retries after release of a locked frame and trims stale frames | red |
-| Recover | Retry a missing or edited file | `packages/assetweave_core/test/export_test.dart` | restores a deleted target and refuses an unapproved edit | red |
-| Recover | Clear an obsolete block when a game edit is reverted | `packages/assetweave_core/test/export_test.dart` | records up-to-date and clears attention after a verified revert | red |
-| Recover | Confirm an already-exported original for a new selection decision | `packages/assetweave_core/test/export_process_test.dart` | confirms the same bytes for the latest selection audit once | red |
-| Recover | Change the target or game root | `packages/assetweave_core/test/export_targets_test.dart` | cleans up paths within the same folder and leaves a former folder alone | red |
-| Recover | Lock contention leaves no false failure | `packages/assetweave_core/test/export_process_test.dart` | commits selection before the slot lease deadline | red |
-| Recover | Treat a held game-link lease as pending | `packages/assetweave_core/test/export_process_test.dart` | returns pending when the exclusive link lease remains held | red |
+| Preserve | Refuse stale preview consent | `packages/assetweave_core/test/export_test.dart` | does not replace a second edit using a stale preview | green |
+| Preserve | Preserve the file actually displaced by a competing rename | `packages/assetweave_core/test/export_process_test.dart` | preserves a competing rename at the native call boundary | green |
+| Preserve | Clear while game files are edited | `packages/assetweave_core/test/export_test.dart` | keeps edited files under both clear policies | green |
+| Preserve | Reuse an unchanged kept file | `packages/assetweave_core/test/export_test.dart` | uses kept owned hashes when selecting again | green |
+| Recover | Retry after an interrupted export of an older selection | `packages/assetweave_core/test/export_process_test.dart` | resumes after a dead writer without deleting unrelated temp files | green |
+| Recover | Recover a verified backup left just after replacement | `packages/assetweave_core/test/export_process_test.dart` | removes a proven redundant backup after process death | green |
+| Recover | Keep an unrestored edit visible on retry | `packages/assetweave_core/test/export_process_test.dart` | keeps unresolved recovery paths visible across retry | green |
+| Recover | Preserve the backup after a partial replacement fails | `packages/assetweave_core/test/export_process_test.dart` | reports a partial native replacement and retains recovery bytes | green |
+| Recover | Refuse publication after another process selects with a backup outstanding | `packages/assetweave_core/test/export_process_test.dart` | commits a new selection but blocks publication until backup resolution | green |
+| Recover | Retry a failed sequence replacement | `packages/assetweave_core/test/export_test.dart` | retries after release of a locked frame and trims stale frames | green |
+| Recover | Retry a missing or edited file | `packages/assetweave_core/test/export_test.dart` | restores a deleted target and refuses an unapproved edit | green |
+| Recover | Clear an obsolete block when a game edit is reverted | `packages/assetweave_core/test/export_test.dart` | records up-to-date and clears attention after a verified revert | green |
+| Recover | Confirm an already-exported original for a new selection decision | `packages/assetweave_core/test/export_process_test.dart` | confirms the same bytes for the latest selection audit once | green |
+| Recover | Change the target or game root | `packages/assetweave_core/test/export_targets_test.dart` | cleans up paths within the same folder and leaves a former folder alone | green |
+| Recover | Lock contention leaves no false failure | `packages/assetweave_core/test/export_process_test.dart` | commits selection before the slot lease deadline | green |
+| Recover | Treat a held game-link lease as pending | `packages/assetweave_core/test/export_process_test.dart` | returns pending when the exclusive link lease remains held | green |
 | Status | Show a completed export and an explicit clear | `apps/assetweave_app/test/export_host_test.dart` | returns the written path and retained paths through the app isolate | red |
-| Status | Hide recovery bookkeeping from slot status | `packages/assetweave_core/test/export_process_test.dart` | keeps unresolved recovery paths visible across retry | red |
-| Status | Distinguish stale outcomes and a missing link | `packages/assetweave_core/test/export_test.dart` | classifies current status by plan epoch and selection audit | red |
-| Status | Preserve current status when a target edit does not move the file | `packages/assetweave_core/test/export_targets_test.dart` | stays current after changing target mode at the same path | red |
+| Status | Hide recovery bookkeeping from slot status | `packages/assetweave_core/test/export_process_test.dart` | keeps unresolved recovery paths visible across retry | green |
+| Status | Distinguish stale outcomes and a missing link | `packages/assetweave_core/test/export_test.dart` | classifies current status by plan epoch and selection audit | green |
+| Status | Preserve current status when a target edit does not move the file | `packages/assetweave_core/test/export_targets_test.dart` | stays current after changing target mode at the same path | green |
 | Status | Count current failures when the game folder is unreachable | `packages/assetweave_core/test/export_process_test.dart` | keeps an unreachable backup and current selection in attention | red |
 | Summaries | Count attention beyond the visible asset page | `apps/assetweave_app/test/export_host_test.dart` | summarizes visible assets and computes attention for the whole project | red |
 | Summaries | Refuse an invalid summary scope | `apps/assetweave_app/test/export_host_test.dart` | rejects summary inputs outside the page and project scope | red |
@@ -59,10 +59,10 @@
 | Upgrade | Reject absent or rewritten ledger data | `packages/assetweave_core/test/export_migration_test.dart` | rejects missing schema and immutable row rewrites | green |
 | Clear policy | Set and retain the clear policy | `packages/assetweave_core/test/export_migration_test.dart` | updates clear policy once and preserves it across save and reopen | green |
 | Clear policy | Refuse a stale policy edit | `packages/assetweave_core/test/export_migration_test.dart` | rejects a stale clear policy without writing | green |
-| Link ownership | Relink without adopting previous exports | `packages/assetweave_core/test/export_targets_test.dart` | does not adopt files across game-folder epochs | red |
-| Link ownership | Do not redirect a running export | `packages/assetweave_core/test/export_process_test.dart` | blocks a link destination edit under another process's shared lease | red |
-| Link ownership | Release former claims as part of a relink | `packages/assetweave_core/test/export_targets_test.dart` | releases retired claims even for interrupted owners | red |
-| Link ownership | Do not revive ownership when a link returns | `packages/assetweave_core/test/export_targets_test.dart` | does not delete identical files another slot owns on return | red |
+| Link ownership | Relink without adopting previous exports | `packages/assetweave_core/test/export_targets_test.dart` | does not adopt files across game-folder epochs | green |
+| Link ownership | Do not redirect a running export | `packages/assetweave_core/test/export_process_test.dart` | blocks a link destination edit under another process's shared lease | green |
+| Link ownership | Release former claims as part of a relink | `packages/assetweave_core/test/export_process_test.dart` | releases retired claims even for interrupted owners | green |
+| Link ownership | Do not revive ownership when a link returns | `packages/assetweave_core/test/export_targets_test.dart` | does not delete identical files another slot owns on return | green |
 
 ## 1. Export catalog and registry contract
 
@@ -72,9 +72,9 @@
 
 ## 2. Guarded publication, targets and recovery
 
-- [ ] 2.1 Write the new core export, target and process tests in the map. Use the actual filesystem and independent processes for path, sharing, and ordering cases, and use the adapter seam for deterministic native faults. Confirm the named tests fail before implementing their export behavior.
-- [ ] 2.2 Implement plan resolution, transactional claims and the indexed classifier; publish verified originals under both leases; keep consent, backup, rollback and clear behavior in the same writer. Wire the async post-commit decision handoff. Re-run `export_test.dart`, `export_targets_test.dart`, `export_process_test.dart` and the existing decision tests. Mark the passing rows green.
-- [ ] 2.3 Carry C1–C3 to the decision and export specs, and C4 to `AssetWeave.readModifiedExportPreview`. Update DESIGN §§5.4, 12, 18.2 and 20 and the ROADMAP export ownership rows. Verify the requirements remain present and `openspec validate godot-export --strict` passes.
+- [x] 2.1 Write the new core export, target and process tests in the map. Use the actual filesystem and independent processes for path, sharing, and ordering cases, and use the adapter seam for deterministic native faults. Confirm the named tests fail before implementing their export behavior.
+- [x] 2.2 Implement plan resolution, transactional claims and the indexed classifier; publish verified originals under both leases; keep consent, backup, rollback and clear behavior in the same writer. Wire the async post-commit decision handoff. Re-run `export_test.dart`, `export_targets_test.dart`, `export_process_test.dart` and the existing decision tests. Mark the passing rows green.
+- [x] 2.3 Carry C1–C3 to the decision and export specs, and C4 to `AssetWeave.readModifiedExportPreview`. Update DESIGN §§5.4, 12, 18.2 and 20 and the ROADMAP export ownership rows. Verify the requirements remain present and `openspec validate godot-export --strict` passes.
 
 ## 3. Desktop contract and integration
 

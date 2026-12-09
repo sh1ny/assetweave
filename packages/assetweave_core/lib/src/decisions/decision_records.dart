@@ -1,5 +1,6 @@
 import '../candidates.dart';
 import '../catalog_records.dart';
+import '../export/export_records.dart';
 import '../mutation/mutation.dart';
 import '../pagination.dart';
 import 'decision_inputs.dart';
@@ -149,12 +150,14 @@ final class ReviewResult implements JsonRecord {
     required this.decision,
     required this.selection,
     required this.selectionDecision,
+    this.export,
   });
 
   final CandidateRecord candidate;
   final CandidateReviewDecision decision;
   final SlotDecisionState? selection;
   final SlotSelectionDecision? selectionDecision;
+  final ExportResult? export;
 
   @override
   Map<String, Object?> toJson() => {
@@ -162,19 +165,26 @@ final class ReviewResult implements JsonRecord {
     'decision': decision.toJson(),
     'selection': selection?.toJson(),
     'selectionDecision': selectionDecision?.toJson(),
+    'export': export?.toJson(),
   };
 }
 
 final class SelectionResult implements JsonRecord {
-  const SelectionResult({required this.selection, required this.decision});
+  const SelectionResult({
+    required this.selection,
+    required this.decision,
+    this.export,
+  });
 
   final SlotDecisionState selection;
   final SlotSelectionDecision decision;
+  final ExportResult? export;
 
   @override
   Map<String, Object?> toJson() => {
     'selection': selection.toJson(),
     'decision': decision.toJson(),
+    'export': export?.toJson(),
   };
 }
 

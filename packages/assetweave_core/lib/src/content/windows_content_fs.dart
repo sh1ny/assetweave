@@ -71,7 +71,27 @@ void flushContentDirectory(String path) => using((arena) {
 T readContentFile<T>(
   String path,
   T Function(int length, void Function(void Function(Uint8List, int)) read) use,
-) => using((arena) {
+) => _readContent(path, use);
+
+Uint8List readContentPrefix(String path, int expectedLength, int count) =>
+    _readContent(path, (length, read) {
+      if (length != expectedLength)
+        throw FileSystemException('Content size changed', path);
+      final prefix = Uint8List(math.min(length, count));
+      var offset = 0;
+      read((bytes, size) {
+        prefix.setRange(offset, offset + size, bytes);
+        offset += size;
+      });
+      return prefix;
+    }, prefixLength: count);
+
+T _readContent<T>(
+  String path,
+  T Function(int length, void Function(void Function(Uint8List, int)) read)
+  use, {
+  int? prefixLength,
+}) => using((arena) {
   final handle = _handle(
     CreateFile(
       windowsNativePath(path, arena),
@@ -95,11 +115,14 @@ T readContentFile<T>(
     }
     final length = (info.nFileSizeHigh << 32) | info.nFileSizeLow;
     return use(length, (consume) {
-      final capacity = math.min(length + 1, _chunkSize);
+      final toRead = prefixLength == null
+          ? length
+          : math.min(prefixLength, length);
+      final capacity = math.min(toRead + 1, _chunkSize);
       final native = arena<Uint8>(capacity);
       final buffer = native.asTypedList(capacity);
       final count = arena<Uint32>();
-      var remaining = length;
+      var remaining = toRead;
       while (remaining > 0) {
         _require(
           ReadFile(handle, native, math.min(remaining, capacity), count, null),
@@ -112,6 +135,7 @@ T readContentFile<T>(
         consume(buffer, count.value);
         remaining -= count.value;
       }
+      if (prefixLength != null) return;
       _require(ReadFile(handle, native, 1, count, null), 'ReadFile', path);
       if (count.value != 0) {
         throw FileSystemException('Content became longer', path);

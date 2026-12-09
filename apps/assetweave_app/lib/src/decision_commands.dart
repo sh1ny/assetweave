@@ -1,8 +1,10 @@
+import 'dart:async';
+
 import 'package:assetweave_core/assetweave_core.dart';
 
 sealed class DecisionCommand<T> {
   const DecisionCommand();
-  T run(AssetWeave core);
+  FutureOr<T> run(AssetWeave core);
 }
 
 final class ReviewCandidate extends DecisionCommand<ReviewResult> {
@@ -12,7 +14,8 @@ final class ReviewCandidate extends DecisionCommand<ReviewResult> {
   final ReviewCandidateInput input;
 
   @override
-  ReviewResult run(AssetWeave core) => core.reviewCandidate(candidateId, input);
+  Future<ReviewResult> run(AssetWeave core) =>
+      core.reviewCandidate(candidateId, input);
 }
 
 final class SelectCandidate extends DecisionCommand<SelectionResult> {
@@ -22,7 +25,8 @@ final class SelectCandidate extends DecisionCommand<SelectionResult> {
   final SelectCandidateInput input;
 
   @override
-  SelectionResult run(AssetWeave core) => core.selectCandidate(slotId, input);
+  Future<SelectionResult> run(AssetWeave core) =>
+      core.selectCandidate(slotId, input);
 }
 
 final class SetAssetStage extends DecisionCommand<StageResult> {

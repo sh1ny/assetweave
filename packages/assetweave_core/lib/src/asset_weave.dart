@@ -18,6 +18,9 @@ import 'decisions/decision_catalog.dart';
 import 'decisions/decision_inputs.dart';
 import 'decisions/decision_records.dart';
 import 'export/export_claims.dart';
+import 'export/export_records.dart';
+import 'export/export_service.dart';
+import 'export/windows_export_fs.dart';
 import 'game_project_paths.dart';
 import 'game_project_registry.dart';
 import 'library.dart';
@@ -28,6 +31,7 @@ import 'media/media_types.dart';
 import 'mutation/mutation.dart';
 import 'pagination.dart';
 import 'projects.dart';
+import 'store/startup_wait.dart';
 import 'store/transaction.dart';
 
 /// One open connection shared by core operations within the calling isolate.
@@ -41,6 +45,7 @@ final class AssetWeave {
     this._capture,
     this._media,
     this._gameProjects,
+    this._exports,
   );
 
   static Future<AssetWeave> open(
@@ -50,6 +55,8 @@ final class AssetWeave {
     CaptureReaderPool? captureReaders,
     OpenCaptureLease openLease = openCaptureLease,
     MediaRuntime? mediaRuntime,
+    WindowsExportFs exportFileSystem = const WindowsExportFs(),
+    StartupWait? exportWait,
   }) async {
     final library = await Library.open(
       ref.path,
@@ -71,6 +78,13 @@ final class AssetWeave {
       readerPool: captureReaders,
       openLease: openLease,
     );
+    final game = GameProjectRegistry(
+      library,
+      projects,
+      mutation,
+      retireClaims: (linkId, epoch) =>
+          retireExportClaims(library.database, linkId, epoch),
+    );
     return AssetWeave._(
       library,
       projects,
@@ -83,12 +97,14 @@ final class AssetWeave {
         capture.artifacts,
         mediaRuntime ?? MediaRuntime.shared,
       ),
-      GameProjectRegistry(
+      game,
+      ExportService(
         library,
-        projects,
+        game,
         mutation,
-        retireClaims: (linkId, epoch) =>
-            retireExportClaims(library.database, linkId, epoch),
+        capture.artifacts,
+        exportFileSystem,
+        exportWait ?? StartupWait.real(),
       ),
     );
   }
@@ -101,6 +117,7 @@ final class AssetWeave {
   final CaptureService _capture;
   final MediaReader _media;
   final GameProjectRegistry _gameProjects;
+  final ExportService _exports;
 
   LibraryLocation get location => _library.location;
 
@@ -280,13 +297,74 @@ final class AssetWeave {
 
   /// Records a review on this core's app or agent channel. The MCP decision
   /// tools own registration and the agent-facing instruction descriptions.
-  ReviewResult reviewCandidate(
+  Future<ReviewResult> reviewCandidate(
     String candidateId,
     ReviewCandidateInput input,
-  ) => _decisions.review(candidateId, input);
+  ) {
+    final result = _decisions.review(candidateId, input);
+    final selection = result.selectionDecision;
+    if (selection == null) return Future.value(result);
+    return _exports
+        .afterDecision(selection.slotId, selection.auditEventId)
+        .then(
+          (attempt) => ReviewResult(
+            candidate: result.candidate,
+            decision: result.decision,
+            selection: result.selection,
+            selectionDecision: selection,
+            export: attempt,
+          ),
+        );
+  }
 
-  SelectionResult selectCandidate(String slotId, SelectCandidateInput input) =>
-      _decisions.select(slotId, input);
+  Future<SelectionResult> selectCandidate(
+    String slotId,
+    SelectCandidateInput input,
+  ) {
+    final result = _decisions.select(slotId, input);
+    return _exports
+        .afterDecision(slotId, result.decision.auditEventId)
+        .then(
+          (attempt) => SelectionResult(
+            selection: result.selection,
+            decision: result.decision,
+            export: attempt,
+          ),
+        );
+  }
+
+  SlotExportTarget getSlotExportTarget(String slotId) =>
+      _exports.target(slotId);
+
+  SlotExportTarget setSlotExportTarget(
+    String slotId, {
+    required String? relativePath,
+    required int expectedRevision,
+  }) => _exports.setTarget(slotId, relativePath, expectedRevision);
+
+  SlotExportStatus getSlotExportStatus(String slotId) =>
+      _exports.status(slotId);
+
+  Future<ExportResult> retryExport(
+    String slotId, {
+    bool overwriteModified = false,
+    String? instruction,
+    String? confirmation,
+  }) => _exports.retry(
+    slotId,
+    overwriteModified: overwriteModified,
+    instruction: instruction,
+    confirmation: confirmation,
+  );
+
+  /// The app can read a currently blocked game file without adopting it.
+  /// The decision UI and MCP registration are separate changes; agents
+  /// cannot request modified-file previews.
+  Future<ModifiedExportPreview?> readModifiedExportPreview(String slotId) =>
+      _exports.preview(slotId);
+
+  Future<void> reconcilePendingExports({required bool Function() stopped}) =>
+      _exports.sweep(stopped);
 
   StageResult setAssetStage(String assetId, SetAssetStageInput input) =>
       _decisions.setStage(assetId, input);

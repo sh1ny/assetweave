@@ -249,14 +249,12 @@ the `sourceName` label is kept.
 
 ### 5.4 File system, out (export)
 
-The export writer only writes:
-
-- inside a registered game project's export root;
-- files whose last-known content is the one recorded in the export ledger, or
-  files that do not exist yet.
-
-It writes with temp-then-rename, never touches `.import` files, and never
-reads back into the store (§20).
+Exports and their temporary files stay inside the linked export root.
+Cleanup may remove an unmodified file at a previous target or root only
+while the same game folder remains linked. Existing files are changed
+only when their bytes are known or the user explicitly authorizes replacing
+an edit. The writer never touches `.import` files or copies a game file
+into the library, including when it reads an overwrite preview (§20).
 
 ### 5.5 MCP config files
 
@@ -1578,9 +1576,11 @@ Catalog behaviour is CAT-1..20 in ROADMAP. The design points:
 The observed-playback checks (DEC-10, 11) run inside the transaction, against
 `clips.current_revision_id`.
 
-After a commit that changed a slot's selection, the export writer runs (§20).
-The decision result gains an additive `export` field: `{status, files?,
-detail?}`, or `null` when no game project is connected.
+After a committed selection write, `selectCandidate` and a selecting
+`reviewCandidate` await export and return typed `SelectionResult` and
+`ReviewResult` values. Their `export` result names the selection audit
+that export actually read. It is null if no selection was written or no
+game link was saved. Pending or failed export never undoes the decision.
 
 ## 13. Content store and capture
 
@@ -1915,7 +1915,7 @@ Additive tools are not part of parity. Other than `workspace_info`, they have no
 | Tool | Purpose |
 |---|---|
 | `workspace_info` | No arguments. Returns `{library: {schemaVersion, watermark}, boundProject: ProjectRecord\|null, gameProject: {engine, name, connected, exportRoot}\|null, app: {version}}`. `exportRoot` is `res://<root>/` for Godot and `<root>/` for other folders. The response includes no absolute paths as metadata. |
-| `export_status` | `{slotId}` → the latest export ledger entry, plus the derived state `in-sync`, `pending`, `blocked-modified`, `failed`, `stale-cleared`, or `not-connected`. |
+| `export_status` | `{slotId}` → the latest export attempt (not recovery bookkeeping), plus derived state `in-sync`, `pending`, `blocked-modified`, `failed`, `stale-cleared`, or `not-connected`. |
 | `export_set_target` | `{slotId, expectedRevision, relativePath}`. This is a mutation. The path is validated (§20.1). |
 | `export_retry` | `{slotId, overwriteModified?: bool, instruction?}`. `overwriteModified: true` requires an instruction (`MISSING_AUTHORITY` otherwise), because it overwrites human work. |
 
@@ -2057,26 +2057,27 @@ when the user chooses to repair them.
   - `slug` is NFKC, lowercase, with runs of characters outside `[a-z0-9]`
     turned into `_` and leading and trailing `_` trimmed;
   - `ext` is `png` or `gif` from the format. For opaque content, the
-    extension comes from `sourceName` if it is in an allowlist; otherwise the
-    file is `.bin`.
-- **Validation.** The target path is canonicalised. It must not be absolute,
-  contain `..`, or contain a drive letter or reserved Windows names (`CON`,
-  `NUL`, …). No path component inside the project may be a reparse point.
-  Breaking any of these rules gives `INVALID_REQUEST`.
-- **No overlap between slots.** Every slot's effective target, explicit or
-  default, is stored in `slot_export_targets` when it is set or first
-  exported, inside a `mutate()`. That transaction refuses a target that,
-  after canonicalisation and case folding, equals, contains, or sits inside
-  any path another slot in the same game project has reserved. For a
-  sequence, the target's folder counts. A clash gives `CONFLICT` naming the
-  other slot, and a default that would clash gets a `_2`, `_3`, … suffix.
-- **Reserved paths.** A slot reserves its current target, every path in its
-  latest successful export's `files`, and every path planned by its
-  unfinished `writing` rows (§20.3). A path the slot has moved away from
-  therefore stays reserved until an export cleans it up and records a row
-  that no longer lists it. Because `BEGIN IMMEDIATE` serialises these
-  transactions across processes, no two slots own overlapping files, and
-  the per-slot export lock is enough.
+    extension comes from `sourceName` for BMP, JPEG, TGA or WebP; otherwise
+    the file is `.bin`. PNG and GIF are recognized by their signatures.
+  - An empty slug uses `asset_<id>` or `slot_<id>`; a Windows device name
+    gains a leading `_`. After the first default reservation, the stem
+    stays fixed until Use default. The selected format can change its
+    extension but cannot silently move the stored stem around a collision.
+- **Validation.** Targets are relative to the export root. Refuse absolute
+  paths, drive names, dot segments, alternate data streams, reserved
+  device names, reparse points, cloud placeholders, `.godot`, and
+  `.import`, `.aw-tmp`, or `.aw-bak` path components.
+- **Reservations.** Under an immediate transaction, compare canonical
+  Windows paths by ordinal case-insensitive components, including short
+  aliases and nested game links. Reserve the effective target, a sequence's
+  folder, the latest owned files, and unfinished intent paths. A custom
+  clash returns `CONFLICT` naming the other slot. Only a newly derived
+  default may use `_2`, `_3`, and later suffixes.
+- **Changes.** First default resolution writes target revision one with
+  the intent. Explicit target edits use the expected target revision. Keep
+  old claims until successful reconciliation. A different game folder
+  retires all prior claims in the same audited save; returning to that
+  folder does not revive its history as ownership.
 
 ### 20.2 What is written (EXP-3)
 
@@ -2089,100 +2090,57 @@ when the user chooses to repair them.
 
 ### 20.3 Algorithm (EXP-4..8)
 
-```
-exportSlot(slotId):
-  take locks/export-<slotId>.lock (blockingExclusive, 30 s); timeout → return pending
-  try:                                          # everything below runs under the lock
-    slot = re-read slot, its current selection, and its export target
-    gp = game project for slot.asset.project; none → return not-connected
-    plan = files for that selection at that target (empty if cleared)
-    base = latest exports row for slot with status written|kept|removed   # hash baseline
-    open = exports rows for slot with status writing, newer than base     # interrupted attempts
-    if open is empty and base.planned == plan (same paths and hashes)
-       and every plan file exists on disk with its planned hash:
-      return up-to-date                         # another process already exported it
-    known(path) = {base.files.hash(path), plan.hash(path)} ∪ {o.planned.hash(path) for o in open}
-    old = base.files.paths ∪ {o.planned.paths for o in open}
-    for each o in open, each path in o.planned:
-      delete <path>.<o.id>.aw-tmp if it exists   # only temp files this slot's intent row names
-    for each path in plan ∪ old:
-      current = hash(file) if exists
-      if current != null and current ∉ known(path):
-        → blocked-modified (unless overwriteModified)
-    if blocked: record exports{status: blocked-modified, detail: paths}; return
-    intent = record exports{status: writing, planned: plan, files: plan}  # before any file changes
-    write each plan file: <path>.<intent.id>.aw-tmp (exclusive) → fsync → rename over <path>
-    if not cleared: delete each path in old − plan whose current hash ∈ known(path)
-    if cleared: on_clear == remove-unmodified ? delete old files whose hash ∈ known : keep
-    left = [{path, sha256: hash(file on disk)} for path in plan ∪ old
-            if the file exists and its hash ∈ known(path)]   # e.g. files kept on clear
-    record exports{status: written|kept|removed, planned: plan, files: left, slot_revision: slot.revision}
-  catch I/O error: record exports{status: failed, detail}  # decision stays committed
-  finally: release the lock
-```
+1. Take the slot lease, then the shared link lease (§9.6, ADR-031). A held
+   lease or busy catalog leaves the operation pending without recording
+   an attempt for contention. Re-read the latest selection and target
+   under the leases; the triggering decision has already committed.
+2. Resolve outstanding backups for the current folder epoch before doing
+   other game-file work. Keep unresolved paths visible and stop. No path in
+   a previous epoch is eligible for cleanup.
+3. Use only `written`, `kept` and `removed` records as hash baselines for
+   the current epoch. Unfinished `writing` plans also identify bytes this
+   slot may have published. Verify originals against their registrations.
+   Compare the plan and all current game files against known bytes before
+   changing any file. Unknown bytes block replacement unless the app
+   supplies current preview consent or the agent supplies a fresh reported
+   instruction. Modified leftover frames stay untouched in either case.
+4. If the baseline plan and disk match and no intent is unfinished, write
+   nothing to the game. Skip the ledger write only if the latest attempt
+   is `written` or `up-to-date` for the same selection audit, epoch and
+   resolved plan. Otherwise record `up-to-date` for the verified attempt;
+   this does not establish a new hash baseline.
+5. Commit a `writing` record and path claims before game-file writes.
+   Pin ordinary directory components by handle, then stream one verified
+   member into an exclusive sibling `<path>.<intentId>.aw-tmp` and flush
+   it. Install a missing target with a no-replace rename. Replace existing
+   files only on NTFS or ReFS with stable file IDs, using a no-write-sharing
+   guard and `ReplaceFileW`. Do not fall back on failure.
+6. Before replacing, checkpoint the observed file identity and SHA-256,
+   staged identity, and identity of the sibling `<path>.<intentId>.aw-bak`
+   directory. Verify the actual displaced file and the installed file after
+   replacement. A competing edit must be restored safely or kept in a
+   recovery path. Never delete a backup solely because its name matches.
+7. Remove old paths and stale sequence frames only when unchanged. On
+   clear, leave all files by default; remove only known unmodified files
+   when the link opts in. Record owned hashes, unowned retained paths and
+   disputed backups separately. A failed operation does not change the
+   hash baseline. Godot reimports on focus; `.import` files never change.
 
-- **Where it runs.** The export runs in the process that committed the
-  decision, right after the commit. Retries (at start and through
-  `export_retry`) call the same function.
-- **Ordering.** The per-slot lock (ADR-004, §9.6) covers the hash check, the
-  writes, and the `exports` rows, so two processes never interleave on one
-  slot. Under the lock the export re-reads the selection, the target, and
-  the `exports` rows, and writes the selection it just read, not the one
-  that started it. If the latest successful row already records exactly
-  that plan, another process has exported it and this one skips. An older
-  selection can therefore never overwrite a newer one, and the hash check
-  never sees another process's half-written files. The lock is released in
-  `finally`, on every path.
-- **Hash baseline.** The baseline is the latest *successful* row (`written`,
-  `kept`, or `removed`). `failed` and `blocked-modified` rows carry only a
-  detail and are never the baseline, so a retry after a failure compares
-  against the files AssetWeave last wrote.
-- **Plan and files.** A row records two lists: `planned`, what the
-  selection asked for, and `files`, the files of AssetWeave's that remain on
-  disk afterwards. They differ after a clear: a `kept` row plans nothing but
-  lists the files it left in place, so selecting another candidate at the
-  same target later recognises them and does not report
-  `blocked-modified`. The stale-cleared state in the app reads the kept
-  files from this list.
-- **Up to date.** The shortcut needs both the ledger and the disk to match:
-  the baseline planned exactly this plan, and every planned file exists with
-  its planned hash. A deleted file is rewritten, and an edited one goes
-  through the `blocked-modified` check, so `export_retry` with
-  `overwriteModified` can restore it.
-- **Intent row.** Before it changes any file, the export records a
-  `writing` row with the planned files and hashes. Every `writing` row newer
-  than the baseline is an attempt that never finished (a crash or an I/O
-  error). Its hashes count as AssetWeave's own and its paths join the
-  cleanup set, so a later export, even for another selection, never reports
-  `blocked-modified` for a file AssetWeave wrote.
-- **Temp files.** A temp file is named `<path>.<intentId>.aw-tmp`, after
-  the `writing` row that created it, and is created exclusively. Cleanup
-  deletes only the temp files that this slot's unfinished `writing` rows
-  name, so it never touches another slot's target or a file the user
-  made.
-- **Target changes.** The up-to-date check compares paths as well as hashes,
-  so a new target (`export_set_target`) or a new export root makes the plan
-  differ and the export runs. The file at the old path is then removed if
-  AssetWeave wrote it and nobody edited it since, like a stale frame.
-- **Shrinking.** Files in the old set that are not in `plan` are deleted
-  when unmodified, so reselecting a 4-frame sequence over a 6-frame one
-  removes `0004.png` and `0005.png`. A modified leftover blocks the export
-  through the check above.
-- **Crash while holding the lock.** The lock is an OS lock, so the kernel
-  releases it when the process dies; nothing goes stale. The slot is left
-  with a `writing` row, and possibly some `.aw-tmp` files or a partial set
-  of renamed files. Recovery treats it like any mismatch: the export is
-  **pending**. The next export of the slot deletes the `.aw-tmp` files
-  that the `writing` row names, and the row's hashes keep the half-written set from
-  blocking it, whichever candidate is selected by then.
-- **Recovery.** At start, the app compares each connected slot's selection
-  and target with its latest successful export. A mismatch, or a `writing`
-  row newer than it, is shown as **pending**, and the app retries pending
-  exports automatically once, when it starts. `export_retry` retries one
-  slot on request.
-- **Godot.** Godot reimports when its window regains focus. AssetWeave never
-  writes or deletes `.import` files. The temp-file extension `.aw-tmp` is not
-  an extension Godot imports.
+**Recovery.** The desktop starts one sweep without blocking catalog open.
+Check pending slots and slots with reported backups against the current
+selection, epoch and plan, not just against the last successful row. A
+retry rechecks the backup directory identity, displaced and staged file
+identities and hashes from the journal before removing proven redundant
+backups. If a surviving backup is disputed, record its relative location
+and refuse further publication until it is absent. Record absence as
+internal `recovery-cleared` bookkeeping. Clean only `.aw-tmp` names in
+the slot's unfinished plans. Never remove a user's temp file or another
+slot's files.
+
+**Target changes.** A new target or export root invalidates older feedback
+only when the resolved plan changes. A successful export can clean an
+unchanged old target inside the current game folder. A no-op target edit
+does not create an export attempt or write a file.
 
 ## 21. Flutter app
 

@@ -44,7 +44,7 @@ The core SHALL resolve custom relative targets below the saved export root. A de
 - **AND** neither the target nor the game files change
 
 #### Scenario: Refuse overlap across case, sequence folders, and nested links
-- **WHEN** a destination equals, contains, or sits inside another slot's reservation, including a sequence directory or a link rooted farther down the directory tree
+- **WHEN** a destination equals, contains, or sits inside another slot's reservation, including a sequence directory, a prior owned path outside today's export root, or a link rooted farther down the directory tree
 - **THEN** a conflicting custom target or export returns a conflict identifying the slot and writes no game files
 - **AND** disjoint siblings and component prefixes that are not directories of one another remain usable
 
@@ -73,7 +73,7 @@ After a committed selection write, including a selected rejection with clear or 
 
 #### Scenario: Serialize two selection writes across processes
 - **WHEN** two processes commit successive selection writes for the same slot and then contend for its export lock
-- **THEN** the final file and latest successful ledger entry reflect the newer selection regardless of which export acquires the lock first
+- **THEN** the final file and latest export attempt reflect the newer selection regardless of which export acquires the lock first
 - **AND** neither process mistakes the other's bytes for a human edit
 
 #### Scenario: Report an unavailable destination or source

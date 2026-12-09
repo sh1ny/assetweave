@@ -79,7 +79,7 @@ void main() {
 
   SlotRecord anotherSlot() =>
       core().createSlot(f.asset.id, CreateCatalogInput(name: 'Portrait'));
-  ReviewResult review(
+  Future<ReviewResult> review(
     CandidateRecord candidate,
     CandidateReviewState state, {
     int? slotRevision,
@@ -98,7 +98,7 @@ void main() {
       rationale: rationale,
     ),
   );
-  SelectionResult select(SlotRecord slot, CandidateRecord? candidate) =>
+  Future<SelectionResult> select(SlotRecord slot, CandidateRecord? candidate) =>
       core().selectCandidate(
         slot.id,
         SelectCandidateInput(
@@ -128,8 +128,8 @@ void main() {
 
   test('records authority from the open channel', () async {
     final before = core().watermark;
-    final app = review(first, _approved).decision;
-    final result = (await agent()).reviewCandidate(
+    final app = (await review(first, _approved)).decision;
+    final result = await (await agent()).reviewCandidate(
       first.id,
       ReviewCandidateInput(
         expectedCandidateRevision: app.revision,
@@ -268,7 +268,7 @@ void main() {
 
   test('treats prior instructions and artwork metadata as data', () async {
     final other = await agent();
-    final old = other.reviewCandidate(
+    final old = await other.reviewCandidate(
       first.id,
       ReviewCandidateInput(
         expectedCandidateRevision: first.revision,
@@ -299,10 +299,10 @@ void main() {
         CreateCatalogInput(name: 'Source'),
       );
       final second = await capture(2, owner: foreign);
-      final firstApproval = review(first, _approved);
-      final secondApproval = review(second, _approved);
-      final repeated = review(firstApproval.candidate, _approved);
-      final reset = review(repeated.candidate, _unreviewed);
+      final firstApproval = await review(first, _approved);
+      final secondApproval = await review(second, _approved);
+      final repeated = await review(firstApproval.candidate, _approved);
+      final reset = await review(repeated.candidate, _unreviewed);
       expect(secondApproval.candidate.reviewState, _approved);
       expect(core().getArtifact(second.artifactId).assetId, foreign.id);
       expect(reset.selection, isNull);
@@ -324,8 +324,8 @@ void main() {
     },
   );
 
-  test('conflicts on a stale or absent reviewed candidate', () {
-    final updated = review(first, _approved).candidate;
+  test('conflicts on a stale or absent reviewed candidate', () async {
+    final updated = (await review(first, _approved)).candidate;
     final before = core().watermark;
     expect(() => review(first, _undecided), _stale(first.revision, updated));
     expect(
@@ -347,8 +347,8 @@ void main() {
 
   test('records keep clear and replace with consistent snapshots', () async {
     final second = await capture(2);
-    final selected = select(f.slot, first).selection.slot;
-    final kept = review(
+    final selected = (await select(f.slot, first)).selection.slot;
+    final kept = await review(
       first,
       _rejected,
       slotRevision: selected.revision,
@@ -357,7 +357,7 @@ void main() {
     expect(kept.selection?.selected?.candidate.reviewState, _rejected);
     expect(kept.selection?.slot.toJson(), selected.toJson());
     expect(kept.selectionDecision, isNull);
-    final clear = review(
+    final clear = await review(
       kept.candidate,
       _rejected,
       slotRevision: selected.revision,
@@ -366,11 +366,11 @@ void main() {
     expect(clear.selection!.selected, isNull);
     expect(clear.selection!.slot.revision, selected.revision + 1);
     expect(clear.selectionDecision!.auditEventId, clear.decision.auditEventId);
-    final reselected = select(
+    final reselected = (await select(
       clear.selection!.slot,
       clear.candidate,
-    ).selection.slot;
-    final replace = review(
+    )).selection.slot;
+    final replace = await review(
       clear.candidate,
       _rejected,
       slotRevision: reselected.revision,
@@ -420,8 +420,8 @@ void main() {
     expect(slotHistory.authority!.id, candidateHistory.authority!.id);
   });
 
-  test('rejects incompatible disposition and replacement fields', () {
-    final selected = select(f.slot, first).selection.slot;
+  test('rejects incompatible disposition and replacement fields', () async {
+    final selected = (await select(f.slot, first)).selection.slot;
     final before = core().watermark;
     for (final input in [
       const ReviewCandidateInput(
@@ -464,7 +464,7 @@ void main() {
     () async {
       final outside = await capture(2, slotId: anotherSlot().id);
       final before = core().watermark;
-      ReviewResult attempt({
+      Future<ReviewResult> attempt({
         int? slotRevision,
         String? replacement,
         int revision = 1,
@@ -483,7 +483,7 @@ void main() {
       expect(() => attempt(slotRevision: 1, revision: 2), _stale(2, outside));
       expect(() => attempt(slotRevision: 1, replacement: _unknown), _notFound);
       expect(core().watermark, before);
-      final selected = select(f.slot, first);
+      final selected = await select(f.slot, first);
       final slot = selected.selection.slot;
       expect(attempt, _invalid);
       expect(
@@ -503,22 +503,22 @@ void main() {
   test(
     'selects rejected hidden artwork and records repeated selections',
     () async {
-      final rejected = review(first, _rejected).candidate;
+      final rejected = (await review(first, _rejected)).candidate;
       final hidden = core().setCandidateHidden(
         first.id,
         expectedRevision: rejected.revision,
         hidden: true,
       );
-      final selected = select(f.slot, hidden);
+      final selected = await select(f.slot, hidden);
       final watermark = core().watermark;
       expect(
         core().getSlotDecision(f.slot.id).selected!.candidate.toJson(),
         hidden.toJson(),
       );
       expect(core().watermark, watermark);
-      final repeated = select(selected.selection.slot, hidden);
-      final cleared = select(repeated.selection.slot, null);
-      final emptyClear = select(cleared.selection.slot, null);
+      final repeated = await select(selected.selection.slot, hidden);
+      final cleared = await select(repeated.selection.slot, null);
+      final emptyClear = await select(cleared.selection.slot, null);
       expect(core().getSlotDecision(f.slot.id).selected, isNull);
       expect(core().getCandidate(first.id).toJson(), hidden.toJson());
       final history = core().slotSelectionHistory(f.slot.id).items;
@@ -556,9 +556,9 @@ void main() {
 
   test('rejects invalid and conflicting selection targets', () async {
     final outside = await capture(2, slotId: anotherSlot().id);
-    final current = review(first, _approved).candidate;
+    final current = (await review(first, _approved)).candidate;
     final before = core().watermark;
-    SelectionResult attempt(
+    Future<SelectionResult> attempt(
       String slotId,
       String? next,
       int? revision, {
@@ -635,14 +635,14 @@ void main() {
   });
 
   test('pages each decision history across revisions and reopen', () async {
-    final approved = review(first, _approved);
+    final approved = await review(first, _approved);
     final hidden = core().setCandidateHidden(
       first.id,
       expectedRevision: 2,
       hidden: true,
     );
-    final undecided = review(hidden, _undecided);
-    final selected = select(f.slot, undecided.candidate);
+    final undecided = await review(hidden, _undecided);
+    final selected = await select(f.slot, undecided.candidate);
     final set = stage('Exploring');
     final editedSlot = core().updateSlot(
       f.slot.id,
@@ -652,7 +652,7 @@ void main() {
       f.asset.id,
       UpdateCatalogInput(expectedRevision: 2, notes: 'Asset note'),
     );
-    final cleared = select(editedSlot, null);
+    final cleared = await select(editedSlot, null);
     final changedStage = stage('Ready', revision: editedAsset.revision);
     final page = PageInput(limit: 1);
     final reviews = core().candidateReviewHistory(first.id, page);
@@ -661,7 +661,7 @@ void main() {
     expect(reviews.items.single.toJson(), approved.decision.toJson());
     expect(selections.items.single.toJson(), selected.decision.toJson());
     expect(stages.items.single.toJson(), set.decision.toJson());
-    final later = review(undecided.candidate, _unreviewed);
+    final later = await review(undecided.candidate, _unreviewed);
     await f.reopen();
     final nextReviews = core().candidateReviewHistory(
       first.id,
@@ -706,7 +706,7 @@ void main() {
 
   test('binds history cursors to parent kind and limit', () async {
     final second = await capture(2);
-    review(review(first, _approved).candidate, _undecided);
+    await review((await review(first, _approved)).candidate, _undecided);
     final before = core().watermark;
     final cursor = core()
         .candidateReviewHistory(first.id, PageInput(limit: 1))
@@ -747,7 +747,7 @@ void main() {
     'rolls back review selection and authority after a late audit error',
     () async {
       final second = await capture(2);
-      final selected = select(f.slot, first);
+      final selected = await select(f.slot, first);
       final db = (await f.connect()).database;
       db.execute('''
       CREATE TRIGGER reject_test_audit BEFORE INSERT ON audit_events
@@ -797,8 +797,8 @@ void main() {
   );
 
   test('guards all immutable decision history keys', () async {
-    review(first, _approved);
-    select(f.slot, core().getCandidate(first.id));
+    await review(first, _approved);
+    await select(f.slot, core().getCandidate(first.id));
     stage('Exploring');
     final db = (await f.connect()).database;
     for (final table in [
@@ -864,15 +864,15 @@ void main() {
       slotId: outside.id,
       inputs: [ArtifactInput(first.artifactId)],
     );
-    final approved = review(dependent, _approved).candidate;
-    final dependentSelection = select(outside, approved);
+    final approved = (await review(dependent, _approved)).candidate;
+    final dependentSelection = await select(outside, approved);
     final oldInputs = core()
         .listArtifactInputs(dependent.artifactId)
         .items
         .map((row) => row.toJson())
         .toList();
-    final selected = select(f.slot, first).selection.slot;
-    review(
+    final selected = (await select(f.slot, first)).selection.slot;
+    await review(
       first,
       _rejected,
       slotRevision: selected.revision,

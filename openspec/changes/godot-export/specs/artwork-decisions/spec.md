@@ -25,6 +25,7 @@ Decision results SHALL expose the written record and the matching typed decision
 #### Scenario: Return an export outcome without undoing selection
 - **WHEN** a linked slot commits a selection but exporting it fails or finds a modified target
 - **THEN** the result returns the committed decision, its audit event ID, and the export outcome
+- **AND** the selection and its authority are committed before export starts
 - **AND** the slot remains on the committed selection rather than rolling it back
 
 #### Scenario: Keep a decision durable while waiting to export
