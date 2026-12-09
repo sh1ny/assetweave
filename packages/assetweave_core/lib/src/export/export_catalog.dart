@@ -40,9 +40,11 @@ final class ExportSlot {
       _defaultStem(assetId, assetName, slotName, 'slot_$id');
   String get stem => storedTarget ?? proposedStem;
 
-  SlotExportTarget target(String extension) => SlotExportTarget(
+  SlotExportTarget target(ExportTargetShape shape) => SlotExportTarget(
     custom ? ExportTargetMode.custom : ExportTargetMode.defaultTarget,
-    custom ? storedTarget! : targetPath(stem, extension, sequence: sequence),
+    custom
+        ? storedTarget!
+        : targetPath(stem, shape.extension, sequence: shape.sequence),
     targetRevision,
   );
 }
@@ -205,8 +207,8 @@ final class ExportCatalog {
         ),
       );
 
-  String extensionOf(ExportSlot slot, ExportHistory history) {
-    final stored = _storedExtension(
+  ExportTargetShape shapeOf(ExportSlot slot, ExportHistory history) {
+    final stored = _storedShape(
       slot,
       history.attempt,
       history.reservedPlan?['plan_key'] as String?,
@@ -218,16 +220,19 @@ final class ExportCatalog {
         [slot.artifactId],
       ),
     );
-    return _hintExtension(
-      member?['source_name'] as String?,
-      member?['media_type'] as String?,
+    return (
+      extension: _hintExtension(
+        member?['source_name'] as String?,
+        member?['media_type'] as String?,
+      ),
+      sequence: false,
     );
   }
 
   SlotExportTarget readTarget(String id) => protectStorage(
     () => inTransaction(_db, 'BEGIN', () {
       final snapshot = slot(id);
-      return snapshot.target(extensionOf(snapshot, history(snapshot)));
+      return snapshot.target(shapeOf(snapshot, history(snapshot)));
     }),
   );
 
@@ -236,14 +241,14 @@ final class ExportCatalog {
     int expected, {
     required String path,
     required bool custom,
-    required String extension,
+    required ExportTargetShape shape,
     required List<Claim> nextClaims,
   }) => _mutation.mutate<SlotExportTarget, ExportSlot>(
     targetType: 'export-target',
     targetId: before.id,
     checkRevisions: () {
       final current = slot(before.id);
-      _checkTarget(current, expected, extension);
+      _checkTarget(current, expected, shape);
       if (current.link?.revision != before.link?.revision ||
           current.selectionAudit != before.selectionAudit ||
           !custom && current.proposedStem != before.proposedStem) {
@@ -253,7 +258,7 @@ final class ExportCatalog {
     },
     unchanged: (observed) =>
         observed!.storedTarget == path && observed.custom == custom
-        ? observed.target(extension)
+        ? observed.target(shape)
         : null,
     write: (context, observed) {
       final current = observed!;
@@ -263,17 +268,20 @@ final class ExportCatalog {
         ..._historyClaims(current.link!, history),
       });
       _setTarget(current, path, custom: custom, at: context.at);
-      final updated = slot(current.id).target(extension);
+      final updated = slot(current.id).target(shape);
       return MutationChange(
-        before: current.target(extension).toJson(),
+        before: current.target(shape).toJson(),
         after: updated.toJson(),
         result: updated,
       );
     },
   );
 
-  void guardTarget(ExportSlot snapshot, int expected, String extension) =>
-      _checkTarget(snapshot, expected, extension);
+  void guardTarget(
+    ExportSlot snapshot,
+    int expected,
+    ExportTargetShape shape,
+  ) => _checkTarget(snapshot, expected, shape);
 
   void _setTarget(
     ExportSlot slot,
@@ -433,8 +441,10 @@ final class ExportCatalog {
     List<String> retained,
   ) sync* {
     if (slot.storedTarget != null) {
-      final target = slot.target(plan.extension);
-      yield claims.inLink(link, '${link.exportRoot}/${target.relativePath}');
+      final path = '${link.exportRoot}/${slot.target(plan.shape).relativePath}';
+      final folder = slot.custom && plan.sequence ? sequencePath(path) : path;
+      yield claims.inLink(link, path, tree: plan.sequence && folder == path);
+      if (folder != path) yield claims.inLink(link, folder, tree: true);
     }
     for (final file in files) {
       yield claims.inLink(link, file.path);
@@ -636,18 +646,21 @@ final class ExportCatalog {
   SlotExportStatus _slotStatus(Row row, GameProjectRecord? link) {
     final current = ExportSlot(row, link);
     final attemptRow = row['audit_event_id'] == null ? null : row;
-    final extension =
-        _storedExtension(
+    final shape =
+        _storedShape(
           current,
           attemptRow,
           row['reserved_plan_key'] as String?,
         ) ??
-        _hintExtension(
-          row['source_name'] as String?,
-          row['media_type'] as String?,
+        (
+          extension: _hintExtension(
+            row['source_name'] as String?,
+            row['media_type'] as String?,
+          ),
+          sequence: false,
         );
-    final target = current.target(extension);
-    final relative = current.custom && current.sequence
+    final target = current.target(shape);
+    final relative = current.custom && shape.sequence
         ? sequencePath(target.relativePath)
         : target.relativePath;
     return SlotExportStatus(
@@ -765,7 +778,7 @@ final class ExportCatalog {
 
 Row? _first(ResultSet rows) => rows.isEmpty ? null : rows.first;
 
-void _checkTarget(ExportSlot current, int expected, String extension) {
+void _checkTarget(ExportSlot current, int expected, ExportTargetShape shape) {
   if (expected < 0) {
     throw AssetWeaveError.invalidField(
       'expectedRevision',
@@ -777,7 +790,7 @@ void _checkTarget(ExportSlot current, int expected, String extension) {
       AssetWeaveErrorCode.conflict,
       'The target changed. Reload it before editing.',
       expectedRevision: expected,
-      current: current.target(extension).toJson(),
+      current: current.target(shape).toJson(),
     );
   }
 }
@@ -790,19 +803,19 @@ String _defaultStem(
 ) =>
     '${exportSlug(assetName, 'asset_$assetId')}/${exportSlug(slotName, fallback)}';
 
-String? _storedExtension(
+ExportTargetShape? _storedShape(
   ExportSlot slot,
   Row? attempt,
   String? reservedPlanKey,
 ) {
-  if (slot.sequence) return 'png';
+  if (slot.sequence) return (extension: 'png', sequence: true);
   if (slot.candidateId == null) {
-    return reservedPlanKey == null
-        ? 'png'
-        : (jsonDecode(reservedPlanKey) as List<Object?>)[1]! as String;
+    if (reservedPlanKey == null) return (extension: 'png', sequence: false);
+    final fields = jsonDecode(reservedPlanKey) as List<Object?>;
+    return (extension: fields[1]! as String, sequence: fields[2] == 1);
   }
   return attempt != null && attempt['artifact_id'] == slot.artifactId
-      ? planFields(attempt)[1]! as String
+      ? (extension: planFields(attempt)[1]! as String, sequence: false)
       : null;
 }
 

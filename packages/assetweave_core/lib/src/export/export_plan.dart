@@ -97,6 +97,8 @@ final class ExportFile {
   };
 }
 
+typedef ExportTargetShape = ({String extension, bool sequence});
+
 final class ExportPlan {
   const ExportPlan({
     required this.target,
@@ -113,6 +115,7 @@ final class ExportPlan {
   final String? requestedTarget;
   final String extension;
   final bool sequence;
+  ExportTargetShape get shape => (extension: extension, sequence: sequence);
   final List<ExportFile> files;
 
   /// Used to compare a failure before a default is resolved and saved.

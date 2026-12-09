@@ -146,6 +146,45 @@ void main() {
     );
   });
 
+  for (final custom in [false, true]) {
+    final mode = custom ? 'custom' : 'default';
+    test('keeps the $mode sequence folder reserved after clearing', () async {
+      if (custom) target('sprites/face.png');
+      final folder = custom ? 'sprites/face' : 'gear/icon';
+      final sequence = await f.artwork(frames.take(2).toList());
+      expect(
+        (await f.select(sequence)).export!.status,
+        ExportAttemptStatus.written,
+      );
+      expect((await f.select(null)).export!.status, ExportAttemptStatus.kept);
+      expect(
+        (await f.core.retryExport(f.slot)).status,
+        ExportAttemptStatus.kept,
+      );
+      final status = f.core.getSlotExportStatus(f.slot);
+      expect(status.path, 'art/$folder');
+      expect(
+        f.core.getSlotExportTarget(f.slot).relativePath,
+        custom ? 'sprites/face.png' : folder,
+      );
+      final other = another('Other');
+      expect(
+        () => target('$folder/0005.png', slot: other.id),
+        conflictsWith(f.slot),
+      );
+      if (!custom) {
+        expect(
+          target('$folder.png', slot: other.id).relativePath,
+          '$folder.png',
+        );
+      }
+      expect(
+        f.file('art/$folder/0001.png').readAsBytesSync(),
+        original(frames[1]),
+      );
+    });
+  }
+
   test('derives safe paths from empty and reserved slugs', () async {
     final asset = f.core.createAsset(f.project, CreateCatalogInput(name: '人物'));
     final slot = f.core.createSlot(asset.id, CreateCatalogInput(name: 'ＣＯＮ'));

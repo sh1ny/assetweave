@@ -22,15 +22,20 @@ Future<void> barrier(String event) async {
 class _BarrierFiles extends WindowsExportFs {
   _BarrierFiles(this.mode);
   final String mode;
-  var _pausedClear = false;
+  var _paused = false;
 
   @override
   bool supportsReplacement(PinnedExportFile file) {
-    if (mode == 'clear' && !_pausedClear) {
-      _pausedClear = true;
-      stdout.writeln('before-clear-removal');
+    final phase = switch (mode) {
+      'clear' => 'before-clear-removal',
+      'retry-recovery' => 'after-backup-cleared',
+      _ => null,
+    };
+    if (phase != null && !_paused) {
+      _paused = true;
+      stdout.writeln(phase);
       if (stdin.readLineSync() != 'go') {
-        throw StateError('Expected clear barrier release.');
+        throw StateError('Expected barrier release: $phase');
       }
     }
     return super.supportsReplacement(file);
@@ -97,6 +102,11 @@ Future<void> main(List<String> args) async {
         : wait,
   );
   try {
+    if (mode == 'retry-recovery') {
+      final result = await core.retryExport(slot);
+      stdout.writeln(jsonEncode({'export': result}));
+      return;
+    }
     final state = core.getSlotDecision(slot);
     final result = await core.selectCandidate(
       slot,

@@ -44,7 +44,7 @@
 | Recover | Lock contention leaves no false failure | `packages/assetweave_core/test/export_process_test.dart` | commits selection before the slot lease deadline | green |
 | Recover | Treat a held game-link lease as pending | `packages/assetweave_core/test/export_process_test.dart` | returns pending when the exclusive link lease remains held | green |
 | Status | Show a completed export and an explicit clear | `apps/assetweave_app/test/export_host_test.dart` | returns the written path and retained paths through the app isolate | green |
-| Status | Hide recovery bookkeeping from slot status | `packages/assetweave_core/test/export_process_test.dart` | keeps unresolved recovery paths visible across retry | green |
+| Status | Hide recovery bookkeeping from slot status | `packages/assetweave_core/test/export_process_test.dart` | hides the newest recovery bookkeeping row during retry | green |
 | Status | Distinguish stale outcomes and a missing link | `packages/assetweave_core/test/export_test.dart` | classifies current status by plan epoch and selection audit | green |
 | Status | Preserve current status when a target edit does not move the file | `packages/assetweave_core/test/export_targets_test.dart` | stays current after changing target mode at the same path | green |
 | Status | Count current failures when the game folder is unreachable | `packages/assetweave_core/test/export_process_test.dart` | keeps an unreachable backup and current selection in attention | green |

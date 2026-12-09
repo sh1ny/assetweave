@@ -422,6 +422,34 @@ void main() {
     );
   }, timeout: captureHangGuard);
 
+  test('hides the newest recovery bookkeeping row during retry', () async {
+    await f.select(await f.artwork([png]));
+    expect(
+      await (await renamed(await f.artwork([otherPng]))).status(),
+      'failed',
+    );
+    final before = f.core.getSlotExportStatus(f.slot);
+    final watermark = f.core.watermark;
+    f.file(before.recoveryPaths.single).deleteSync();
+
+    final child = await _Writer.start(f, 'retry-recovery');
+    expect(await child.read(), 'after-backup-cleared');
+    final single = f.core.getSlotExportStatus(f.slot);
+    final grouped = f.core.getSlotExportStatuses(f.project, [f.slot]);
+    expect(f.core.watermark, watermark + 1);
+    expect(grouped.watermark, watermark + 1);
+    for (final status in [single, grouped.slots[f.slot]!]) {
+      expect(status.recoveryPaths, isEmpty);
+      expect(
+        status.latestAttempt!.auditEventId,
+        before.latestAttempt!.auditEventId,
+      );
+      expect(status.latestAttempt!.status, ExportAttemptStatus.failed);
+    }
+    await child.go();
+    expect(await child.status(), 'blocked-modified');
+  }, timeout: captureHangGuard);
+
   test(
     'sweeps without duplicating backup failures online or offline',
     () async {

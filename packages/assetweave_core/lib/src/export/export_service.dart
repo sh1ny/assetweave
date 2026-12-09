@@ -81,8 +81,8 @@ final class ExportService {
         'Game link was not found.',
       );
     }
-    final extension = _catalog.extensionOf(slot, _catalog.history(slot));
-    _catalog.guardTarget(slot, expectedRevision, extension);
+    final shape = _catalog.shapeOf(slot, _catalog.history(slot));
+    _catalog.guardTarget(slot, expectedRevision, shape);
     final custom = relativePath == null
         ? null
         : validateExportRelative(relativePath);
@@ -99,14 +99,14 @@ final class ExportService {
         }
         try {
           final (path, claims) = custom == null
-              ? _hintClaims(slot, extension, scope)
-              : _customClaims(slot, custom, scope);
+              ? _hintClaims(slot, shape, scope)
+              : _customClaims(slot, custom, scope, sequence: shape.sequence);
           return _catalog.editTarget(
             slot,
             expectedRevision,
             path: path,
             custom: custom != null,
-            extension: extension,
+            shape: shape,
             nextClaims: claims,
           );
         } on UnsafeExportEntry {
@@ -128,17 +128,22 @@ final class ExportService {
 
   (String, List<Claim>) _hintClaims(
     ExportSlot slot,
-    String extension,
+    ExportTargetShape shape,
     ExportPathScope scope,
   ) {
     final stem = slot.proposedStem;
     for (var suffix = 1; ; suffix++) {
       final proposed = suffix == 1 ? stem : '${stem}_$suffix';
-      final relative = targetPath(proposed, extension, sequence: slot.sequence);
+      final relative = targetPath(
+        proposed,
+        shape.extension,
+        sequence: shape.sequence,
+      );
       final (_, claims) = _customClaims(
         slot,
         relative,
         scope,
+        sequence: shape.sequence,
         deriveFolder: false,
       );
       if (claims.every(
@@ -161,15 +166,14 @@ final class ExportService {
     ExportSlot slot,
     String path,
     ExportPathScope scope, {
+    required bool sequence,
     bool deriveFolder = true,
   }) {
     final link = slot.link!;
     final root = validateExportRelative(link.exportRoot);
     final lexical = validateExportRelative('$root/$path');
     final relative = validateExportRelative(scope.resolve(lexical));
-    final folder = slot.sequence && deriveFolder
-        ? sequencePath(relative)
-        : relative;
+    final folder = sequence && deriveFolder ? sequencePath(relative) : relative;
     final checkedFolder = folder == relative
         ? relative
         : validateExportRelative(scope.resolve(folder, directory: true));
@@ -179,7 +183,7 @@ final class ExportService {
         _catalog.claims.inLink(
           link,
           relative,
-          tree: slot.sequence && checkedFolder == relative,
+          tree: sequence && checkedFolder == relative,
         ),
         if (checkedFolder != relative)
           _catalog.claims.inLink(link, checkedFolder, tree: true),
@@ -446,8 +450,8 @@ final class ExportService {
   }) async {
     final link = slot.link!;
     final history = protectStorage(() => _catalog.history(slot));
-    final extension = _catalog.extensionOf(slot, history);
-    var plan = _logicalPlan(slot, extension, const []);
+    final shape = _catalog.shapeOf(slot, history);
+    var plan = _logicalPlan(slot, shape, const []);
     if (slot.selectionAudit == null &&
         slot.candidateId == null &&
         history.attempt == null) {
@@ -522,7 +526,12 @@ final class ExportService {
         final stem = slot.stem;
         for (var suffix = 1; ; suffix++) {
           final name = suffix == 1 ? stem : '${stem}_$suffix';
-          final logical = _logicalPlan(slot, format, registered.$3, stem: name);
+          final logical = _logicalPlan(
+            slot,
+            (extension: format, sequence: shape.sequence),
+            registered.$3,
+            stem: name,
+          );
           plan = logical;
           plan = await _resolve(slot, logical, disk);
           final conflict = _firstConflict(slot, plan);
@@ -826,28 +835,28 @@ final class ExportService {
 
   ExportPlan _logicalPlan(
     ExportSlot slot,
-    String extension,
+    ExportTargetShape shape,
     List<ContentMember> members, {
     String? stem,
   }) {
     final link = slot.link!;
     final target = slot.candidateId == null
         ? null
-        : '${link.exportRoot}/${slot.custom ? slot.storedTarget! : targetPath(stem ?? slot.stem, extension, sequence: slot.sequence)}';
+        : '${link.exportRoot}/${slot.custom ? slot.storedTarget! : targetPath(stem ?? slot.stem, shape.extension, sequence: shape.sequence)}';
     final checked = target == null ? null : validateExportRelative(target);
-    final folder = checked != null && slot.sequence && slot.custom
+    final folder = checked != null && shape.sequence && slot.custom
         ? sequencePath(checked)
         : checked;
     return ExportPlan(
       target: folder,
-      extension: extension,
-      sequence: slot.sequence,
+      extension: shape.extension,
+      sequence: shape.sequence,
       defaultNames: slot.defaultNames,
       targetClaim: folder == checked ? null : checked,
       files: [
         for (final media in members)
           ExportFile(
-            slot.sequence
+            shape.sequence
                 ? '$folder/${media.ordinal.toString().padLeft(4, '0')}.png'
                 : folder!,
             media.sha256,
