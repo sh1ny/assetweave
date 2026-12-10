@@ -87,6 +87,7 @@ final class CompareSession {
       }
       _marks.putIfAbsent(id, () => CompareColumn._(current));
       _comparing = true;
+      _media.gameSize.pan = Offset.zero;
       await _show(_marks[id]!);
     } else if (_marks.length >= 2 && _media.viewer == null) {
       _comparing = true;
@@ -278,11 +279,11 @@ final class CompareSession {
             continue;
           }
           try {
-            final frame = member.reason == null
-                ? await _media.request(
-                    ReadArtworkFrame(column.row.candidate.artifactId, member),
-                  )
-                : ArtworkFrame(member);
+            final frame = await _media._decodeStage(
+              column.row.candidate.artifactId,
+              member,
+              () => _retains(column, generation),
+            );
             if (_retains(column, generation)) column.frame = frame;
           } on Exception {
             if (_retains(column, generation)) column.failed = true;

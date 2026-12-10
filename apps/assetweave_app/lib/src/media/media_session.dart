@@ -10,12 +10,14 @@ import '../catalog_session.dart';
 import '../core_host.dart';
 import '../decision_commands.dart';
 import '../export_workbench.dart';
+import '../preferences.dart';
 import 'decision_timeline.dart';
 import 'media_commands.dart';
 import 'media_save.dart';
 import 'media_stage.dart' show reviewLabel;
 
 part 'compare_session.dart';
+part 'game_size_session.dart';
 part 'review_session.dart';
 part 'stage_session.dart';
 
@@ -138,6 +140,7 @@ final class MediaSession extends ChangeNotifier {
   final CatalogSession catalog;
   late final review = ReviewSession._(this);
   late final compare = CompareSession._(this);
+  late final gameSize = GameSizeSession._(this);
   final CaptureWorkbench _captures;
   ExportWorkbench get exports => _captures.exports;
   bool _disposed = false;
@@ -146,6 +149,7 @@ final class MediaSession extends ChangeNotifier {
   int _catalogVersion = -1;
   int _factsRequest = 0;
   int _frameRequest = 0;
+  Future<ArtworkFrame?>? _decodingStage;
   String? _cursor;
   int? _watermark;
   String? _active;
@@ -270,6 +274,7 @@ final class MediaSession extends ChangeNotifier {
     _epoch++;
     review._reset();
     compare._reset(keepMarks: keepCurrent);
+    gameSize._reset();
     _frameRequest++;
     _factsRequest++;
     _loadingDelay?.call();
@@ -381,6 +386,7 @@ final class MediaSession extends ChangeNotifier {
         if (!_live(epoch)) return;
         await readFacts();
         await review._syncHistory();
+        await gameSize.refresh();
       } on Exception {
         if (!_live(epoch)) return;
         gridError = true;
@@ -529,6 +535,7 @@ final class MediaSession extends ChangeNotifier {
       readFacts(checkRevision: false),
       compare.active ? compare._load() : tryAgain(),
       review._syncHistory(),
+      if (position.candidateId != null) gameSize._ensure(),
     ]);
   }
 
@@ -547,6 +554,7 @@ final class MediaSession extends ChangeNotifier {
     } else {
       if (compare.active) compare._leave();
       viewer = null;
+      gameSize._reset();
       restoredInput = _gridInputOrigin;
       _gridInputOrigin = null;
       _viewerPlacement = null;
@@ -671,14 +679,43 @@ final class MediaSession extends ChangeNotifier {
 
   Future<void> _render(ViewerPosition position, int token) async {
     final member = description!.members[position.file];
-    final result = member.reason == null
-        ? await request(ReadArtworkFrame(position.artworkId, member))
-        : ArtworkFrame(member);
-    if (_liveFrame(position, token)) {
+    final result = await _decodeStage(
+      position.artworkId,
+      member,
+      () => _liveFrame(position, token),
+    );
+    if (result != null && _liveFrame(position, token)) {
       frame = result;
       if (result.member?.reason == MediaReason.missingOrCorrupt) {
         _damagedArtwork.add(position.artworkId);
       }
+    }
+  }
+
+  /// Metadata can be read independently. The stages share one in-flight
+  /// decode and skip queued work as soon as its view is obsolete.
+  Future<ArtworkFrame?> _decodeStage(
+    String id,
+    MemberMedia member,
+    bool Function() current,
+  ) async {
+    if (member.reason != null) return ArtworkFrame(member);
+    final previous = _decodingStage;
+    final ready = () async {
+      if (previous != null) {
+        try {
+          await previous;
+        } on Exception {
+          // The caller of that decode reports its failure.
+        }
+      }
+      return current() ? request(ReadArtworkFrame(id, member)) : null;
+    }();
+    _decodingStage = ready;
+    try {
+      return await ready;
+    } finally {
+      if (identical(_decodingStage, ready)) _decodingStage = null;
     }
   }
 

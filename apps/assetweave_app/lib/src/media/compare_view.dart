@@ -10,6 +10,7 @@ import '../controls.dart';
 import '../preferences.dart';
 import '../stage.dart';
 import '../theme.dart';
+import 'game_size_view.dart';
 import 'media_session.dart';
 import 'media_stage.dart';
 import 'review_widgets.dart';
@@ -73,6 +74,26 @@ final class CompareView extends StatelessWidget {
     const actionsHeight = 69.0;
     const transformsHeight = 42.0;
     const footerHeight = 24.0;
+    final game = media.gameSize;
+    void chooseScale(int? zoom) {
+      game.leave();
+      compare.setZoom(zoom);
+      stageFocus.requestFocus();
+    }
+
+    Iterable<Widget> modes() => [
+      AwButton(
+        onPressed: () => chooseScale(null),
+        toggled: !game.active && compare.zoom == null,
+        child: const Text('Fit'),
+      ),
+      AwButton(
+        onPressed: () => chooseScale(1),
+        toggled: !game.active && compare.zoom == 1,
+        child: const Text('1:1'),
+      ),
+      GameSizeModeButton(media, stageFocus),
+    ];
     void activateNext(int delta) {
       stageFocus.requestFocus();
       unawaited(compare.step(delta));
@@ -85,6 +106,16 @@ final class CompareView extends StatelessWidget {
               activateNext(-1),
           const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
               activateNext(1),
+          if (game.canEnter)
+            const SingleActivator(LogicalKeyboardKey.keyG): () =>
+                unawaited(game.enter()),
+          const SingleActivator(LogicalKeyboardKey.keyF): () =>
+              chooseScale(null),
+          const SingleActivator(LogicalKeyboardKey.digit1): () =>
+              chooseScale(1),
+          if (activeId != null)
+            const SingleActivator(LogicalKeyboardKey.keyX): () =>
+                unawaited(compare.remove(activeId)),
           ...decisionBindings(context),
         },
         child: Column(
@@ -115,261 +146,259 @@ final class CompareView extends StatelessWidget {
                 ],
               ),
             ),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final cell = Size(
-                    constraints.maxWidth / across,
-                    math.max(
-                      0,
-                      (constraints.maxHeight -
-                                  transformsHeight -
-                                  footerHeight) /
-                              down -
-                          headingHeight -
-                          actionsHeight,
-                    ),
-                  );
-                  final margin = Size(
-                    math.max(0, cell.width - 2 * mediaMargin),
-                    math.max(0, cell.height - 2 * mediaMargin),
-                  );
-                  double fit = double.infinity;
-                  var largest = Size.zero;
-                  for (final column in columns) {
-                    final size = _size(column.member);
-                    if (size.isEmpty) continue;
-                    fit = math.min(fit, fitMedia(size, margin));
-                    largest = Size(
-                      math.max(largest.width, size.width),
-                      math.max(largest.height, size.height),
+            if (game.active) ...[
+              Container(
+                height: transformsHeight,
+                color: palette[AwColor.chrome],
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(children: modes().toList(growable: false)),
+              ),
+              GameSizeTools(media),
+              Expanded(child: GameSizeStage(media, stageFocus)),
+              GameCompareLegend(media),
+            ] else
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final cell = Size(
+                      constraints.maxWidth / across,
+                      math.max(
+                        0,
+                        (constraints.maxHeight -
+                                    transformsHeight -
+                                    footerHeight) /
+                                down -
+                            headingHeight -
+                            actionsHeight,
+                      ),
                     );
-                  }
-                  if (!fit.isFinite) fit = 0;
-                  final scale = compare.zoom?.toDouble() ?? fit;
-                  final pan = clampMediaPan(compare.pan, largest * scale, cell);
-                  void move(Offset delta) => compare.setPan(
-                    clampMediaPan(pan + delta, largest * scale, cell),
-                  );
-                  final bigger = largest.isEmpty
-                      ? null
-                      : nextMediaScale(scale, fit, increase: true);
-                  final smaller = largest.isEmpty
-                      ? null
-                      : nextMediaScale(scale, fit, increase: false);
-                  void zoom(double? next) {
-                    if (next != null) {
-                      compare.setZoom(
-                        next == fit && next != 1 ? null : next.toInt(),
+                    final margin = Size(
+                      math.max(0, cell.width - 2 * mediaMargin),
+                      math.max(0, cell.height - 2 * mediaMargin),
+                    );
+                    double fit = double.infinity;
+                    var largest = Size.zero;
+                    for (final column in columns) {
+                      final size = _size(column.member);
+                      if (size.isEmpty) continue;
+                      fit = math.min(fit, fitMedia(size, margin));
+                      largest = Size(
+                        math.max(largest.width, size.width),
+                        math.max(largest.height, size.height),
                       );
                     }
-                  }
+                    if (!fit.isFinite) fit = 0;
+                    final scale = compare.zoom?.toDouble() ?? fit;
+                    final pan = clampMediaPan(
+                      compare.pan,
+                      largest * scale,
+                      cell,
+                    );
+                    void move(Offset delta) => compare.setPan(
+                      clampMediaPan(compare.pan + delta, largest * scale, cell),
+                    );
+                    final bigger = largest.isEmpty
+                        ? null
+                        : nextMediaScale(scale, fit, increase: true);
+                    final smaller = largest.isEmpty
+                        ? null
+                        : nextMediaScale(scale, fit, increase: false);
+                    void zoom(double? next) {
+                      if (next != null) {
+                        compare.setZoom(
+                          next == fit && next != 1 ? null : next.toInt(),
+                        );
+                      }
+                    }
 
-                  final scaleLabel = scale < 1
-                      ? '${(scale * 100).round()}%'
-                      : '${scale.round()}×';
-                  final maxDimension = largest.longestSide.round();
-                  final bindings = <ShortcutActivator, VoidCallback>{
-                    const SingleActivator(LogicalKeyboardKey.keyF): () =>
-                        compare.setZoom(null),
-                    const SingleActivator(LogicalKeyboardKey.digit1): () =>
-                        compare.setZoom(1),
-                    const SingleActivator(LogicalKeyboardKey.equal): () =>
-                        zoom(bigger),
-                    const SingleActivator(
-                      LogicalKeyboardKey.equal,
-                      shift: true,
-                    ): () =>
-                        zoom(bigger),
-                    const SingleActivator(LogicalKeyboardKey.numpadAdd): () =>
-                        zoom(bigger),
-                    const SingleActivator(LogicalKeyboardKey.minus): () =>
-                        zoom(smaller),
-                    const SingleActivator(
-                      LogicalKeyboardKey.numpadSubtract,
-                    ): () =>
-                        zoom(smaller),
-                    const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
-                        move(const Offset(0, 32)),
-                    const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
-                        move(const Offset(0, -32)),
-                    const SingleActivator(LogicalKeyboardKey.home): () =>
-                        compare.setPan(Offset.zero),
-                    if (activeId != null)
-                      const SingleActivator(LogicalKeyboardKey.keyX): () =>
-                          unawaited(compare.remove(activeId)),
-                    for (final (key, direction) in const [
-                      (LogicalKeyboardKey.arrowLeft, Offset(160, 0)),
-                      (LogicalKeyboardKey.arrowRight, Offset(-160, 0)),
-                      (LogicalKeyboardKey.arrowUp, Offset(0, 160)),
-                      (LogicalKeyboardKey.arrowDown, Offset(0, -160)),
-                    ])
-                      SingleActivator(key, shift: true): () => move(direction),
-                  };
-                  return CallbackShortcuts(
-                    bindings: bindings,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Container(
-                          height: transformsHeight,
-                          color: palette[AwColor.chrome],
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: [
-                                AwButton(
-                                  onPressed: () => compare.setZoom(null),
-                                  toggled: compare.zoom == null,
-                                  child: const Text('Fit'),
-                                ),
-                                AwButton(
-                                  onPressed: () => compare.setZoom(1),
-                                  toggled: compare.zoom == 1,
-                                  child: const Text('1:1'),
-                                ),
-                                const SizedBox(width: 8),
-                                AwButton(
-                                  label: 'Zoom out',
-                                  tooltip: 'Zoom out (−)',
-                                  quiet: true,
-                                  icon: true,
-                                  onPressed: smaller == null
-                                      ? null
-                                      : () => zoom(smaller),
-                                  child: const Icon(Icons.remove, size: 16),
-                                ),
-                                Text(scaleLabel, style: awCaption),
-                                AwButton(
-                                  label: 'Zoom in',
-                                  tooltip: 'Zoom in (+)',
-                                  quiet: true,
-                                  icon: true,
-                                  onPressed: bigger == null
-                                      ? null
-                                      : () => zoom(bigger),
-                                  child: const Icon(Icons.add, size: 16),
-                                ),
-                                const SizedBox(width: 8),
-                                MediaBackdropButtons(
-                                  backdrop,
-                                  (value) => unawaited(
-                                    media.catalog.chooseBackdrop(value),
+                    final scaleLabel = scale < 1
+                        ? '${(scale * 100).round()}%'
+                        : '${scale.round()}×';
+                    final maxDimension = largest.longestSide.round();
+                    final bindings = <ShortcutActivator, VoidCallback>{
+                      const SingleActivator(LogicalKeyboardKey.equal): () =>
+                          zoom(bigger),
+                      const SingleActivator(
+                        LogicalKeyboardKey.equal,
+                        shift: true,
+                      ): () =>
+                          zoom(bigger),
+                      const SingleActivator(LogicalKeyboardKey.numpadAdd): () =>
+                          zoom(bigger),
+                      const SingleActivator(LogicalKeyboardKey.minus): () =>
+                          zoom(smaller),
+                      const SingleActivator(
+                        LogicalKeyboardKey.numpadSubtract,
+                      ): () =>
+                          zoom(smaller),
+                      const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+                          move(const Offset(0, 32)),
+                      const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+                          move(const Offset(0, -32)),
+                      const SingleActivator(LogicalKeyboardKey.home): () =>
+                          compare.setPan(Offset.zero),
+                      for (final (key, direction) in const [
+                        (LogicalKeyboardKey.arrowLeft, Offset(160, 0)),
+                        (LogicalKeyboardKey.arrowRight, Offset(-160, 0)),
+                        (LogicalKeyboardKey.arrowUp, Offset(0, 160)),
+                        (LogicalKeyboardKey.arrowDown, Offset(0, -160)),
+                      ])
+                        SingleActivator(key, shift: true): () =>
+                            move(direction),
+                    };
+                    return CallbackShortcuts(
+                      bindings: bindings,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Container(
+                            height: transformsHeight,
+                            color: palette[AwColor.chrome],
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  ...modes(),
+                                  const SizedBox(width: 8),
+                                  AwButton(
+                                    label: 'Zoom out',
+                                    tooltip: 'Zoom out (−)',
+                                    quiet: true,
+                                    icon: true,
+                                    onPressed: smaller == null
+                                        ? null
+                                        : () => zoom(smaller),
+                                    child: const Icon(Icons.remove, size: 16),
+                                  ),
+                                  Text(scaleLabel, style: awCaption),
+                                  AwButton(
+                                    label: 'Zoom in',
+                                    tooltip: 'Zoom in (+)',
+                                    quiet: true,
+                                    icon: true,
+                                    onPressed: bigger == null
+                                        ? null
+                                        : () => zoom(bigger),
+                                    child: const Icon(Icons.add, size: 16),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  MediaBackdropButtons(
+                                    backdrop,
+                                    (value) => unawaited(
+                                      media.catalog.chooseBackdrop(value),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: Focus(
+                              focusNode: stageFocus,
+                              child: Listener(
+                                behavior: HitTestBehavior.translucent,
+                                onPointerDown: (_) => stageFocus.requestFocus(),
+                                onPointerSignal: (event) {
+                                  if (event is! PointerScrollEvent) return;
+                                  GestureBinding.instance.pointerSignalResolver
+                                      .register(event, (_) {
+                                        final keyboard =
+                                            HardwareKeyboard.instance;
+                                        if (keyboard.isControlPressed) {
+                                          zoom(
+                                            event.scrollDelta.dy < 0
+                                                ? bigger
+                                                : smaller,
+                                          );
+                                        } else {
+                                          move(
+                                            keyboard.isShiftPressed
+                                                ? Offset(
+                                                    -event.scrollDelta.dy,
+                                                    0,
+                                                  )
+                                                : -event.scrollDelta,
+                                          );
+                                        }
+                                      });
+                                },
+                                child: ClipRect(
+                                  child: LayoutBuilder(
+                                    builder: (context, viewport) => SingleChildScrollView(
+                                      physics:
+                                          viewport.maxHeight >=
+                                              down *
+                                                  (headingHeight +
+                                                      actionsHeight)
+                                          ? const NeverScrollableScrollPhysics()
+                                          : null,
+                                      child: Column(
+                                        children: [
+                                          for (var y = 0; y < down; y++)
+                                            Row(
+                                              children: [
+                                                for (var x = 0; x < across; x++)
+                                                  Expanded(
+                                                    child: _Column(
+                                                      key: ValueKey(
+                                                        'compare-column-${columns[y * across + x].id}',
+                                                      ),
+                                                      media: media,
+                                                      column:
+                                                          columns[y * across +
+                                                              x],
+                                                      order: y * across + x + 1,
+                                                      active:
+                                                          activeId ==
+                                                          columns[y * across +
+                                                                  x]
+                                                              .id,
+                                                      backdrop: backdrop,
+                                                      stageHeight: cell.height,
+                                                      titleHeight:
+                                                          headingHeight,
+                                                      actionsHeight:
+                                                          actionsHeight,
+                                                      scale: scale,
+                                                      pan: pan,
+                                                      move: move,
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                        ],
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ],
+                              ),
                             ),
                           ),
-                        ),
-                        Expanded(
-                          child: Focus(
-                            focusNode: stageFocus,
-                            child: Listener(
-                              behavior: HitTestBehavior.translucent,
-                              onPointerDown: (_) => stageFocus.requestFocus(),
-                              onPointerSignal: (event) {
-                                if (event is! PointerScrollEvent) return;
-                                GestureBinding.instance.pointerSignalResolver
-                                    .register(event, (_) {
-                                      final keyboard =
-                                          HardwareKeyboard.instance;
-                                      if (keyboard.isControlPressed) {
-                                        zoom(
-                                          event.scrollDelta.dy < 0
-                                              ? bigger
-                                              : smaller,
-                                        );
-                                      } else {
-                                        move(
-                                          keyboard.isShiftPressed
-                                              ? Offset(-event.scrollDelta.dy, 0)
-                                              : -event.scrollDelta,
-                                        );
-                                      }
-                                    });
-                              },
-                              child: ClipRect(
-                                child: LayoutBuilder(
-                                  builder: (context, viewport) =>
-                                      SingleChildScrollView(
-                                        physics:
-                                            viewport.maxHeight >=
-                                                down *
-                                                    (headingHeight +
-                                                        actionsHeight)
-                                            ? const NeverScrollableScrollPhysics()
-                                            : null,
-                                        child: Column(
-                                          children: [
-                                            for (var y = 0; y < down; y++)
-                                              Row(
-                                                children: [
-                                                  for (
-                                                    var x = 0;
-                                                    x < across;
-                                                    x++
-                                                  )
-                                                    Expanded(
-                                                      child: _Column(
-                                                        key: ValueKey(
-                                                          'compare-column-${columns[y * across + x].id}',
-                                                        ),
-                                                        media: media,
-                                                        column:
-                                                            columns[y * across +
-                                                                x],
-                                                        order:
-                                                            y * across + x + 1,
-                                                        active:
-                                                            activeId ==
-                                                            columns[y * across +
-                                                                    x]
-                                                                .id,
-                                                        backdrop: backdrop,
-                                                        stageHeight:
-                                                            cell.height,
-                                                        titleHeight:
-                                                            headingHeight,
-                                                        actionsHeight:
-                                                            actionsHeight,
-                                                        scale: scale,
-                                                        pan: pan,
-                                                        move: move,
-                                                      ),
-                                                    ),
-                                                ],
-                                              ),
-                                          ],
-                                        ),
-                                      ),
+                          SizedBox(
+                            height: footerHeight,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              child: Text(
+                                maxDimension == 0
+                                    ? 'Every column uses the same scale.'
+                                    : 'Every column uses the same scale ($scaleLabel), set by the largest candidate ($maxDimension px), so sizes compare truthfully.',
+                                style: awCaption.copyWith(
+                                  color: palette[AwColor.muted],
                                 ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
                           ),
-                        ),
-                        SizedBox(
-                          height: footerHeight,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            child: Text(
-                              maxDimension == 0
-                                  ? 'Every column uses the same scale.'
-                                  : 'Every column uses the same scale ($scaleLabel), set by the largest candidate ($maxDimension px), so sizes compare truthfully.',
-                              style: awCaption.copyWith(
-                                color: palette[AwColor.muted],
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
+                        ],
+                      ),
+                    );
+                  },
+                ),
               ),
-            ),
             ...feedback,
             if (compare.notice case final notice?)
               Semantics(

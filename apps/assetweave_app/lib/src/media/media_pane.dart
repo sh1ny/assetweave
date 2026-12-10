@@ -69,6 +69,7 @@ final class _MediaPaneState extends State<MediaPane> {
   List<CandidateArtwork> _lastItems = const [];
   ViewerPosition? _lastView;
   bool _lastComparing = false;
+  bool _lastGameSize = false;
   bool _overwriteOpen = false;
 
   MediaSession get media => widget.media;
@@ -184,12 +185,15 @@ final class _MediaPaneState extends State<MediaPane> {
     final comparing = media.compare.active;
     final compareChanged = _lastComparing != comparing;
     _lastComparing = comparing;
-    if (!identical(_lastView, view) || compareChanged) {
+    final sizeChanged = _lastGameSize != media.gameSize.active;
+    _lastGameSize = media.gameSize.active;
+    if (!identical(_lastView, view) || compareChanged || sizeChanged) {
       final old = _lastView;
       _lastView = view;
       if (view != null &&
           (old == null ||
               compareChanged ||
+              sizeChanged ||
               old.candidateId == null ||
               view.candidateId == null)) {
         _afterFrame(_stageFocus.requestFocus);
