@@ -320,8 +320,8 @@ in your face; it shows as the warning state.
 - **Scale:** the game project's tile size on a 1920 × 1080 screen, default
   48 px, range 8 to 256. "Change…" opens a small popover: "Tile size on a
   1920 × 1080 screen [48] px" / "Darksail's tiles are about 37–57 px at
-  1080p. Saved for this game project, so every asset uses it." Out of range:
-  "Use a tile size from 8 to 256 px."
+  1080p." Out of range: "Use a tile size from 8 to 256 px." The same
+  popover sets the reference slot; see [Reference slot](#reference-slot-item-363).
 - **Footprint:** the slot's size in tiles, default 1 × 1, two small number
   fields in the view bar. The candidate is scaled so its longer side fills
   the footprint, nearest-neighbour, the way the game draws it. A 48 px sprite
@@ -329,12 +329,200 @@ in your face; it shows as the warning state.
 - **Stage:** the flat mid-grey backdrop with a 1 px tile grid and a ground
   line. The reference sprite, the selection of the slot pinned for this game
   project (here Base body › Front 64), stands next to the candidate for
-  scale. With no slot pinned, no reference shows. The tag "1 tile = 48 px, as on a 1920 ×
+  scale. With no slot pinned, no reference shows. How to pin, change and
+  clear it is under [Reference slot](#reference-slot-item-363). The tag "1 tile = 48 px, as on a 1920 ×
   1080 screen · nearest-neighbour" sits bottom right, and a 3× detail inset
   top left.
 - **Large images:** a 1280 × 960 concept shrinks to its footprint with
   smooth filtering, which is what it would look like if someone dropped it
   in as is.
+
+### Reference slot (item 363)
+
+The owner approved a "Show next to" control in the Game size popover, under
+the tile size. It offers None and the slots of the same game project. There
+is no new screen. Mockup states: `gamesize-ref-open`, `gamesize-ref-search`,
+`gamesize-ref-nomatch`, `gamesize-ref-only-self`, `gamesize-ref-none`,
+`gamesize-noref`, `gamesize-ref-unselected`, `gamesize-ref-unselected-pop`,
+`gamesize-ref-gone` and `compare-game-noref`.
+
+**What gets pinned.** A slot, not a candidate. The stage draws that slot's
+current selection, so a new selection in Base body › Front 64 shows up next
+time without re-pinning. The pin is stored with the tile size, per game
+project, as a nullable slot ID. A new game project starts at None, and the
+rule "no reference until one is pinned" still holds.
+
+**The popover, top to bottom** (still 320 wide):
+
+1. "Game size for Darksail".
+2. Tile size field, unchanged, with the hint "Darksail's tiles are about
+   37–57 px at 1080p."
+3. A 1 px divider, then "Show next to" and the picker field: a 36 px high
+   field showing a 26 px thumbnail of the pinned slot's selection on the
+   checker, "Base body › Front 64" and a chevron. With no pin, the
+   thumbnail is a struck-through square and the value reads "None" in muted
+   ink.
+4. Under the field, the hint "Its selected sprite stands beside each
+   candidate." It changes in two cases, listed under
+   [Empty and problem states](#empty-and-problem-states).
+5. A 1 px divider, then a footer: "Saved for Darksail, so every asset uses
+   these." with **Save** and **Cancel**.
+
+The tile-size hint loses its second sentence ("Saved for this game project,
+so every asset uses it."). The footer says it once for both fields.
+
+**The picker list.** The field opens a list under itself, as wide as the
+field and at most 372 high; past that it scrolls. When there's no room
+below, at 1024 × 720 for example, it opens above the field instead. From
+top to bottom:
+
+- A search field, focused on open, with the placeholder "Search assets and
+  slots".
+- **None**, with "Show no reference" under it. It stays at the top while
+  you search, so there's always a way out.
+- The slots, grouped under their asset's name, in navigation-tree order.
+  When more than one library project linked to this game project has
+  slots, the group header adds the project: "Base body · Darksail props".
+- Each row is 44 high: a 36 px thumbnail of the slot's selection on the
+  checker (nearest-neighbour, fitted), the slot name in semibold, and a
+  second line with the selection's file name and the slot's footprint:
+  "body_front_v3.png · 1 × 2 tiles".
+- The slot you're reviewing is listed too, as "This slot · gear_v8.png · 1
+  × 1 tile". You might pin it to compare a candidate with what's in the
+  game.
+- A slot with nothing selected has a dashed empty thumbnail and "Nothing
+  selected · 1 × 1 tile". It can be pinned (see below).
+- The current choice has a check at the right end. The row the keyboard is
+  on gets the selection fill, the same as tree rows.
+
+The search matches asset and slot names, ignores case, and matches anywhere
+in the name; "ic" finds Gear › Icon 32. Groups stay while filtering, so a
+match keeps its asset name above it.
+
+**Saving.** Picking a row closes the list and puts the choice in the field.
+The stage doesn't change until **Save**, which stores the tile size and the
+pin together. **Cancel** and Esc drop both. After Save a polite live region
+says "Game size saved. Showing next to Base body › Front 64." or "Game size
+saved. No reference shows."
+
+#### The stage with and without a reference
+
+- **Reference set, single view:** the pinned slot's selection stands left
+  of the candidate, on the same ground line, half a tile apart. It's drawn
+  the way that slot's own candidates are: its longer side fills its own
+  footprint at the project's tile size, nearest-neighbour, or smooth when
+  it shrinks (as for large images). Its label reads "Base body › Front 64".
+  See `gamesize`.
+- **Reference set, compare:** the same, left of the numbered candidates 1
+  to 4. See `compare-game`.
+- **None:** no reference, nothing in its place. The candidate, or the
+  numbered row in compare, centres on the grid as before. See
+  `gamesize-noref` and `compare-game-noref`.
+- **Pinned slot with nothing selected:** a dashed outline the size of the
+  slot's footprint (`gameRefGhostEdge`, `gameRefGhostFill`), labelled on
+  two lines "Gear › Icon 32" / "nothing selected", with a tile and a half
+  between it and the candidate so the labels don't collide. The footprint
+  still shows the scale. See `gamesize-ref-unselected`.
+- **Pinned slot no longer in the game project:** the stage looks like None.
+  The reason shows in the popover. See `gamesize-ref-gone`.
+
+#### Empty and problem states
+
+| State | Field | Under the field |
+|---|---|---|
+| None pinned (`gamesize-ref-none`) | struck-through square, "None" | "Its selected sprite stands beside each candidate." |
+| Pinned slot has nothing selected (`gamesize-ref-unselected-pop`) | dashed square, "Gear › Icon 32" | "Nothing is selected in Icon 32 yet, so only its footprint shows." |
+| Pinned slot deleted, or its library project unlinked from the game (`gamesize-ref-gone`) | struck-through square, "None" | warning icon and warning ink: "Base body › Front 64 is no longer in Darksail, so no reference shows. Pick another slot or keep None." |
+| Search finds nothing (`gamesize-ref-nomatch`) | — | in the list, under None: **No slots match "mast"** / "Search looks at asset and slot names in Darksail." |
+| No slot in the game project but this one (`gamesize-ref-only-self`) | — | in the list, after this slot: "Held 48 is the only slot in Darksail so far. Slots you add to any asset in Darksail show up here." |
+
+A game project with no slots at all can't reach this popover: Game size
+opens from a slot, so the list always has at least that slot. Without a
+connected game project there's no tile size and no pin; that case is
+unchanged by this amendment. Slots can't be deleted in v1 yet; the "no
+longer in Darksail" row covers deletion if it comes later, and unlinking a
+library project from the game. The stored pin stays until the next Save,
+which stores None or the new choice.
+
+#### Keyboard and focus
+
+- **Order in the popover:** Tile size → Show next to → Save → Cancel.
+  Opening the popover with **Change…** still focuses Tile size.
+- **Opening the list:** Enter, Space or Alt+↓ on the field, or a click.
+  Focus moves to the search field.
+- **In the list:** typing filters. ↑ and ↓ move the active row and stop at
+  the ends; Home and End jump to them. Group headers are skipped. Enter
+  picks the active row, closes the list and returns focus to the field.
+- **Escape:** the first press closes the list, keeps the earlier choice and
+  returns focus to the field. With the list closed, Esc cancels the
+  popover, as before, and returns focus to **Change…**.
+- **Tab** in the list closes it without changing the choice and moves to
+  **Save**. A click outside the list closes it the same way.
+- **Ctrl+Enter** anywhere in the popover saves, as in every other form.
+- Single-letter keys (G, F and the rest) stay off while focus is in the
+  popover.
+
+#### Screen-reader labels
+
+| Element | Label |
+|---|---|
+| Picker field | button with a listbox popup, "Show next to: Base body › Front 64", expanded or collapsed; described by the hint under it |
+| Search field | combobox "Search slots in Darksail", controls the list, active row by active descendant |
+| List | listbox "Slots in Darksail"; each asset is a group named after the asset |
+| None row | option "None, show no reference" |
+| Slot row | option "Base body › Front 64, selection body_front_v3.png, 1 by 2 tiles"; selected when it's the current choice |
+| This slot | option "Gear › Held 48, this slot, selection gear_v8.png, 1 by 1 tile" |
+| No selection | option "Gear › Icon 32, nothing selected, 1 by 1 tile" |
+| Filter result | polite, 500 ms after typing stops: "2 slots match" or "No slots match" |
+| No-longer-in-Darksail note | status, read when the popover opens |
+| Game-size stage | image "gear_v8.png at game size, 48 pixels, 1 by 1 tile, next to Base body › Front 64"; with nothing selected, "…, next to the empty footprint of Gear › Icon 32"; with None, no "next to" part |
+
+#### Decisions
+
+1. **Pin a slot, not a candidate.** The reference should be what's in the
+   game, and that changes as you select.
+2. **The search sits inside the list.** One list holds the slots of every
+   asset in the game project, so typing a few letters is quicker than
+   scrolling. The closed field stays a plain button.
+3. **Group by asset, in tree order.** It's the order the developer already
+   knows, and the asset name doesn't repeat on every row.
+4. **Show a thumbnail of each slot's selection.** You pick a reference by
+   how it looks; names like "Front 64" don't say whether it's the body or
+   a door.
+5. **Slots with no selection can be pinned and show their footprint.** The
+   developer may pin the body slot before its art is final; the outline
+   still gives the scale.
+6. **This slot is listed.** Pinning it puts the selected gear next to each
+   new candidate at game size, which shows whether the new one is better.
+7. **Apply on Save, not live.** The tile size already works that way. If
+   one field applied live and the other on Save, it would be unclear what
+   Cancel undoes.
+8. **None leaves nothing on the stage.** A placeholder on every view would
+   nag someone who chose None.
+9. **No new colours in the chrome.** The picker uses the selection fill,
+   the checker and the warning ink that already exist; only the on-stage
+   outline is new, like the grid lines.
+
+#### Open questions
+
+1. **When the pinned slot leaves the game project, what happens to the
+   pin?**
+   (a) Keep it until the next Save and explain in the popover (shown).
+   (b) Clear it when the slot goes, with no message.
+   (c) As (a), and also put a tag on the stage, "Reference slot gone".
+   **Recommendation: (a).** The developer learns why the reference went,
+   and the stage stays clean.
+2. **Should the view bar name the reference?**
+   (a) No; the label under the sprite is enough (shown).
+   (b) "48 px per tile · next to Base body › Front 64" before **Change…**.
+   **Recommendation: (a).** The view bar is already full at 1024 wide, and
+   the stage label names the reference where you're looking.
+3. **Slots with no selection: pinnable or not?**
+   (a) Pinnable, footprint outline on the stage (shown).
+   (b) Listed but disabled, "Nothing selected yet".
+   (c) Left out of the list.
+   **Recommendation: (a).** (b) and (c) block setting up the reference
+   early, and (c) hides slots without saying why.
 
 ## Empty, loading, error and conflict states
 
@@ -409,7 +597,7 @@ goes to the new item in the tree.
 | Export failure | alert (assertive): "The export failed. The selection is saved." |
 | Dialogs | dialog and alertdialog, labelled by the title, described by the first paragraph |
 | Agent arrivals | polite, grouped within 2 s, as in capture |
-| Game-size stage | image "gear_v8.png at game size, 48 pixels, 1 by 1 tiles, next to Base body" |
+| Game-size stage | image "gear_v8.png at game size, 48 pixels, 1 by 1 tile, next to Base body › Front 64"; see [Reference slot](#reference-slot-item-363) for the other cases |
 
 **Contrast** (WCAG ratios from the token values)
 
@@ -439,8 +627,10 @@ States always carry a word as well as a colour.
 `compareMark*` (accent, onAccent), `compareActive*` (selectionFill,
 selectionEdge), `filmViewedEdge` (tileCurrentEdge), `reviewPressed*` (the
 status pairs) and `export*` (successInk, subtle, errorInk, warningInk). New
-values: only the game-size grid (`gameGrid`, white at 14 %) and ground line
-(white at 30 %), which sit on the stage and so ignore the theme. Sizes: state
+values: only the game-size grid (`gameGrid`, white at 14 %), ground line
+(white at 30 %) and the reference-slot outline (`gameRefGhostEdge`, white at
+70 %, dashed, over `gameRefGhostFill`, white at 8 %), which sit on the stage
+and so ignore the theme. Sizes: state
 cells 52, decision bar 56, Select 40 high, filmstrip items 128 and 88 with
 stages 96 and 72, dialog 520, popover 320, quote rule 2, game tile 48 (8 to
 256), footprint 1 × 1, detail inset 3×. One elevation: `dialog`. No new
@@ -525,4 +715,5 @@ mockup's state key (`?state=<key>` opens it).
 | Export | `export-running`, `export-done`, `export-failed`, `export-modified`, `export-modified-kept`, `export-not-connected`, `export-cleared`, `export-pending` |
 | Compare | `compare-3`, `compare-4`, `compare-game` |
 | Game size | `gamesize`, `gamesize-settings`, `gamesize-settings-error`, `gamesize-large` |
+| Reference slot (item 363) | `gamesize-ref-open`, `gamesize-ref-search`, `gamesize-ref-nomatch`, `gamesize-ref-only-self`, `gamesize-ref-none`, `gamesize-noref`, `gamesize-ref-unselected`, `gamesize-ref-unselected-pop`, `gamesize-ref-gone`, `compare-game-noref` |
 | Compact width (1024 × 720) | `{dark,light}-compact-1024-review.png`, `{dark,light}-compact-1024-compare-4.png` |
