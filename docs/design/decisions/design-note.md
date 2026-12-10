@@ -315,6 +315,15 @@ in your face; it shows as the warning state.
 - **Game size in compare** puts all candidates on one tile grid, numbered 1
   to 4, with the reference sprite, and lists their names and badges below.
 
+From review, Compare… or C with no marked alternative stays in review and
+says "Mark one or more alternatives in the filmstrip with X, then compare."
+If four candidates are already marked and the viewed candidate is not one
+of them, the fifth mark is refused and review stays open. Removing marks
+until only one eligible mark remains opens review for that candidate. If
+none remains, Compare returns to the same grid. Clicking Review or Select
+in a column activates that candidate without resetting linked zoom or pan.
+Compare uses the first still of each PNG sequence or GIF.
+
 ## Game size (UI-78)
 
 - **Scale:** the game project's tile size on a 1920 × 1080 screen, default
@@ -323,9 +332,11 @@ in your face; it shows as the warning state.
   1080p." Out of range: "Use a tile size from 8 to 256 px." The same
   popover sets the reference slot; see [Reference slot](#reference-slot-item-363).
 - **Footprint:** the slot's size in tiles, default 1 × 1, two small number
-  fields in the view bar. The candidate is scaled so its longer side fills
-  the footprint, nearest-neighbour, the way the game draws it. A 48 px sprite
-  in a 1 × 1 footprint at 48 px per tile shows at exactly 1×.
+  fields in the view bar. Each dimension accepts 1 to 64 whole tiles.
+  Enter or Ctrl+Enter saves both dimensions; leaving the field does not
+  save. The candidate fits exactly within both dimensions without changing
+  its aspect ratio. Fractional upscales use nearest-neighbour. A 48 px
+  sprite in a 1 × 1 footprint at 48 px per tile shows at exactly 1×.
 - **Stage:** the flat mid-grey backdrop with a 1 px tile grid and a ground
   line. The reference sprite, the selection of the slot pinned for this game
   project (here Base body › Front 64), stands next to the candidate for
@@ -336,6 +347,14 @@ in your face; it shows as the warning state.
 - **Large images:** a 1280 × 960 concept shrinks to its footprint with
   smooth filtering, which is what it would look like if someone dropped it
   in as is.
+- **Still:** Single Game size keeps the current still. Compare uses its
+  first-still previews; the 3× inset follows the active candidate.
+- **Connection:** A saved link can show Game size while its folder is
+  disconnected. Without a saved link, the segment is disabled and G does
+  nothing.
+- **Conflict:** A stale footprint or popover save keeps the draft and
+  offers **Use latest revision** or **Adopt revision N as base, keep my
+  draft**. Adopt does not save until the user submits.
 
 ### Reference slot (item 363)
 
@@ -380,9 +399,9 @@ top to bottom:
   slots".
 - **None**, with "Show no reference" under it. It stays at the top while
   you search, so there's always a way out.
-- The slots, grouped under their asset's name, in navigation-tree order.
-  When more than one library project linked to this game project has
-  slots, the group header adds the project: "Base body · Darksail props".
+- All slots in the library project that owns the game folder, grouped by
+  asset in navigation-tree order. ADR-030 allows one owning project per
+  folder.
 - Each row is 44 high: a 36 px thumbnail of the slot's selection on the
   checker (nearest-neighbour, fitted), the slot name in semibold, and a
   second line with the selection's file name and the slot's footprint:
@@ -432,17 +451,15 @@ saved. No reference shows."
 |---|---|---|
 | None pinned (`gamesize-ref-none`) | struck-through square, "None" | "Its selected sprite stands beside each candidate." |
 | Pinned slot has nothing selected (`gamesize-ref-unselected-pop`) | dashed square, "Gear › Icon 32" | "Nothing is selected in Icon 32 yet, so only its footprint shows." |
-| Pinned slot deleted, or its library project unlinked from the game (`gamesize-ref-gone`) | struck-through square, "None" | warning icon and warning ink: "Base body › Front 64 is no longer in Darksail, so no reference shows. Pick another slot or keep None." |
+| Pinned slot no longer resolves in the owning project (`gamesize-ref-gone`) | struck-through square, "None" | warning icon and warning ink: "Base body › Front 64 is no longer in Darksail, so no reference shows. Pick another slot or keep None." |
 | Search finds nothing (`gamesize-ref-nomatch`) | — | in the list, under None: **No slots match "mast"** / "Search looks at asset and slot names in Darksail." |
 | No slot in the game project but this one (`gamesize-ref-only-self`) | — | in the list, after this slot: "Held 48 is the only slot in Darksail so far. Slots you add to any asset in Darksail show up here." |
 
 A game project with no slots at all can't reach this popover: Game size
-opens from a slot, so the list always has at least that slot. Without a
-connected game project there's no tile size and no pin; that case is
-unchanged by this amendment. Slots can't be deleted in v1 yet; the "no
-longer in Darksail" row covers deletion if it comes later, and unlinking a
-library project from the game. The stored pin stays until the next Save,
-which stores None or the new choice.
+opens from a slot, so the list always has at least that slot. Slots can't
+be deleted in v1. If a saved slot no longer resolves in the owning project,
+the stored pin stays until the next Save, which stores None or the new
+choice. Relinking keeps the same game-link ID, tile size and pin.
 
 #### Keyboard and focus
 
@@ -503,26 +520,12 @@ which stores None or the new choice.
    the checker and the warning ink that already exist; only the on-stage
    outline is new, like the grid lines.
 
-#### Open questions
+#### Owner decisions
 
-1. **When the pinned slot leaves the game project, what happens to the
-   pin?**
-   (a) Keep it until the next Save and explain in the popover (shown).
-   (b) Clear it when the slot goes, with no message.
-   (c) As (a), and also put a tag on the stage, "Reference slot gone".
-   **Recommendation: (a).** The developer learns why the reference went,
-   and the stage stays clean.
-2. **Should the view bar name the reference?**
-   (a) No; the label under the sprite is enough (shown).
-   (b) "48 px per tile · next to Base body › Front 64" before **Change…**.
-   **Recommendation: (a).** The view bar is already full at 1024 wide, and
-   the stage label names the reference where you're looking.
-3. **Slots with no selection: pinnable or not?**
-   (a) Pinnable, footprint outline on the stage (shown).
-   (b) Listed but disabled, "Nothing selected yet".
-   (c) Left out of the list.
-   **Recommendation: (a).** (b) and (c) block setting up the reference
-   early, and (c) hides slots without saying why.
+1. If the saved slot no longer resolves, keep the pin until the next Save
+   and explain why no reference shows in the popover.
+2. Name the reference under its sprite or outline, not in the view bar.
+3. Allow a slot with no selection to be pinned and show its footprint.
 
 ## Empty, loading, error and conflict states
 
