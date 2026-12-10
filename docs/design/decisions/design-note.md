@@ -324,6 +324,14 @@ none remains, Compare returns to the same grid. Clicking Review or Select
 in a column activates that candidate without resetting linked zoom or pan.
 Compare uses the first still of each PNG sequence or GIF.
 
+The viewed candidate starts active when entering from review. The first
+marked candidate starts active when entering from the grid. A pending
+decision or export keeps that candidate active. One strip below the
+columns or shared grid shows decision and export feedback, the notice,
+and Undo. If an external change takes a candidate out of scope, keep its
+still and show the placement mismatch with decisions disabled until the
+candidate returns to scope or the user removes it.
+
 ## Game size (UI-78)
 
 - **Scale:** the game project's tile size on a 1920 × 1080 screen, default
@@ -414,9 +422,10 @@ top to bottom:
 - The current choice has a check at the right end. The row the keyboard is
   on gets the selection fill, the same as tree rows.
 
-The search matches asset and slot names, ignores case, and matches anywhere
-in the name; "ic" finds Gear › Icon 32. Groups stay while filtering, so a
-match keeps its asset name above it.
+The search uses Unicode case-insensitive substring matching on asset and
+slot names. "ic" finds Gear › Icon 32. Matches keep their asset heading.
+An external catalog update refreshes through the loaded depth. If the
+active row and scroll anchor still match, both stay on the same slot IDs.
 
 **Saving.** Picking a row closes the list and puts the choice in the field.
 The stage doesn't change until **Save**, which stores the tile size and the
@@ -432,6 +441,9 @@ saved. No reference shows."
   footprint at the project's tile size, nearest-neighbour, or smooth when
   it shrinks (as for large images). Its label reads "Base body › Front 64".
   See `gamesize`.
+- **Refused reference preview:** use the selection's first still. If the
+  preview is refused, show the outline of its footprint and the actual
+  preview failure, not "nothing selected".
 - **Reference set, compare:** the same, left of the numbered candidates 1
   to 4. See `compare-game`.
 - **None:** no reference, nothing in its place. The candidate, or the
