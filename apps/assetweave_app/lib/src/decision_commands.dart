@@ -53,14 +53,16 @@ final class ReadCandidateReviewHistory
   const ReadCandidateReviewHistory(
     this.candidateId, [
     this.input = PageInput.defaults,
+    this.order = DecisionHistoryOrder.oldestFirst,
   ]);
 
   final String candidateId;
   final PageInput input;
+  final DecisionHistoryOrder order;
 
   @override
   QueryPage<CandidateReviewDecision> run(AssetWeave core) =>
-      core.candidateReviewHistory(candidateId, input);
+      core.candidateReviewHistory(candidateId, input, order);
 }
 
 final class ReadSlotSelectionHistory
@@ -68,26 +70,40 @@ final class ReadSlotSelectionHistory
   const ReadSlotSelectionHistory(
     this.slotId, [
     this.input = PageInput.defaults,
+    this.order = DecisionHistoryOrder.oldestFirst,
   ]);
 
   final String slotId;
   final PageInput input;
+  final DecisionHistoryOrder order;
 
   @override
   QueryPage<SlotSelectionDecision> run(AssetWeave core) =>
-      core.slotSelectionHistory(slotId, input);
+      core.slotSelectionHistory(slotId, input, order);
 }
 
 final class ReadAssetStageHistory
     extends DecisionCommand<QueryPage<AssetStageDecision>> {
-  const ReadAssetStageHistory(this.assetId, [this.input = PageInput.defaults]);
+  const ReadAssetStageHistory(
+    this.assetId, [
+    this.input = PageInput.defaults,
+    this.order = DecisionHistoryOrder.oldestFirst,
+  ]);
 
   final String assetId;
   final PageInput input;
+  final DecisionHistoryOrder order;
 
   @override
   QueryPage<AssetStageDecision> run(AssetWeave core) =>
-      core.assetStageHistory(assetId, input);
+      core.assetStageHistory(assetId, input, order);
+}
+
+final class ReadRecentStages extends DecisionCommand<List<String>> {
+  const ReadRecentStages();
+
+  @override
+  List<String> run(AssetWeave core) => core.recentStages();
 }
 
 final class ReadSlotExportTarget extends DecisionCommand<SlotExportTarget> {

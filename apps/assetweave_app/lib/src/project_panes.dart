@@ -1,11 +1,15 @@
-import 'dart:math' as math;
-
 import 'package:assetweave_core/assetweave_core.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'capture_workbench.dart';
 import 'controls.dart';
+import 'media/decision_history_widgets.dart';
+import 'media/media_commands.dart';
+import 'media/media_session.dart';
+import 'media/media_stage.dart';
+import 'media/media_thumbnails.dart';
+import 'media/stage_widgets.dart';
 import 'preferences.dart';
 import 'stage.dart';
 import 'theme.dart';
@@ -15,8 +19,6 @@ final _clock = DateFormat('HH:mm', 'en_US');
 String displayDay(String timestamp) =>
     _day.format(DateTime.parse(timestamp).toLocal());
 String displayTime(DateTime time) => _clock.format(time.toLocal());
-String _dateTime(String timestamp) =>
-    '${displayDay(timestamp)}, ${displayTime(DateTime.parse(timestamp))}';
 
 final class PaneHead extends StatelessWidget {
   const PaneHead(this.title, {super.key, this.count, this.action});
@@ -52,325 +54,546 @@ final class PaneHead extends StatelessWidget {
   );
 }
 
-final class MilestoneTag extends StatelessWidget {
-  const MilestoneTag(this.label, {super.key});
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AwPalette.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: palette[AwColor.raised],
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            height: 14 / 11,
-            color: palette[AwColor.muted],
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-final class ProjectDetail extends StatelessWidget {
+final class ProjectDetail extends StatefulWidget {
   const ProjectDetail({
     super.key,
     required this.project,
+    required this.capture,
     required this.backdrop,
+    required this.newAsset,
+    required this.openAsset,
     this.headingFocus,
   });
   final ProjectRecord project;
+  final CaptureWorkbench capture;
   final StageBackdrop backdrop;
+  final VoidCallback newAsset;
+  final ValueChanged<AssetRecord> openAsset;
+  final FocusNode? headingFocus;
+
+  @override
+  State<ProjectDetail> createState() => _ProjectDetailState();
+}
+
+final class _ProjectDetailState extends State<ProjectDetail> {
+  late final _previews = overviewThumbnails(widget.capture);
+  int _previewLimit = -1;
+
+  @override
+  void dispose() {
+    _previews.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final previews = ((box.maxWidth - 420) / 46).floor().clamp(0, 24);
+      if (previews != _previewLimit) {
+        _previewLimit = previews;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _previewLimit == previews) {
+            widget.capture.previewLimit(previews);
+          }
+        });
+      }
+      final p = widget.project;
+      final capture = widget.capture;
+      final rows = capture.assets;
+      final overview = capture.projectOverview;
+      final empty =
+          rows.isEmpty && !capture.viewLoading && capture.loadError == null;
+      final add = AwButton(
+        key: const ValueKey('overview-new-asset'),
+        primary: empty,
+        onPressed: widget.newAsset,
+        child: const Text('+ New asset'),
+      );
+      return CustomScrollView(
+        key: ValueKey('project-content-${p.id}'),
+        scrollCacheExtent: const ScrollCacheExtent.pixels(0),
+        slivers: [
+          SliverToBoxAdapter(
+            child: OverviewHead(
+              p.name,
+              'Created ${displayDay(p.createdAt)} · Revision ${p.revision}'
+              '${overview == null ? '' : ' · ${overview.assetCount} ${overview.assetCount == 1 ? 'asset' : 'assets'}'}',
+              p.notes,
+              action: empty ? null : add,
+              headingFocus: widget.headingFocus,
+            ),
+          ),
+          if (capture.loadError case final error?)
+            SliverToBoxAdapter(
+              child: OverviewFailure(
+                "Couldn't load the assets in ${p.name}.",
+                error,
+                capture.refresh,
+              ),
+            )
+          else if (capture.viewLoading && rows.isEmpty)
+            const SliverToBoxAdapter(child: OverviewLoading())
+          else if (empty)
+            SliverToBoxAdapter(
+              child: OverviewEmpty(
+                'No assets in ${p.name} yet',
+                'An asset is one thing in your game, such as a character, a prop or an icon. Give it a slot for each place it is used, then capture candidates into the slots and pick one. Agents connected to this library can create assets too.',
+                add,
+              ),
+            ),
+          if (rows.isNotEmpty) ...[
+            const SliverToBoxAdapter(child: OverviewSection('Assets')),
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              sliver: SliverList.builder(
+                itemCount: rows.length,
+                itemBuilder: (context, index) {
+                  final asset = rows[index];
+                  final summary = overview?.assets[asset.id];
+                  return OverviewRow(
+                    key: ValueKey('overview-row-${asset.id}'),
+                    name: asset.name,
+                    stage: asset.stage,
+                    details: summary == null
+                        ? (capture.overviewFailed
+                              ? 'Summary unavailable'
+                              : 'Loading summary…')
+                        : summary.slotCount == 0
+                        ? 'No slots yet'
+                        : '${summary.slotCount} ${summary.slotCount == 1 ? 'slot' : 'slots'} · ${summary.selectedCount} selected',
+                    export: switch (capture.exports.asset(asset.id)) {
+                      final result? =>
+                        '${result.exportedCount} exported'
+                            '${result.attentionCount == 0 ? '' : ' · ${result.attentionCount} need attention'}',
+                      null =>
+                        capture.exports.summaryFailed
+                            ? 'Export summary unavailable'
+                            : null,
+                    },
+                    preview: OverviewThumbnail(
+                      summary?.firstSelectedArtworkId,
+                      _previews,
+                      widget.backdrop,
+                    ),
+                    trailing: summary == null || previews == 0
+                        ? null
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final item in summary.previews.take(
+                                previews,
+                              ))
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 6),
+                                  child: OverviewThumbnail(
+                                    item.artworkId,
+                                    _previews,
+                                    widget.backdrop,
+                                    size: 40,
+                                  ),
+                                ),
+                            ],
+                          ),
+                    onOpen: () => widget.openAsset(asset),
+                  );
+                },
+              ),
+            ),
+            if (capture.overviewFailed)
+              SliverToBoxAdapter(
+                child: OverviewFailure(
+                  'Summary unavailable',
+                  'The assets are still available.',
+                  capture.refresh,
+                ),
+              ),
+            if (capture.hasMoreAssets)
+              SliverToBoxAdapter(
+                child: Center(
+                  child: AwButton(
+                    onPressed: capture.loadMoreAssets,
+                    child: const Text('Load more assets'),
+                  ),
+                ),
+              ),
+          ],
+          const SliverToBoxAdapter(child: SizedBox(height: 24)),
+        ],
+      );
+    },
+  );
+}
+
+final class OverviewHead extends StatelessWidget {
+  const OverviewHead(
+    this.name,
+    this.details,
+    this.notes, {
+    super.key,
+    this.action,
+    this.headingFocus,
+  });
+  final String name;
+  final String details;
+  final String notes;
+  final Widget? action;
   final FocusNode? headingFocus;
 
   @override
   Widget build(BuildContext context) {
-    final p = project;
-    final palette = AwPalette.of(context);
     final type = Theme.of(context).textTheme;
-    return SingleChildScrollView(
-      key: ValueKey(p.id),
+    final palette = AwPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Focus(
-                  focusNode: headingFocus,
-                  canRequestFocus: headingFocus != null,
-                  skipTraversal: true,
-                  child: Semantics(
-                    header: true,
-                    child: Text(p.name, style: type.headlineSmall),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                DefaultTextStyle(
-                  style: type.bodySmall!.copyWith(
-                    color: palette[AwColor.subtle],
-                  ),
-                  child: Wrap(
-                    spacing: 12,
-                    runSpacing: 4,
-                    children: [
-                      Text('Created ${displayDay(p.createdAt)}'),
-                      Text('Updated ${_dateTime(p.updatedAt)}'),
-                      Text('Revision ${p.revision}'),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 680),
-                  child: p.notes.isEmpty
-                      ? Text(
-                          'No notes.',
-                          style: TextStyle(
-                            fontStyle: FontStyle.italic,
-                            color: palette[AwColor.subtle],
-                          ),
-                        )
-                      : SelectableText(
-                          p.notes,
-                          style: TextStyle(color: palette[AwColor.muted]),
-                        ),
-                ),
-              ],
-            ),
-          ),
-          Divider(height: 1, color: palette[AwColor.line]),
-          _ViewerBar(),
-          Divider(height: 1, color: palette[AwColor.line]),
-          Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              children: [
-                _FutureArea(
-                  'Slot candidate grid',
-                  'M3',
-                  'Candidates for the chosen slot, with review and selection badges. Thumbnails sit on the stage backdrop so transparent pixels read correctly.',
-                  icon: Icons.crop_square,
-                  child: _CandidateSamples(backdrop),
-                ),
-                const SizedBox(height: 16),
-                const _FutureArea(
-                  'Review workspace and filmstrip',
-                  'M4',
-                  'Opens over this pane: viewer, side-by-side compare of 2–4 candidates, the game-size view, and Select, which exports the file into the Godot project.',
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-final class _ViewerBar extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final palette = AwPalette.of(context);
-    Widget segment(List<String> labels) => DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border.all(color: palette[AwColor.placeholderLine]),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (var index = 0; index < labels.length; index++) ...[
-            if (index != 0)
-              Container(
-                width: 1,
-                height: 28,
-                color: palette[AwColor.placeholderLine],
-              ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              child: Text(
-                labels[index],
-                style: TextStyle(color: palette[AwColor.disabledInk]),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-    return ExcludeSemantics(
-      child: SizedBox(
-        height: 44,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              segment(['Fit', '1:1', 'Game size']),
-              const SizedBox(width: 16),
-              segment(['Compare']),
-              const Spacer(),
-              const MilestoneTag('Viewer controls · M3–M4'),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-final class _FutureArea extends StatelessWidget {
-  const _FutureArea(
-    this.title,
-    this.milestone,
-    this.description, {
-    this.icon,
-    this.child,
-  });
-  final String title;
-  final String milestone;
-  final String description;
-  final IconData? icon;
-  final Widget? child;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AwPalette.of(context);
-    final type = Theme.of(context).textTheme;
-    return DashedFrame(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                if (icon case final glyph?) ...[
-                  Icon(glyph, color: palette[AwColor.muted], size: 16),
-                  const SizedBox(width: 8),
-                ],
-                Flexible(
-                  child: Text(
-                    title,
-                    style: type.labelLarge!.copyWith(
-                      color: palette[AwColor.muted],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Focus(
+                      focusNode: headingFocus,
+                      canRequestFocus: headingFocus != null,
+                      skipTraversal: true,
+                      child: Semantics(
+                        header: true,
+                        child: Text(name, style: type.headlineSmall),
+                      ),
                     ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                MilestoneTag(milestone),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: Text(
-                  description,
-                  style: type.bodySmall!.copyWith(
-                    color: palette[AwColor.subtle],
-                  ),
+                    const SizedBox(height: 4),
+                    Text(
+                      details,
+                      style: awCaption.copyWith(color: palette[AwColor.muted]),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            if (child case final samples?) ...[
-              const SizedBox(height: 16),
-              samples,
+              if (action case final button?) ...[
+                const SizedBox(width: 8),
+                button,
+              ],
             ],
+          ),
+          if (notes.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            SelectableText(
+              notes,
+              style: type.bodyMedium!.copyWith(color: palette[AwColor.muted]),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
 }
 
-final class _CandidateSamples extends StatelessWidget {
-  const _CandidateSamples(this.backdrop);
-  final StageBackdrop backdrop;
+final class OverviewSection extends StatelessWidget {
+  const OverviewSection(this.label, {super.key, this.action});
+  final String label;
+  final Widget? action;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(label, style: Theme.of(context).textTheme.titleSmall),
+          ),
+        ),
+        ?action,
+      ],
+    ),
+  );
+}
+
+final class OverviewFailure extends StatelessWidget {
+  const OverviewFailure(this.title, this.message, this.retry, {super.key});
+  final String title;
+  final String message;
+  final VoidCallback retry;
+  @override
+  Widget build(BuildContext context) => Padding(
+    key: const ValueKey('catalog-load-failure'),
+    padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
+    child: AwAlert(
+      title,
+      message,
+      action: AwButton(onPressed: retry, child: const Text('Try again')),
+    ),
+  );
+}
+
+final class OverviewLoading extends StatelessWidget {
+  const OverviewLoading({super.key});
+  @override
+  Widget build(BuildContext context) => Semantics(
+    key: const ValueKey('catalog-loading'),
+    label: 'Loading',
+    liveRegion: true,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Column(
+        children: [
+          for (var index = 0; index < 3; index++)
+            Container(
+              height: 68,
+              margin: const EdgeInsets.only(bottom: 8),
+              decoration: BoxDecoration(
+                color: AwPalette.of(context)[AwColor.raised],
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+final class OverviewEmpty extends StatelessWidget {
+  const OverviewEmpty(this.title, this.message, this.action, {super.key});
+  final String title;
+  final String message;
+  final Widget action;
+  @override
+  Widget build(BuildContext context) => Align(
+    key: const ValueKey('catalog-empty'),
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 480),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+        child: Column(
+          children: [
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AwPalette.of(context)[AwColor.muted]),
+            ),
+            const SizedBox(height: 16),
+            action,
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+final class OverviewRow extends StatelessWidget {
+  const OverviewRow({
+    super.key,
+    required this.name,
+    required this.details,
+    required this.preview,
+    required this.onOpen,
+    this.stage,
+    this.trailing,
+    this.export,
+  });
+  final String name;
+  final String details;
+  final Widget preview;
+  final VoidCallback onOpen;
+  final String? stage;
+  final Widget? trailing;
+  final String? export;
 
   @override
   Widget build(BuildContext context) {
     final palette = AwPalette.of(context);
-    const badges = [
-      ('Unreviewed', AwColor.unreviewedFill, AwColor.unreviewedInk),
-      ('Approved · Selected', AwColor.approvedFill, AwColor.approvedInk),
-      ('Undecided', AwColor.undecidedFill, AwColor.undecidedInk),
-      ('Rejected', AwColor.rejectedFill, AwColor.rejectedInk),
-    ];
-    return ExcludeSemantics(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final columns = math.max(
-            1,
-            ((constraints.maxWidth + 12) / 144).floor(),
-          );
-          final size = (constraints.maxWidth - 12 * (columns - 1)) / columns;
-          return Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              for (var index = 0; index < badges.length; index++)
-                SizedBox.square(
-                  dimension: size,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: StageSurface(
-                      backdrop: backdrop,
-                      child: Stack(
-                        fit: StackFit.expand,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: palette[AwColor.surface],
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: BorderSide(color: palette[AwColor.line]),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                preview,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Center(
-                            child: StageSprite(
-                              PreviewSprite.values[index],
-                              size: size * .64,
-                            ),
+                          Text(
+                            name,
+                            style: Theme.of(context).textTheme.titleSmall,
                           ),
-                          Positioned(
-                            left: 6,
-                            bottom: 6,
-                            child: DecoratedBox(
+                          if (stage case final value?)
+                            DecoratedBox(
                               decoration: BoxDecoration(
-                                color: palette[badges[index].$2],
-                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: palette[AwColor.controlLine],
+                                ),
+                                borderRadius: BorderRadius.circular(12),
                               ),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 1,
+                                  horizontal: 8,
+                                  vertical: 2,
                                 ),
-                                child: Text(
-                                  badges[index].$1,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    height: 14 / 11,
-                                    color: palette[badges[index].$3],
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
+                                child: Text(value, style: awCaption),
                               ),
                             ),
-                          ),
                         ],
                       ),
-                    ),
+                      const SizedBox(height: 4),
+                      Text(
+                        details,
+                        style: awCaption.copyWith(
+                          color: palette[AwColor.muted],
+                        ),
+                      ),
+                      if (export case final value?)
+                        Text(
+                          value,
+                          style: awCaption.copyWith(
+                            color: palette[AwColor.muted],
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-            ],
-          );
-        },
+                ?trailing,
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
+}
+
+ThumbnailQueue overviewThumbnails(CaptureWorkbench capture) => ThumbnailQueue(
+  (id, w, h) =>
+      capture.catalog.withHost((host) => host.media(ReadThumbnail(id, w, h))),
+);
+
+final class OverviewThumbnail extends StatefulWidget {
+  const OverviewThumbnail(
+    this.artworkId,
+    this.queue,
+    this.backdrop, {
+    super.key,
+    this.size = 56,
+  });
+  final String? artworkId;
+  final ThumbnailQueue queue;
+  final StageBackdrop backdrop;
+  final double size;
+  @override
+  State<OverviewThumbnail> createState() => _OverviewThumbnailState();
+}
+
+final class _OverviewThumbnailState extends State<OverviewThumbnail> {
+  ThumbnailTicket? _ticket;
+  @override
+  void initState() {
+    super.initState();
+    _request();
+  }
+
+  @override
+  void didUpdateWidget(OverviewThumbnail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.artworkId != widget.artworkId ||
+        oldWidget.size != widget.size) {
+      _request();
+    }
+  }
+
+  void _request() {
+    _ticket?.cancel();
+    final id = widget.artworkId;
+    final edge = widget.size.toInt() - 8;
+    _ticket = id == null ? null : widget.queue.request(id, edge, edge);
+  }
+
+  @override
+  void dispose() {
+    _ticket?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: SizedBox.square(
+      dimension: widget.size,
+      child: widget.artworkId == null
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: AwPalette.of(context)[AwColor.controlLine],
+                ),
+              ),
+              child: Icon(
+                Icons.image_outlined,
+                size: 14,
+                color: AwPalette.of(context)[AwColor.muted],
+              ),
+            )
+          : FutureBuilder<ArtworkFrame?>(
+              key: ValueKey(widget.artworkId),
+              future: _ticket?.result,
+              builder: (context, data) {
+                final pixels = data.data?.pixels;
+                if (pixels == null) {
+                  return data.connectionState == ConnectionState.done
+                      ? const Center(
+                          child: Icon(
+                            Icons.image_not_supported_outlined,
+                            size: 14,
+                          ),
+                        )
+                      : const SizedBox.shrink();
+                }
+                final image = Size(
+                  pixels.width.toDouble(),
+                  pixels.height.toDouble(),
+                );
+                final edge = widget.size - 8;
+                final scale = fitMedia(image, Size.square(edge));
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: StageSurface(
+                    backdrop: widget.backdrop,
+                    child: Center(
+                      child: MediaImage(
+                        pixels,
+                        size: image * scale,
+                        filter: mediaFilter(scale),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+    ),
+  );
 }
 
 final class InspectorPane extends StatelessWidget {
@@ -379,22 +602,38 @@ final class InspectorPane extends StatelessWidget {
     required this.project,
     required this.backdrop,
     required this.chooseBackdrop,
+    this.asset,
+    this.count,
     this.close,
+    this.add,
+    this.editNotes,
+    this.stage,
   });
   final ProjectRecord? project;
+  final AssetRecord? asset;
+  final int? count;
   final StageBackdrop backdrop;
   final ValueChanged<StageBackdrop> chooseBackdrop;
   final VoidCallback? close;
+  final VoidCallback? add;
+  final VoidCallback? editNotes;
+  final AssetStageSession? stage;
 
   @override
   Widget build(BuildContext context) {
     final palette = AwPalette.of(context);
     final p = project;
+    final a = asset;
+    final noun = a == null ? 'asset' : 'slot';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PaneHead(
-          'Inspector',
+          a != null
+              ? 'Asset'
+              : p != null
+              ? 'Project'
+              : 'Inspector',
           action: close == null
               ? null
               : AwButton(
@@ -405,33 +644,74 @@ final class InspectorPane extends StatelessWidget {
                 ),
         ),
         Expanded(
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (p != null) ...[
-                  _InspectorTabs(),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                    child: _facts(context, p),
-                  ),
-                ] else
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 22),
-                    child: Text(
-                      'Select a project to see its details.',
-                      style: TextStyle(color: palette[AwColor.subtle]),
-                    ),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+          child: CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.all(16),
+                sliver: SliverList.list(
+                  children: [
+                    if (p != null) ...[
+                      Text(
+                        a?.name ?? p.name,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      Text(
+                        'Revision ${a?.revision ?? p.revision}',
+                        style: awCaption,
+                      ),
+                      if (a != null && stage?.asset?.id == a.id) ...[
+                        const Divider(height: 24),
+                        AssetStageControls(stage!),
+                      ],
+                      if (count case final value?)
+                        Text(
+                          '$value $noun${value == 1 ? '' : 's'}',
+                          style: awCaption,
+                        ),
+                      if (add != null) ...[
+                        const Divider(height: 24),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: AwButton(
+                            onPressed: add,
+                            child: Text('New $noun…'),
+                          ),
+                        ),
+                      ],
+                      const Divider(height: 24),
+                      Text(
+                        'Notes',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        (a?.notes ?? p.notes).isEmpty
+                            ? 'No notes.'
+                            : a?.notes ?? p.notes,
+                      ),
+                      if (editNotes != null) ...[
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: AwButton(
+                            onPressed: editNotes,
+                            child: const Text('Edit notes'),
+                          ),
+                        ),
+                      ],
+                      if (stage?.history != null) ...[
+                        const Divider(height: 24),
+                        const Text('Stage history', style: awCaption),
+                      ],
+                    ] else ...[
+                      Text(
+                        'Select a project to see its details.',
+                        style: TextStyle(color: palette[AwColor.subtle]),
+                      ),
+                      const SizedBox(height: 16),
                       Text(
                         'Stage backdrop',
-                        style: Theme.of(context).textTheme.labelSmall!
-                            .copyWith(color: palette[AwColor.muted]),
+                        style: Theme.of(context).textTheme.labelSmall,
                       ),
                       const SizedBox(height: 8),
                       Wrap(
@@ -444,23 +724,8 @@ final class InspectorPane extends StatelessWidget {
                               toggled: choice == backdrop,
                               icon: true,
                               onPressed: () => chooseBackdrop(choice),
-                              child: Container(
-                                width: 32,
-                                height: 32,
-                                clipBehavior: Clip.antiAlias,
-                                foregroundDecoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(
-                                    color:
-                                        palette[choice == backdrop
-                                            ? AwColor.accent
-                                            : AwColor.controlLine],
-                                    width: choice == backdrop ? 2 : 1,
-                                  ),
-                                ),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
+                              child: SizedBox.square(
+                                dimension: 32,
                                 child: StageSurface(backdrop: choice),
                               ),
                             ),
@@ -488,129 +753,23 @@ final class InspectorPane extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (p != null) ...[
-                        const SizedBox(height: 16),
-                        const _FutureArea(
-                          'Notes, stage and export target',
-                          'M3–M4',
-                          'Editable project notes and slot details, with the Godot export path.',
-                        ),
-                      ],
                     ],
+                  ],
+                ),
+              ),
+              if (stage?.history case final history?)
+                for (final section in decisionHistorySlivers(
+                  history: history,
+                  tinted: const {},
+                ))
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    sliver: section,
                   ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _facts(BuildContext context, ProjectRecord p) {
-    final palette = AwPalette.of(context);
-    final text = Theme.of(context).textTheme.bodySmall!;
-    Widget fact(String label, Widget value) => Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 62,
-            child: Text(
-              label,
-              style: text.copyWith(color: palette[AwColor.subtle]),
-            ),
-          ),
-          Expanded(child: value),
-        ],
-      ),
-    );
-    return DefaultTextStyle(
-      style: text,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Project',
-            style: Theme.of(context).textTheme.labelSmall!
-                .copyWith(color: palette[AwColor.muted]),
-          ),
-          fact('Name', Text(p.name)),
-          fact(
-            'ID',
-            Row(
-              children: [
-                Text('${p.id.substring(0, 8)}…', style: awMono),
-                const SizedBox(width: 4),
-                AwButton(
-                  icon: true,
-                  size: 22,
-                  label: 'Copy project ID',
-                  onPressed: () => Clipboard.setData(ClipboardData(text: p.id)),
-                  child: const Icon(Icons.copy_outlined),
-                ),
-              ],
-            ),
-          ),
-          fact('Revision', Text('${p.revision}')),
-          fact('Created', Text(_dateTime(p.createdAt))),
-          fact('Updated', Text(_dateTime(p.updatedAt))),
-        ],
-      ),
-    );
-  }
-}
-
-final class _InspectorTabs extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final palette = AwPalette.of(context);
-    return ExcludeSemantics(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: palette[AwColor.line])),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Wrap(
-            children: [
-              for (final label in const [
-                'Project',
-                'Facts',
-                'Sources',
-                'Decisions',
-              ])
-                Container(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 9),
-                  decoration: label == 'Project'
-                      ? BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(
-                              width: 2,
-                              color: palette[AwColor.accent],
-                            ),
-                          ),
-                        )
-                      : null,
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color:
-                          palette[label == 'Project'
-                              ? AwColor.text
-                              : AwColor.disabledInk],
-                      fontWeight: label == 'Project'
-                          ? FontWeight.w600
-                          : FontWeight.normal,
-                    ),
-                  ),
-                ),
             ],
           ),
         ),
-      ),
+      ],
     );
   }
 }

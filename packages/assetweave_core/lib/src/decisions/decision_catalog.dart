@@ -237,11 +237,13 @@ final class DecisionCatalog {
   QueryPage<CandidateReviewDecision> reviewHistory(
     String candidateId,
     PageInput input,
+    DecisionHistoryOrder order,
   ) => _history(
     CatalogTable.candidate,
     'candidate_reviews',
     candidateId,
     input,
+    order,
     (row, metadata) => CandidateReviewDecision(
       id: row['id'] as String,
       revision: row['revision'] as int,
@@ -260,11 +262,13 @@ final class DecisionCatalog {
   QueryPage<SlotSelectionDecision> selectionHistory(
     String slotId,
     PageInput input,
+    DecisionHistoryOrder order,
   ) => _history(
     CatalogTable.slot,
     'slot_selections',
     slotId,
     input,
+    order,
     (row, metadata) => SlotSelectionDecision(
       id: row['id'] as String,
       revision: row['revision'] as int,
@@ -280,21 +284,37 @@ final class DecisionCatalog {
           ''',
   );
 
-  QueryPage<AssetStageDecision> stageHistory(String assetId, PageInput input) =>
-      _history(
-        CatalogTable.asset,
-        'asset_stage_decisions',
-        assetId,
-        input,
-        (row, metadata) => AssetStageDecision(
-          id: row['id'] as String,
-          revision: row['revision'] as int,
-          metadata: metadata,
-          assetId: row['asset_id'] as String,
-          previousStage: row['previous_stage'] as String?,
-          nextStage: row['next_stage'] as String?,
-        ),
-      );
+  QueryPage<AssetStageDecision> stageHistory(
+    String assetId,
+    PageInput input,
+    DecisionHistoryOrder order,
+  ) => _history(
+    CatalogTable.asset,
+    'asset_stage_decisions',
+    assetId,
+    input,
+    order,
+    (row, metadata) => AssetStageDecision(
+      id: row['id'] as String,
+      revision: row['revision'] as int,
+      metadata: metadata,
+      assetId: row['asset_id'] as String,
+      previousStage: row['previous_stage'] as String?,
+      nextStage: row['next_stage'] as String?,
+    ),
+  );
+
+  List<String> recentStages() => protectStorage(() {
+    final stages = <String>{};
+    for (final row in _db.select('''
+      SELECT next_stage FROM asset_stage_decisions
+      ORDER BY audit_event_id DESC LIMIT 50
+    ''')) {
+      if (row['next_stage'] case final String value) stages.add(value);
+      if (stages.length == 20) break;
+    }
+    return List.unmodifiable(stages);
+  });
 
   CandidateRecord _target(String candidateId, int expectedRevision) {
     final candidate =
@@ -400,13 +420,15 @@ final class DecisionCatalog {
     String table,
     String id,
     PageInput input,
+    DecisionHistoryOrder order,
     T Function(Row, DecisionMetadata) decode, {
     String extraColumns = '',
     String extraJoins = '',
   }) {
     validateCatalogId(id, '${owner.name}Id');
+    final newest = order == DecisionHistoryOrder.newestFirst;
     final cursor = KeysetCursor<int>(
-      '$table/$id',
+      newest ? '$table/$id/newest' : '$table/$id',
       input,
       decodeKey: (data) => switch (data) {
         [int revision] when revision > 1 => revision,
@@ -428,10 +450,11 @@ final class DecisionCatalog {
         JOIN audit_events a ON a.id = d.audit_event_id
         JOIN authorities u ON u.id = a.authority_id
         $extraJoins
-        WHERE d.${owner.name}_id = ? AND d.revision > ?
-        ORDER BY d.revision LIMIT ?
+        WHERE d.${owner.name}_id = ?
+          ${after == null ? '' : 'AND d.revision ${newest ? '<' : '>'} ?'}
+        ORDER BY d.revision ${newest ? 'DESC' : 'ASC'} LIMIT ?
       ''',
-          [id, after ?? 0, count],
+          [id, ?after, count],
         );
       },
       (row) => decode(row, (

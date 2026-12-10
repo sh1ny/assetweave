@@ -6,8 +6,10 @@ import 'package:assetweave_app/src/capture_panels.dart';
 import 'package:assetweave_app/src/capture_workbench.dart';
 import 'package:assetweave_app/src/catalog_session.dart';
 import 'package:assetweave_app/src/core_host.dart';
+import 'package:assetweave_app/src/decision_commands.dart';
 import 'package:assetweave_app/src/media/media_commands.dart';
 import 'package:assetweave_app/src/workbench.dart';
+import 'package:assetweave_app/src/workspace_commands.dart';
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -829,6 +831,13 @@ final class _ProbeHost extends Fake implements CoreHost {
 
   @override
   Future<T> media<T>(MediaCommand<T> command) => host.media(command);
+
+  @override
+  Future<T> decision<T>(DecisionCommand<T> command) => host.decision(command);
+
+  @override
+  Future<T> workspace<T>(WorkspaceCommand<T> command) =>
+      host.workspace(command);
 
   @override
   String get path => host.path;

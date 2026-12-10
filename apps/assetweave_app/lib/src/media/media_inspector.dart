@@ -10,10 +10,12 @@ import '../controls.dart';
 import '../preferences.dart';
 import '../stage.dart';
 import '../theme.dart';
+import 'export_widgets.dart';
 import 'media_commands.dart';
 import 'media_session.dart';
 import 'media_stage.dart';
 import 'media_thumbnails.dart';
+import 'review_widgets.dart';
 
 final class MediaInspector extends StatefulWidget {
   const MediaInspector({
@@ -30,6 +32,19 @@ final class MediaInspector extends StatefulWidget {
 }
 
 final class _MediaInspectorState extends State<MediaInspector> {
+  bool _showSlotDetails = false;
+  (String?, bool)? _scope;
+
+  @override
+  void didUpdateWidget(MediaInspector oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final key = (widget.media.slot?.id, widget.media.viewer != null);
+    if (_scope != key) {
+      _scope = key;
+      _showSlotDetails = false;
+    }
+  }
+
   late final _queue = ThumbnailQueue(
     (id, width, height) =>
         widget.media.request(ReadThumbnail(id, width, height)),
@@ -48,7 +63,11 @@ final class _MediaInspectorState extends State<MediaInspector> {
     final facts = media.facts;
     final artwork = facts?.artwork;
     final shown = media.inspector == MediaInspectorTab.placement;
-    final title = media.artworkName ?? media.slot?.name ?? 'Inspector';
+    final gridSlot = media.viewer == null ? media.slot : null;
+    final slotDetails = _showSlotDetails || row == null ? gridSlot : null;
+    final title = slotDetails == null
+        ? media.artworkName ?? 'Inspector'
+        : 'Slot details';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -76,10 +95,20 @@ final class _MediaInspectorState extends State<MediaInspector> {
                   onPressed: widget.close,
                   child: const Icon(Icons.close, size: 16),
                 ),
+              if (gridSlot != null && row != null)
+                AwButton(
+                  quiet: true,
+                  onPressed: () =>
+                      setState(() => _showSlotDetails = !_showSlotDetails),
+                  child: Text(
+                    _showSlotDetails ? 'Inspect candidate' : 'Slot details',
+                    style: awCaption,
+                  ),
+                ),
             ],
           ),
         ),
-        if (row != null || artwork?.hidden == true)
+        if (slotDetails == null && (row != null || artwork?.hidden == true))
           Padding(
             padding: const EdgeInsets.only(left: 14, right: 14, bottom: 8),
             child: MediaBadges(
@@ -90,7 +119,15 @@ final class _MediaInspectorState extends State<MediaInspector> {
                   (row == null && artwork?.hidden == true),
             ),
           ),
-        if (media.inspectedId == null)
+        if (slotDetails != null)
+          Expanded(
+            child: SlotExportDetails(
+              media,
+              slotDetails,
+              key: ValueKey(slotDetails.id),
+            ),
+          )
+        else if (media.inspectedId == null)
           Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
@@ -111,14 +148,14 @@ final class _MediaInspectorState extends State<MediaInspector> {
         else ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Row(
+            child: Wrap(
               children: [
                 AwButton(
                   quiet: true,
-                  toggled: !shown,
+                  toggled: media.inspector == MediaInspectorTab.facts,
                   onPressed: () =>
                       media.chooseInspector(MediaInspectorTab.facts),
-                  child: const Text('Facts'),
+                  child: const Text('Facts', style: awCaption),
                 ),
                 if (row != null)
                   AwButton(
@@ -126,14 +163,27 @@ final class _MediaInspectorState extends State<MediaInspector> {
                     toggled: shown,
                     onPressed: () =>
                         media.chooseInspector(MediaInspectorTab.placement),
-                    child: const Text('Placement'),
+                    child: const Text('Placement', style: awCaption),
+                  ),
+                if (media.viewer?.candidateId != null)
+                  AwButton(
+                    quiet: true,
+                    toggled: media.inspector == MediaInspectorTab.decisions,
+                    onPressed: () =>
+                        media.chooseInspector(MediaInspectorTab.decisions),
+                    child: const Text('Decisions', style: awCaption),
                   ),
               ],
             ),
           ),
           const Divider(),
           Expanded(
-            child: shown && row != null
+            child: media.inspector == MediaInspectorTab.decisions
+                ? DecisionEditor(
+                    key: ValueKey(media.viewer?.candidateId),
+                    media: media,
+                  )
+                : shown && row != null
                 ? _Placement(media, row)
                 : facts == null
                 ? const SizedBox.shrink()

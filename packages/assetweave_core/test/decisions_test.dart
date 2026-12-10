@@ -704,6 +704,157 @@ void main() {
     );
   });
 
+  test(
+    'continues all newest-first histories across writes and reopen',
+    () async {
+      final oldReview = await review(first, _approved);
+      final newReview = await review(oldReview.candidate, _undecided);
+      final oldSelection = await select(f.slot, newReview.candidate);
+      final newSelection = await select(oldSelection.selection.slot, null);
+      final oldStage = stage('Draft');
+      final newStage = stage('Final', revision: oldStage.asset.revision);
+      final page = PageInput(limit: 1);
+      final ascending = core().candidateReviewHistory(first.id, page);
+      const newest = DecisionHistoryOrder.newestFirst;
+      final reviews = core().candidateReviewHistory(first.id, page, newest);
+      final selections = core().slotSelectionHistory(f.slot.id, page, newest);
+      final stages = core().assetStageHistory(f.asset.id, page, newest);
+      expect(reviews.items.single.toJson(), newReview.decision.toJson());
+      expect(selections.items.single.toJson(), newSelection.decision.toJson());
+      expect(stages.items.single.toJson(), newStage.decision.toJson());
+
+      final lastReview = await review(newReview.candidate, _rejected);
+      final lastSelection = await select(
+        newSelection.selection.slot,
+        lastReview.candidate,
+      );
+      final lastStage = stage(null, revision: newStage.asset.revision);
+      await f.reopen();
+      PageInput after(String? cursor) => PageInput(limit: 1, cursor: cursor!);
+      expect(
+        core()
+            .candidateReviewHistory(first.id, after(reviews.nextCursor), newest)
+            .items
+            .single
+            .toJson(),
+        oldReview.decision.toJson(),
+      );
+      expect(
+        core()
+            .slotSelectionHistory(
+              f.slot.id,
+              after(selections.nextCursor),
+              newest,
+            )
+            .items
+            .single
+            .toJson(),
+        oldSelection.decision.toJson(),
+      );
+      expect(
+        core()
+            .assetStageHistory(f.asset.id, after(stages.nextCursor), newest)
+            .items
+            .single
+            .toJson(),
+        oldStage.decision.toJson(),
+      );
+      expect(
+        core()
+            .candidateReviewHistory(first.id, after(ascending.nextCursor))
+            .items
+            .single
+            .id,
+        newReview.decision.id,
+      );
+      expect(
+        core().candidateReviewHistory(first.id, page, newest).items.single.id,
+        lastReview.decision.id,
+      );
+      expect(
+        core().slotSelectionHistory(f.slot.id, page, newest).items.single.id,
+        lastSelection.decision.id,
+      );
+      expect(
+        core().assetStageHistory(f.asset.id, page, newest).items.single.id,
+        lastStage.decision.id,
+      );
+      expect(core().watermark, lastStage.decision.auditEventId);
+    },
+  );
+
+  test('rejects history cursors from the opposite order', () async {
+    final approved = await review(first, _approved);
+    await review(approved.candidate, _undecided);
+    final before = core().watermark;
+    const newest = DecisionHistoryOrder.newestFirst;
+    final page = PageInput(limit: 1);
+    final asc = core().candidateReviewHistory(first.id, page).nextCursor!;
+    final desc = core()
+        .candidateReviewHistory(first.id, page, newest)
+        .nextCursor!;
+    expect(
+      () => core().candidateReviewHistory(
+        first.id,
+        PageInput(limit: 1, cursor: asc),
+        newest,
+      ),
+      _invalid,
+    );
+    expect(
+      () => core().candidateReviewHistory(
+        first.id,
+        PageInput(limit: 1, cursor: desc),
+      ),
+      _invalid,
+    );
+    expect(core().watermark, before);
+  });
+
+  test('suggests bounded distinct recent stages across assets', () {
+    var firstAsset = f.asset;
+    var second = core().createAsset(
+      f.asset.projectId,
+      CreateCatalogInput(name: 'Portrait'),
+    );
+    AssetRecord change(AssetRecord asset, String? value) => core()
+        .setAssetStage(
+          asset.id,
+          SetAssetStageInput(
+            expectedAssetRevision: asset.revision,
+            stage: value,
+          ),
+        )
+        .asset;
+    firstAsset = change(firstAsset, 'Outside the window');
+    for (var index = 0; index < 24; index++) {
+      firstAsset = change(firstAsset, 'Pass $index');
+    }
+    second = change(second, 'Pass 20');
+    second = change(second, null);
+    expect(core().recentStages(), [
+      'Pass 20',
+      'Pass 23',
+      'Pass 22',
+      'Pass 21',
+      for (var i = 19; i > 3; i--) 'Pass $i',
+    ]);
+
+    for (var index = 0; index < 51; index++) {
+      second = change(second, index.isEven ? 'Repeating' : null);
+    }
+    final before = core().watermark;
+    expect(core().recentStages(), ['Repeating']);
+    expect(core().watermark, before);
+  });
+
+  test('returns no suggestions for an empty stage history', () {
+    final before = core().watermark;
+    expect(core().recentStages(), isEmpty);
+    expect(core().watermark, before);
+    expect(stage('A new stage').asset.stage, 'A new stage');
+  });
+
   test('binds history cursors to parent kind and limit', () async {
     final second = await capture(2);
     await review((await review(first, _approved)).candidate, _undecided);

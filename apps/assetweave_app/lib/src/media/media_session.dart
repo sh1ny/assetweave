@@ -7,12 +7,20 @@ import 'package:flutter/foundation.dart';
 
 import '../capture_workbench.dart';
 import '../catalog_session.dart';
+import '../core_host.dart';
+import '../decision_commands.dart';
+import '../export_workbench.dart';
+import 'decision_timeline.dart';
 import 'media_commands.dart';
 import 'media_save.dart';
+import 'media_stage.dart' show reviewLabel;
+
+part 'review_session.dart';
+part 'stage_session.dart';
 
 enum MediaScope { candidate, artwork }
 
-enum MediaInspectorTab { facts, placement }
+enum MediaInspectorTab { facts, placement, decisions }
 
 final class MediaNavigation {
   const MediaNavigation({
@@ -46,6 +54,10 @@ final class MediaNavigation {
         candidate != null &&
         scope != MediaScope.artwork &&
         data['inspector'] == 'placement';
+    final decisions =
+        candidate != null &&
+        scope == MediaScope.candidate &&
+        data['inspector'] == 'decisions';
     return MediaNavigation(
       projectId: project,
       assetId: asset,
@@ -55,6 +67,8 @@ final class MediaNavigation {
       scope: scope,
       inspector: placement
           ? MediaInspectorTab.placement
+          : decisions
+          ? MediaInspectorTab.decisions
           : MediaInspectorTab.facts,
     );
   }
@@ -121,15 +135,15 @@ final class MediaSession extends ChangeNotifier {
   }
 
   final CatalogSession catalog;
+  late final review = ReviewSession._(this);
   final CaptureWorkbench _captures;
+  ExportWorkbench get exports => _captures.exports;
   bool _disposed = false;
   String? _library;
   int _epoch = 0;
   int _catalogVersion = -1;
   int _factsRequest = 0;
   int _frameRequest = 0;
-  int _treeRequest = 0;
-  List<String> _treeIds = const [];
   String? _cursor;
   int? _watermark;
   String? _active;
@@ -161,7 +175,6 @@ final class MediaSession extends ChangeNotifier {
   SlotRecord? slot;
   AssetRecord? asset;
   List<CandidateArtwork> items = const [];
-  Map<String, SlotCandidateCounts> treeCounts = const {};
   SlotCandidateCounts counts = (shown: 0, hidden: 0);
   final arrivals = <String>{};
   final tinted = <String>{};
@@ -232,9 +245,9 @@ final class MediaSession extends ChangeNotifier {
     _catalogVersion = catalog.contentVersion;
     _library = library;
     asset = target?.asset;
+    review._atLibrary(catalog.libraryPath);
     slot = target?.slot;
     if (libraryChanged) {
-      treeCounts = const {};
       _drafts.clear();
       _damagedArtwork.clear();
       for (final cancel in _corrected.values) {
@@ -247,18 +260,13 @@ final class MediaSession extends ChangeNotifier {
       _reset();
       _signal();
     }
-    final ids = library == null
-        ? const <String>[]
-        : [for (final row in _captures.slots) row.id];
-    if (changed || versionChanged || !listEquals(_treeIds, ids)) {
-      _treeIds = ids;
-      unawaited(_readTree());
-    }
+    review.stage._sync(slot == null ? asset : null);
     if (changed || versionChanged) unawaited(refresh());
   }
 
   void _reset({bool keepCurrent = false}) {
     _epoch++;
+    review._reset();
     _frameRequest++;
     _factsRequest++;
     _loadingDelay?.call();
@@ -295,22 +303,6 @@ final class MediaSession extends ChangeNotifier {
     inspector = MediaInspectorTab.facts;
   }
 
-  Future<void> _readTree() async {
-    final token = ++_treeRequest;
-    if (_treeIds.isEmpty) {
-      treeCounts = const {};
-      return;
-    }
-    try {
-      final result = await request(ReadTreeCounts(_treeIds));
-      if (_disposed || token != _treeRequest) return;
-      treeCounts = result;
-      _signal();
-    } on Exception {
-      // A refused count never masquerades as zero.
-    }
-  }
-
   Future<void> setIncludeHidden(bool value) {
     if (includeHidden == value) return Future.value();
     includeHidden = value;
@@ -345,6 +337,7 @@ final class MediaSession extends ChangeNotifier {
         final result = await request(
           ReadGrid(slotId, includeHidden, through: tail),
         );
+        final selection = await review.read(ReadSlotDecision(slotId));
         if (!_live(epoch)) return;
         final oldIndex = items.indexWhere(
           (item) => item.candidate.id == _active,
@@ -361,6 +354,7 @@ final class MediaSession extends ChangeNotifier {
         items = result.items;
         counts = result.counts;
         _watermark = result.watermark;
+        review.selection = selection;
         _cursor = result.cursor;
         gridError = false;
         if (!items.any((row) => row.candidate.id == _active)) {
@@ -369,13 +363,19 @@ final class MediaSession extends ChangeNotifier {
               : items[oldIndex.clamp(0, items.length - 1)].candidate.id;
         }
         if (viewer?.candidateId case final id?) {
-          final placement = await request(ReadCandidate(id));
+          CandidateArtwork? placement;
+          try {
+            placement = await request(ReadCandidate(id));
+          } on AssetWeaveError catch (error) {
+            if (error.code != AssetWeaveErrorCode.notFound) rethrow;
+          }
           if (_live(epoch) && viewer?.candidateId == id) {
             _viewerPlacement = placement;
           }
         }
         if (!_live(epoch)) return;
         await readFacts();
+        await review._syncHistory();
       } on Exception {
         if (!_live(epoch)) return;
         gridError = true;
@@ -484,6 +484,7 @@ final class MediaSession extends ChangeNotifier {
     final item = current;
     if (item == null) return;
     arrivals.remove(item.candidate.id);
+    inspector = MediaInspectorTab.decisions;
     await _open(
       ViewerPosition(item.candidate.artifactId, candidateId: item.candidate.id),
       item,
@@ -515,7 +516,11 @@ final class MediaSession extends ChangeNotifier {
     _openRevision = null;
     if (placement == null) inspector = MediaInspectorTab.facts;
     _signal();
-    await Future.wait([readFacts(checkRevision: false), tryAgain()]);
+    await Future.wait([
+      readFacts(checkRevision: false),
+      tryAgain(),
+      review._syncHistory(),
+    ]);
   }
 
   bool back() {
@@ -535,6 +540,10 @@ final class MediaSession extends ChangeNotifier {
       restoredInput = _gridInputOrigin;
       _gridInputOrigin = null;
       _viewerPlacement = null;
+      unawaited(review._syncHistory());
+      if (inspector == MediaInspectorTab.decisions) {
+        inspector = MediaInspectorTab.facts;
+      }
       _editing = null;
       saveNotice = null;
       _openRevision = null;
@@ -550,6 +559,27 @@ final class MediaSession extends ChangeNotifier {
 
   int get viewerIndex =>
       items.indexWhere((row) => row.candidate.id == viewer?.candidateId);
+  bool get hasMoreCandidates => _cursor != null;
+
+  Future<void> viewAlternative(CandidateArtwork next) async {
+    final old = viewer;
+    if (old?.candidateId == null ||
+        old?.candidateId == next.candidate.id ||
+        !items.any((row) => row.candidate.id == next.candidate.id)) {
+      return;
+    }
+    _active = next.candidate.id;
+    arrivals.remove(_active);
+    await _open(
+      ViewerPosition(
+        next.candidate.artifactId,
+        candidateId: _active,
+        zoom: old?.zoom,
+      ),
+      next,
+    );
+  }
+
   bool canStepCandidate(int delta) {
     if (_viewerPlacement == null) return false;
     final index = _stepIndex(delta);
@@ -578,17 +608,7 @@ final class MediaSession extends ChangeNotifier {
       index = _stepIndex(delta);
     }
     if (index < 0 || index >= items.length) return;
-    final next = items[index];
-    _active = next.candidate.id;
-    arrivals.remove(_active);
-    await _open(
-      ViewerPosition(
-        next.candidate.artifactId,
-        candidateId: _active,
-        zoom: old.zoom,
-      ),
-      next,
-    );
+    await viewAlternative(items[index]);
   }
 
   Future<void> tryAgain() async {
@@ -687,7 +707,8 @@ final class MediaSession extends ChangeNotifier {
 
   void chooseInspector(MediaInspectorTab tab) {
     if (inspector == tab ||
-        (tab == MediaInspectorTab.placement && current == null)) {
+        (tab == MediaInspectorTab.placement && current == null) ||
+        (tab == MediaInspectorTab.decisions && viewer?.candidateId == null)) {
       return;
     }
     inspector = tab;
@@ -906,7 +927,7 @@ final class MediaSession extends ChangeNotifier {
           ? 'Hid $name. It stays in the record; turn on Show hidden to see it.'
           : (name == null ? 'Restored candidate visibility.' : 'Unhid $name.');
       await refresh();
-      await _readTree();
+      await _captures.refresh();
     } on AssetWeaveError catch (error) {
       if (_live(epoch)) {
         visibilityConflict = error.code == AssetWeaveErrorCode.conflict;
@@ -945,6 +966,8 @@ final class MediaSession extends ChangeNotifier {
     _loadingDelay?.call();
     _fade?.call();
     _announce?.call();
+    review._reset();
+    review.stage._reset();
     for (final cancel in _corrected.values) {
       cancel();
     }

@@ -3,11 +3,13 @@ import 'dart:io';
 
 import 'package:assetweave_app/src/catalog_session.dart';
 import 'package:assetweave_app/src/core_host.dart';
+import 'package:assetweave_app/src/decision_commands.dart';
 import 'package:assetweave_app/src/media/media_commands.dart';
 import 'package:assetweave_app/src/media/media_session.dart';
 import 'package:assetweave_app/src/media/media_stage.dart';
 import 'package:assetweave_app/src/media/media_thumbnails.dart';
 import 'package:assetweave_app/src/workbench.dart';
+import 'package:assetweave_app/src/workspace_commands.dart';
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:assetweave_core/src/media/media_runtime.dart' show MediaRuntime;
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
@@ -53,6 +55,76 @@ void main() {
     expect(f.media.current?.name, 'Capture 20');
     expect(f.core.watermark, before);
   });
+
+  testWidgets(
+    'pages the filmstrip and restores the filtered grid without deciding',
+    (tester) async {
+      await tester.runAsync(() => f.seed(21));
+      await f.mount(tester, viewport: const Size(1024, 720));
+      await tester.runAsync(() => f.media.setIncludeHidden(true));
+      await tester.pump();
+      final before = f.core.watermark;
+      await tester.runAsync(f.media.openCandidate);
+      await tester.pump();
+      expect(find.byKey(const ValueKey('decision-filmstrip')), findsOneWidget);
+      expect(f.media.inspector.name, 'decisions');
+      final first = f.media.items.first.candidate.id;
+      final second = f.media.items[1].candidate.id;
+      await tester.tap(find.byKey(ValueKey('alternative-$first')));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.runAsync(
+        () => tester.sendKeyEvent(LogicalKeyboardKey.enter),
+      );
+      await tester.pump();
+      expect(f.media.viewer?.candidateId, second);
+      await tester.runAsync(
+        () => tester.sendKeyEvent(LogicalKeyboardKey.pageUp),
+      );
+      await tester.pump();
+      expect(f.media.viewer?.candidateId, first);
+      await tester.sendKeyEvent(LogicalKeyboardKey.end);
+      await tester.pump();
+      await tester.runAsync(
+        () => tester.tap(
+          find.byKey(const ValueKey('decision-more-alternatives')),
+        ),
+      );
+      await tester.pump();
+      expect(f.media.items.length, 21);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(f.media.includeHidden, isTrue);
+      expect(f.media.current?.candidate.id, first);
+      expect(f.media.items.length, 21);
+      expect(f.core.watermark, before);
+    },
+  );
+
+  testWidgets(
+    'keeps the stage but refuses decisions for a placement outside scope',
+    (tester) async {
+      final artwork = (await tester.runAsync(f.capture))!;
+      await f.mount(tester);
+      await tester.runAsync(f.media.openCandidate);
+      await tester.pump();
+      final id = artwork.candidateId!;
+      f.core.setCandidateHidden(id, expectedRevision: 1, hidden: true);
+      await tester.runAsync(f.media.refresh);
+      await tester.pump();
+      final watermark = f.core.watermark;
+      expect(
+        find.byKey(const ValueKey('decision-scope-mismatch')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('media-stage')), findsOneWidget);
+      expect(find.text('Unhide'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+      await tester.pump();
+      expect(f.core.watermark, watermark);
+      expect(f.media.viewer?.artworkId, artwork.id);
+    },
+  );
 
   testWidgets(
     'distinguishes an empty slot all hidden candidates and failed loads',
@@ -102,7 +174,17 @@ void main() {
       expect(f.media.current?.candidate.id, anchor);
       expect(f.media.arrivals, {artwork.candidateId});
       expect(f.media.counts.shown, 44);
-      expect(f.media.treeCounts[f.slot.id]?.shown, 44);
+      await f.session.captureWorkbench.refresh();
+      expect(
+        f
+            .session
+            .captureWorkbench
+            .assetOverview
+            ?.slots[f.slot.id]
+            ?.counts
+            .shown,
+        44,
+      );
       await f.media.loadMore();
       expect(
         f.media.items.map((row) => row.candidate.id).toSet(),
@@ -796,6 +878,13 @@ final class _ProbeHost extends Fake implements CoreHost {
   _ProbeHost(this.host, this.probe);
   final LocalCoreHost host;
   final _Probe probe;
+
+  @override
+  Future<T> decision<T>(DecisionCommand<T> command) => host.decision(command);
+
+  @override
+  Future<T> workspace<T>(WorkspaceCommand<T> command) =>
+      host.workspace(command);
 
   @override
   Future<T> media<T>(MediaCommand<T> command) async {

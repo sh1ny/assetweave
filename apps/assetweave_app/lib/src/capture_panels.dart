@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show SemanticsRole;
 
 import 'package:assetweave_core/assetweave_core.dart';
+import 'package:flutter/rendering.dart' show RenderSliver, ScrollCacheExtent;
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +12,9 @@ import 'capture_workbench.dart';
 import 'catalog_session.dart';
 import 'controls.dart';
 import 'core_host.dart';
+import 'media/export_widgets.dart' show exportLabel;
+import 'preferences.dart';
+import 'project_panes.dart';
 import 'theme.dart';
 
 final class CapturePanel extends StatelessWidget {
@@ -207,6 +211,8 @@ final class CaptureTreeRow extends StatefulWidget {
     required this.onFocused,
     required this.enabled,
     this.candidateCount,
+    this.exportAttention = false,
+    this.focusNode,
   });
 
   final CaptureDestination target;
@@ -218,6 +224,8 @@ final class CaptureTreeRow extends StatefulWidget {
   final ValueChanged<bool> onFocused;
   final bool enabled;
   final int? candidateCount;
+  final bool exportAttention;
+  final FocusNode? focusNode;
 
   @override
   State<CaptureTreeRow> createState() => _CaptureTreeRowState();
@@ -277,6 +285,7 @@ final class _CaptureTreeRowState extends State<CaptureTreeRow> {
             color: brush,
             borderRadius: BorderRadius.circular(5),
             child: InkWell(
+              focusNode: widget.focusNode,
               onFocusChange: (value) {
                 setState(() => focused = value);
                 widget.onFocused(value);
@@ -297,6 +306,19 @@ final class _CaptureTreeRowState extends State<CaptureTreeRow> {
                         color: palette[AwColor.muted],
                       ),
                       const SizedBox(width: 7),
+                      if (widget.exportAttention)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: Icon(
+                            Icons.warning_amber,
+                            key: ValueKey(
+                              'export-attention-${widget.target.slot?.id ?? widget.target.asset.id}',
+                            ),
+                            size: 14,
+                            color: palette[AwColor.undecidedInk],
+                            semanticLabel: 'Export needs attention',
+                          ),
+                        ),
                       Expanded(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -359,121 +381,179 @@ final class _CaptureTreeRowState extends State<CaptureTreeRow> {
   }
 }
 
-final class ArtworkPane extends StatelessWidget {
+final class ArtworkPane extends StatefulWidget {
   const ArtworkPane({
     super.key,
     required this.capture,
     required this.onPick,
     required this.pickFocus,
+    required this.backdrop,
+    required this.newSlot,
+    required this.openSlot,
   });
-
   final CaptureWorkbench capture;
   final VoidCallback onPick;
   final FocusNode pickFocus;
+  final StageBackdrop backdrop;
+  final VoidCallback newSlot;
+  final ValueChanged<SlotRecord> openSlot;
+
+  @override
+  State<ArtworkPane> createState() => _ArtworkPaneState();
+}
+
+final class _ArtworkPaneState extends State<ArtworkPane> {
+  late final _previews = overviewThumbnails(widget.capture);
+
+  @override
+  void dispose() {
+    _previews.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final destination = capture.destination!;
-    final palette = AwPalette.of(context);
-    return ColoredBox(
-      color: palette[AwColor.surface],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        destination.asset.name,
-                        style: Theme.of(context).textTheme.titleLarge,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      if (destination.slot case final slot?)
-                        Text(
-                          slot.name,
-                          style: awCaption.copyWith(
-                            color: palette[AwColor.muted],
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                AwButton(
-                  onPressed: capture.catalog.available && !capture.running
-                      ? onPick
-                      : null,
-                  focusNode: pickFocus,
-                  primary: true,
-                  tooltip: 'Capture artwork (Ctrl+O)',
-                  child: const Text('Capture artwork…'),
-                ),
-              ],
+    final capture = widget.capture;
+    final asset = capture.destination!.asset;
+    final slots = capture.slots;
+    final overview = capture.assetOverview;
+    final empty =
+        slots.isEmpty && !capture.viewLoading && capture.loadError == null;
+    final add = AwButton(
+      key: const ValueKey('overview-new-slot'),
+      primary: empty,
+      onPressed: widget.newSlot,
+      child: const Text('+ New slot'),
+    );
+    return _ArtworkGrid(
+      key: ValueKey(asset.id),
+      capture: capture,
+      items: capture.artworks,
+      before: [
+        SliverToBoxAdapter(
+          child: OverviewHead(
+            asset.name,
+            'Stage: ${asset.stage ?? 'Not set'} · Revision ${asset.revision}',
+            asset.notes,
+            action: empty ? null : add,
+          ),
+        ),
+        if (capture.loadError case final error?)
+          SliverToBoxAdapter(
+            child: OverviewFailure(
+              "Couldn't load the slots in ${asset.name}.",
+              error,
+              capture.refresh,
+            ),
+          )
+        else if (capture.viewLoading && slots.isEmpty)
+          const SliverToBoxAdapter(child: OverviewLoading())
+        else if (empty)
+          SliverToBoxAdapter(
+            child: OverviewEmpty(
+              'No slots in ${asset.name} yet',
+              'A slot is one place the asset is used in the game, such as Held 48 or Icon 32. Each slot holds candidates and at most one selection, which AssetWeave exports to the game.',
+              add,
             ),
           ),
-          if (capture.loadError case final error?)
-            CapturePanel(
-              title: 'Couldn’t load artwork',
-              message: error,
-              actions: [
-                AwButton(
-                  onPressed: () => unawaited(capture.refresh()),
-                  child: const Text('Try again'),
-                ),
-              ],
+        if (slots.isNotEmpty) ...[
+          const SliverToBoxAdapter(child: OverviewSection('Slots')),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            sliver: SliverList.builder(
+              itemCount: slots.length,
+              itemBuilder: (context, index) {
+                final slot = slots[index];
+                final summary = overview?.slots[slot.id];
+                final selected = summary?.selected;
+                return OverviewRow(
+                  key: ValueKey('overview-row-${slot.id}'),
+                  name: slot.name,
+                  details: summary == null
+                      ? (capture.overviewFailed
+                            ? 'Summary unavailable'
+                            : 'Loading summary…')
+                      : '${summary.counts.shown} ${summary.counts.shown == 1 ? 'candidate' : 'candidates'}'
+                            '${summary.counts.hidden == 0 ? '' : ' · ${summary.counts.hidden} hidden'}'
+                            ' · ${selected == null ? 'No selection' : 'Selected: ${selected.name}'}',
+                  export: exportLabel(capture.exports, slot.id),
+                  preview: OverviewThumbnail(
+                    selected?.artworkId,
+                    _previews,
+                    widget.backdrop,
+                  ),
+                  onOpen: () => widget.openSlot(slot),
+                );
+              },
             ),
-          if (capture.locallySaved != null &&
-              capture.artworks.any((item) => item.id == capture.locallySaved))
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          ),
+          if (capture.overviewFailed)
+            SliverToBoxAdapter(
+              child: OverviewFailure(
+                'Summary unavailable',
+                'The slots are still available.',
+                capture.refresh,
+              ),
+            ),
+          if (capture.hasMoreSlots)
+            SliverToBoxAdapter(
+              child: Center(
+                child: AwButton(
+                  onPressed: capture.loadMoreSlots,
+                  child: const Text('Load more slots'),
+                ),
+              ),
+            ),
+        ],
+        SliverToBoxAdapter(
+          child: OverviewSection(
+            'Artwork',
+            action: AwButton(
+              onPressed: capture.catalog.available && !capture.running
+                  ? widget.onPick
+                  : null,
+              focusNode: widget.pickFocus,
+              tooltip: 'Capture artwork (Ctrl+O)',
+              child: const Text('Capture artwork…'),
+            ),
+          ),
+        ),
+        if (capture.locallySaved != null &&
+            capture.artworks.any((item) => item.id == capture.locallySaved))
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
               child: CapturePanel(
                 title: 'Artwork captured',
                 message: 'It’s unreviewed; capturing never reviews or selects anything.',
                 kind: CaptureNoticeKind.success,
               ),
             ),
-          Container(
-            decoration: BoxDecoration(
-              color: palette[AwColor.chrome],
-              border: Border.symmetric(
-                horizontal: BorderSide(color: palette[AwColor.line]),
-              ),
-            ),
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-            child: Text(
-              'Artwork',
-              style: Theme.of(context).textTheme.labelLarge,
+          ),
+        if (capture.artworks.isEmpty &&
+            capture.loadError == null &&
+            !capture.viewLoading)
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(child: Text('No artwork yet.')),
             ),
           ),
-          Expanded(
-            child: capture.artworks.isEmpty
-                ? Center(
-                    child: Text(
-                      'No artwork yet.',
-                      style: TextStyle(color: palette[AwColor.muted]),
-                    ),
-                  )
-                : _ArtworkGrid(
-                    key: ValueKey(destination.asset.id),
-                    capture: capture,
-                    items: capture.artworks,
-                  ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 }
 
 final class _ArtworkGrid extends StatefulWidget {
-  const _ArtworkGrid({super.key, required this.capture, required this.items});
+  const _ArtworkGrid({
+    super.key,
+    required this.capture,
+    required this.items,
+    required this.before,
+  });
   final CaptureWorkbench capture;
   final List<ArtifactSummary> items;
+  final List<Widget> before;
 
   @override
   State<_ArtworkGrid> createState() => _ArtworkGridState();
@@ -482,18 +562,23 @@ final class _ArtworkGrid extends StatefulWidget {
 final class _ArtworkGridState extends State<_ArtworkGrid> {
   static const _stride = 136.0;
   final _scroll = ScrollController();
+  final _gridKey = GlobalKey();
   int _columns = 1;
 
   @override
   void didUpdateWidget(_ArtworkGrid oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final grid = _gridKey.currentContext?.findRenderObject();
     if (!_scroll.hasClients ||
-        _scroll.offset <= 0 ||
+        grid is! RenderSliver ||
+        oldWidget.items.isEmpty ||
         identical(widget.items, oldWidget.items)) {
       return;
     }
     final offset = _scroll.offset;
-    final oldIndex = ((offset ~/ _stride) * _columns).clamp(
+    final gridOffset = offset - grid.constraints.precedingScrollExtent;
+    if (gridOffset < 0) return;
+    final oldIndex = ((gridOffset ~/ _stride) * _columns).clamp(
       0,
       oldWidget.items.length - 1,
     );
@@ -521,34 +606,43 @@ final class _ArtworkGridState extends State<_ArtworkGrid> {
     builder: (context, box) {
       _columns = ((box.maxWidth - 24) / 188).floor().clamp(1, 5);
       final capture = widget.capture;
-      return GridView.builder(
+      return CustomScrollView(
         controller: _scroll,
-        padding: const EdgeInsets.all(12),
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: _columns,
-          crossAxisSpacing: 8,
-          mainAxisSpacing: 8,
-          mainAxisExtent: _stride - 8,
-        ),
-        itemCount: widget.items.length + (capture.hasMoreArtwork ? 1 : 0),
-        itemBuilder: (context, index) {
-          if (index == widget.items.length) {
-            return Center(
-              child: AwButton(
-                onPressed: () => unawaited(capture.loadMoreArtwork()),
-                child: const Text('Load more'),
+        scrollCacheExtent: const ScrollCacheExtent.pixels(0),
+        slivers: [
+          ...widget.before,
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+            sliver: SliverGrid.builder(
+              key: _gridKey,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: _columns,
+                crossAxisSpacing: 8,
+                mainAxisSpacing: 8,
+                mainAxisExtent: _stride - 8,
               ),
-            );
-          }
-          final row = widget.items[index];
-          return _ArtworkTile(
-            key: ValueKey(row.id),
-            row: row,
-            local: row.id == capture.locallySaved,
-            isNew: capture.newArtwork.contains(row.id),
-            tinted: capture.tintedArtwork.contains(row.id),
-          );
-        },
+              itemCount: widget.items.length + (capture.hasMoreArtwork ? 1 : 0),
+              itemBuilder: (context, index) {
+                if (index == widget.items.length) {
+                  return Center(
+                    child: AwButton(
+                      onPressed: () => unawaited(capture.loadMoreArtwork()),
+                      child: const Text('Load more'),
+                    ),
+                  );
+                }
+                final row = widget.items[index];
+                return _ArtworkTile(
+                  key: ValueKey(row.id),
+                  row: row,
+                  local: row.id == capture.locallySaved,
+                  isNew: capture.newArtwork.contains(row.id),
+                  tinted: capture.tintedArtwork.contains(row.id),
+                );
+              },
+            ),
+          ),
+        ],
       );
     },
   );

@@ -2,9 +2,11 @@ import 'dart:io';
 
 import 'package:assetweave_app/src/catalog_session.dart';
 import 'package:assetweave_app/src/core_host.dart';
+import 'package:assetweave_app/src/decision_commands.dart';
 import 'package:assetweave_app/src/preferences.dart';
 import 'package:assetweave_app/src/stage.dart';
 import 'package:assetweave_app/src/workbench.dart';
+import 'package:assetweave_app/src/workspace_commands.dart';
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -63,7 +65,13 @@ void main() {
     final fixture = await _mount(tester, rows: [record]);
     await tester.tap(find.text('<em>Sky</em>').first);
     await tester.pumpAndSettle();
-    expect(find.text('<b>literal notes</b>'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(ValueKey('project-content-${record.id}')),
+        matching: find.text('<b>literal notes</b>'),
+      ),
+      findsOneWidget,
+    );
     expect(fixture.titles.last, '<em>Sky</em> – AssetWeave');
   });
 
@@ -355,6 +363,24 @@ final class _WorkbenchHost extends Fake implements CoreHost {
     String projectId,
     PageInput input,
   ) async => const QueryPage.empty(watermark: 0);
+
+  @override
+  Future<T> workspace<T>(WorkspaceCommand<T> command) async =>
+      switch (command) {
+        ReadProjectOverview() =>
+          (assetCount: 0, assets: const <String, ProjectAssetOverview>{}) as T,
+        _ => super.noSuchMethod(Invocation.method(#workspace, [command])) as T,
+      };
+
+  @override
+  Future<T> decision<T>(DecisionCommand<T> command) async => switch (command) {
+    ReadProjectExportSummary() => const ProjectExportSummary(
+      watermark: 0,
+      attentionCount: 0,
+      assets: {},
+    ) as T,
+    _ => super.noSuchMethod(Invocation.method(#decision, [command])) as T,
+  };
 
   @override
   Future<ProjectWindow> window(int depth, String? selectedId) async =>

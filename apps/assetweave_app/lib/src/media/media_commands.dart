@@ -89,20 +89,6 @@ final class ReadGrid extends MediaCommand<GridResult> {
   }
 }
 
-final class ReadTreeCounts
-    extends MediaCommand<Map<String, SlotCandidateCounts>> {
-  const ReadTreeCounts(this.ids);
-  final List<String> ids;
-
-  @override
-  Map<String, SlotCandidateCounts> run(AssetWeave core) => {
-    for (var start = 0; start < ids.length; start += 50)
-      ...core.batchSlotCandidateCounts(
-        ids.sublist(start, (start + 50).clamp(0, ids.length)),
-      ),
-  };
-}
-
 final class ReadCandidate extends MediaCommand<CandidateArtwork> {
   const ReadCandidate(this.id);
   final String id;
