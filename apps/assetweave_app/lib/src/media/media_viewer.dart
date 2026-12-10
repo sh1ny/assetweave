@@ -117,6 +117,8 @@ final class _MediaViewerState extends State<MediaViewer> {
           const SingleActivator(LogicalKeyboardKey.numpadSubtract): () =>
               zoom(false),
           if (view.candidateId != null) ...{
+            const SingleActivator(LogicalKeyboardKey.keyC): () =>
+                unawaited(media.compare.open(fromReview: true)),
             const SingleActivator(LogicalKeyboardKey.pageUp): () =>
                 unawaited(media.stepCandidate(-1)),
             const SingleActivator(LogicalKeyboardKey.pageDown): () =>
@@ -286,6 +288,17 @@ final class _MediaViewerState extends State<MediaViewer> {
                     zoomIn != null,
                     () => zoom(true),
                   ),
+                  if (candidate) ...[
+                    const SizedBox(width: 6),
+                    AwButton(
+                      key: const ValueKey('compare-open-review'),
+                      quiet: true,
+                      tooltip: 'Compare (C)',
+                      onPressed: () =>
+                          unawaited(media.compare.open(fromReview: true)),
+                      child: const Text('Compare…', style: awCaption),
+                    ),
+                  ],
                   if (files > 1) ...[
                     const SizedBox(width: 8),
                     _arrow(
@@ -317,6 +330,11 @@ final class _MediaViewerState extends State<MediaViewer> {
                 ],
               ),
             ),
+            if (media.compare.notice case final notice? when candidate)
+              Semantics(
+                liveRegion: true,
+                child: Text(notice, style: awCaption),
+              ),
             Expanded(
               child: CallbackShortcuts(
                 bindings: {

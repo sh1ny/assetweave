@@ -11,22 +11,22 @@
 | Keep a game-size footprint for each slot | Edit and reopen one slot's footprint | `packages/assetweave_core/test/game_size_catalog_test.dart` | saves footprint without revising the catalog slot or export | green |
 | Keep a game-size footprint for each slot | Do not write identical settings or let a first save overwrite another | `packages/assetweave_core/test/game_size_catalog_test.dart` | rejects concurrent first footprint saves and skips an identical repeat | green |
 | Keep a game-size footprint for each slot | Reject invalid or stale footprint edits | `packages/assetweave_core/test/game_size_catalog_test.dart` | rejects invalid and stale footprint requests atomically | green |
-| Mark candidates for comparison in one slot | Compare from the grid or review | `apps/assetweave_app/test/media_workbench_test.dart` | enters Compare from grid and review without decisions | red |
-| Mark candidates for comparison in one slot | Refuse a fifth mark | `apps/assetweave_app/test/media_workbench_test.dart` | refuses a fifth mark without replacing an earlier one | red |
-| Mark candidates for comparison in one slot | Compare from review without any alternatives marked | `apps/assetweave_app/test/media_workbench_test.dart` | explains compare entry with no alternatives marked | red |
-| Mark candidates for comparison in one slot | Leave or remove candidates from a comparison | `apps/assetweave_app/test/media_workbench_test.dart` | removes columns and returns to the same grid | red |
-| Mark candidates for comparison in one slot | Drop a mark that leaves the active grid filter | `apps/assetweave_app/test/media_workbench_test.dart` | retains in-scope marks when an external hide or filter changes | red |
-| Compare at one scale with an active candidate | Compare mixed image sizes | `apps/assetweave_app/test/media_workbench_test.dart` | compares mixed sizes at one scale through resize and pan | red |
-| Compare at one scale with an active candidate | Reject or select the active candidate | `apps/assetweave_app/test/decision_workbench_test.dart` | keys reject or select only the active compared candidate | red |
-| Compare at one scale with an active candidate | Use a control in an inactive column | `apps/assetweave_app/test/decision_workbench_test.dart` | direct column actions activate and use that candidate | red |
-| Compare at one scale with an active candidate | Preserve the target and feedback while a compare write runs | `apps/assetweave_app/test/decision_workbench_test.dart` | pins the decision target while its write is in flight | red |
-| Compare at one scale with an active candidate | Keep a column that becomes mismatched | `apps/assetweave_app/test/media_workbench_test.dart` | retains a mismatched column but disables its decisions | red |
-| Compare at one scale with an active candidate | Re-scope a settled conflict when activating a column | `apps/assetweave_app/test/decision_workbench_test.dart` | does not adopt a previous column's conflict | red |
-| Compare at one scale with an active candidate | Keep Left and Right for activation on the focused stage | `apps/assetweave_app/test/media_workbench_test.dart` | routes compare arrows and Shift pan without changing scale | red |
-| Compare at one scale with an active candidate | Do not target an undisplayed candidate through review-only shortcuts | `apps/assetweave_app/test/decision_workbench_test.dart` | keeps review-only keys out of Compare | red |
-| Compare at one scale with an active candidate | Activate and mark through the compare filmstrip | `apps/assetweave_app/test/media_workbench_test.dart` | filmstrip activates marked rows and X changes the set | red |
-| Compare at one scale with an active candidate | Return to Compare after following a made-from link | `apps/assetweave_app/test/media_workbench_test.dart` | restores comparison after examining a made-from input | red |
-| Compare at one scale with an active candidate | Remove the active column without losing its pending result | `apps/assetweave_app/test/decision_workbench_test.dart` | protects active removal and selects an adjacent column afterward | red |
+| Mark candidates for comparison in one slot | Compare from the grid or review | `apps/assetweave_app/test/media_workbench_test.dart` | enters Compare from grid and review without decisions | green |
+| Mark candidates for comparison in one slot | Refuse a fifth mark | `apps/assetweave_app/test/media_workbench_test.dart` | refuses a fifth mark without replacing an earlier one | green |
+| Mark candidates for comparison in one slot | Compare from review without any alternatives marked | `apps/assetweave_app/test/media_workbench_test.dart` | explains compare entry with no alternatives marked | green |
+| Mark candidates for comparison in one slot | Leave or remove candidates from a comparison | `apps/assetweave_app/test/media_workbench_test.dart` | removes columns and returns to the same grid | green |
+| Mark candidates for comparison in one slot | Drop a mark that leaves the active grid filter | `apps/assetweave_app/test/media_workbench_test.dart` | retains in-scope marks when an external hide or filter changes | green |
+| Compare at one scale with an active candidate | Compare mixed image sizes | `apps/assetweave_app/test/media_workbench_test.dart` | compares mixed sizes at one scale through resize and pan | green |
+| Compare at one scale with an active candidate | Reject or select the active candidate | `apps/assetweave_app/test/decision_workbench_test.dart` | keys reject or select only the active compared candidate | green |
+| Compare at one scale with an active candidate | Use a control in an inactive column | `apps/assetweave_app/test/decision_workbench_test.dart` | direct column actions activate and use that candidate | green |
+| Compare at one scale with an active candidate | Preserve the target and feedback while a compare write runs | `apps/assetweave_app/test/decision_workbench_test.dart` | pins the decision target while its write is in flight | green |
+| Compare at one scale with an active candidate | Keep a column that becomes mismatched | `apps/assetweave_app/test/media_workbench_test.dart` | retains a mismatched column but disables its decisions | green |
+| Compare at one scale with an active candidate | Re-scope a settled conflict when activating a column | `apps/assetweave_app/test/decision_workbench_test.dart` | does not adopt a previous column's conflict | green |
+| Compare at one scale with an active candidate | Keep Left and Right for activation on the focused stage | `apps/assetweave_app/test/media_workbench_test.dart` | routes compare arrows and Shift pan without changing scale | green |
+| Compare at one scale with an active candidate | Do not target an undisplayed candidate through review-only shortcuts | `apps/assetweave_app/test/decision_workbench_test.dart` | keeps review-only keys out of Compare | green |
+| Compare at one scale with an active candidate | Activate and mark through the compare filmstrip | `apps/assetweave_app/test/media_workbench_test.dart` | filmstrip activates marked rows and X changes the set | green |
+| Compare at one scale with an active candidate | Return to Compare after following a made-from link | `apps/assetweave_app/test/media_workbench_test.dart` | restores comparison after examining a made-from input | green |
+| Compare at one scale with an active candidate | Remove the active column without losing its pending result | `apps/assetweave_app/test/decision_workbench_test.dart` | protects active removal and selects an adjacent column afterward | green |
 | View artwork at game size | Check an intended size on the grid | `apps/assetweave_app/test/game_size_workbench_test.dart` | draws true-size mixed media and labels comparison candidates | red |
 | View artwork at game size | Keep proportions for a rectangular footprint | `apps/assetweave_app/test/game_size_workbench_test.dart` | contains a square exactly in a rectangular footprint | red |
 | View artwork at game size | Use saved settings without reading a disconnected game folder | `apps/assetweave_app/test/game_size_workbench_test.dart` | uses saved scale disconnected and gates Game size without a link | red |
@@ -51,8 +51,8 @@
 
 ## 2. Compare candidates and make decisions
 
-- [ ] 2.1 Write and run failing media and decision tests for entering, marking, navigating and leaving Compare, shared scale and pan, in-flight feedback and decision targeting.
-- [ ] 2.2 Implement Compare marks, columns, first stills, shared controls, active decisions, filmstrip and Back routing. Verify media, decision and export workbench tests. Carry C1, C2, C9 and C10 in the desktop delta.
+- [x] 2.1 Write and run failing media and decision tests for entering, marking, navigating and leaving Compare, shared scale and pan, in-flight feedback and decision targeting.
+- [x] 2.2 Implement Compare marks, columns, first stills, shared controls, active decisions, filmstrip and Back routing. Verify media, decision and export workbench tests. Carry C1, C2, C9 and C10 in the desktop delta.
 
 ## 3. Draw game size and edit footprints
 

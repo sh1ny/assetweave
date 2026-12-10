@@ -15,6 +15,7 @@ import 'media_commands.dart';
 import 'media_save.dart';
 import 'media_stage.dart' show reviewLabel;
 
+part 'compare_session.dart';
 part 'review_session.dart';
 part 'stage_session.dart';
 
@@ -136,6 +137,7 @@ final class MediaSession extends ChangeNotifier {
 
   final CatalogSession catalog;
   late final review = ReviewSession._(this);
+  late final compare = CompareSession._(this);
   final CaptureWorkbench _captures;
   ExportWorkbench get exports => _captures.exports;
   bool _disposed = false;
@@ -267,6 +269,7 @@ final class MediaSession extends ChangeNotifier {
   void _reset({bool keepCurrent = false}) {
     _epoch++;
     review._reset();
+    compare._reset(keepMarks: keepCurrent);
     _frameRequest++;
     _factsRequest++;
     _loadingDelay?.call();
@@ -362,7 +365,7 @@ final class MediaSession extends ChangeNotifier {
               ? null
               : items[oldIndex.clamp(0, items.length - 1)].candidate.id;
         }
-        if (viewer?.candidateId case final id?) {
+        if (viewer?.candidateId case final id? when !compare.active) {
           CandidateArtwork? placement;
           try {
             placement = await request(ReadCandidate(id));
@@ -373,6 +376,8 @@ final class MediaSession extends ChangeNotifier {
             _viewerPlacement = placement;
           }
         }
+        if (!_live(epoch)) return;
+        await compare._refresh(epoch);
         if (!_live(epoch)) return;
         await readFacts();
         await review._syncHistory();
@@ -507,6 +512,9 @@ final class MediaSession extends ChangeNotifier {
   }) async {
     viewer = position;
     restoredInput = focusInput;
+    _frameRequest++;
+    _loadingDelay?.call();
+    showLoadingFrame = false;
     _editing = null;
     saveNotice = null;
     _viewerPlacement = placement;
@@ -515,10 +523,11 @@ final class MediaSession extends ChangeNotifier {
     facts = null;
     _openRevision = null;
     if (placement == null) inspector = MediaInspectorTab.facts;
+    if (compare.active) compare._useActiveStill();
     _signal();
     await Future.wait([
       readFacts(checkRevision: false),
-      tryAgain(),
+      compare.active ? compare._load() : tryAgain(),
       review._syncHistory(),
     ]);
   }
@@ -536,6 +545,7 @@ final class MediaSession extends ChangeNotifier {
       inspector = tab;
       unawaited(_open(earlier, placement, focusInput: input));
     } else {
+      if (compare.active) compare._leave();
       viewer = null;
       restoredInput = _gridInputOrigin;
       _gridInputOrigin = null;
@@ -562,6 +572,7 @@ final class MediaSession extends ChangeNotifier {
   bool get hasMoreCandidates => _cursor != null;
 
   Future<void> viewAlternative(CandidateArtwork next) async {
+    if (compare.active) return compare.activate(next.candidate.id);
     final old = viewer;
     if (old?.candidateId == null ||
         old?.candidateId == next.candidate.id ||
@@ -612,6 +623,12 @@ final class MediaSession extends ChangeNotifier {
   }
 
   Future<void> tryAgain() async {
+    if (compare.active) {
+      if (compare._marks[viewer!.candidateId] case final column?) {
+        await compare.retry(column);
+      }
+      return;
+    }
     final position = viewer;
     if (position == null) return;
     final token = _startFrame();
