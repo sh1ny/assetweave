@@ -338,6 +338,13 @@ and Home re-centres them. Pointer drag and wheel also pan together. Outside
 Compare, a candidate loses its mark only if it leaves the active filter or
 slot scope.
 
+In Compare, Enter or click in the filmstrip activates a marked candidate
+and does nothing on an unmarked one. X adds or removes a column, up to
+four, without changing the active column when it can stay. Hide, previous
+and next candidate, and file stepping are available only in single review.
+Made-from links still open the artwork-only viewer. Back from that viewer
+restores the same comparison, active candidate and shared transform.
+
 ## Game size (UI-78)
 
 - **Scale:** the game project's tile size on a 1920 × 1080 screen, default
