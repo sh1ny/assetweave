@@ -345,6 +345,11 @@ and next candidate, and file stepping are available only in single review.
 Made-from links still open the artwork-only viewer. Back from that viewer
 restores the same comparison, active candidate and shared transform.
 
+Removing the active column activates the next column to its right, or
+the one to its left when it was last, without resetting pan or zoom. If
+its decision or export is still pending, the column stays and the app
+announces why.
+
 ## Game size (UI-78)
 
 - **Scale:** the game project's tile size on a 1920 × 1080 screen, default
@@ -588,6 +593,8 @@ its own.
 | F, 1, +, −, arrows | review | Fit, 1:1, zoom, pan (M3) |
 | Page Up, Page Down | review | Previous, next candidate |
 | ←, → | compare | Move the active column |
+| ↑, ↓, Home | compare | Pan together, or re-centre with Home |
+| Shift+arrows | compare | Pan together by 160 logical pixels, clamped to the stage's pan range |
 | Arrows, Enter | filmstrip | Move, view |
 | Ctrl+Enter, Esc | any form or dialog | Save, cancel |
 | Esc | review, compare | Back to the grid, same slot, filters and tile (UI-6) |
