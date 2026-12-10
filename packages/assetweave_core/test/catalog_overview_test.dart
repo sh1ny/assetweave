@@ -33,7 +33,7 @@ void main() {
         expectedRevision: 1,
         hidden: true,
       );
-      core.selectCandidate(
+      await core.selectCandidate(
         f.slot.id,
         SelectCandidateInput(
           expectedSlotRevision: f.slot.revision,
@@ -44,7 +44,7 @@ void main() {
       final lastReceipt = (await core.captureFiles(
         f.input(operation: 2, slotId: last.id, name: 'Different artwork'),
       )).artifact!;
-      core.selectCandidate(
+      await core.selectCandidate(
         last.id,
         SelectCandidateInput(
           expectedSlotRevision: last.revision,

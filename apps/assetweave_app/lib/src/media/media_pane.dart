@@ -10,6 +10,8 @@ import '../controls.dart';
 import '../preferences.dart';
 import '../stage.dart';
 import '../theme.dart';
+import '../export_workbench.dart';
+import 'export_widgets.dart';
 import 'media_commands.dart';
 import 'media_session.dart';
 import 'review_widgets.dart';
@@ -65,8 +67,19 @@ final class _MediaPaneState extends State<MediaPane> {
   double _savedOffset = 0;
   List<CandidateArtwork> _lastItems = const [];
   ViewerPosition? _lastView;
+  bool _overwriteOpen = false;
 
   MediaSession get media => widget.media;
+
+  Future<void> _showOverwrite(ExportBlock block) async {
+    if (_overwriteOpen) return;
+    _overwriteOpen = true;
+    try {
+      await showModifiedExport(context, media, block, widget.backdrop);
+    } finally {
+      _overwriteOpen = false;
+    }
+  }
 
   @override
   void initState() {
@@ -161,6 +174,9 @@ final class _MediaPaneState extends State<MediaPane> {
   @override
   Widget build(BuildContext context) {
     if (!widget.active) return const SizedBox.expand();
+    if (media.exports.takePrompt() case final block?) {
+      _afterFrame(() => unawaited(_showOverwrite(block)));
+    }
     final view = media.viewer;
     final inViewer = view != null;
     if (!identical(_lastView, view)) {
@@ -240,6 +256,13 @@ final class _MediaPaneState extends State<MediaPane> {
             reload: null,
             dismiss: media.review.dismiss,
           ),
+        if (view?.candidateId != null)
+          if (media.slot case final slot?)
+            ExportFeedback(
+              media,
+              slot,
+              overwrite: (block) => unawaited(_showOverwrite(block)),
+            ),
         Expanded(
           child: inViewer
               ? MediaViewer(
@@ -306,6 +329,12 @@ final class _MediaPaneState extends State<MediaPane> {
             ],
           ),
         ),
+        if (media.slot case final slot?)
+          ExportFeedback(
+            media,
+            slot,
+            overwrite: (block) => unawaited(_showOverwrite(block)),
+          ),
         Container(
           height: 44,
           color: palette[AwColor.chrome],
@@ -423,7 +452,13 @@ final class _MediaPaneState extends State<MediaPane> {
           ((width + 16) / (_tileSize.minimum + 16)).floor(),
         );
         final tileWidth = math.max(1.0, (width - (columns - 1) * 16) / columns);
-        final height = tileWidth + (_tileSize == _TileSize.small ? 38 : 54);
+        final slot = media.slot;
+        final hasExport =
+            slot != null && exportLabel(media.exports, slot.id) != null;
+        final height =
+            tileWidth +
+            (_tileSize == _TileSize.small ? 38 : 54) +
+            (hasExport ? 16 : 0);
         final stride = height + 24;
         if (_scroll.hasClients &&
             _savedOffset > 0 &&
@@ -664,6 +699,10 @@ final class _TileState extends State<_Tile> {
   Widget build(BuildContext context) {
     final value = widget.row;
     final hidden = value.candidate.hidden;
+    final slot = widget.media.slot;
+    final export = value.selected && slot != null
+        ? exportLabel(widget.media.exports, slot.id)
+        : null;
     final current = widget.media.current?.candidate.id == value.candidate.id;
     final pixels = _frame?.pixels;
     final member = _frame?.member;
@@ -687,6 +726,7 @@ final class _TileState extends State<_Tile> {
       '${widget.index + 1} of ${widget.total}',
       reviewLabel(value.candidate.reviewState),
       if (value.selected) 'selected for this slot',
+      ?export,
       ?format,
       if (dims != null) dims.replaceAll('×', 'by'),
       if (hidden) 'hidden',
@@ -851,6 +891,16 @@ final class _TileState extends State<_Tile> {
                   ),
                 ),
               ),
+              if (export != null)
+                SizedBox(
+                  height: 16,
+                  child: Text(
+                    export,
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
+                    style: awCaption,
+                  ),
+                ),
             ],
           ),
         ),

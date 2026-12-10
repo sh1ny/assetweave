@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:assetweave_core/assetweave_core.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -58,6 +59,7 @@ final class WorkspaceEditor extends StatefulWidget {
     required this.openDuplicate,
     required this.keepLatest,
     required this.adoptLatest,
+    this.targetHint,
     this.close,
   });
 
@@ -68,6 +70,7 @@ final class WorkspaceEditor extends StatefulWidget {
   final VoidCallback openDuplicate;
   final VoidCallback keepLatest;
   final VoidCallback adoptLatest;
+  final Future<DefaultExportTargetHint> Function(String)? targetHint;
   final VoidCallback? close;
 
   @override
@@ -97,6 +100,23 @@ final class _WorkspaceEditorState extends State<WorkspaceEditor> {
     _notesFocus.dispose();
     _alertFocus.dispose();
     super.dispose();
+  }
+
+  DefaultExportTargetHint? _hint;
+  int _hintRequest = 0;
+
+  Future<void> _readHint(String value) async {
+    final read = widget.targetHint;
+    if (read == null) return;
+    final request = ++_hintRequest;
+    final name = value.trim();
+    if (name.isEmpty) return;
+    try {
+      final hint = await read(name);
+      if (mounted && request == _hintRequest) setState(() => _hint = hint);
+    } on Exception {
+      // The hint is informational. The save operation validates the name.
+    }
   }
 
   @override
@@ -218,16 +238,27 @@ final class _WorkspaceEditorState extends State<WorkspaceEditor> {
                 labelText: 'Name',
                 errorText: draft.nameIssue,
               ),
-              onChanged: (value) => setState(() {
-                draft.name = value;
-                draft.nameIssue = null;
-                if (draft.duplicateId != null) {
-                  draft.failure = null;
-                  draft.duplicateId = null;
-                  draft.duplicateName = null;
-                }
-              }),
+              onChanged: (value) {
+                setState(() {
+                  draft.name = value;
+                  draft.nameIssue = null;
+                  _hint = null;
+                  if (draft.duplicateId != null) {
+                    draft.failure = null;
+                    draft.duplicateId = null;
+                    draft.duplicateName = null;
+                  }
+                });
+                unawaited(_readHint(value));
+              },
             ),
+            if (draft.kind == WorkspaceEdit.slot)
+              Text(switch (_hint) {
+                final hint? when hint.needsSlotId =>
+                  'Default export: ${hint.relativePath} ({id} is assigned when created).',
+                final hint? => 'Default export: ${hint.relativePath}',
+                null => 'The default export target is based on the asset and slot names.',
+              }, style: awCaption),
             const SizedBox(height: 12),
           ],
           if (draft.hasNotes) ...[

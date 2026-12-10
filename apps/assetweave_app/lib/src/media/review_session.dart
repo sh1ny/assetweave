@@ -197,8 +197,10 @@ final class ReviewSession {
       placed != null &&
       selection != null &&
       !writing &&
+      media.exports.pending == null &&
       failure?.current == null;
-  bool get canUndo => _undo != null && !writing;
+  bool get canUndo =>
+      _undo != null && !writing && media.exports.pending == null;
   bool get isSelected =>
       selection?.slot.selectedCandidateId != null &&
       selection?.slot.selectedCandidateId == placed?.candidate.id;
@@ -305,6 +307,10 @@ final class ReviewSession {
             '${reviewLabel(state)}: ${observed.name}. Revision ${result.candidate.revision}.';
       },
       form: form,
+      exportSlot: switch (rejection?.disposition) {
+        SelectionDisposition.clear || SelectionDisposition.replace => slot.id,
+        _ => null,
+      },
       retryOnConflict: (
         state: state,
         clear: false,
@@ -322,6 +328,7 @@ final class ReviewSession {
         (form == null && clear != isSelected)) {
       return;
     }
+    ExportResult? exported;
     await _write(
       (epoch) async {
         final result = await read(
@@ -340,6 +347,7 @@ final class ReviewSession {
         if (!media._live(epoch)) return;
         final slot = result.selection.slot;
         selection = result.selection;
+        if (!clear) exported = result.export;
         if (form != null) _drafts.remove(row.candidate.id);
         _undo = clear
             ? null
@@ -349,33 +357,44 @@ final class ReviewSession {
             : 'Selected ${row.name} for ${slot.name}.';
       },
       form: form,
+      exportSlot: before.slot.id,
       retryOnConflict: (state: null, clear: clear, reason: null),
     );
+    if (exported?.status == ExportAttemptStatus.blockedModified &&
+        placed?.candidate.id == row.candidate.id &&
+        selection?.slot.id == before.slot.id) {
+      media.exports.offerPrompt(before.slot.id, exported!);
+      media._signal();
+    }
   }
 
   Future<void> undo() async {
     if (!canUndo || _undo == null) return;
     final (id, revision, previousId) = _undo!;
     _undo = null;
-    await _write((epoch) async {
-      final previous = previousId == null
-          ? null
-          : (await media.request(ReadCandidate(previousId))).candidate;
-      if (!media._live(epoch)) return;
-      final result = await read(
-        SelectCandidate(
-          id,
-          SelectCandidateInput(
-            expectedSlotRevision: revision,
-            nextCandidateId: previous?.id,
-            expectedCandidateRevision: previous?.revision,
+    await _write(
+      (epoch) async {
+        final previous = previousId == null
+            ? null
+            : (await media.request(ReadCandidate(previousId))).candidate;
+        if (!media._live(epoch)) return;
+        final result = await read(
+          SelectCandidate(
+            id,
+            SelectCandidateInput(
+              expectedSlotRevision: revision,
+              nextCandidateId: previous?.id,
+              expectedCandidateRevision: previous?.revision,
+            ),
           ),
-        ),
-      );
-      if (!media._live(epoch)) return;
-      selection = result.selection;
-      notice = 'Undid selection for ${result.selection.slot.name}.';
-    }, undo: true);
+        );
+        if (!media._live(epoch)) return;
+        selection = result.selection;
+        notice = 'Undid selection for ${result.selection.slot.name}.';
+      },
+      undo: true,
+      exportSlot: id,
+    );
   }
 
   Future<void> _write(
@@ -383,12 +402,14 @@ final class ReviewSession {
     ReviewDraft? form,
     bool undo = false,
     DecisionRetry? retryOnConflict,
+    String? exportSlot,
   }) {
     final work = _apply(
       action,
       form: form,
       undo: undo,
       retryOnConflict: retryOnConflict,
+      exportSlot: exportSlot,
     );
     pending = work;
     return work.whenComplete(() {
@@ -401,6 +422,7 @@ final class ReviewSession {
     ReviewDraft? form,
     bool undo = false,
     DecisionRetry? retryOnConflict,
+    String? exportSlot,
   }) async {
     final epoch = media._epoch;
     final id = placed?.candidate.id;
@@ -411,6 +433,9 @@ final class ReviewSession {
     notice = null;
     form?.failure = null;
     media._signal();
+    final finishExport = exportSlot == null
+        ? null
+        : media.exports.begin(exportSlot);
     void failed(DecisionFailure problem) {
       if (form != null) {
         form.failure = problem;
@@ -443,13 +468,17 @@ final class ReviewSession {
         ),
       );
     } finally {
-      if (media._live(epoch)) {
-        await media._captures.refresh();
-        await media.refresh();
+      try {
         if (media._live(epoch)) {
-          writing = false;
-          media._signal();
+          await media._captures.refresh();
+          await media.refresh();
+          if (media._live(epoch)) {
+            writing = false;
+            media._signal();
+          }
         }
+      } finally {
+        finishExport?.call();
       }
     }
   }

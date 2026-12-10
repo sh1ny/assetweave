@@ -31,7 +31,7 @@ void main() {
     (tester) async {
       final first = await tester.runAsync(() => f.capture('First'));
       final second = await tester.runAsync(() => f.capture('Second'));
-      f.review(second!, CandidateReviewState.rejected);
+      await f.review(second!, CandidateReviewState.rejected);
       await f.mount(tester, second);
       await tapDecision(tester, 'decision-select');
       expect(f.selection, second);
@@ -46,11 +46,11 @@ void main() {
         [2, 3],
       );
 
-      f.select(first!);
+      await f.select(first!);
       await f.refresh(tester);
       await tapDecision(tester, 'decision-select');
       expect(f.selection, second);
-      f.review(first, CandidateReviewState.approved);
+      await f.review(first, CandidateReviewState.approved);
       await tapDecision(tester, 'decision-undo');
       expect(f.selection, first);
       expect(f.core.getSlot(f.slot.id).revision, 6);
@@ -64,7 +64,7 @@ void main() {
     await f.mount(tester, first!);
     await tapDecision(tester, 'decision-select');
     expect(f.selection, first);
-    f.select(second!);
+    await f.select(second!);
     final watermark = f.core.watermark;
     await tapDecision(tester, 'decision-undo');
     expect(f.selection, second);
@@ -76,7 +76,7 @@ void main() {
     tester,
   ) async {
     final candidate = (await tester.runAsync(() => f.capture('First')))!;
-    f.select(candidate);
+    await f.select(candidate);
     await f.mount(tester, candidate);
     final before = f.core.watermark;
     await tester.tap(_key('decision-reason'));
@@ -123,10 +123,10 @@ void main() {
         final preferred = (await tester.runAsync(
           () => f.capture('Approved earlier'),
         ))!;
-        f.review(preferred, CandidateReviewState.approved);
+        await f.review(preferred, CandidateReviewState.approved);
         await tester.runAsync(() => f.capture('Latest alternate'));
         final selected = (await tester.runAsync(() => f.capture('Selected')))!;
-        f.select(selected);
+        await f.select(selected);
         await f.mount(tester, selected);
         final before = f.core.watermark;
         await tapDecision(tester, 'decision-reject');
@@ -163,7 +163,7 @@ void main() {
     'does not reject on cancel and disables replace with no other candidate',
     (tester) async {
       final candidate = (await tester.runAsync(() => f.capture('Only')))!;
-      f.select(candidate);
+      await f.select(candidate);
       await f.mount(tester, candidate);
       final before = f.core.watermark;
       await tapDecision(tester, 'decision-reject');
@@ -187,7 +187,11 @@ void main() {
       await f.mount(tester, candidate);
       await tester.enterText(_key('decision-reason'), 'My retained draft');
       await tapDecision(tester, 'decision-state-approved');
-      f.report(candidate, CandidateReviewState.reviewedUndecided, '<Hold>');
+      await f.report(
+        candidate,
+        CandidateReviewState.reviewedUndecided,
+        '<Hold>',
+      );
       await f.refresh(tester);
       final before = f.core.watermark;
       await tapDecision(tester, 'decision-save-review');
@@ -289,7 +293,11 @@ void main() {
     (tester) async {
       final item = (await tester.runAsync(() => f.capture('Gear detail')))!;
       for (var index = 0; index < 25; index++) {
-        f.report(item, CandidateReviewState.approved, 'Earlier report $index');
+        await f.report(
+          item,
+          CandidateReviewState.approved,
+          'Earlier report $index',
+        );
       }
       await f.mount(tester, item);
       final review = f.session.mediaWorkbench.review;
@@ -301,7 +309,7 @@ void main() {
       await tester.enterText(_key('decision-reason'), 'Not yet saved');
       for (var batch = 0; batch < 2; batch++) {
         for (var index = 0; index < 24; index++) {
-          f.report(
+          await f.report(
             item,
             CandidateReviewState.reviewedUndecided,
             '<Reported $batch/$index>',
@@ -440,31 +448,41 @@ final class _Fixture {
 
   String? get selection => core.getSlot(slot.id).selectedCandidateId;
 
-  void select(String id) => core.selectCandidate(
-    slot.id,
-    SelectCandidateInput(
-      expectedSlotRevision: core.getSlot(slot.id).revision,
-      nextCandidateId: id,
-      expectedCandidateRevision: core.getCandidate(id).revision,
-    ),
-  );
-  void review(String id, CandidateReviewState state) => core.reviewCandidate(
-    id,
-    ReviewCandidateInput(
-      expectedCandidateRevision: core.getCandidate(id).revision,
-      nextState: state,
-    ),
-  );
+  Future<void> select(String id) async {
+    await core.selectCandidate(
+      slot.id,
+      SelectCandidateInput(
+        expectedSlotRevision: core.getSlot(slot.id).revision,
+        nextCandidateId: id,
+        expectedCandidateRevision: core.getCandidate(id).revision,
+      ),
+    );
+  }
 
-  void report(String id, CandidateReviewState state, String instruction) =>
-      agent.reviewCandidate(
-        id,
-        ReviewCandidateInput(
-          expectedCandidateRevision: agent.getCandidate(id).revision,
-          nextState: state,
-          instruction: instruction,
-        ),
-      );
+  Future<void> review(String id, CandidateReviewState state) async {
+    await core.reviewCandidate(
+      id,
+      ReviewCandidateInput(
+        expectedCandidateRevision: core.getCandidate(id).revision,
+        nextState: state,
+      ),
+    );
+  }
+
+  Future<void> report(
+    String id,
+    CandidateReviewState state,
+    String instruction,
+  ) async {
+    await agent.reviewCandidate(
+      id,
+      ReviewCandidateInput(
+        expectedCandidateRevision: agent.getCandidate(id).revision,
+        nextState: state,
+        instruction: instruction,
+      ),
+    );
+  }
 
   String field(WidgetTester tester, String key) => tester
       .widget<EditableText>(

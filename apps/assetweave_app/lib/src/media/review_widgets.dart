@@ -11,6 +11,7 @@ import '../preferences.dart';
 import '../stage.dart';
 import '../theme.dart';
 import 'decision_history_widgets.dart';
+import 'export_widgets.dart';
 import 'media_commands.dart';
 import 'media_session.dart';
 import 'media_stage.dart';
@@ -77,6 +78,7 @@ final class ReviewCells extends StatelessWidget {
     final reviewEntry = review.candidateHistory?.latest;
     final selectionEntry = review.selectionHistory?.latest;
     final member = media.displayMember;
+    final export = slot == null ? null : exportLabel(media.exports, slot.id);
     final dims = member?.width == null
         ? null
         : '${member!.width} × ${member.height}';
@@ -95,7 +97,7 @@ final class ReviewCells extends StatelessWidget {
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
             : const Duration(milliseconds: 180),
-        height: 66,
+        height: export == null ? 66 : 82,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
           color: review.decisionTints.contains(entry?.auditEventId)
@@ -149,6 +151,7 @@ final class ReviewCells extends StatelessWidget {
                   media.review.selectionLabel,
                   overflow: TextOverflow.ellipsis,
                 ),
+                detail: export,
                 entry: selectionEntry,
               ),
               Padding(
@@ -1007,6 +1010,9 @@ final class _DecisionEditorState extends State<DecisionEditor> {
                 if (review.candidateHistory?.latest case final latest?)
                   DecisionByline(latest),
                 Text(review.selectionLabel, style: awCaption),
+                if (media.slot case final slot?)
+                  if (exportLabel(media.exports, slot.id) case final label?)
+                    Text(label, style: awCaption),
                 if (media.asset?.stage case final stage?)
                   Text('Stage: $stage', style: awCaption),
                 const Divider(height: 24),

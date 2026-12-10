@@ -13,6 +13,8 @@ import 'capture_workbench.dart';
 import 'catalog_session.dart';
 import 'controls.dart';
 import 'core_host.dart';
+import 'decision_commands.dart';
+import 'media/export_widgets.dart';
 import 'media/media_inspector.dart';
 import 'media/media_pane.dart';
 import 'media/media_session.dart';
@@ -897,6 +899,15 @@ final class _WorkbenchState extends State<_Workbench> {
                                 editor.current!['revision'] as int;
                             editor.current = null;
                           }),
+                          targetHint: editor.kind == WorkspaceEdit.slot
+                              ? (name) => _captures.exports.read(
+                                  ReadDefaultExportTargetHint(
+                                    editor.parentId,
+                                    slotName: name,
+                                    format: ExportTargetFormat.png,
+                                  ),
+                                )
+                              : null,
                           close: compact ? () => _toggleInspector(true) : null,
                         )
                       : !_formVisible && _captures.draft != null
@@ -1662,6 +1673,24 @@ final class _WorkbenchState extends State<_Workbench> {
               ],
             ),
           ),
+          if (_captures.exports.attention case final count?)
+            Padding(
+              padding: const EdgeInsets.only(left: 14),
+              child: Text(
+                count == 0
+                    ? 'Exports up to date'
+                    : '$count ${count == 1 ? 'export needs' : 'exports need'} attention',
+                style: awCaption.copyWith(
+                  color:
+                      palette[count == 0
+                          ? AwColor.muted
+                          : AwColor.undecidedInk],
+                ),
+                semanticsLabel: count == 0
+                    ? 'Exports up to date'
+                    : '$count exports need attention',
+              ),
+            ),
         ],
       ),
     );
@@ -1724,6 +1753,11 @@ final class _WorkbenchState extends State<_Workbench> {
       arrivals: target.slot == null ? _captures.newOn(target.asset.id) : 0,
       candidateCount:
           _captures.assetOverview?.slots[target.slot?.id]?.counts.shown,
+      exportAttention: target.slot == null
+          ? (_captures.exports.asset(target.asset.id)?.attentionCount ?? 0) > 0
+          : exportNeedsAttention(
+              _captures.exports.status(target.slot!.id)?.state,
+            ),
       focusNode: _treeFocus?.$1 == target.key ? _treeFocus?.$2 : null,
       hover: _hoverFor(target.region),
       enabled: _session.available && !_captures.running && !_captures.closing,

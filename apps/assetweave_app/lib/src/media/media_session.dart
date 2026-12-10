@@ -9,6 +9,7 @@ import '../capture_workbench.dart';
 import '../catalog_session.dart';
 import '../core_host.dart';
 import '../decision_commands.dart';
+import '../export_workbench.dart';
 import 'decision_timeline.dart';
 import 'media_commands.dart';
 import 'media_save.dart';
@@ -136,6 +137,7 @@ final class MediaSession extends ChangeNotifier {
   final CatalogSession catalog;
   late final review = ReviewSession._(this);
   final CaptureWorkbench _captures;
+  ExportWorkbench get exports => _captures.exports;
   bool _disposed = false;
   String? _library;
   int _epoch = 0;

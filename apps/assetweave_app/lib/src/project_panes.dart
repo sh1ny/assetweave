@@ -161,6 +161,15 @@ final class _ProjectDetailState extends State<ProjectDetail> {
                         : summary.slotCount == 0
                         ? 'No slots yet'
                         : '${summary.slotCount} ${summary.slotCount == 1 ? 'slot' : 'slots'} · ${summary.selectedCount} selected',
+                    export: switch (capture.exports.asset(asset.id)) {
+                      final result? =>
+                        '${result.exportedCount} exported'
+                            '${result.attentionCount == 0 ? '' : ' · ${result.attentionCount} need attention'}',
+                      null =>
+                        capture.exports.summaryFailed
+                            ? 'Export summary unavailable'
+                            : null,
+                    },
                     preview: OverviewThumbnail(
                       summary?.firstSelectedArtworkId,
                       _previews,
@@ -390,6 +399,7 @@ final class OverviewRow extends StatelessWidget {
     required this.onOpen,
     this.stage,
     this.trailing,
+    this.export,
   });
   final String name;
   final String details;
@@ -397,6 +407,7 @@ final class OverviewRow extends StatelessWidget {
   final VoidCallback onOpen;
   final String? stage;
   final Widget? trailing;
+  final String? export;
 
   @override
   Widget build(BuildContext context) {
@@ -456,6 +467,13 @@ final class OverviewRow extends StatelessWidget {
                           color: palette[AwColor.muted],
                         ),
                       ),
+                      if (export case final value?)
+                        Text(
+                          value,
+                          style: awCaption.copyWith(
+                            color: palette[AwColor.muted],
+                          ),
+                        ),
                     ],
                   ),
                 ),

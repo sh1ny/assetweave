@@ -707,10 +707,10 @@ void main() {
   test(
     'continues all newest-first histories across writes and reopen',
     () async {
-      final oldReview = review(first, _approved);
-      final newReview = review(oldReview.candidate, _undecided);
-      final oldSelection = select(f.slot, newReview.candidate);
-      final newSelection = select(oldSelection.selection.slot, null);
+      final oldReview = await review(first, _approved);
+      final newReview = await review(oldReview.candidate, _undecided);
+      final oldSelection = await select(f.slot, newReview.candidate);
+      final newSelection = await select(oldSelection.selection.slot, null);
       final oldStage = stage('Draft');
       final newStage = stage('Final', revision: oldStage.asset.revision);
       final page = PageInput(limit: 1);
@@ -723,8 +723,8 @@ void main() {
       expect(selections.items.single.toJson(), newSelection.decision.toJson());
       expect(stages.items.single.toJson(), newStage.decision.toJson());
 
-      final lastReview = review(newReview.candidate, _rejected);
-      final lastSelection = select(
+      final lastReview = await review(newReview.candidate, _rejected);
+      final lastSelection = await select(
         newSelection.selection.slot,
         lastReview.candidate,
       );
@@ -783,8 +783,9 @@ void main() {
     },
   );
 
-  test('rejects history cursors from the opposite order', () {
-    review(review(first, _approved).candidate, _undecided);
+  test('rejects history cursors from the opposite order', () async {
+    final approved = await review(first, _approved);
+    await review(approved.candidate, _undecided);
     final before = core().watermark;
     const newest = DecisionHistoryOrder.newestFirst;
     final page = PageInput(limit: 1);

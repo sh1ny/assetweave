@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:assetweave_app/src/catalog_session.dart';
 import 'package:assetweave_app/src/core_host.dart';
+import 'package:assetweave_app/src/decision_commands.dart';
 import 'package:assetweave_app/src/preferences.dart';
 import 'package:assetweave_app/src/stage.dart';
 import 'package:assetweave_app/src/workbench.dart';
@@ -370,6 +371,16 @@ final class _WorkbenchHost extends Fake implements CoreHost {
           (assetCount: 0, assets: const <String, ProjectAssetOverview>{}) as T,
         _ => super.noSuchMethod(Invocation.method(#workspace, [command])) as T,
       };
+
+  @override
+  Future<T> decision<T>(DecisionCommand<T> command) async => switch (command) {
+    ReadProjectExportSummary() => const ProjectExportSummary(
+      watermark: 0,
+      attentionCount: 0,
+      assets: {},
+    ) as T,
+    _ => super.noSuchMethod(Invocation.method(#decision, [command])) as T,
+  };
 
   @override
   Future<ProjectWindow> window(int depth, String? selectedId) async =>

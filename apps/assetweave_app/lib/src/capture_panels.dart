@@ -12,6 +12,7 @@ import 'capture_workbench.dart';
 import 'catalog_session.dart';
 import 'controls.dart';
 import 'core_host.dart';
+import 'media/export_widgets.dart' show exportLabel;
 import 'preferences.dart';
 import 'project_panes.dart';
 import 'theme.dart';
@@ -210,6 +211,7 @@ final class CaptureTreeRow extends StatefulWidget {
     required this.onFocused,
     required this.enabled,
     this.candidateCount,
+    this.exportAttention = false,
     this.focusNode,
   });
 
@@ -222,6 +224,7 @@ final class CaptureTreeRow extends StatefulWidget {
   final ValueChanged<bool> onFocused;
   final bool enabled;
   final int? candidateCount;
+  final bool exportAttention;
   final FocusNode? focusNode;
 
   @override
@@ -303,6 +306,19 @@ final class _CaptureTreeRowState extends State<CaptureTreeRow> {
                         color: palette[AwColor.muted],
                       ),
                       const SizedBox(width: 7),
+                      if (widget.exportAttention)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: Icon(
+                            Icons.warning_amber,
+                            key: ValueKey(
+                              'export-attention-${widget.target.slot?.id ?? widget.target.asset.id}',
+                            ),
+                            size: 14,
+                            color: palette[AwColor.undecidedInk],
+                            semanticLabel: 'Export needs attention',
+                          ),
+                        ),
                       Expanded(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -460,6 +476,7 @@ final class _ArtworkPaneState extends State<ArtworkPane> {
                       : '${summary.counts.shown} ${summary.counts.shown == 1 ? 'candidate' : 'candidates'}'
                             '${summary.counts.hidden == 0 ? '' : ' · ${summary.counts.hidden} hidden'}'
                             ' · ${selected == null ? 'No selection' : 'Selected: ${selected.name}'}',
+                  export: exportLabel(capture.exports, slot.id),
                   preview: OverviewThumbnail(
                     selected?.artworkId,
                     _previews,

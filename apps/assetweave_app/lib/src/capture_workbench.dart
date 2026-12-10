@@ -8,6 +8,7 @@ import 'capture_draft.dart';
 import 'capture_io.dart';
 import 'catalog_session.dart';
 import 'core_host.dart';
+import 'export_workbench.dart';
 import 'workspace_commands.dart';
 
 export 'capture_draft.dart';
@@ -17,11 +18,13 @@ const _pageSize = 50;
 /// The asset view and its drafts are session state, not catalog mutations.
 final class CaptureWorkbench extends ChangeNotifier {
   CaptureWorkbench(this.catalog) {
+    exports.addListener(_signal);
     catalog.addListener(_catalogChanged);
     _catalogChanged();
   }
 
   final CatalogSession catalog;
+  late final exports = ExportWorkbench(this);
   final _drafts = <(String, String?), CaptureDraft>{};
   final _unseen = <String, Set<String>>{};
   final newArtwork = <String>{};
@@ -242,7 +245,17 @@ final class CaptureWorkbench extends ChangeNotifier {
         catalogReadVersion++;
         viewLoading = false;
         _signal();
-        await _readOverview(revision, projectId);
+        await Future.wait([
+          _readOverview(revision, projectId),
+          exports.readWindow(
+            projectId,
+            destination?.asset.id,
+            destination == null
+                ? [for (final row in assets) row.id]
+                : [for (final row in slots) row.id],
+            live: () => !_disposed && revision == _viewRevision,
+          ),
+        ]);
       } on CoreHostLost {
         loadError = 'The library is unavailable.';
       } on CoreBusy {
@@ -886,6 +899,7 @@ final class CaptureWorkbench extends ChangeNotifier {
       _signal();
       await _attempt;
     }
+    await exports.pending;
   }
 
   @override
@@ -896,6 +910,7 @@ final class CaptureWorkbench extends ChangeNotifier {
     _fade?.call();
     _reveal?.call();
     _wait?.call();
+    exports.dispose();
     super.dispose();
   }
 }
