@@ -332,6 +332,12 @@ and Undo. If an external change takes a candidate out of scope, keep its
 still and show the placement mismatch with decisions disabled until the
 candidate returns to scope or the user removes it.
 
+Left and Right change the active column even when the stage has focus.
+Outside the filmstrip and text fields, Up and Down pan the stages together
+and Home re-centres them. Pointer drag and wheel also pan together. Outside
+Compare, a candidate loses its mark only if it leaves the active filter or
+slot scope.
+
 ## Game size (UI-78)
 
 - **Scale:** the game project's tile size on a 1920 × 1080 screen, default
@@ -357,6 +363,8 @@ candidate returns to scope or the user removes it.
   in as is.
 - **Still:** Single Game size keeps the current still. Compare uses its
   first-still previews; the 3× inset follows the active candidate.
+- **Overflow:** Game size re-centres on entry. If the sprite or row is
+  larger than the stage, pan to its edges without changing the scale.
 - **Connection:** A saved link can show Game size while its folder is
   disconnected. Without a saved link, the segment is disabled and G does
   nothing.
