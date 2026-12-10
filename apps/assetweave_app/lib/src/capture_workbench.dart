@@ -42,8 +42,9 @@ final class CaptureWorkbench extends ChangeNotifier {
   int _slotDepth = 1;
   int _artworkDepth = 1;
   int _previewLimit = 0;
-  AssetRecord? _pinnedAsset;
-  SlotRecord? _pinnedSlot;
+  // Pins extend the visible window; their records still come from each read.
+  String? _pinnedAssetId;
+  String? _pinnedSlotId;
   Future<void>? _refreshing;
   bool _refreshAgain = false;
   VoidCallback? _fade;
@@ -102,8 +103,8 @@ final class CaptureWorkbench extends ChangeNotifier {
       draft = null;
       assets = const [];
       slots = const [];
-      _pinnedAsset = null;
-      _pinnedSlot = null;
+      _pinnedAssetId = null;
+      _pinnedSlotId = null;
       projectOverview = null;
       assetOverview = null;
       overviewFailed = false;
@@ -146,20 +147,35 @@ final class CaptureWorkbench extends ChangeNotifier {
         return;
       }
       final revision = _viewRevision;
+      final pinnedAssetId = _pinnedAssetId;
+      final pinnedSlotId = _pinnedSlotId;
       try {
-        final (assetPage, assetData) = await catalog.withHost((host) async {
+        final (assetPage, extraAsset, assetData) = await catalog.withHost((
+          host,
+        ) async {
           final assetPage = await _window(
             _assetsDepth,
             (input) => host.assets(projectId, input),
           );
+          if (revision != _viewRevision) return (assetPage, null, null);
+          final extraAsset =
+              pinnedAssetId != null &&
+                  !assetPage.items.any((row) => row.id == pinnedAssetId)
+              ? await host.workspace(ReadWorkspaceAsset(pinnedAssetId))
+              : null;
           final asset = destination?.asset;
           if (asset == null || revision != _viewRevision) {
-            return (assetPage, null);
+            return (assetPage, extraAsset, null);
           }
           final slotPage = await _window(
             _slotDepth,
             (input) => host.slots(asset.id, input),
           );
+          final extraSlot =
+              pinnedSlotId != null &&
+                  !slotPage.items.any((row) => row.id == pinnedSlotId)
+              ? await host.workspace(ReadWorkspaceSlot(pinnedSlotId))
+              : null;
           final artworkPage = await _window(
             _artworkDepth,
             (input) => host.artworks(asset.id, input),
@@ -192,42 +208,41 @@ final class CaptureWorkbench extends ChangeNotifier {
           }
           return (
             assetPage,
+            extraAsset,
             (
-              asset:
-                  assetPage.items
-                      .where((row) => row.id == asset.id)
-                      .firstOrNull ??
-                  await host.workspace<AssetRecord>(
-                    ReadWorkspaceAsset(asset.id),
-                  ),
+              asset: extraAsset?.id == asset.id
+                  ? extraAsset!
+                  : assetPage.items
+                            .where((row) => row.id == asset.id)
+                            .firstOrNull ??
+                        await host.workspace<AssetRecord>(
+                          ReadWorkspaceAsset(asset.id),
+                        ),
+              extraSlot: extraSlot,
               slots: slotPage,
               artworks: artworkPage,
               arrivals: arrivals,
             ),
           );
         });
-        if (revision != _viewRevision || _disposed) continue;
-        final pinnedAsset = _pinnedAsset;
-        assets = assetPage.items;
-        if (pinnedAsset != null) {
-          if (assets.any((row) => row.id == pinnedAsset.id)) {
-            _pinnedAsset = null;
-          } else {
-            assets = [...assets, pinnedAsset];
-          }
+        if (revision != _viewRevision ||
+            _disposed ||
+            pinnedAssetId != _pinnedAssetId ||
+            pinnedSlotId != _pinnedSlotId) {
+          continue;
         }
+        _pinnedAssetId = extraAsset?.id;
+        assets = extraAsset == null
+            ? assetPage.items
+            : [...assetPage.items, extraAsset];
         _assetsCursor = assetPage.cursor;
         if (assetData != null) {
-          slots = assetData.slots.items;
+          final extraSlot = assetData.extraSlot;
+          _pinnedSlotId = extraSlot?.id;
+          slots = extraSlot == null
+              ? assetData.slots.items
+              : [...assetData.slots.items, extraSlot];
           _slotCursor = assetData.slots.cursor;
-          final pinnedSlot = _pinnedSlot;
-          if (pinnedSlot != null) {
-            if (slots.any((row) => row.id == pinnedSlot.id)) {
-              _pinnedSlot = null;
-            } else {
-              slots = [...slots, pinnedSlot];
-            }
-          }
           if (destination case final current?
               when current.asset.id == assetData.asset.id) {
             final id = current.slot?.id;
@@ -465,7 +480,7 @@ final class CaptureWorkbench extends ChangeNotifier {
   }
 
   Future<void> openCreatedAsset(AssetRecord record) {
-    _pinnedAsset = record;
+    _pinnedAssetId = record.id;
     if (!assets.any((asset) => asset.id == record.id)) {
       assets = [...assets, record];
     }
@@ -474,8 +489,10 @@ final class CaptureWorkbench extends ChangeNotifier {
 
   Future<void> openCreatedSlot(AssetRecord asset, SlotRecord record) async {
     if (destination?.asset.id != asset.id) await select(asset);
-    _pinnedSlot = record;
-    slots = [...slots, if (!slots.any((slot) => slot.id == record.id)) record];
+    _pinnedSlotId = record.id;
+    if (!slots.any((slot) => slot.id == record.id)) {
+      slots = [...slots, record];
+    }
     await select(asset, record);
   }
 
@@ -486,7 +503,7 @@ final class CaptureWorkbench extends ChangeNotifier {
       overviewFailed = false;
       viewLoading = true;
       loadError = null;
-      _pinnedSlot = null;
+      _pinnedSlotId = null;
       slots = const [];
       _slotCursor = null;
       _slotDepth = 1;
@@ -529,6 +546,7 @@ final class CaptureWorkbench extends ChangeNotifier {
     _viewRevision++;
     destination = null;
     draft = null;
+    _pinnedSlotId = null;
     slots = const [];
     assetOverview = null;
     overviewFailed = false;

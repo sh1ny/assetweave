@@ -120,6 +120,49 @@ void main() {
       expect(f.writer.getSlot(selected.id).selectedCandidateId, isNull);
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'Slot Zulu');
       expect(find.text('No candidates in Zulu yet'), findsOneWidget);
+
+      final renamedSlot = f.writer.updateSlot(
+        selected.id,
+        UpdateCatalogInput(
+          expectedRevision: selected.revision,
+          name: 'Zulu revised',
+        ),
+      );
+      final changedAsset = f.writer.updateAsset(
+        created.id,
+        UpdateCatalogInput(
+          expectedRevision: created.revision,
+          name: 'Zebra revised',
+          notes: 'Keep these newer notes',
+        ),
+      );
+      await tester.runAsync(f.captures.refresh);
+      await tester.pump();
+      final shownSlot = f.captures.destination!.slot!;
+      await tester.runAsync(() async {
+        f.captures.showProject();
+        await f.captures.refresh();
+      });
+      await tester.pump();
+      final shownAsset = f.captures.assets.singleWhere(
+        (row) => row.id == created.id,
+      );
+      expect(
+        (
+          shownSlot.name,
+          shownSlot.revision,
+          shownAsset.name,
+          shownAsset.notes,
+          shownAsset.revision,
+        ),
+        (
+          renamedSlot.name,
+          renamedSlot.revision,
+          changedAsset.name,
+          changedAsset.notes,
+          changedAsset.revision,
+        ),
+      );
     },
   );
 
