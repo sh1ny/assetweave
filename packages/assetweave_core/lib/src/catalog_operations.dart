@@ -1,16 +1,19 @@
 import 'dart:async';
 
 import 'asset_weave.dart';
+import 'candidates.dart' show CandidateReviewState;
 import 'capture/capture_input.dart';
 import 'capture/capture_service.dart';
 import 'catalog_records.dart';
 import 'catalog_store.dart' show catalogIdMessage;
+import 'decisions/decision_inputs.dart';
 import 'errors.dart';
 import 'inputs.dart';
 import 'media/media_wire.dart';
 import 'pagination.dart';
 import 'projects.dart';
 
+part 'catalog_decision_operations.dart';
 part 'catalog_media_operations.dart';
 
 final class CatalogOperation {
@@ -98,6 +101,7 @@ final catalogOperations = List<CatalogOperation>.unmodifiable([
     _captureRecovery,
   ),
   ..._mediaOperations,
+  ..._decisionOperations,
 ]);
 
 const _catalogOperations = [

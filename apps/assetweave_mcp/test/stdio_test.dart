@@ -4,11 +4,16 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:assetweave_core/assetweave_core.dart';
+import 'package:assetweave_core/src/coordination_lock.dart';
+import 'package:assetweave_core/src/export/windows_export_fs.dart';
 import 'package:assetweave_core/src/media/media_runtime.dart' show MediaRuntime;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
 import 'console_process.dart';
+import 'fixtures/decision_time.dart';
+
+part 'decision_stdio_cases.dart';
 
 typedef Json = Map<String, Object?>;
 
@@ -127,6 +132,8 @@ void main() {
     await lock.lock(FileLock.exclusive, 0, 1);
     return lock;
   }
+
+  _decisionAndExportTools(() => directory, hangGuard);
 
   Future<void> discover(StdioSession client) async {
     await client.initialize();
@@ -270,166 +277,254 @@ void main() {
     timeout: hangGuard,
   );
 
-  test(
-    'advertises catalog capture and media tools with strict schemas',
-    () async {
-      final client = await start();
-      final hello = await client.initialize();
-      expect(hello['serverInfo'], containsPair('name', 'assetweave'));
-      expect(hello['serverInfo'], containsPair('version', appVersion));
-      expect(hello['protocolVersion'], _floor);
-      expect(
-        (hello['capabilities'] as Json).keys,
-        unorderedEquals(['tools', 'resources']),
-      );
-      expect((hello['capabilities'] as Json)['resources'], isEmpty);
+  test('advertises 34 v1 tools with strict schemas', () async {
+    final client = await start();
+    final hello = await client.initialize();
+    expect(hello['serverInfo'], containsPair('name', 'assetweave'));
+    expect(hello['serverInfo'], containsPair('version', appVersion));
+    expect(hello['protocolVersion'], _floor);
+    expect(
+      (hello['capabilities'] as Json).keys,
+      unorderedEquals(['tools', 'resources']),
+    );
+    expect((hello['capabilities'] as Json)['resources'], isEmpty);
 
-      final tools =
-          (await client.request('tools/list'))['tools']! as List<Object?>;
-      final byName = {
-        for (final tool in tools.cast<Json>()) tool['name']! as String: tool,
-      };
-      const expected = {
-        'catalog_projects': (['limit', 'cursor'], <String>[], true),
-        'catalog_project': (['projectId'], ['projectId'], true),
-        'catalog_create_project': (['name', 'notes'], ['name'], false),
-        'catalog_update_project': (
-          ['projectId', 'expectedRevision', 'name', 'notes'],
-          ['projectId', 'expectedRevision'],
-          false,
-        ),
-        'catalog_create_asset': (
-          ['projectId', 'name', 'notes'],
-          ['projectId', 'name'],
-          false,
-        ),
-        'catalog_update_asset': (
-          ['assetId', 'expectedRevision', 'name', 'notes'],
-          ['assetId', 'expectedRevision'],
-          false,
-        ),
-        'catalog_create_slot': (
-          ['assetId', 'name', 'notes'],
-          ['assetId', 'name'],
-          false,
-        ),
-        'catalog_update_slot': (
-          ['slotId', 'expectedRevision', 'name', 'notes'],
-          ['slotId', 'expectedRevision'],
-          false,
-        ),
-        'catalog_place_candidate': (
-          ['slotId', 'artifactId'],
-          ['slotId', 'artifactId'],
-          false,
-        ),
-        'capture_files': (
-          [
-            'operationId',
-            'projectId',
-            'assetId',
-            'kind',
-            'name',
-            'files',
-            'notes',
-            'slotId',
-            'claims',
-            'inputs',
-          ],
-          ['operationId', 'projectId', 'assetId', 'kind', 'name', 'files'],
-          false,
-        ),
-        'capture_operation': (['operationId'], ['operationId'], true),
-        'capture_artifact': (['artifactId'], ['artifactId'], true),
-        'capture_artifacts': (
-          ['assetId', 'includeHidden', 'limit', 'cursor'],
-          ['assetId'],
-          true,
-        ),
-        'capture_recovery': (<String>[], <String>[], true),
-        'workspace_info': (<String>[], <String>[], true),
-        'catalog_assets': (['projectId', 'limit', 'cursor'], <String>[], true),
-        'catalog_asset': (['assetId'], ['assetId'], true),
-        'catalog_slots': (['assetId', 'limit', 'cursor'], ['assetId'], true),
-        'catalog_slot': (['slotId'], ['slotId'], true),
-        'catalog_candidates': (
-          ['slotId', 'limit', 'cursor', 'includeHidden'],
-          ['slotId'],
-          true,
-        ),
-        'catalog_candidate': (['candidateId'], ['candidateId'], true),
-        'media_describe': (['artifactId'], ['artifactId'], true),
-        'media_preview': (
-          ['artifactId', 'ordinal'],
-          ['artifactId', 'ordinal'],
-          true,
-        ),
-        'media_original': (
-          ['artifactId', 'ordinal'],
-          ['artifactId', 'ordinal'],
-          true,
-        ),
-        'provenance_claims': (
-          ['artifactId', 'limit', 'cursor'],
-          ['artifactId'],
-          true,
-        ),
-        'provenance_correct_assertion': (
-          ['assertionId', 'expectedRevision', 'claim'],
-          ['assertionId', 'expectedRevision', 'claim'],
-          false,
-        ),
-        'lineage_inputs': (
-          ['artifactId', 'limit', 'cursor'],
-          ['artifactId'],
-          true,
-        ),
-      };
-      expect(byName.keys, unorderedEquals(expected.keys));
-      expect(tools, hasLength(expected.length));
-      for (final MapEntry(key: name, value: (fields, required, readOnly))
-          in expected.entries) {
-        final tool = byName[name]!;
-        final evidence = endsWith(_suffix);
-        expect(
-          tool['description'],
-          name == 'capture_files' || name == 'capture_operation'
-              ? isNot(evidence)
-              : evidence,
-          reason: name,
-        );
-        expect(tool['annotations'], containsPair('readOnlyHint', readOnly));
-        if (name == 'capture_files') {
-          expect(tool['annotations'], containsPair('idempotentHint', true));
-        }
-        final input = tool['inputSchema']! as Json;
-        expect(input['type'], 'object');
-        expect(input['additionalProperties'], false);
-        expect((input['properties']! as Json).keys, unorderedEquals(fields));
-        expect(input['required'] ?? [], required);
-        expect(tool['outputSchema'], const <String, Object?>{
-          'type': 'object',
-          'properties': {
-            'data': {'type': 'object'},
-            'error': {'type': 'object'},
-          },
-          'additionalProperties': false,
-          'oneOf': [
-            {
-              'required': ['data'],
-            },
-            {
-              'required': ['error'],
-            },
-          ],
-        }, reason: name);
+    final tools =
+        (await client.request('tools/list'))['tools']! as List<Object?>;
+    final byName = {
+      for (final tool in tools.cast<Json>()) tool['name']! as String: tool,
+    };
+    const expected = {
+      'catalog_projects': (['limit', 'cursor'], <String>[], true),
+      'catalog_project': (['projectId'], ['projectId'], true),
+      'catalog_create_project': (['name', 'notes'], ['name'], false),
+      'catalog_update_project': (
+        ['projectId', 'expectedRevision', 'name', 'notes'],
+        ['projectId', 'expectedRevision'],
+        false,
+      ),
+      'catalog_create_asset': (
+        ['projectId', 'name', 'notes'],
+        ['projectId', 'name'],
+        false,
+      ),
+      'catalog_update_asset': (
+        ['assetId', 'expectedRevision', 'name', 'notes'],
+        ['assetId', 'expectedRevision'],
+        false,
+      ),
+      'catalog_create_slot': (
+        ['assetId', 'name', 'notes'],
+        ['assetId', 'name'],
+        false,
+      ),
+      'catalog_update_slot': (
+        ['slotId', 'expectedRevision', 'name', 'notes'],
+        ['slotId', 'expectedRevision'],
+        false,
+      ),
+      'catalog_place_candidate': (
+        ['slotId', 'artifactId'],
+        ['slotId', 'artifactId'],
+        false,
+      ),
+      'capture_files': (
+        [
+          'operationId',
+          'projectId',
+          'assetId',
+          'kind',
+          'name',
+          'files',
+          'notes',
+          'slotId',
+          'claims',
+          'inputs',
+        ],
+        ['operationId', 'projectId', 'assetId', 'kind', 'name', 'files'],
+        false,
+      ),
+      'capture_operation': (['operationId'], ['operationId'], true),
+      'capture_artifact': (['artifactId'], ['artifactId'], true),
+      'capture_artifacts': (
+        ['assetId', 'includeHidden', 'limit', 'cursor'],
+        ['assetId'],
+        true,
+      ),
+      'capture_recovery': (<String>[], <String>[], true),
+      'workspace_info': (<String>[], <String>[], true),
+      'catalog_assets': (['projectId', 'limit', 'cursor'], <String>[], true),
+      'catalog_asset': (['assetId'], ['assetId'], true),
+      'catalog_slots': (['assetId', 'limit', 'cursor'], ['assetId'], true),
+      'catalog_slot': (['slotId'], ['slotId'], true),
+      'catalog_candidates': (
+        ['slotId', 'limit', 'cursor', 'includeHidden'],
+        ['slotId'],
+        true,
+      ),
+      'catalog_candidate': (['candidateId'], ['candidateId'], true),
+      'media_describe': (['artifactId'], ['artifactId'], true),
+      'media_preview': (
+        ['artifactId', 'ordinal'],
+        ['artifactId', 'ordinal'],
+        true,
+      ),
+      'media_original': (
+        ['artifactId', 'ordinal'],
+        ['artifactId', 'ordinal'],
+        true,
+      ),
+      'provenance_claims': (
+        ['artifactId', 'limit', 'cursor'],
+        ['artifactId'],
+        true,
+      ),
+      'provenance_correct_assertion': (
+        ['assertionId', 'expectedRevision', 'claim'],
+        ['assertionId', 'expectedRevision', 'claim'],
+        false,
+      ),
+      'lineage_inputs': (
+        ['artifactId', 'limit', 'cursor'],
+        ['artifactId'],
+        true,
+      ),
+      'decisions_slot': (['slotId'], ['slotId'], true),
+      'decisions_review': (
+        [
+          'candidateId',
+          'expectedCandidateRevision',
+          'nextState',
+          'expectedSlotRevision',
+          'disposition',
+          'replacementCandidateId',
+          'expectedReplacementCandidateRevision',
+          'instruction',
+          'rationale',
+        ],
+        ['candidateId', 'expectedCandidateRevision', 'nextState'],
+        false,
+      ),
+      'decisions_select': (
+        [
+          'slotId',
+          'expectedSlotRevision',
+          'nextCandidateId',
+          'expectedCandidateRevision',
+          'instruction',
+          'rationale',
+        ],
+        ['slotId', 'expectedSlotRevision', 'nextCandidateId'],
+        false,
+      ),
+      'decisions_set_stage': (
+        [
+          'assetId',
+          'expectedAssetRevision',
+          'stage',
+          'instruction',
+          'rationale',
+        ],
+        ['assetId', 'expectedAssetRevision', 'stage'],
+        false,
+      ),
+      'export_status': (['slotId'], ['slotId'], true),
+      'export_set_target': (
+        ['slotId', 'expectedRevision', 'relativePath'],
+        ['slotId', 'expectedRevision', 'relativePath'],
+        false,
+      ),
+      'export_retry': (
+        ['slotId', 'overwriteModified', 'instruction'],
+        ['slotId'],
+        false,
+      ),
+    };
+    expect(byName.keys, unorderedEquals(expected.keys));
+    expect(tools, hasLength(expected.length));
+    for (final MapEntry(key: name, value: (fields, required, readOnly))
+        in expected.entries) {
+      final tool = byName[name]!;
+      final evidence = endsWith(_suffix);
+      expect(
+        tool['description'],
+        name == 'capture_files' ||
+                name == 'capture_operation' ||
+                name.startsWith('export_')
+            ? isNot(evidence)
+            : evidence,
+        reason: name,
+      );
+      expect(tool['annotations'], containsPair('readOnlyHint', readOnly));
+      if (name == 'capture_files') {
+        expect(tool['annotations'], containsPair('idempotentHint', true));
       }
-      expect(await client.finish(), isEmpty);
-      expect(await client.stderr, contains(_banner));
-      expect(await client.stderr, isNot(contains(directory.path)));
-    },
-    timeout: hangGuard,
-  );
+      final input = tool['inputSchema']! as Json;
+      expect(input['type'], 'object');
+      expect(input['additionalProperties'], false);
+      expect((input['properties']! as Json).keys, unorderedEquals(fields));
+      expect(input['required'] ?? [], required);
+      expect(tool['outputSchema'], const <String, Object?>{
+        'type': 'object',
+        'properties': {
+          'data': {'type': 'object'},
+          'error': {'type': 'object'},
+        },
+        'additionalProperties': false,
+        'oneOf': [
+          {
+            'required': ['data'],
+          },
+          {
+            'required': ['error'],
+          },
+        ],
+      }, reason: name);
+    }
+    for (final name in [
+      'decisions_review',
+      'decisions_select',
+      'decisions_set_stage',
+    ]) {
+      expect(
+        byName[name]!['description'],
+        contains('ONLY after a specific reported human instruction'),
+      );
+    }
+    expect(
+      byName['decisions_slot']!['description'],
+      isNot(contains('playback')),
+    );
+    Json field(String tool, String key) =>
+        ((byName[tool]!['inputSchema']! as Json)['properties']! as Json)[key]!
+            as Json;
+    expect(
+      field('decisions_review', 'nextState')['enum'],
+      unorderedEquals([
+        'unreviewed',
+        'reviewed-undecided',
+        'approved',
+        'rejected',
+      ]),
+    );
+    expect(
+      field('decisions_review', 'disposition')['enum'],
+      unorderedEquals(['keep', 'clear', 'replace']),
+    );
+    for (final (tool, key) in [
+      ('decisions_select', 'nextCandidateId'),
+      ('decisions_set_stage', 'stage'),
+      ('export_set_target', 'relativePath'),
+    ]) {
+      expect(field(tool, key)['anyOf'], contains(containsPair('type', 'null')));
+    }
+    expect(field('decisions_select', 'expectedSlotRevision')['minimum'], 1);
+    expect(field('export_set_target', 'expectedRevision')['minimum'], 0);
+    expect(field('export_retry', 'overwriteModified')['type'], 'boolean');
+    expect(await client.finish(), isEmpty);
+    expect(await client.stderr, contains(_banner));
+    expect(await client.stderr, isNot(contains(directory.path)));
+  }, timeout: hangGuard);
 
   test(
     'workspace_info reports the bound game without local paths',
@@ -2424,6 +2519,7 @@ Json _captureArgs(AssetRecord asset, String path) => {
 };
 
 Json _payload(Json result, String key) {
+  expect(result['structuredContent'], isA<Json>(), reason: '$result');
   final structured = result['structuredContent']! as Json;
   expect(structured.keys, [key]);
   final text = (result['content']! as List<Object?>).cast<Json>().single;
@@ -2433,7 +2529,7 @@ Json _payload(Json result, String key) {
 }
 
 Json _data(Json result) {
-  expect(result['isError'] ?? false, false);
+  expect(result['isError'] ?? false, false, reason: '$result');
   return _payload(result, 'data');
 }
 
