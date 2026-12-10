@@ -419,14 +419,14 @@ final class _ModifiedExportState extends State<_ModifiedExport> {
           child: StageSurface(
             key: ValueKey(key),
             backdrop: widget.backdrop,
-            child: Center(
-              child:
-                  image ??
-                  Text(
-                    checking ? 'Loading preview…' : 'Preview unavailable',
-                    style: awCaption,
-                  ),
-            ),
+            child: image == null
+                ? Center(
+                    child: Text(
+                      checking ? 'Loading preview…' : 'Preview unavailable',
+                      style: awCaption,
+                    ),
+                  )
+                : Padding(padding: const EdgeInsets.all(24), child: image),
           ),
         ),
         const SizedBox(height: 6),
@@ -446,6 +446,10 @@ final class _ModifiedExportState extends State<_ModifiedExport> {
     final artwork = _artwork;
     return AlertDialog(
       key: const ValueKey('modified-export-dialog'),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: BorderSide(color: AwPalette.of(context)[AwColor.line]),
+      ),
       title: Text('$filename was changed outside AssetWeave'),
       content: SizedBox(
         width: 460,

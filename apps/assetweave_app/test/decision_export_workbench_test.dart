@@ -189,6 +189,12 @@ void main() {
       );
       expect(_key('export-game-preview'), findsOneWidget);
       expect(_key('export-selection-preview'), findsOneWidget);
+      await f.previewReady(tester);
+      final preview = find.descendant(
+        of: _key('export-game-preview'),
+        matching: find.byType(RawImage),
+      );
+      expect(tester.getSize(preview).shortestSide, greaterThan(32));
       expect(f.file.readAsBytesSync(), f.image(2));
       await f.tap(tester, 'export-confirm-overwrite');
       expect(f.file.readAsBytesSync(), f.image(1));

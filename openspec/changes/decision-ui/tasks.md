@@ -66,7 +66,8 @@
 
 ## 6. Check the Windows workbench
 
-- [ ] 6.1 Verify the populated and empty project, new child, review, rejection and edited-file states in dark and light, including the compact review layout. Use a temporary library and game folder. Capture screenshots for the PR. Run the scoped formatting and analyzer checks and `openspec validate --all --strict`; record any Windows build or smoke check deferred to CI under the gaming and single-heavy-job rules.
+- [x] 6.1 Verify the populated and empty project, new child, review, rejection and edited-file states in dark and light, including the compact review layout. Use a temporary library and game folder. Capture screenshots for the PR. Run the scoped formatting and analyzer checks and `openspec validate --all --strict`; record any Windows build or smoke check deferred to CI under the gaming and single-heavy-job rules.
+  - Built the Windows debug runner and ran `AssetWeave.exe --smoke` (exit 0). Both Windows widget-rendered visual scenarios passed using temporary linked libraries and covered all seven states per theme, including the closed inspector at 1024 × 720 and two readable edited-file previews. See `docs/design/decisions/verification/`.
 
 ## Workflow follow-up
 
