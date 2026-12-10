@@ -89,6 +89,65 @@ final class ReadGrid extends MediaCommand<GridResult> {
   }
 }
 
+final class ReadGameSize extends MediaCommand<GameSizeSnapshot?> {
+  const ReadGameSize(this.projectId, this.slotId);
+  final String projectId;
+  final String slotId;
+
+  @override
+  GameSizeSnapshot? run(AssetWeave core) =>
+      core.readGameSize(projectId, slotId);
+}
+
+final class SaveGameSize extends MediaCommand<GameSizeSettings> {
+  const SaveGameSize(
+    this.gameLinkId,
+    this.revision,
+    this.tileSize,
+    this.referenceSlotId,
+  );
+  final String gameLinkId;
+  final int revision;
+  final int tileSize;
+  final String? referenceSlotId;
+
+  @override
+  GameSizeSettings run(AssetWeave core) => core.saveGameSize(
+    gameLinkId,
+    expectedRevision: revision,
+    tileSize: tileSize,
+    referenceSlotId: referenceSlotId,
+  );
+}
+
+final class SaveSlotFootprint extends MediaCommand<SlotFootprint> {
+  const SaveSlotFootprint(this.slotId, this.revision, this.width, this.height);
+  final String slotId;
+  final int revision;
+  final int width;
+  final int height;
+
+  @override
+  SlotFootprint run(AssetWeave core) => core.saveSlotFootprint(
+    slotId,
+    expectedRevision: revision,
+    width: width,
+    height: height,
+  );
+}
+
+final class ListGameReferenceSlots
+    extends MediaCommand<QueryPage<GameReferenceSlot>> {
+  const ListGameReferenceSlots(this.gameLinkId, this.search, this.input);
+  final String gameLinkId;
+  final String search;
+  final PageInput input;
+
+  @override
+  QueryPage<GameReferenceSlot> run(AssetWeave core) =>
+      core.listGameReferenceSlots(gameLinkId, search: search, input: input);
+}
+
 final class ReadCandidate extends MediaCommand<CandidateArtwork> {
   const ReadCandidate(this.id);
   final String id;

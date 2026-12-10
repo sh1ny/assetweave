@@ -4,13 +4,13 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| Keep the game-size settings on the game link | Preserve settings by game link across relink and reopen | `packages/assetweave_core/test/game_size_catalog_test.dart` | saves sizing by stable link and keeps other links independent | red |
-| Keep the game-size settings on the game link | Guard the first save and skip an identical repeat | `packages/assetweave_core/test/game_size_catalog_test.dart` | rejects concurrent first settings saves and skips an identical repeat | red |
-| Keep the game-size settings on the game link | Reject invalid or stale settings | `packages/assetweave_core/test/game_size_catalog_test.dart` | rejects invalid and cross-project settings without writing | red |
-| Keep the game-size settings on the game link | Keep a pin whose slot cannot be resolved | `packages/assetweave_core/test/game_size_catalog_test.dart` | keeps an absent reference until an explicit save | red |
-| Keep a game-size footprint for each slot | Edit and reopen one slot's footprint | `packages/assetweave_core/test/game_size_catalog_test.dart` | saves footprint without revising the catalog slot or export | red |
-| Keep a game-size footprint for each slot | Do not write identical settings or let a first save overwrite another | `packages/assetweave_core/test/game_size_catalog_test.dart` | rejects concurrent first footprint saves and skips an identical repeat | red |
-| Keep a game-size footprint for each slot | Reject invalid or stale footprint edits | `packages/assetweave_core/test/game_size_catalog_test.dart` | rejects invalid and stale footprint requests atomically | red |
+| Keep the game-size settings on the game link | Preserve settings by game link across relink and reopen | `packages/assetweave_core/test/game_size_catalog_test.dart` | saves sizing by stable link and keeps other links independent | green |
+| Keep the game-size settings on the game link | Guard the first save and skip an identical repeat | `packages/assetweave_core/test/game_size_catalog_test.dart` | rejects concurrent first settings saves and skips an identical repeat | green |
+| Keep the game-size settings on the game link | Reject invalid or stale settings | `packages/assetweave_core/test/game_size_catalog_test.dart` | rejects invalid and cross-project settings without writing | green |
+| Keep the game-size settings on the game link | Keep a pin whose slot cannot be resolved | `packages/assetweave_core/test/game_size_catalog_test.dart` | keeps an absent reference until an explicit save | green |
+| Keep a game-size footprint for each slot | Edit and reopen one slot's footprint | `packages/assetweave_core/test/game_size_catalog_test.dart` | saves footprint without revising the catalog slot or export | green |
+| Keep a game-size footprint for each slot | Do not write identical settings or let a first save overwrite another | `packages/assetweave_core/test/game_size_catalog_test.dart` | rejects concurrent first footprint saves and skips an identical repeat | green |
+| Keep a game-size footprint for each slot | Reject invalid or stale footprint edits | `packages/assetweave_core/test/game_size_catalog_test.dart` | rejects invalid and stale footprint requests atomically | green |
 | Mark candidates for comparison in one slot | Compare from the grid or review | `apps/assetweave_app/test/media_workbench_test.dart` | enters Compare from grid and review without decisions | red |
 | Mark candidates for comparison in one slot | Refuse a fifth mark | `apps/assetweave_app/test/media_workbench_test.dart` | refuses a fifth mark without replacing an earlier one | red |
 | Mark candidates for comparison in one slot | Compare from review without any alternatives marked | `apps/assetweave_app/test/media_workbench_test.dart` | explains compare entry with no alternatives marked | red |
@@ -46,8 +46,8 @@
 
 ## 1. Store game-size settings
 
-- [ ] 1.1 Write and run failing core tests for link settings, revision-zero races, footprint validation, filtered paging, unavailable references, and a v6 upgrade. Use temporary libraries, one clock per test, and no game files outside the fixture.
-- [ ] 1.2 Implement migration 0007 and the game-size catalog and host commands. Verify the new core tests, the export migration tests, and scoped Dart analysis. Carry C3–C5 and C7 in the deltas and C6 and C8 in the module's documentation.
+- [x] 1.1 Write and run failing core tests for link settings, revision-zero races, footprint validation, filtered paging, unavailable references, and a v6 upgrade. Use temporary libraries, one clock per test, and no game files outside the fixture.
+- [x] 1.2 Implement migration 0007 and the game-size catalog and host commands. Verify the new core tests, the export migration tests, and scoped Dart analysis. Carry C3–C5 and C7 in the deltas and C6 and C8 in the module's documentation.
 
 ## 2. Compare candidates and make decisions
 

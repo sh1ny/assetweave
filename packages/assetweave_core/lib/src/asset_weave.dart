@@ -24,6 +24,7 @@ import 'export/export_service.dart';
 import 'export/windows_export_fs.dart';
 import 'game_project_paths.dart';
 import 'game_project_registry.dart';
+import 'game_size_catalog.dart';
 import 'library.dart';
 import 'library_security.dart';
 import 'media/media_reader.dart';
@@ -46,6 +47,7 @@ final class AssetWeave {
     this._capture,
     this._media,
     this._gameProjects,
+    this._gameSize,
     this._exports,
   );
 
@@ -99,6 +101,7 @@ final class AssetWeave {
         mediaRuntime ?? MediaRuntime.shared,
       ),
       game,
+      GameSizeCatalog(library, mutation),
       ExportService(
         library,
         game,
@@ -119,6 +122,7 @@ final class AssetWeave {
   final CaptureService _capture;
   final MediaReader _media;
   final GameProjectRegistry _gameProjects;
+  final GameSizeCatalog _gameSize;
   final ExportService _exports;
 
   LibraryLocation get location => _library.location;
@@ -275,6 +279,39 @@ final class AssetWeave {
     String assetId, [
     PageInput input = PageInput.defaults,
   ]) => _assetsAndSlots.listSlots(assetId, input);
+
+  GameSizeSnapshot? readGameSize(String projectId, String slotId) =>
+      _gameSize.read(projectId, slotId);
+
+  GameSizeSettings saveGameSize(
+    String gameLinkId, {
+    required int expectedRevision,
+    required int tileSize,
+    required String? referenceSlotId,
+  }) => _gameSize.save(
+    gameLinkId,
+    expectedRevision: expectedRevision,
+    tileSize: tileSize,
+    referenceSlotId: referenceSlotId,
+  );
+
+  SlotFootprint saveSlotFootprint(
+    String slotId, {
+    required int expectedRevision,
+    required int width,
+    required int height,
+  }) => _gameSize.saveFootprint(
+    slotId,
+    expectedRevision: expectedRevision,
+    width: width,
+    height: height,
+  );
+
+  QueryPage<GameReferenceSlot> listGameReferenceSlots(
+    String gameLinkId, {
+    String search = '',
+    PageInput input = PageInput.defaults,
+  }) => _gameSize.listReferences(gameLinkId, search, input);
 
   ProjectOverview projectOverview(
     String projectId,

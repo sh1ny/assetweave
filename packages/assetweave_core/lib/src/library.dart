@@ -14,6 +14,7 @@ import 'store/migrations/0003_capture.dart';
 import 'store/migrations/0004_game_projects.dart';
 import 'store/migrations/0005_decisions.dart';
 import 'store/migrations/0006_exports.dart';
+import 'store/migrations/0007_game_size.dart';
 import 'store/startup_wait.dart';
 import 'store/transaction.dart';
 import 'windows_library_probe.dart'
@@ -220,6 +221,7 @@ const _migrations = [
   schemaV4,
   schemaV5,
   schemaV6,
+  schemaV7,
 ];
 String _catalogPath(String directory) => p.join(directory, 'catalog.sqlite');
 
@@ -775,6 +777,7 @@ int _checkSchema(Database db, String path, int supportedVersion) {
     final hasGameProjects = version >= 4;
     final hasDecisions = version >= 5;
     final hasExports = version >= 6;
+    final hasGameSize = version >= 7;
     final tables = db.select('''
       SELECT count(*) AS present FROM sqlite_schema WHERE type = 'table' AND name IN (
         'mutation_clock', 'authorities', 'audit_events', 'projects', 'project_revisions'
@@ -794,6 +797,9 @@ int _checkSchema(Database db, String path, int supportedVersion) {
         ${hasExports ? ''',
         'slot_export_targets', 'export_claims', 'exports', 'export_member_journal'
         ''' : ''}
+        ${hasGameSize ? ''',
+        'game_size_settings', 'slot_footprints'
+        ''' : ''}
       )
     ''').single['present'];
     final expected = switch (version) {
@@ -802,7 +808,8 @@ int _checkSchema(Database db, String path, int supportedVersion) {
       3 => 19,
       4 => 21,
       5 => 24,
-      _ => 28,
+      6 => 28,
+      _ => 30,
     };
     if (tables != expected) throw _unsupportedCatalog;
   }
