@@ -457,9 +457,10 @@ saved. No reference shows."
 
 - **Reference set, single view:** the pinned slot's selection stands left
   of the candidate, on the same ground line, half a tile apart. It's drawn
-  the way that slot's own candidates are: its longer side fills its own
-  footprint at the project's tile size, nearest-neighbour, or smooth when
-  it shrinks (as for large images). Its label reads "Base body › Front 64".
+  the way that slot's own candidates are: it fits exactly within its own
+  footprint at the project's tile size without changing its aspect ratio.
+  It uses nearest-neighbour, or smooth filtering when it shrinks. Its label
+  reads "Base body › Front 64".
   See `gamesize`.
 - **Refused reference preview:** use the selection's first still. If the
   preview is refused, show the outline of its footprint and the actual
