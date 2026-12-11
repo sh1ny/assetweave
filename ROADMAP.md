@@ -29,8 +29,8 @@ checklist the Dart version has to complete.
 - **Exit criteria** say who confirms them: **(agent)** means an automated test
   or a scripted check proves it, and **(user)** means you have to see or try it.
 - **Order:** M1 came first. M2 and M3 could run side by side: M2 covered app
-  and file-system work, and M3 covered core domain work. M4 uses M3's catalog
-  and M2's game-project registry. Version 1 ends with M4. M5–M9 are backlog
+  and file-system work, and M3 covered core domain work. M4 used M3's catalog
+  and M2's game-project registry. Version 1 ended with M4. M5–M9 are backlog
   milestones and start only when Darksail needs them.
 
 ## Product target
@@ -51,31 +51,16 @@ pairing.
 
 ---
 
-## Now: M4
+## Now
 
-**M4 — Decisions and Godot export.** Agree on the changes with the owner
-before starting the first one. Appendix A lists the proposed changes and
-exit criteria. M4 covers:
-
-- review states, per-slot selection, and the reject-selected
-  keep/clear/replace dispositions;
-- the human stage, together with the two authority channels: an app action, or
-  a reported instruction relayed by an agent;
-- side-by-side compare of 2–4 candidates of one slot, and a game-size view
-  that shows a candidate at its size in the game;
-- export on selection: the selected candidate's original is written to its
-  slot's target path in the game project with an atomic replace;
-- a record of the exported hash, and a prompt before overwriting a file that
-  was edited after export;
-- re-export or clear when the selection changes.
-
-After M4, you can generate art, capture it, compare candidates, and see the
-file you pick appear in Godot.
+Version 1 is complete: M4 was its last milestone. Next comes about two weeks
+of real Darksail use before anything else is planned (Appendix D, answer 3).
 
 ## Next
 
-M4 is the last version 1 milestone. Nothing is planned after it until about
-two weeks of real Darksail use (Appendix D, answer 3).
+After that use, re-baseline time-to-find and state clarity (Appendix D,
+answer 3). Then plan only the backlog milestones under Later, such as M5 —
+Clips and playback, that Darksail use shows a need for.
 
 ## Later
 
@@ -118,6 +103,46 @@ independently.
 - A downscaled MCP preview for sprites over 256 KiB (Appendix D, answer 8).
 
 ## Done
+
+**M4 — Decisions and Godot export (closed 2026-12-11).** Candidates can be
+reviewed and selected per slot, and assets given a stage, in the app or by an
+agent with a reported instruction. Compare shows candidates of one slot side
+by side, and the game-size view shows a candidate at its size in the game.
+Selecting a candidate writes its original into the linked Godot project. It
+shipped in five changes:
+
+1. `review-and-selection` ([#31](https://github.com/sh1ny/assetweave/pull/31))
+2. `godot-export` ([#32](https://github.com/sh1ny/assetweave/pull/32))
+3. `decision-mcp-tools` ([#33](https://github.com/sh1ny/assetweave/pull/33))
+4. `decision-ui` ([#34](https://github.com/sh1ny/assetweave/pull/34))
+5. `compare-and-game-size` ([#35](https://github.com/sh1ny/assetweave/pull/35))
+
+`decision-ui` also closed
+[#28: Project page still shows the M1 placeholder panels](https://github.com/sh1ny/assetweave/issues/28)
+and [#29: No way to create assets or slots in the app](https://github.com/sh1ny/assetweave/issues/29).
+`compare-and-game-size` added migration 0007 and a pinned reference slot per
+game project, an owner-approved design amendment. One AssetWeave project per
+game folder (ADR-030) still holds.
+
+The core, app, MCP stdio, and cross-process tests cover the (agent) exit
+criteria.
+[Windows CI passed on main at `4f0502af`](https://github.com/sh1ny/assetweave/actions/runs/48801393042).
+
+The owner reported on 2026-12-11 that the (user) check passed. They compared
+three candidates for a Darksail slot, checked the favourite in the game-size
+view, and selected it with the Godot editor open. Godot imported it under
+`res://art/...`. Then an agent selected another candidate with a reported
+instruction; the file updated, and the history showed the instruction.
+
+Known follow-ups:
+
+- [#6: Backdrop toggle in compare and game-size view to catch alpha-edge halos](https://github.com/sh1ny/assetweave/issues/6)
+- [#22: Save original artwork to Windows network folders](https://github.com/sh1ny/assetweave/issues/22)
+- [#23: Distinguish permanent decode failures from preview timeouts](https://github.com/sh1ny/assetweave/issues/23)
+- [#24: Test viewer pan indicators and zoom when stepping candidates](https://github.com/sh1ny/assetweave/issues/24)
+- [#25: Report leftover staging folders after saving originals](https://github.com/sh1ny/assetweave/issues/25)
+
+---
 
 **M2 — Game project onboarding (closed 2026-12-09).** The first-run wizard
 sets up a local library, connects a game project, and writes the selected
