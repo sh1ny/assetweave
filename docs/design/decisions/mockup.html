@@ -491,6 +491,47 @@ body.shot .spin { animation: none; }
 .hint { color: var(--subtle); font-size: 12px; line-height: 16px; }
 .ferr { color: var(--error-ink); font-size: 12px; line-height: 16px; display: flex; gap: 6px; align-items: flex-start; }
 
+/* Reference slot ("Show next to") in the Game size popover */
+.popover .pop-sec { display: grid; gap: 6px; }
+.popover .pop-sec + .pop-sec { padding-top: var(--s-md); border-top: 1px solid var(--line); }
+.popover .fld-lbl { font-size: 13px; line-height: 18px; }
+.popover .pop-foot { display: flex; gap: var(--s-sm); align-items: center; padding-top: var(--s-md); border-top: 1px solid var(--line); }
+.popover .pop-foot .hint { flex: 1; }
+.ref-pick { width: 100%; height: var(--input-h); display: flex; align-items: center; gap: var(--s-sm); padding: 0 var(--s-sm) 0 4px; border: 1px solid var(--control-line); border-radius: var(--r-md); background: var(--surface); cursor: pointer; text-align: left; }
+.ref-pick[aria-expanded="true"] { border-color: var(--focus); box-shadow: inset 0 0 0 1px var(--focus); }
+.ref-pick .val { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ref-pick .val.none { color: var(--muted); }
+.ref-pick > svg.i { color: var(--muted); }
+.ref-thumb { position: relative; flex: none; width: 26px; height: 26px; border-radius: var(--r-xs); overflow: hidden; display: grid; place-items: center; border: 1px solid var(--line); }
+.ref-thumb .stage-bg { position: absolute; inset: 0; }
+.ref-thumb img { position: relative; image-rendering: pixelated; }
+.ref-thumb.blank { border: 1px dashed var(--control-line); }
+.ref-thumb.none { background: var(--surface-raised); color: var(--subtle); }
+.ref-thumb.none::after { content: ""; width: 12px; height: 1.5px; background: currentColor; transform: rotate(-45deg); }
+.ref-thumb.lg { width: 36px; height: 36px; }
+.ref-anchor { position: relative; }
+.ref-list { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 7; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: 0 6px 16px var(--shadow); display: flex; flex-direction: column; max-height: 372px; }
+.ref-search { flex: none; display: flex; align-items: center; gap: 6px; margin: var(--s-sm); padding: 0 var(--s-sm); height: 32px; border: 1px solid var(--control-line); border-radius: var(--r-md); color: var(--muted); }
+.ref-search:focus-within, .ref-search.focus { border-color: var(--focus); box-shadow: inset 0 0 0 1px var(--focus); }
+.ref-search input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font-size: 13px; color: var(--text); }
+.ref-search input::placeholder { color: var(--subtle); }
+.ref-opts { list-style: none; margin: 0; padding: 0 4px 4px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--placeholder-line) transparent; }
+.ref-grp { padding: 8px 8px 4px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--subtle); }
+.ref-opt { display: flex; align-items: center; gap: var(--s-sm); min-height: 44px; padding: 4px 8px; border-radius: var(--r-md); cursor: pointer; }
+.ref-opt:hover { background: var(--surface-raised); }
+.ref-opt.active { background: var(--selection-fill); color: var(--selection-ink); }
+.ref-opt .tx { flex: 1; min-width: 0; display: grid; }
+.ref-opt .tx b { font-weight: 600; font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ref-opt .tx small { font-size: 12px; line-height: 16px; color: var(--subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ref-opt.active .tx small { color: var(--selection-ink); }
+.ref-opt .tick { flex: none; width: 16px; display: inline-flex; color: var(--accent); }
+.ref-opt.active .tick { color: var(--selection-ink); }
+.ref-empty { padding: 4px 8px 10px; font-size: 12px; line-height: 16px; color: var(--subtle); }
+.ref-empty b { display: block; color: var(--text); font-size: 13px; line-height: 18px; font-weight: 600; margin-bottom: 2px; }
+.ref-note { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; line-height: 16px; color: var(--warning-ink); }
+.ref-note svg.i { width: 14px; height: 14px; margin-top: 1px; }
+.gs-ghost { border: 1px dashed #FFFFFFB3; background: #FFFFFF14; }
+
 /* Compare */
 .cmp { flex: 1; min-height: 0; display: grid; gap: 1px; background: var(--line); }
 .ccol { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); position: relative; }
@@ -800,7 +841,7 @@ body.shot .spin { animation: none; }
       view: 'grid', project: 'props', asset: 'gear', slot: 'held48', cur: 'c3', tab: 'decisions',
       mode: 'fit', marks: [], cmpActive: 0, insp: 'cand', form: null, dialog: null, toast: null,
       conflict: null, error: null, arrived: null, staticArrive: false, loading: false, ids: false, mismatch: false,
-      gsPop: null, gsRef: true, audit: null, compactInsp: S.compactInsp || false, failNext: false, histTab: 'cand', popErr: null,
+      gsPop: null, refPin: 'front64', refDraft: undefined, refList: false, refQuery: '', refActive: null, refOnlySelf: false, audit: null, compactInsp: S.compactInsp || false, failNext: false, histTab: 'cand', popErr: null,
     });
   }
   const slot = () => slots[S.slot];
@@ -824,6 +865,7 @@ body.shot .spin { animation: none; }
     return `<div class="stage-box">${extra}<div class="stage-bg ${bdClass()}"></div><img alt="" src="${spriteURL(c.spr)}" class="${c.smooth || k < 1 ? 'smooth' : ''}" style="width:${Math.round(w * k)}px;height:${Math.round(h * k)}px"></div>`;
   }
   I.big = '<svg class="i" viewBox="0 0 16 16"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg>';
+  I.search = '<svg class="i" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.25"/><path d="M10.2 10.2l3.3 3.3"/></svg>';
   function badges(c, opts) {
     opts = opts || {};
     const b = [];
@@ -995,7 +1037,7 @@ body.shot .spin { animation: none; }
   function singleStageHTML() {
     const c = cand();
     if (S.loading) return `<div class="stage" id="stage"><div class="stage-bg ${bdClass()}" style="position:absolute;inset:0"></div><span class="loading">Loading…</span></div>`;
-    if (S.mode === 'game') return `<div class="stage" id="stage" tabindex="0" aria-label="${esc(c.name)} at game size">${gameStage([c])}</div>`;
+    if (S.mode === 'game') return `<div class="stage" id="stage" tabindex="0" aria-label="${esc(c.name)} at game size${esc(stageRefSuffix())}">${gameStage([c])}</div>`;
     if (c.media !== 'ok') return `<div class="stage" id="stage" tabindex="0"><div class="fail-panel"><div class="fail-card">${I.big}<h2>This image is too large to preview</h2><p>It's 9,000 × 9,000 pixels. AssetWeave previews images up to 8,192 pixels a side. The original is kept, and you can still review and select it.</p></div></div></div>`;
     const k = S.mode === '1' ? 1 : (c.w > 400 ? (H < 800 ? 0.2 : 0.34) : H < 800 ? (c.w <= 32 ? 6 : 4) : (c.w <= 32 ? 10 : 8));
     return `<div class="stage" id="stage" tabindex="0" aria-label="${esc(c.name)}, ${c.w} by ${c.h} pixels, ${S.mode === '1' ? 'at 1 to 1' : 'fitted'}"><div class="stage-bg ${bdClass()}" style="position:absolute;inset:0"></div>
@@ -1010,13 +1052,33 @@ body.shot .spin { animation: none; }
       const k = Math.min(fw / c.w, fh / c.h);
       return `<div class="gs-cell" style="margin:0 ${T / 2}px"><img alt="" src="${spriteURL(c.spr)}" class="${c.smooth ? 'smooth' : ''}" style="width:${Math.round(c.w * k)}px;height:${Math.round(c.h * k)}px">${list.length > 1 || true ? `<span class="gs-label">${esc(list.length > 1 ? String(i + 1) : c.name)}</span>` : ''}</div>`;
     }).join('');
-    const ref = S.gsRef ? `<div class="gs-cell" style="margin:0 ${T / 2}px"><img alt="" src="${spriteURL('body')}" style="width:${Math.round(40 * 96 / 64)}px;height:96px"><span class="gs-label">Base body · Front 64</span></div>` : '';
+    const ref = refStageHTML(T);
     const bg = 'background:#808080';
     return `<div class="gs-stage" style="${bg}"><div class="gs-grid" style="background-image:linear-gradient(var(--game-grid) 1px,transparent 1px),linear-gradient(90deg,var(--game-grid) 1px,transparent 1px);background-size:${T}px ${T}px;background-position:center ${'calc(' + ground + '% + 0px)'}"></div>
       <div style="position:absolute;left:0;right:0;top:${ground}%;height:1px;background:var(--game-grid-strong)"></div>
       <div class="gs-row" style="bottom:${100 - ground}%">${ref}${cells}</div>
       <div class="gs-mag"><span>Detail at 3×</span><div class="box">${list[0].media === 'ok' ? `<img alt="" src="${spriteURL(list[0].spr)}" style="image-rendering:pixelated;width:${Math.min(3 * list[0].w, 144)}px">` : ''}</div></div>
       <span class="gs-foot-tag">1 tile = 48 px, as on a 1920 × 1080 screen · nearest-neighbour</span></div>`;
+  }
+  // The reference: the selection of the slot pinned for this game project, drawn the way that slot's own candidates are.
+  function refInfo(key) {
+    if (key === undefined) key = S.refPin;
+    if (!key) return { kind: 'none', label: 'None' };
+    if (key === 'gone') return { kind: 'gone', label: 'None', was: 'Base body › Front 64' };
+    const r = slots[key];
+    return { kind: r.sel ? 'set' : 'unselected', key, slot: r, asset: assets[r.asset], label: `${assets[r.asset].name} › ${r.name}`, cand: r.sel ? findCand(r.sel) : null };
+  }
+  function refStageHTML(T) {
+    const r = refInfo();
+    if (r.kind === 'none' || r.kind === 'gone') return '';
+    const fw = r.slot.foot[0] * T, fh = r.slot.foot[1] * T;
+    if (r.kind === 'unselected') return `<div class="gs-cell" style="margin:0 ${T * 1.5}px 0 ${T / 2}px"><div class="gs-ghost" style="width:${fw}px;height:${fh}px"></div><span class="gs-label" style="white-space:normal;text-align:center;width:max-content;max-width:132px">${esc(r.label)}<br>nothing selected</span></div>`;
+    const c = r.cand, k = Math.max(fw, fh) / Math.max(c.w, c.h);
+    return `<div class="gs-cell" style="margin:0 ${T / 2}px"><img alt="" src="${spriteURL(c.spr)}" style="width:${Math.round(c.w * k)}px;height:${Math.round(c.h * k)}px"><span class="gs-label">${esc(r.label)}</span></div>`;
+  }
+  function stageRefSuffix() {
+    const r = refInfo();
+    return r.kind === 'set' ? `, next to ${r.label}` : r.kind === 'unselected' ? `, next to the empty footprint of ${r.label}` : '';
   }
   function dbarHTML() {
     const c = cand(), s = slot(), sel = isSel(c), dis = S.loading || S.mismatch;
@@ -1229,13 +1291,58 @@ body.shot .spin { animation: none; }
     }
     return '';
   }
+  function refThumb(r, lg) {
+    const cls = 'ref-thumb' + (lg ? ' lg' : '');
+    if (r.kind === 'none' || r.kind === 'gone') return `<span class="${cls} none" aria-hidden="true"></span>`;
+    if (r.kind === 'unselected') return `<span class="${cls} blank" aria-hidden="true"></span>`;
+    const c = r.cand, box = lg ? 32 : 22, k = box / Math.max(c.w, c.h);
+    return `<span class="${cls}" aria-hidden="true"><span class="stage-bg ${bdClass()}"></span><img alt="" src="${spriteURL(c.spr)}" style="width:${Math.round(c.w * k)}px;height:${Math.round(c.h * k)}px"></span>`;
+  }
+  // Every slot whose asset belongs to a library project linked to this game project, grouped by asset in tree order.
+  function refGroups(q) {
+    q = (q || '').trim().toLowerCase();
+    const groups = [];
+    for (const p of projects) for (const a of p.assets) {
+      const as = assets[a];
+      const keys = as.slots.filter(k => !S.refOnlySelf || k === S.slot).filter(k => !q || (as.name + ' ' + slots[k].name).toLowerCase().includes(q));
+      if (keys.length) groups.push({ asset: as, keys });
+    }
+    return groups;
+  }
+  function refOptsHTML() {
+    const draft = S.refDraft === undefined ? S.refPin : S.refDraft;
+    const q = S.refQuery, groups = refGroups(q);
+    const opt = (id, thumb, title, sub, label) => `<li class="ref-opt${S.refActive === id ? ' active' : ''}" role="option" id="ro-${id}" data-ref="${id}" aria-selected="${(draft || 'none') === id}" aria-label="${esc(label)}">${thumb}<span class="tx"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="tick">${(draft || 'none') === id ? I.check : ''}</span></li>`;
+    let h = '';
+    h += opt('none', refThumb({ kind: 'none' }), 'None', 'Show no reference', 'None, show no reference');
+    for (const g of groups) {
+      h += `<li class="ref-grp" role="presentation">${esc(g.asset.name)}</li>`;
+      for (const k of g.keys) {
+        const r = refInfo(k), sl = slots[k], ft = `${sl.foot[0]} × ${sl.foot[1]} tile${sl.foot[0] * sl.foot[1] > 1 ? 's' : ''}`;
+        const self = k === S.slot ? 'This slot · ' : '';
+        const sub = r.cand ? `${self}${r.cand.name} · ${ft}` : `${self}Nothing selected · ${ft}`;
+        const lab = `${r.label}${k === S.slot ? ', this slot' : ''}, ${r.cand ? 'selection ' + r.cand.name : 'nothing selected'}, ${sl.foot[0]} by ${sl.foot[1]} tile${sl.foot[0] * sl.foot[1] > 1 ? "s" : ""}`;
+        h += opt(k, refThumb(r, true), sl.name, sub, lab);
+      }
+    }
+    if (q && !groups.length) h += `<li class="ref-empty" role="presentation"><b>No slots match "${esc(q)}"</b>Search looks at asset and slot names in Darksail.</li>`;
+    if (S.refOnlySelf && !q) h += `<li class="ref-empty" role="presentation">Held 48 is the only slot in Darksail so far. Slots you add to any asset in Darksail show up here.</li>`;
+    return h;
+  }
   function gsPopHTML() {
     if (!S.gsPop) return '';
-    const err = S.popErr;
+    const err = S.popErr, draft = S.refDraft === undefined ? S.refPin : S.refDraft, r = refInfo(draft);
+    let refHint = `<div class="hint">Its selected sprite stands beside each candidate.</div>`;
+    if (r.kind === 'unselected') refHint = `<div class="hint">Nothing is selected in ${esc(r.slot.name)} yet, so only its footprint shows.</div>`;
+    if (r.kind === 'gone') refHint = `<div class="ref-note" role="status">${I.warn}<span>${esc(r.was)} is no longer in Darksail, so no reference shows. Pick another slot or keep None.</span></div>`;
+    const list = S.refList ? `<div class="ref-list"><div class="ref-search${S.refQuery !== null ? ' focus' : ''}">${I.search}<input id="refQ" role="combobox" aria-expanded="true" aria-controls="refOpts" aria-autocomplete="list" ${S.refActive ? `aria-activedescendant="ro-${S.refActive}"` : ''} aria-label="Search slots in Darksail" placeholder="Search assets and slots" value="${esc(S.refQuery || '')}"></div><ul class="ref-opts" id="refOpts" role="listbox" aria-label="Slots in Darksail">${refOptsHTML()}</ul></div>` : '';
     return `<div class="popover" role="dialog" aria-label="Game size for Darksail" style="left:340px;top:228px"><h3>Game size for Darksail</h3>
-      <div class="fld-row"><label for="tpx">Tile size on a 1920 × 1080 screen</label><input class="num${err ? ' invalid' : ''}" id="tpx" value="${err ? '4' : '48'}" aria-invalid="${!!err}" style="${err ? 'border-color:var(--error-edge)' : ''}"><span>px</span></div>
-      ${err ? `<div class="ferr" role="alert">${I.alert}<span>Use a tile size from 8 to 256 px.</span></div>` : `<div class="hint">Darksail's tiles are about 37–57 px at 1080p. Saved for this game project, so every asset uses it.</div>`}
-      <div class="acts" style="display:flex;gap:8px"><button class="btn primary small">Save</button><button class="btn small" data-act="gspop">Cancel</button></div></div>`;
+      <div class="pop-sec"><div class="fld-row"><label for="tpx">Tile size on a 1920 × 1080 screen</label><input class="num${err ? ' invalid' : ''}" id="tpx" value="${err ? '4' : '48'}" aria-invalid="${!!err}" style="${err ? 'border-color:var(--error-edge)' : ''}"><span>px</span></div>
+      ${err ? `<div class="ferr" role="alert">${I.alert}<span>Use a tile size from 8 to 256 px.</span></div>` : `<div class="hint">Darksail's tiles are about 37–57 px at 1080p.</div>`}</div>
+      <div class="pop-sec"><span class="fld-lbl" id="refLbl">Show next to</span>
+      <div class="ref-anchor"><button class="ref-pick" data-act="ref-open" aria-haspopup="listbox" aria-expanded="${!!S.refList}" aria-labelledby="refLbl refVal">${refThumb(r)}<span class="val${r.kind === 'none' || r.kind === 'gone' ? ' none' : ''}" id="refVal">${esc(r.label)}</span>${I.down}</button>${list}</div>
+      ${refHint}</div>
+      <div class="pop-foot"><span class="hint">Saved for Darksail, so every asset uses these.</span><button class="btn primary small" data-act="gs-save">Save</button><button class="btn small" data-act="gspop">Cancel</button></div></div>`;
   }
 
   // ---------- Render ----------
@@ -1290,10 +1397,12 @@ body.shot .spin { animation: none; }
   }
 
   document.addEventListener('click', ev => {
-    const t = ev.target.closest('button, [data-go-project], [data-go-asset], [data-go-slot], [data-cand], [data-film], [data-mark], [data-disp], .ccol');
+    const t = ev.target.closest('button, [data-ref], [data-go-project], [data-go-asset], [data-go-slot], [data-cand], [data-film], [data-mark], [data-disp], .ccol');
     if (!t || t.closest('.harness')) return;
     const d = t.dataset;
     if (d.mark) { ev.stopPropagation(); const i = S.marks.indexOf(d.mark); if (i >= 0) S.marks.splice(i, 1); else if (S.marks.length < 4) S.marks.push(d.mark); else S.toast = { msg: 'Compare shows up to 4 candidates. Remove one first.' }; if (S.view === 'compare' && S.marks.length < 2) S.view = 'review'; render(); return; }
+    if (d.ref) { pickRef(d.ref); return; }
+    if (S.refList && !t.closest('.ref-list') && d.act !== 'ref-open') { S.refList = false; }
     if (d.goProject) { S.project = d.goProject; S.view = 'project'; S.insp = 'project'; S.form = null; render(); return; }
     if (d.goAsset) { S.asset = d.goAsset; S.view = 'asset'; S.insp = 'asset'; S.form = null; render(); return; }
     if (d.goSlot) { S.slot = d.goSlot; S.asset = slots[d.goSlot].asset; S.view = 'grid'; S.cur = null; S.insp = 'slot'; S.form = null; S.marks = []; render(); return; }
@@ -1313,7 +1422,9 @@ body.shot .spin { animation: none; }
       case 'compare-from-review': if (!S.marks.includes(S.cur)) S.marks.unshift(S.cur); if (S.marks.length >= 2) { S.view = 'compare'; } else S.toast = { msg: 'Mark one or more alternatives in the filmstrip with X, then compare.' }; render(); break;
       case 'unmark': S.marks = []; render(); break;
       case 'ids': S.ids = !S.ids; render(); break;
-      case 'gspop': S.gsPop = !S.gsPop; S.popErr = false; render(); break;
+      case 'gspop': S.gsPop = !S.gsPop; S.popErr = false; S.refList = false; S.refDraft = undefined; render(); break;
+      case 'gs-save': if (S.refDraft !== undefined) S.refPin = S.refDraft === 'none' ? null : S.refDraft; S.gsPop = false; S.refList = false; S.refDraft = undefined; render(); say(refInfo().kind === 'none' ? 'Game size saved. No reference shows.' : `Game size saved. Showing next to ${refInfo().label}.`); break;
+      case 'ref-open': S.refList = !S.refList; S.refQuery = ''; S.refActive = S.refList ? ((S.refDraft === undefined ? S.refPin : S.refDraft) || 'none') : null; if (S.refActive === 'gone') S.refActive = 'none'; render(); setTimeout(() => { const q = $('#refQ'); if (q) q.focus(); else { const b = document.querySelector('.ref-pick'); b && b.focus(); } }); break;
       case 'cancel-form': S.form = null; render(); break;
       case 'stage-edit': S.form = { kind: 'stage', v: asset().stage || '' }; render(); setTimeout(() => $('#stg') && $('#stg').focus()); break;
       case 'target-edit': S.form = { kind: 'target', v: slot().target }; render(); break;
@@ -1329,9 +1440,30 @@ body.shot .spin { animation: none; }
       case 'adopt': S.conflict = null; render(); break;
     }
   });
+  function pickRef(id) { S.refDraft = id; S.refList = false; render(); const b = document.querySelector('.ref-pick'); b && b.focus(); }
+  function refKeys() { return [...document.querySelectorAll('#refOpts [data-ref]')].map(e => e.dataset.ref); }
+  document.addEventListener('input', ev => {
+    if (ev.target.id !== 'refQ') return;
+    S.refQuery = ev.target.value; S.refActive = null;
+    $('#refOpts').innerHTML = refOptsHTML(); S.refActive = refKeys()[0] || null;
+    $('#refOpts').innerHTML = refOptsHTML(); ev.target.setAttribute('aria-activedescendant', S.refActive ? 'ro-' + S.refActive : '');
+  });
   document.addEventListener('keydown', ev => {
-    if (ev.target.closest('input, textarea, .harness')) return;
-    if (ev.key === 'Escape') { if (S.dialog) { S.dialog = null; render(); return; } if (S.gsPop) { S.gsPop = false; render(); return; } if (S.view === 'review' || S.view === 'compare') { S.view = 'grid'; render(); } return; }
+    if (ev.target.id === 'refQ') {
+      const ks = refKeys(), i = ks.indexOf(S.refActive);
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); S.refActive = ks[Math.max(0, Math.min(ks.length - 1, i + (ev.key === 'ArrowDown' ? 1 : -1)))]; }
+      else if (ev.key === 'Home' || ev.key === 'End') { ev.preventDefault(); S.refActive = ev.key === 'Home' ? ks[0] : ks[ks.length - 1]; }
+      else if (ev.key === 'Enter') { ev.preventDefault(); if (S.refActive) pickRef(S.refActive); return; }
+      else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); S.refList = false; render(); const b = document.querySelector('.ref-pick'); b && b.focus(); return; }
+      else if (ev.key === 'Tab') { S.refList = false; render(); const b = document.querySelector('[data-act="gs-save"]'); b && b.focus(); ev.preventDefault(); return; }
+      else return;
+      $('#refOpts').innerHTML = refOptsHTML(); ev.target.setAttribute('aria-activedescendant', 'ro-' + S.refActive);
+      const a = document.getElementById('ro-' + S.refActive); a && a.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (S.gsPop && ev.key === 'Enter' && ev.ctrlKey) { document.querySelector('[data-act="gs-save"]').click(); return; }
+    if (ev.target.closest('input, textarea, .harness') && !(S.gsPop && ev.key === 'Escape')) return;
+    if (ev.key === 'Escape') { if (S.dialog) { S.dialog = null; render(); return; } if (S.gsPop) { S.gsPop = false; S.refList = false; S.refDraft = undefined; render(); const b = document.querySelector('[data-act="gspop"]'); b && b.focus(); return; } if (S.view === 'review' || S.view === 'compare') { S.view = 'grid'; render(); } return; }
     if (S.dialog) return;
     const k = ev.key.toLowerCase();
     if (S.view === 'review' || S.view === 'compare') {
@@ -1422,6 +1554,17 @@ body.shot .spin { animation: none; }
     'gamesize-settings': ['Game size: tile size setting', () => { rv(); S.mode = 'game'; S.gsPop = true; }],
     'gamesize-settings-error': ['Game size: tile size out of range', () => { rv(); S.mode = 'game'; S.gsPop = true; S.popErr = true; }],
     'gamesize-large': ['Game size: large painted concept', () => { rv(); S.cur = 'c10'; S.mode = 'game'; }],
+    // amendment: reference slot ("Show next to"), item 363
+    'gamesize-ref-open': ['Reference slot: picker open', () => { rv(); S.mode = 'game'; S.gsPop = true; S.refList = true; S.refActive = 'front64'; }],
+    'gamesize-ref-search': ['Reference slot: search filters slots', () => { rv(); S.mode = 'game'; S.gsPop = true; S.refList = true; S.refQuery = 'ic'; S.refActive = 'icon32'; }],
+    'gamesize-ref-nomatch': ['Reference slot: search finds nothing', () => { rv(); S.mode = 'game'; S.gsPop = true; S.refList = true; S.refQuery = 'mast'; S.refActive = null; }],
+    'gamesize-ref-only-self': ['Reference slot: no other slots in the game project', () => { rv(); S.mode = 'game'; S.refPin = null; S.refOnlySelf = true; S.gsPop = true; S.refList = true; S.refActive = 'none'; }],
+    'gamesize-ref-none': ['Reference slot: None (popover)', () => { rv(); S.mode = 'game'; S.refPin = null; S.gsPop = true; }],
+    'gamesize-noref': ['Game size with no reference', () => { rv(); S.mode = 'game'; S.refPin = null; }],
+    'gamesize-ref-unselected': ['Reference slot pinned, nothing selected in it', () => { rv(); S.mode = 'game'; S.refPin = 'icon32'; }],
+    'gamesize-ref-unselected-pop': ['Reference slot pinned, nothing selected (popover)', () => { rv(); S.mode = 'game'; S.refPin = 'icon32'; S.gsPop = true; }],
+    'gamesize-ref-gone': ['Reference slot no longer in the game project (popover)', () => { rv(); S.mode = 'game'; S.refPin = 'gone'; S.gsPop = true; }],
+    'compare-game-noref': ['Compare 3 at game size, no reference', () => { S.view = 'compare'; S.marks = ['c1', 'c3', 'c4']; S.cur = 'c1'; S.mode = 'game'; S.insp = 'cand'; S.refPin = null; }],
   };
   function applyState(name) {
     reset(); gameOn = true;

@@ -10,6 +10,7 @@ import '../controls.dart';
 import '../preferences.dart';
 import '../stage.dart';
 import '../theme.dart';
+import 'compare_view.dart' show CompareMark;
 import 'decision_history_widgets.dart';
 import 'export_widgets.dart';
 import 'media_commands.dart';
@@ -366,7 +367,8 @@ final class _ReviewFilmstripState extends State<ReviewFilmstrip> {
     final media = widget.media;
     final palette = AwPalette.of(context);
     final index = media.viewerIndex;
-    if (_viewed != media.viewer?.candidateId) {
+    if (_viewed != media.viewer?.candidateId &&
+        (!media.compare.active || _cursor == null)) {
       _viewed = media.viewer?.candidateId;
       _cursor = index < 0 ? 0 : index;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -401,6 +403,14 @@ final class _ReviewFilmstripState extends State<ReviewFilmstrip> {
                     _mark(count - (media.hasMoreCandidates ? 0 : 1)),
                 const SingleActivator(LogicalKeyboardKey.enter): () =>
                     _open(_cursor ?? 0),
+                const SingleActivator(LogicalKeyboardKey.keyX): () {
+                  final position = _cursor;
+                  if (position != null && position < media.items.length) {
+                    unawaited(
+                      media.compare.toggle(media.items[position].candidate.id),
+                    );
+                  }
+                },
               },
               child: Focus(
                 focusNode: _focus,
@@ -429,85 +439,106 @@ final class _ReviewFilmstripState extends State<ReviewFilmstrip> {
                       final focused = _focus.hasFocus && _cursor == position;
                       final badges =
                           '${row.selected ? '● Selected · ' : ''}${reviewLabel(row.candidate.reviewState)}';
-                      return Semantics(
-                        selected: viewed,
-                        button: true,
-                        label:
-                            '${row.name}, $badges, ${position + 1} of $total',
-                        onTap: () => _open(position),
-                        child: ExcludeSemantics(
-                          child: GestureDetector(
-                            key: ValueKey('alternative-${row.candidate.id}'),
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () {
-                              _mark(position);
-                              _focus.requestFocus();
-                              _open(position);
-                            },
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                border: Border(
-                                  top: BorderSide(
-                                    color: viewed
-                                        ? palette[AwColor.accent]
-                                        : Colors.transparent,
-                                    width: 2,
+                      return Stack(
+                        children: [
+                          Positioned.fill(
+                            child: Semantics(
+                              selected: viewed,
+                              button: true,
+                              label:
+                                  '${media.compare.contains(row.candidate.id) ? 'Marked for comparison, ' : ''}'
+                                  '${row.name}, $badges, ${position + 1} of $total',
+                              onTap: () => _open(position),
+                              child: ExcludeSemantics(
+                                child: GestureDetector(
+                                  key: ValueKey(
+                                    'alternative-${row.candidate.id}',
                                   ),
-                                ),
-                              ),
-                              child: AnimatedContainer(
-                                duration:
-                                    MediaQuery.disableAnimationsOf(context)
-                                    ? Duration.zero
-                                    : const Duration(milliseconds: 180),
-                                margin: const EdgeInsets.fromLTRB(4, 5, 4, 2),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color:
-                                      media.review.candidateTints.contains(
-                                        row.candidate.id,
-                                      )
-                                      ? palette[AwColor.accentFill]
-                                      : null,
-                                  border: Border.all(
-                                    color: focused
-                                        ? palette[AwColor.focus]
-                                        : viewed
-                                        ? palette[AwColor.selectionEdge]
-                                        : Colors.transparent,
-                                  ),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Center(
-                                      child: _ReviewThumbnail(
-                                        queue: _queue,
-                                        row: row,
-                                        size: widget.compact ? 72 : 96,
-                                        backdrop: widget.backdrop,
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () {
+                                    _mark(position);
+                                    _focus.requestFocus();
+                                    _open(position);
+                                  },
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      border: Border(
+                                        top: BorderSide(
+                                          color: viewed
+                                              ? palette[AwColor.accent]
+                                              : Colors.transparent,
+                                          width: 2,
+                                        ),
                                       ),
                                     ),
-                                    Text(
-                                      row.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
+                                    child: AnimatedContainer(
+                                      duration:
+                                          MediaQuery.disableAnimationsOf(
+                                            context,
+                                          )
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 180),
+                                      margin: const EdgeInsets.fromLTRB(
+                                        4,
+                                        5,
+                                        4,
+                                        2,
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            media.review.candidateTints
+                                                .contains(row.candidate.id)
+                                            ? palette[AwColor.accentFill]
+                                            : null,
+                                        border: Border.all(
+                                          color: focused
+                                              ? palette[AwColor.focus]
+                                              : viewed
+                                              ? palette[AwColor.selectionEdge]
+                                              : Colors.transparent,
+                                        ),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Center(
+                                            child: _ReviewThumbnail(
+                                              queue: _queue,
+                                              row: row,
+                                              size: widget.compact ? 72 : 96,
+                                              backdrop: widget.backdrop,
+                                            ),
+                                          ),
+                                          Text(
+                                            row.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          Text(
+                                            badges,
+                                            style: awCaption,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                    Text(
-                                      badges,
-                                      style: awCaption,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
+                          Positioned(
+                            left: 4,
+                            top: 6,
+                            child: CompareMark(media, row),
+                          ),
+                        ],
                       );
                     },
                   ),

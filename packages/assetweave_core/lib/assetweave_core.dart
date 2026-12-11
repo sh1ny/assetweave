@@ -96,6 +96,8 @@ export 'src/errors.dart'
         CaptureStopped,
         ValidationIssue;
 export 'src/export/export_records.dart';
+export 'src/game_size_catalog.dart'
+    show GameReferenceSlot, GameSizeSettings, GameSizeSnapshot, SlotFootprint;
 export 'src/game_project_paths.dart'
     show GameEngine, GameExportRootPreview, GameFolderPreview;
 export 'src/game_project_registry.dart'

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:assetweave_app/src/catalog_session.dart';
+import 'package:assetweave_app/src/controls.dart';
 import 'package:assetweave_app/src/core_host.dart';
 import 'package:assetweave_app/src/decision_commands.dart';
 import 'package:assetweave_app/src/media/media_commands.dart';
@@ -37,6 +38,19 @@ void main() {
     expect(f.media.current?.name, 'Capture 21');
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     expect(f.media.current?.name, 'Capture 20');
+    await tester.runAsync(() => tester.sendKeyEvent(LogicalKeyboardKey.keyX));
+    await tester.pumpAndSettle();
+    expect(f.media.compare.ids, [f.media.current!.candidate.id]);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    final focusedAfterMarkedGrid = FocusManager.instance.primaryFocus!.context!;
+    expect(
+      find.ancestor(
+        of: find.byWidget(focusedAfterMarkedGrid.widget),
+        matching: find.byKey(const ValueKey('slot-grid')),
+      ),
+      findsNothing,
+    );
     await tester.runAsync(f.media.loadMore);
     await tester.pump();
     expect(f.media.items.last.name, 'Capture 1');
@@ -703,6 +717,336 @@ void main() {
     await f.media.saveCorrection(draft);
     expect(f.core.getProvenanceClaim(claim.id).value, 'Mine');
   });
+
+  testWidgets('enters Compare from grid and review without decisions', (
+    tester,
+  ) async {
+    await tester.runAsync(() => f.seed(3));
+    await f.mount(tester);
+    final [first, second, third] = f.media.items
+        .map((row) => row.candidate.id)
+        .toList();
+    final before = f.core.watermark;
+    await _tap(tester, 'compare-mark-$first');
+    await _tap(tester, 'compare-mark-$second');
+    await _openCompare(tester, f.media);
+    expect(_compareKey('compare-column-$first'), findsOneWidget);
+    expect(f.media.viewer?.candidateId, first);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    f.media.selectCandidate(third);
+    await tester.runAsync(f.media.openCandidate);
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => tester.sendKeyEvent(LogicalKeyboardKey.keyC));
+    await tester.pumpAndSettle();
+    expect(_compareKey('compare-column-$third'), findsOneWidget);
+    expect(f.media.viewer?.candidateId, third);
+    expect(f.core.watermark, before);
+  });
+
+  testWidgets('refuses a fifth mark without replacing an earlier one', (
+    tester,
+  ) async {
+    await tester.runAsync(() => f.seed(5));
+    await f.mount(tester);
+    final marks = f.media.items.take(4).map((row) => row.candidate.id).toList();
+    final fifth = f.media.items[4].candidate.id;
+    for (final id in marks) {
+      await _tap(tester, 'compare-mark-$id');
+    }
+    await _tap(tester, 'compare-mark-$fifth');
+    expect(
+      find.text('Compare shows up to 4 candidates. Remove one first.'),
+      findsOneWidget,
+    );
+    f.media.selectCandidate(fifth);
+    await tester.runAsync(f.media.openCandidate);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.pumpAndSettle();
+    expect(_compareKey('compare-view'), findsNothing);
+    expect(f.media.viewer?.candidateId, fifth);
+    expect(f.media.compare.ids, marks);
+  });
+
+  testWidgets('explains compare entry with no alternatives marked', (
+    tester,
+  ) async {
+    await tester.runAsync(() => f.seed(2));
+    await f.mount(tester);
+    await tester.runAsync(f.media.openCandidate);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Mark one or more alternatives in the filmstrip with X, then compare.',
+      ),
+      findsOneWidget,
+    );
+    expect(_compareKey('media-stage'), findsOneWidget);
+  });
+
+  testWidgets('removes columns and returns to the same grid', (tester) async {
+    await tester.runAsync(() => f.seed(3));
+    await f.mount(tester);
+    final ids = f.media.items.map((row) => row.candidate.id).toList();
+    for (final id in ids) {
+      await _tap(tester, 'compare-mark-$id');
+    }
+    await _openCompare(tester, f.media);
+    await _tap(tester, 'compare-remove-${ids.last}');
+    expect(_compareKey('compare-view'), findsOneWidget);
+    await tester.runAsync(
+      () => tester.tap(_compareKey('compare-remove-${ids.first}')),
+    );
+    await tester.pumpAndSettle();
+    expect(_compareKey('compare-view'), findsNothing);
+    expect(f.media.viewer?.candidateId, ids[1]);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(f.media.current?.candidate.id, ids[1]);
+    expect(_compareKey('slot-grid'), findsOneWidget);
+  });
+
+  testWidgets(
+    'retains in-scope marks when an external hide or filter changes',
+    (tester) async {
+      await tester.runAsync(() => f.seed(3));
+      await f.mount(tester);
+      final [first, second, third] = f.media.items
+          .map((row) => row.candidate)
+          .toList();
+      await _tap(tester, 'compare-mark-${first.id}');
+      await _tap(tester, 'compare-mark-${second.id}');
+      f.core.setCandidateHidden(
+        second.id,
+        expectedRevision: second.revision,
+        hidden: true,
+      );
+      await tester.runAsync(f.media.refresh);
+      await tester.pumpAndSettle();
+      expect(f.media.compare.ids, [first.id]);
+      await tester.runAsync(() => f.media.setIncludeHidden(true));
+      await tester.pumpAndSettle();
+      await _tap(tester, 'compare-mark-${second.id}');
+      await _tap(tester, 'compare-mark-${third.id}');
+      await tester.runAsync(() => f.media.setIncludeHidden(false));
+      await tester.pumpAndSettle();
+      expect(f.media.compare.ids, [first.id, third.id]);
+    },
+  );
+
+  testWidgets('compares mixed sizes at one scale through resize and pan', (
+    tester,
+  ) async {
+    final small = (await tester.runAsync(() => f.capture()))!;
+    final large = (await tester.runAsync(
+      () => f.capture(files: ['eight-cell-grid.png']),
+    ))!;
+    final refused = (await tester.runAsync(
+      () => f.capture(files: ['over-pixel-budget.png']),
+    ))!;
+    final fourth = (await tester.runAsync(
+      () => f.capture(files: ['irregular-atlas.png']),
+    ))!;
+    await f.mount(tester);
+    for (final row in [fourth, small, large, refused]) {
+      await _tap(tester, 'compare-mark-${row.candidateId}');
+    }
+    await _openCompare(tester, f.media);
+    Size size(ArtifactRecord art) => tester
+        .widget<MediaImage>(
+          find.descendant(
+            of: _compareKey('compare-stage-${art.candidateId}'),
+            matching: find.byType(MediaImage),
+          ),
+        )
+        .size;
+    expect(size(large).width, size(small).width * 4);
+    expect(
+      find.descendant(
+        of: _compareKey('compare-stage-${refused.candidateId}'),
+        matching: find.text('Too large to preview'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.getTopLeft(_compareKey('compare-column-${fourth.candidateId}')).dy,
+      tester.getTopLeft(_compareKey('compare-column-${small.candidateId}')).dy,
+    );
+    tester.view.physicalSize = const Size(1024, 720);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .getTopLeft(_compareKey('compare-column-${refused.candidateId}'))
+          .dy,
+      greaterThan(
+        tester
+            .getTopLeft(_compareKey('compare-column-${small.candidateId}'))
+            .dy,
+      ),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.pumpAndSettle();
+    expect(size(large).width, 8);
+    expect(size(small).width, 2);
+  });
+
+  testWidgets('retains a mismatched column but disables its decisions', (
+    tester,
+  ) async {
+    await tester.runAsync(() => f.seed(2));
+    await f.mount(tester);
+    final [first, second] = f.media.items.map((row) => row.candidate).toList();
+    await _tap(tester, 'compare-mark-${first.id}');
+    await _tap(tester, 'compare-mark-${second.id}');
+    await _openCompare(tester, f.media);
+    f.core.setCandidateHidden(
+      second.id,
+      expectedRevision: second.revision,
+      hidden: true,
+    );
+    await tester.runAsync(f.media.refresh);
+    await tester.pumpAndSettle();
+    expect(f.media.viewer?.candidateId, first.id);
+    expect(_compareKey('compare-column-${second.id}'), findsOneWidget);
+    expect(find.textContaining("isn't a candidate in"), findsOneWidget);
+    for (final action in ['approve', 'select']) {
+      expect(
+        tester
+            .widget<AwButton>(_compareKey('compare-$action-${first.id}'))
+            .onPressed,
+        isNotNull,
+      );
+      expect(
+        tester
+            .widget<AwButton>(_compareKey('compare-$action-${second.id}'))
+            .onPressed,
+        isNull,
+      );
+    }
+    await tester.runAsync(() => f.media.compare.activate(second.id));
+    await tester.pumpAndSettle();
+    expect(f.media.viewer?.candidateId, second.id);
+    final watermark = f.core.watermark;
+    await tester.runAsync(() async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await f.media.review.pending;
+    });
+    await tester.pumpAndSettle();
+    expect(f.core.watermark, watermark);
+  });
+
+  testWidgets('routes compare arrows and Shift pan without changing scale', (
+    tester,
+  ) async {
+    await tester.runAsync(() => f.seed(2));
+    await f.mount(tester);
+    final [first, second] = f.media.items
+        .map((row) => row.candidate.id)
+        .toList();
+    await _tap(tester, 'compare-mark-$first');
+    await _tap(tester, 'compare-mark-$second');
+    await _openCompare(tester, f.media);
+    f.media.compare.setZoom(512);
+    await tester.pumpAndSettle();
+    await _tap(tester, 'compare-stage-$first');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    final pan = f.media.compare.pan;
+    expect(pan.dx, -160);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    expect(f.media.viewer?.candidateId, second);
+    expect(f.media.compare.pan, pan);
+    await tester.sendKeyEvent(LogicalKeyboardKey.home);
+    expect(f.media.compare.pan, Offset.zero);
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      expect(f.media.viewer?.candidateId, first);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyX);
+    });
+    await tester.pumpAndSettle();
+    expect(f.media.compare.ids, [second]);
+    expect(f.media.viewer?.candidateId, second);
+    expect(f.media.compare.active, isFalse);
+  });
+
+  testWidgets('filmstrip activates marked rows and X changes the set', (
+    tester,
+  ) async {
+    await tester.runAsync(() => f.seed(3));
+    await f.mount(tester);
+    final [first, second, third] = f.media.items
+        .map((row) => row.candidate.id)
+        .toList();
+    await _tap(tester, 'compare-mark-$first');
+    await _tap(tester, 'compare-mark-$second');
+    await _openCompare(tester, f.media);
+    await _tap(tester, 'alternative-$third');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(f.media.viewer?.candidateId, first);
+    await tester.runAsync(() async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyX);
+      await f.media.compare.loading;
+    });
+    await tester.pumpAndSettle();
+    expect(_compareKey('compare-column-$third'), findsOneWidget);
+    expect(f.media.viewer?.candidateId, first);
+    await tester.runAsync(() => tester.tap(_compareKey('alternative-$second')));
+    await tester.pumpAndSettle();
+    expect(f.media.viewer?.candidateId, second);
+  });
+
+  testWidgets('restores comparison after examining a made-from input', (
+    tester,
+  ) async {
+    final input = (await tester.runAsync(() => f.capture(owner: f.asset)))!;
+    await tester.runAsync(
+      () => f.capture(inputs: [ArtifactInput(input.id, role: 'base')]),
+    );
+    await tester.runAsync(() => f.capture());
+    await f.mount(tester);
+    final [first, second] = f.media.items
+        .map((row) => row.candidate.id)
+        .toList();
+    await _tap(tester, 'compare-mark-$first');
+    await _tap(tester, 'compare-mark-$second');
+    await _openCompare(tester, f.media);
+    await tester.runAsync(
+      () => tester.sendKeyEvent(LogicalKeyboardKey.arrowRight),
+    );
+    f.media.compare.zoom = 6;
+    f.media.compare.pan = const Offset(12, -9);
+    await tester.runAsync(() => f.media.openArtwork(input.id));
+    await tester.pumpAndSettle();
+    expect(_compareKey('compare-view'), findsNothing);
+    expect(_compareKey('decision-select'), findsNothing);
+    await tester.runAsync(() => tester.sendKeyEvent(LogicalKeyboardKey.escape));
+    await tester.pumpAndSettle();
+    expect(f.media.compare.ids, [first, second]);
+    expect(f.media.viewer?.candidateId, second);
+    expect(f.media.compare.zoom, 6);
+    expect(f.media.compare.pan, const Offset(12, -9));
+  });
+}
+
+Finder _compareKey(String key) => find.byKey(ValueKey(key));
+
+Future<void> _tap(WidgetTester tester, String key) async {
+  await tester.tap(_compareKey(key));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openCompare(WidgetTester tester, MediaSession media) async {
+  await tester.runAsync(() async {
+    await tester.tap(_compareKey('compare-open-grid'));
+    await media.compare.loading;
+  });
+  await tester.pumpAndSettle();
 }
 
 final class _Barrier {

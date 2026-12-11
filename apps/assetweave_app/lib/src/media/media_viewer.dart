@@ -10,6 +10,7 @@ import '../controls.dart';
 import '../preferences.dart';
 import '../stage.dart';
 import '../theme.dart';
+import 'game_size_view.dart';
 import 'media_session.dart';
 import 'media_stage.dart';
 import 'review_widgets.dart';
@@ -103,20 +104,35 @@ final class _MediaViewerState extends State<MediaViewer> {
         }
       }
 
+      final game = media.gameSize;
+      void chooseScale(int? zoom) {
+        game.leave();
+        media.setZoom(zoom);
+        stageFocus.requestFocus();
+      }
+
       return CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.keyF): () =>
-              media.setZoom(null),
+              chooseScale(null),
           const SingleActivator(LogicalKeyboardKey.digit1): () =>
-              media.setZoom(1),
-          const SingleActivator(LogicalKeyboardKey.equal): () => zoom(true),
-          const SingleActivator(LogicalKeyboardKey.equal, shift: true): () =>
-              zoom(true),
-          const SingleActivator(LogicalKeyboardKey.numpadAdd): () => zoom(true),
-          const SingleActivator(LogicalKeyboardKey.minus): () => zoom(false),
-          const SingleActivator(LogicalKeyboardKey.numpadSubtract): () =>
-              zoom(false),
+              chooseScale(1),
+          if (!game.active) ...{
+            const SingleActivator(LogicalKeyboardKey.equal): () => zoom(true),
+            const SingleActivator(LogicalKeyboardKey.equal, shift: true): () =>
+                zoom(true),
+            const SingleActivator(LogicalKeyboardKey.numpadAdd): () =>
+                zoom(true),
+            const SingleActivator(LogicalKeyboardKey.minus): () => zoom(false),
+            const SingleActivator(LogicalKeyboardKey.numpadSubtract): () =>
+                zoom(false),
+          },
+          if (game.canEnter)
+            const SingleActivator(LogicalKeyboardKey.keyG): () =>
+                unawaited(game.enter()),
           if (view.candidateId != null) ...{
+            const SingleActivator(LogicalKeyboardKey.keyC): () =>
+                unawaited(media.compare.open(fromReview: true)),
             const SingleActivator(LogicalKeyboardKey.pageUp): () =>
                 unawaited(media.stepCandidate(-1)),
             const SingleActivator(LogicalKeyboardKey.pageDown): () =>
@@ -251,199 +267,236 @@ final class _MediaViewerState extends State<MediaViewer> {
               color: palette[AwColor.chrome],
               padding: const EdgeInsets.symmetric(horizontal: 12),
               alignment: Alignment.centerLeft,
-              child: Row(
-                children: [
-                  AwButton(
-                    toggled: view.zoom == null,
-                    onPressed: pixels == null
-                        ? null
-                        : () => media.setZoom(null),
-                    child: const Text('Fit'),
-                  ),
-                  AwButton(
-                    toggled: view.zoom == 1,
-                    onPressed: pixels == null ? null : () => media.setZoom(1),
-                    child: const Text('1:1'),
-                  ),
-                  _arrow(
-                    Icons.remove,
-                    'Zoom out (−)',
-                    zoomOut != null,
-                    () => zoom(false),
-                  ),
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      pixels == null
-                          ? 'Fit'
-                          : '${view.zoom == null ? 'Fit · ' : ''}$zoomText',
-                      style: awCaption,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    AwButton(
+                      toggled: !game.active && view.zoom == null,
+                      onPressed: pixels == null && !game.active
+                          ? null
+                          : () => chooseScale(null),
+                      child: const Text('Fit'),
                     ),
-                  ),
-                  _arrow(
-                    Icons.add,
-                    'Zoom in (+)',
-                    zoomIn != null,
-                    () => zoom(true),
-                  ),
-                  if (files > 1) ...[
-                    const SizedBox(width: 8),
-                    _arrow(
-                      Icons.chevron_left,
-                      'Previous file (,)',
-                      view.file > 0,
-                      () => unawaited(media.stepFile(-1)),
+                    AwButton(
+                      toggled: !game.active && view.zoom == 1,
+                      onPressed: pixels == null && !game.active
+                          ? null
+                          : () => chooseScale(1),
+                      child: const Text('1:1'),
                     ),
-                    Text('File ${view.file + 1} of $files', style: awCaption),
-                    _arrow(
-                      Icons.chevron_right,
-                      'Next file (.)',
-                      view.file + 1 < files,
-                      () => unawaited(media.stepFile(1)),
-                    ),
+                    if (candidate) GameSizeModeButton(media, stageFocus),
+                    if (!game.active) ...[
+                      _arrow(
+                        Icons.remove,
+                        'Zoom out (−)',
+                        zoomOut != null,
+                        () => zoom(false),
+                      ),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          pixels == null
+                              ? 'Fit'
+                              : '${view.zoom == null ? 'Fit · ' : ''}$zoomText',
+                          style: awCaption,
+                        ),
+                      ),
+                      _arrow(
+                        Icons.add,
+                        'Zoom in (+)',
+                        zoomIn != null,
+                        () => zoom(true),
+                      ),
+                    ],
+                    if (candidate) ...[
+                      const SizedBox(width: 6),
+                      AwButton(
+                        key: const ValueKey('compare-open-review'),
+                        quiet: true,
+                        tooltip: 'Compare (C)',
+                        onPressed: () =>
+                            unawaited(media.compare.open(fromReview: true)),
+                        child: const Text('Compare…', style: awCaption),
+                      ),
+                    ],
+                    if (files > 1) ...[
+                      const SizedBox(width: 8),
+                      _arrow(
+                        Icons.chevron_left,
+                        'Previous file (,)',
+                        view.file > 0,
+                        () => unawaited(media.stepFile(-1)),
+                      ),
+                      Text('File ${view.file + 1} of $files', style: awCaption),
+                      _arrow(
+                        Icons.chevron_right,
+                        'Next file (.)',
+                        view.file + 1 < files,
+                        () => unawaited(media.stepFile(1)),
+                      ),
+                    ],
+                    if (!game.active) ...[
+                      const SizedBox(width: 8),
+                      MediaBackdropButtons(
+                        backdrop,
+                        (value) =>
+                            unawaited(media.catalog.chooseBackdrop(value)),
+                      ),
+                    ],
+                    if (member?.width case final width?) ...[
+                      const SizedBox(width: 10),
+                      Text(
+                        '$width × ${member!.height} px · ${member.format?.name.toUpperCase() ?? ''}',
+                        style: awCaption,
+                      ),
+                    ],
                   ],
-                  const Spacer(),
-                  MediaBackdropButtons(
-                    backdrop,
-                    (value) => unawaited(media.catalog.chooseBackdrop(value)),
-                  ),
-                  if (member?.width case final width?) ...[
-                    const SizedBox(width: 10),
-                    Text(
-                      '$width × ${member!.height} px · ${member.format?.name.toUpperCase() ?? ''}',
-                      style: awCaption,
-                    ),
-                  ],
-                ],
+                ),
               ),
             ),
+            if (media.compare.notice case final notice? when candidate)
+              Semantics(
+                liveRegion: true,
+                child: Text(notice, style: awCaption),
+              ),
+            if (game.active) GameSizeTools(media),
             Expanded(
-              child: CallbackShortcuts(
-                bindings: {
-                  const SingleActivator(LogicalKeyboardKey.home): () =>
-                      media.pan(Offset.zero),
-                  for (final (key, direction) in [
-                    (LogicalKeyboardKey.arrowLeft, const Offset(1, 0)),
-                    (LogicalKeyboardKey.arrowRight, const Offset(-1, 0)),
-                    (LogicalKeyboardKey.arrowUp, const Offset(0, 1)),
-                    (LogicalKeyboardKey.arrowDown, const Offset(0, -1)),
-                  ]) ...{
-                    SingleActivator(key): () => move(direction * 32),
-                    SingleActivator(key, shift: true): () =>
-                        move(direction * 160),
-                  },
-                },
-                child: Focus(
-                  focusNode: stageFocus,
-                  child: ListenableBuilder(
-                    listenable: stageFocus,
-                    builder: (context, _) => DecoratedBox(
-                      position: DecorationPosition.foreground,
-                      decoration: BoxDecoration(
-                        border: stageFocus.hasFocus
-                            ? Border.all(
-                                color: palette[AwColor.focus],
-                                width: 2,
-                              )
-                            : null,
-                      ),
-                      child: Listener(
-                        onPointerSignal: (event) {
-                          if (event is! PointerScrollEvent || pixels == null) {
-                            return;
-                          }
-                          GestureBinding.instance.pointerSignalResolver
-                              .register(event, (_) {
-                                if (HardwareKeyboard
-                                    .instance
-                                    .isControlPressed) {
-                                  zoom(event.scrollDelta.dy < 0);
-                                } else if (HardwareKeyboard
-                                    .instance
-                                    .isShiftPressed) {
-                                  move(Offset(-event.scrollDelta.dy, 0));
-                                } else {
-                                  move(-event.scrollDelta);
-                                }
-                              });
+              child: game.active
+                  ? GameSizeStage(media, stageFocus)
+                  : CallbackShortcuts(
+                      bindings: {
+                        const SingleActivator(LogicalKeyboardKey.home): () =>
+                            media.pan(Offset.zero),
+                        for (final (key, direction) in [
+                          (LogicalKeyboardKey.arrowLeft, const Offset(1, 0)),
+                          (LogicalKeyboardKey.arrowRight, const Offset(-1, 0)),
+                          (LogicalKeyboardKey.arrowUp, const Offset(0, 1)),
+                          (LogicalKeyboardKey.arrowDown, const Offset(0, -1)),
+                        ]) ...{
+                          SingleActivator(key): () => move(direction * 32),
+                          SingleActivator(key, shift: true): () =>
+                              move(direction * 160),
                         },
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: stageFocus.requestFocus,
-                          onPanUpdate: pixels == null
-                              ? null
-                              : (event) => move(event.delta),
-                          child: Semantics(
-                            key: const ValueKey('media-stage'),
-                            container: true,
-                            label: pixels == null
-                                ? '$name, no preview'
-                                : '$name, ${pixels.width} by ${pixels.height} pixels, ${view.zoom == null ? 'fitted' : 'at ${view.zoom} times'}',
-                            child: StageSurface(
-                              backdrop: backdrop,
-                              child: ClipRect(
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    if (pixels != null && scale > 0)
-                                      Positioned(
-                                        left:
-                                            (stage.width - scaled.width) / 2 +
-                                            pan.dx,
-                                        top:
-                                            (stage.height - scaled.height) / 2 +
-                                            pan.dy,
-                                        child: MediaImage(
-                                          pixels,
-                                          size: scaled,
-                                          filter: mediaFilter(scale),
-                                        ),
-                                      )
-                                    else if (media.frameError ||
-                                        member?.reason != null)
-                                      Center(
-                                        child: _Failure(
-                                          member: member,
-                                          error: media.frameError,
-                                          retry: () =>
-                                              unawaited(media.tryAgain()),
-                                        ),
+                      },
+                      child: Focus(
+                        focusNode: stageFocus,
+                        child: ListenableBuilder(
+                          listenable: stageFocus,
+                          builder: (context, _) => DecoratedBox(
+                            position: DecorationPosition.foreground,
+                            decoration: BoxDecoration(
+                              border: stageFocus.hasFocus
+                                  ? Border.all(
+                                      color: palette[AwColor.focus],
+                                      width: 2,
+                                    )
+                                  : null,
+                            ),
+                            child: Listener(
+                              onPointerSignal: (event) {
+                                if (event is! PointerScrollEvent ||
+                                    pixels == null) {
+                                  return;
+                                }
+                                GestureBinding.instance.pointerSignalResolver
+                                    .register(event, (_) {
+                                      if (HardwareKeyboard
+                                          .instance
+                                          .isControlPressed) {
+                                        zoom(event.scrollDelta.dy < 0);
+                                      } else if (HardwareKeyboard
+                                          .instance
+                                          .isShiftPressed) {
+                                        move(Offset(-event.scrollDelta.dy, 0));
+                                      } else {
+                                        move(-event.scrollDelta);
+                                      }
+                                    });
+                              },
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: stageFocus.requestFocus,
+                                onPanUpdate: pixels == null
+                                    ? null
+                                    : (event) => move(event.delta),
+                                child: Semantics(
+                                  key: const ValueKey('media-stage'),
+                                  container: true,
+                                  label: pixels == null
+                                      ? '$name, no preview'
+                                      : '$name, ${pixels.width} by ${pixels.height} pixels, ${view.zoom == null ? 'fitted' : 'at ${view.zoom} times'}',
+                                  child: StageSurface(
+                                    backdrop: backdrop,
+                                    child: ClipRect(
+                                      child: Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          if (pixels != null && scale > 0)
+                                            Positioned(
+                                              left:
+                                                  (stage.width - scaled.width) /
+                                                      2 +
+                                                  pan.dx,
+                                              top:
+                                                  (stage.height -
+                                                          scaled.height) /
+                                                      2 +
+                                                  pan.dy,
+                                              child: MediaImage(
+                                                pixels,
+                                                size: scaled,
+                                                filter: mediaFilter(scale),
+                                              ),
+                                            )
+                                          else if (media.frameError ||
+                                              member?.reason != null)
+                                            Center(
+                                              child: _Failure(
+                                                member: member,
+                                                error: media.frameError,
+                                                retry: () =>
+                                                    unawaited(media.tryAgain()),
+                                              ),
+                                            ),
+                                          if (media.showLoadingFrame)
+                                            const Positioned(
+                                              bottom: 12,
+                                              left: 12,
+                                              child: MediaOverlayTag(
+                                                'Loading preview…',
+                                              ),
+                                            ),
+                                          if (pixels != null &&
+                                              scaled.width > stage.width)
+                                            Positioned(
+                                              left: 0,
+                                              right: 3,
+                                              bottom: 0,
+                                              child: _PanTrack(
+                                                vertical: false,
+                                                extent: stage.width,
+                                                image: scaled.width,
+                                                pan: pan.dx,
+                                              ),
+                                            ),
+                                          if (pixels != null &&
+                                              scaled.height > stage.height)
+                                            Positioned(
+                                              top: 0,
+                                              bottom: 3,
+                                              right: 0,
+                                              child: _PanTrack(
+                                                vertical: true,
+                                                extent: stage.height,
+                                                image: scaled.height,
+                                                pan: pan.dy,
+                                              ),
+                                            ),
+                                        ],
                                       ),
-                                    if (media.showLoadingFrame)
-                                      const Positioned(
-                                        bottom: 12,
-                                        left: 12,
-                                        child: MediaOverlayTag(
-                                          'Loading preview…',
-                                        ),
-                                      ),
-                                    if (pixels != null &&
-                                        scaled.width > stage.width)
-                                      Positioned(
-                                        left: 0,
-                                        right: 3,
-                                        bottom: 0,
-                                        child: _PanTrack(
-                                          vertical: false,
-                                          extent: stage.width,
-                                          image: scaled.width,
-                                          pan: pan.dx,
-                                        ),
-                                      ),
-                                    if (pixels != null &&
-                                        scaled.height > stage.height)
-                                      Positioned(
-                                        top: 0,
-                                        bottom: 3,
-                                        right: 0,
-                                        child: _PanTrack(
-                                          vertical: true,
-                                          extent: stage.height,
-                                          image: scaled.height,
-                                          pan: pan.dy,
-                                        ),
-                                      ),
-                                  ],
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -451,31 +504,29 @@ final class _MediaViewerState extends State<MediaViewer> {
                         ),
                       ),
                     ),
-                  ),
+            ),
+            if (!game.active)
+              Container(
+                height: 36,
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                color: palette[AwColor.chrome],
+                alignment: Alignment.centerRight,
+                child: Text(
+                  switch ((member?.format, member?.frameCount)) {
+                    (MediaFormat.gif, final int frames) when frames > 1 =>
+                      'Animated GIF, $frames frames. AssetWeave shows the first frame; it doesn’t play GIFs yet.',
+                    _ when pixels == null => 'Esc Back',
+                    _ when view.zoom == null && scale < 1 =>
+                      'Fit shrinks this image to $zoomText, so it’s smoothed. 1:1 and above show every pixel.',
+                    _ =>
+                      'F Fit   1 1:1   + − Zoom   Arrows Pan   ${view.candidateId == null ? '' : 'PgUp PgDn Previous, next   '}Esc Back',
+                  },
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: awCaption.copyWith(color: palette[AwColor.muted]),
                 ),
               ),
-            ),
-            Container(
-              height: 36,
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              color: palette[AwColor.chrome],
-              alignment: Alignment.centerRight,
-              child: Text(
-                switch ((member?.format, member?.frameCount)) {
-                  (MediaFormat.gif, final int frames) when frames > 1 =>
-                    'Animated GIF, $frames frames. AssetWeave shows the first frame; it doesn’t play GIFs yet.',
-                  _ when pixels == null => 'Esc Back',
-                  _ when view.zoom == null && scale < 1 =>
-                    'Fit shrinks this image to $zoomText, so it’s smoothed. 1:1 and above show every pixel.',
-                  _ =>
-                    'F Fit   1 1:1   + − Zoom   Arrows Pan   ${view.candidateId == null ? '' : 'PgUp PgDn Previous, next   '}Esc Back',
-                },
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: awCaption.copyWith(color: palette[AwColor.muted]),
-              ),
-            ),
             if (candidate) ReviewBar(media: media, compact: wrapBar),
             if (candidate)
               ReviewFilmstrip(

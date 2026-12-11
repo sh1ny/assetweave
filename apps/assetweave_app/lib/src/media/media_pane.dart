@@ -11,6 +11,7 @@ import '../preferences.dart';
 import '../stage.dart';
 import '../theme.dart';
 import '../export_workbench.dart';
+import 'compare_view.dart';
 import 'export_widgets.dart';
 import 'media_commands.dart';
 import 'media_session.dart';
@@ -67,6 +68,8 @@ final class _MediaPaneState extends State<MediaPane> {
   double _savedOffset = 0;
   List<CandidateArtwork> _lastItems = const [];
   ViewerPosition? _lastView;
+  bool _lastComparing = false;
+  bool _lastGameSize = false;
   bool _overwriteOpen = false;
 
   MediaSession get media => widget.media;
@@ -179,11 +182,18 @@ final class _MediaPaneState extends State<MediaPane> {
     }
     final view = media.viewer;
     final inViewer = view != null;
-    if (!identical(_lastView, view)) {
+    final comparing = media.compare.active;
+    final compareChanged = _lastComparing != comparing;
+    _lastComparing = comparing;
+    final sizeChanged = _lastGameSize != media.gameSize.active;
+    _lastGameSize = media.gameSize.active;
+    if (!identical(_lastView, view) || compareChanged || sizeChanged) {
       final old = _lastView;
       _lastView = view;
       if (view != null &&
           (old == null ||
+              compareChanged ||
+              sizeChanged ||
               old.candidateId == null ||
               view.candidateId == null)) {
         _afterFrame(_stageFocus.requestFocus);
@@ -221,50 +231,17 @@ final class _MediaPaneState extends State<MediaPane> {
             reload: null,
             dismiss: media.clearSaveNotice,
           ),
-        if (media.review.failure case final failure?)
-          DecisionAlert(
-            failure: failure,
-            dismiss: media.review.dismiss,
-            immediate: true,
-            adopt: media.review.retry == null
-                ? null
-                : () {
-                    final retry = media.review.retry!;
-                    media.review.dismiss();
-                    if (retry.state case final state?) {
-                      unawaited(
-                        requestReview(
-                          context,
-                          media,
-                          state,
-                          initialReason: retry.reason,
-                        ),
-                      );
-                    } else {
-                      unawaited(media.review.selectCurrent(clear: retry.clear));
-                    }
-                  },
-          )
-        else if (media.review.notice case final notice?)
-          _Notice(
-            message: notice,
-            warning: false,
-            undo: media.review.canUndo
-                ? () => unawaited(media.review.undo())
-                : null,
-            undoKey: const ValueKey('decision-undo'),
-            reload: null,
-            dismiss: media.review.dismiss,
-          ),
-        if (view?.candidateId != null)
-          if (media.slot case final slot?)
-            ExportFeedback(
-              media,
-              slot,
-              overwrite: (block) => unawaited(_showOverwrite(block)),
-            ),
+        if (!comparing) ..._decisionFeedback(context),
         Expanded(
-          child: inViewer
+          child: comparing
+              ? CompareView(
+                  key: const ValueKey('compare-view'),
+                  media: media,
+                  backdrop: widget.backdrop,
+                  stageFocus: _stageFocus,
+                  feedback: _decisionFeedback(context),
+                )
+              : inViewer
               ? MediaViewer(
                   media: media,
                   backdrop: widget.backdrop,
@@ -277,6 +254,51 @@ final class _MediaPaneState extends State<MediaPane> {
       ],
     );
   }
+
+  List<Widget> _decisionFeedback(BuildContext context) => [
+    if (media.review.failure case final failure?)
+      DecisionAlert(
+        failure: failure,
+        dismiss: media.review.dismiss,
+        immediate: true,
+        adopt: media.review.retry == null
+            ? null
+            : () {
+                final retry = media.review.retry!;
+                media.review.dismiss();
+                if (retry.state case final state?) {
+                  unawaited(
+                    requestReview(
+                      context,
+                      media,
+                      state,
+                      initialReason: retry.reason,
+                    ),
+                  );
+                } else {
+                  unawaited(media.review.selectCurrent(clear: retry.clear));
+                }
+              },
+      )
+    else if (media.review.notice case final notice?)
+      _Notice(
+        message: notice,
+        warning: false,
+        undo: media.review.canUndo
+            ? () => unawaited(media.review.undo())
+            : null,
+        undoKey: const ValueKey('decision-undo'),
+        reload: null,
+        dismiss: media.review.dismiss,
+      ),
+    if (media.viewer?.candidateId != null)
+      if (media.slot case final slot?)
+        ExportFeedback(
+          media,
+          slot,
+          overwrite: (block) => unawaited(_showOverwrite(block)),
+        ),
+  ];
 
   Widget _slot(BuildContext context) {
     final palette = AwPalette.of(context);
@@ -369,6 +391,38 @@ final class _MediaPaneState extends State<MediaPane> {
             ],
           ),
         ),
+        if (media.compare.ids.isNotEmpty)
+          Container(
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            color: palette[AwColor.chrome],
+            child: Row(
+              children: [
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    '${media.compare.ids.length} marked',
+                    style: awCaption,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                AwButton(
+                  quiet: true,
+                  onPressed: media.compare.clear,
+                  child: const Text('Clear marks'),
+                ),
+                if (media.compare.ids.length >= 2)
+                  AwButton(
+                    key: const ValueKey('compare-open-grid'),
+                    onPressed: () =>
+                        unawaited(media.compare.open(fromReview: false)),
+                    child: Text('Compare ${media.compare.ids.length}'),
+                  ),
+              ],
+            ),
+          ),
+        if (media.compare.notice case final notice?)
+          Semantics(liveRegion: true, child: Text(notice, style: awCaption)),
         if (media.gridError)
           Padding(
             padding: const EdgeInsets.all(16),
@@ -500,6 +554,11 @@ final class _MediaPaneState extends State<MediaPane> {
             const SingleActivator(LogicalKeyboardKey.end): () =>
                 _moveTo(media.items.length - 1),
             const SingleActivator(LogicalKeyboardKey.enter): _open,
+            const SingleActivator(LogicalKeyboardKey.keyX): () {
+              if (media.current case final current?) {
+                unawaited(media.compare.toggle(current.candidate.id));
+              }
+            },
             const SingleActivator(LogicalKeyboardKey.keyH): () =>
                 unawaited(media.toggleHidden()),
             const SingleActivator(LogicalKeyboardKey.f10, shift: true): () =>
@@ -617,6 +676,7 @@ final class _TileState extends State<_Tile> {
   ArtworkFrame? _frame;
   bool _loading = false;
   bool _error = false;
+  bool _hovering = false;
 
   @override
   void initState() {
@@ -734,176 +794,197 @@ final class _TileState extends State<_Tile> {
       _recorder(value.recordedBy),
       _time(value.capturedAt),
     ].join(', ');
-    return Semantics(
-      selected: current,
-      button: true,
-      label: label,
-      onTap: widget.onSelect,
-      child: ExcludeSemantics(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onSelect,
-          onDoubleTap: widget.onOpen,
-          onSecondaryTapUp: (event) => widget.onMenu(event.globalPosition),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox.square(
-                dimension: widget.width,
-                child: DecoratedBox(
-                  position: DecorationPosition.foreground,
-                  decoration: BoxDecoration(
-                    border: Border.all(
-                      color: current
-                          ? palette[AwColor.selectionEdge]
-                          : palette[AwColor.line],
-                      width: current ? 2 : 1,
-                    ),
-                  ),
-                  child: StageSurface(
-                    backdrop: widget.backdrop,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (pixels != null)
-                          Center(
-                            child: MediaImage(
-                              pixels,
-                              size: artSize * factor,
-                              filter: mediaFilter(factor),
-                            ),
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovering = true),
+      onExit: (_) => setState(() => _hovering = false),
+      child: Stack(
+        children: [
+          Semantics(
+            selected: current,
+            button: true,
+            label: label,
+            onTap: widget.onSelect,
+            child: ExcludeSemantics(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onSelect,
+                onDoubleTap: widget.onOpen,
+                onSecondaryTapUp: (event) =>
+                    widget.onMenu(event.globalPosition),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox.square(
+                      dimension: widget.width,
+                      child: DecoratedBox(
+                        position: DecorationPosition.foreground,
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: current
+                                ? palette[AwColor.selectionEdge]
+                                : palette[AwColor.line],
+                            width: current ? 2 : 1,
                           ),
-                        if (member?.reason != null || _error)
-                          ColoredBox(
-                            color: damaged
-                                ? mediaWarningFill(context)
-                                : palette[AwColor.raised],
-                            child: Center(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
+                        ),
+                        child: StageSurface(
+                          backdrop: widget.backdrop,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              if (pixels != null)
+                                Center(
+                                  child: MediaImage(
+                                    pixels,
+                                    size: artSize * factor,
+                                    filter: mediaFilter(factor),
+                                  ),
                                 ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      _error
-                                          ? 'Preview unavailable'
-                                          : previewLabel(member!),
-                                      maxLines: 2,
-                                      textAlign: TextAlign.center,
-                                      style: awCaption.copyWith(
-                                        color: damaged
-                                            ? mediaWarningInk(context)
-                                            : palette[AwColor.text],
+                              if (member?.reason != null || _error)
+                                ColoredBox(
+                                  color: damaged
+                                      ? mediaWarningFill(context)
+                                      : palette[AwColor.raised],
+                                  child: Center(
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                      ),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            _error
+                                                ? 'Preview unavailable'
+                                                : previewLabel(member!),
+                                            maxLines: 2,
+                                            textAlign: TextAlign.center,
+                                            style: awCaption.copyWith(
+                                              color: damaged
+                                                  ? mediaWarningInk(context)
+                                                  : palette[AwColor.text],
+                                            ),
+                                          ),
+                                          if ((member == null
+                                                  ? null
+                                                  : previewDetail(member))
+                                              case final detail?)
+                                            Text(
+                                              detail,
+                                              maxLines: 2,
+                                              textAlign: TextAlign.center,
+                                              style: awCaption.copyWith(
+                                                color: damaged
+                                                    ? mediaWarningInk(context)
+                                                    : palette[AwColor.muted],
+                                              ),
+                                            ),
+                                        ],
                                       ),
                                     ),
-                                    if ((member == null
-                                            ? null
-                                            : previewDetail(member))
-                                        case final detail?)
-                                      Text(
-                                        detail,
-                                        maxLines: 2,
-                                        textAlign: TextAlign.center,
-                                        style: awCaption.copyWith(
-                                          color: damaged
-                                              ? mediaWarningInk(context)
-                                              : palette[AwColor.muted],
-                                        ),
-                                      ),
-                                  ],
+                                  ),
                                 ),
-                              ),
-                            ),
+                              if (hidden)
+                                Positioned.fill(
+                                  child: ColoredBox(
+                                    color: palette[AwColor.surface].withValues(
+                                      alpha: .65,
+                                    ),
+                                  ),
+                                ),
+                              if (hidden)
+                                const Positioned(
+                                  top: 35,
+                                  left: 6,
+                                  child: MediaOverlayTag('Hidden'),
+                                ),
+                              if (value.fileCount > 1 || frames > 1)
+                                Positioned(
+                                  top: 6,
+                                  right: 6,
+                                  child: MediaOverlayTag(
+                                    value.fileCount > 1
+                                        ? '${value.fileCount} files'
+                                        : 'GIF · $frames frames',
+                                  ),
+                                ),
+                              if (_loading)
+                                const Positioned(
+                                  bottom: 6,
+                                  left: 6,
+                                  child: MediaOverlayTag('Loading…'),
+                                ),
+                            ],
                           ),
-                        if (hidden)
-                          Positioned.fill(
-                            child: ColoredBox(
-                              color: palette[AwColor.surface].withValues(
-                                alpha: .65,
-                              ),
-                            ),
-                          ),
-                        if (hidden)
-                          const Positioned(
-                            top: 6,
-                            left: 6,
-                            child: MediaOverlayTag('Hidden'),
-                          ),
-                        if (value.fileCount > 1 || frames > 1)
-                          Positioned(
-                            top: 6,
-                            right: 6,
-                            child: MediaOverlayTag(
-                              value.fileCount > 1
-                                  ? '${value.fileCount} files'
-                                  : 'GIF · $frames frames',
-                            ),
-                          ),
-                        if (_loading)
-                          const Positioned(
-                            bottom: 6,
-                            left: 6,
-                            child: MediaOverlayTag('Loading…'),
-                          ),
-                      ],
+                        ),
+                      ),
                     ),
-                  ),
+                    Container(
+                      height: 18,
+                      alignment: Alignment.centerLeft,
+                      color: widget.media.tinted.contains(value.candidate.id)
+                          ? palette[AwColor.arrivalFill]
+                          : null,
+                      child: Text(
+                        value.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: awCaption.copyWith(
+                          color: palette[hidden ? AwColor.muted : AwColor.text],
+                        ),
+                      ),
+                    ),
+                    if (widget.size != _TileSize.small)
+                      SizedBox(
+                        height: 16,
+                        child: Text(
+                          [
+                            ?dims,
+                            if (frames > 1) 'GIF $frames fr',
+                            _recorder(value.recordedBy),
+                            _time(value.capturedAt),
+                          ].join(' · '),
+                          style: awCaption.copyWith(
+                            color: palette[AwColor.muted],
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    SizedBox(
+                      height: 20,
+                      child: ClipRect(
+                        child: MediaBadges(
+                          value,
+                          isNew: widget.media.arrivals.contains(
+                            value.candidate.id,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (export != null)
+                      SizedBox(
+                        height: 16,
+                        child: Text(
+                          export,
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                          style: awCaption,
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              Container(
-                height: 18,
-                alignment: Alignment.centerLeft,
-                color: widget.media.tinted.contains(value.candidate.id)
-                    ? palette[AwColor.arrivalFill]
-                    : null,
-                child: Text(
-                  value.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: awCaption.copyWith(
-                    color: palette[hidden ? AwColor.muted : AwColor.text],
-                  ),
-                ),
-              ),
-              if (widget.size != _TileSize.small)
-                SizedBox(
-                  height: 16,
-                  child: Text(
-                    [
-                      ?dims,
-                      if (frames > 1) 'GIF $frames fr',
-                      _recorder(value.recordedBy),
-                      _time(value.capturedAt),
-                    ].join(' · '),
-                    style: awCaption.copyWith(color: palette[AwColor.muted]),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              SizedBox(
-                height: 20,
-                child: ClipRect(
-                  child: MediaBadges(
-                    value,
-                    isNew: widget.media.arrivals.contains(value.candidate.id),
-                  ),
-                ),
-              ),
-              if (export != null)
-                SizedBox(
-                  height: 16,
-                  child: Text(
-                    export,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 1,
-                    style: awCaption,
-                  ),
-                ),
-            ],
+            ),
           ),
-        ),
+          if (current || _hovering || widget.media.compare.ids.isNotEmpty)
+            Positioned(
+              top: 5,
+              left: 5,
+              child: ExcludeFocusTraversal(
+                child: CompareMark(widget.media, value),
+              ),
+            ),
+        ],
       ),
     );
   }

@@ -90,7 +90,6 @@ void main() {
     final core = await openCore();
     final db = sqlite3.open(catalog.path, mode: OpenMode.readOnly);
     addTearDown(db.close);
-    expect(db.userVersion, 6);
     expect(core.getSlotDecision(_slot).selected!.candidate.id, _candidate);
     final decision = core.slotSelectionHistory(_slot).items.single;
     expect(

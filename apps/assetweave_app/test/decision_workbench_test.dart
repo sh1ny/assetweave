@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:assetweave_app/src/catalog_session.dart';
@@ -360,6 +361,159 @@ void main() {
       ]);
     },
   );
+
+  Future<List<String>> compare(WidgetTester tester, {int count = 2}) async {
+    final ids = (await tester.runAsync(
+      () async => [
+        for (var index = 0; index < count; index++)
+          await f.capture('Option ${index + 1}'),
+      ],
+    ))!;
+    await f.mount(tester, ids.first);
+    final media = f.session.mediaWorkbench;
+    await tester.runAsync(() async {
+      for (final id in ids) {
+        await media.compare.toggle(id);
+      }
+      await media.compare.open(fromReview: true);
+    });
+    await tester.pumpAndSettle();
+    return ids;
+  }
+
+  Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
+    await tester.runAsync(() async {
+      await tester.sendKeyEvent(key);
+      await f.session.mediaWorkbench.review.pending;
+    });
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('keys reject or select only the active compared candidate', (
+    tester,
+  ) async {
+    final [first, second] = await compare(tester);
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    await press(tester, LogicalKeyboardKey.keyR);
+    expect(
+      f.core.getCandidate(second).reviewState,
+      CandidateReviewState.rejected,
+    );
+    expect(
+      f.core.getCandidate(first).reviewState,
+      CandidateReviewState.unreviewed,
+    );
+    await press(tester, LogicalKeyboardKey.keyS);
+    expect(f.selection, second);
+    await press(tester, LogicalKeyboardKey.arrowLeft);
+    await tapDecision(tester, 'decision-undo');
+    expect(f.selection, isNull);
+  });
+
+  testWidgets('direct column actions activate and use that candidate', (
+    tester,
+  ) async {
+    final [first, second] = await compare(tester);
+    await tapDecision(tester, 'compare-approve-$second');
+    expect(f.session.mediaWorkbench.viewer?.candidateId, second);
+    expect(
+      f.core.getCandidate(second).reviewState,
+      CandidateReviewState.approved,
+    );
+    expect(
+      f.core.getCandidate(first).reviewState,
+      CandidateReviewState.unreviewed,
+    );
+    await tapDecision(tester, 'compare-select-$first');
+    expect(f.session.mediaWorkbench.viewer?.candidateId, first);
+    expect(f.selection, first);
+  });
+
+  Future<void> checkWhileWriting(
+    WidgetTester tester, {
+    required bool remove,
+  }) async {
+    final [first, second, third] = await compare(tester, count: 3);
+    final media = f.session.mediaWorkbench;
+    final unblock = Completer<void>();
+    final entered = Completer<void>();
+    f.host.beforeReview = () {
+      entered.complete();
+      return unblock.future;
+    };
+    try {
+      await tester.runAsync(() => tester.tap(_key('compare-approve-$first')));
+      await tester.pump();
+      expect(entered.isCompleted, isTrue);
+      if (remove) {
+        await tester.tap(_key('compare-remove-$first'));
+      } else {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      }
+      await tester.pump();
+      expect(media.viewer?.candidateId, first);
+      expect(media.compare.ids, [first, second, third]);
+    } finally {
+      await tester.runAsync(() async {
+        unblock.complete();
+        await media.review.pending;
+      });
+      await tester.pumpAndSettle();
+    }
+    expect(
+      f.core.getCandidate(first).reviewState,
+      CandidateReviewState.approved,
+    );
+    expect(
+      f.core.getCandidate(second).reviewState,
+      CandidateReviewState.unreviewed,
+    );
+    if (remove) {
+      await tester.runAsync(() => tester.tap(_key('compare-remove-$first')));
+      await tester.pumpAndSettle();
+      expect(media.viewer?.candidateId, second);
+    }
+  }
+
+  testWidgets(
+    'pins the decision target while its write is in flight',
+    (tester) => checkWhileWriting(tester, remove: false),
+  );
+  testWidgets(
+    'protects active removal and selects an adjacent column afterward',
+    (tester) => checkWhileWriting(tester, remove: true),
+  );
+
+  testWidgets("does not adopt a previous column's conflict", (tester) async {
+    final [first, second] = await compare(tester);
+    await f.review(first, CandidateReviewState.rejected);
+    await tapDecision(tester, 'compare-approve-$first');
+    expect(f.session.mediaWorkbench.review.retry, isNotNull);
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    expect(f.session.mediaWorkbench.review.retry, isNull);
+    expect(f.session.mediaWorkbench.viewer?.candidateId, second);
+    expect(
+      f.core.getCandidate(first).reviewState,
+      CandidateReviewState.rejected,
+    );
+  });
+
+  testWidgets('keeps review-only keys out of Compare', (tester) async {
+    final [first, _] = await compare(tester);
+    final before = f.core.watermark;
+    for (final key in [
+      LogicalKeyboardKey.keyH,
+      LogicalKeyboardKey.pageUp,
+      LogicalKeyboardKey.pageDown,
+      LogicalKeyboardKey.comma,
+      LogicalKeyboardKey.period,
+    ]) {
+      await press(tester, key);
+    }
+    expect(f.core.watermark, before);
+    expect(f.session.mediaWorkbench.viewer?.candidateId, first);
+    expect(f.session.mediaWorkbench.viewer?.file, 0);
+  });
 }
 
 Finder _key(String name) => find.byKey(ValueKey(name));
@@ -560,6 +714,7 @@ final class _DecisionHost extends Fake implements CoreHost {
   final _thumbnails = <String, ArtworkFrame>{};
   bool failReview = false;
   bool failHistory = false;
+  Future<void> Function()? beforeReview;
 
   Future<void> primeThumbnails(String id) async {
     _thumbnails[id] = await inner.media(ReadThumbnail(id, 96, 96));
@@ -573,6 +728,7 @@ final class _DecisionHost extends Fake implements CoreHost {
         (command is ReviewCandidate && failReview)) {
       throw const CoreBusy();
     }
+    if (command is ReviewCandidate) await beforeReview?.call();
     return inner.decision(command);
   }
 

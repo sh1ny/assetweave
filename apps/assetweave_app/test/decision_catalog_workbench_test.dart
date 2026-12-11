@@ -114,12 +114,26 @@ void main() {
       await tester.pump();
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'Slot name');
       await tester.enterText(find.byKey(_name), 'Zulu');
+      final grid = _Gate();
+      f.probe.holdGrid = grid;
+      addTearDown(() {
+        if (!grid.release.isCompleted) grid.release.complete();
+      });
       await _submit(tester);
+      await tester.runAsync(() => grid.entered.future);
+      await tester.pump();
       final selected = f.captures.destination!.slot!;
       expect(selected.name, 'Zulu');
       expect(f.writer.getSlot(selected.id).selectedCandidateId, isNull);
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'Slot Zulu');
-      expect(find.text('No candidates in Zulu yet'), findsOneWidget);
+      final emptyGrid = find.text('No candidates in Zulu yet');
+      expect(emptyGrid, findsNothing);
+      await tester.runAsync(() {
+        grid.release.complete();
+        return f.session.mediaWorkbench.refresh();
+      });
+      await tester.pump();
+      expect(emptyGrid, findsOneWidget);
 
       final renamedSlot = f.writer.updateSlot(
         selected.id,
@@ -253,6 +267,7 @@ final class _Gate {
 
 final class _Probe {
   _Gate? holdAssets;
+  _Gate? holdGrid;
   bool failAssets = false;
   bool loseCreate = false;
   int creates = 0;
@@ -363,7 +378,15 @@ final class _ProbeHost extends Fake implements CoreHost {
     List<String> ids,
   ) => host.agentArtworksCreatedAfter(watermark, ids);
   @override
-  Future<T> media<T>(MediaCommand<T> command) => host.media(command);
+  Future<T> media<T>(MediaCommand<T> command) async {
+    if (probe.holdGrid case final gate? when command is ReadGrid) {
+      probe.holdGrid = null;
+      gate.entered.complete();
+      await gate.release.future;
+    }
+    return host.media(command);
+  }
+
   @override
   Future<T> decision<T>(DecisionCommand<T> command) => host.decision(command);
   @override
