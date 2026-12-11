@@ -405,7 +405,7 @@ final class _ReviewFilmstripState extends State<ReviewFilmstrip> {
                     _open(_cursor ?? 0),
                 const SingleActivator(LogicalKeyboardKey.keyX): () {
                   final position = _cursor;
-                  if (position != null && position < count) {
+                  if (position != null && position < media.items.length) {
                     unawaited(
                       media.compare.toggle(media.items[position].candidate.id),
                     );

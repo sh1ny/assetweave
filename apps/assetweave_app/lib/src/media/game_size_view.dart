@@ -176,7 +176,10 @@ final class _FootprintBarState extends State<_FootprintBar> {
               return KeyEventResult.handled;
             }
           }
-          return _stageKeys.contains(key)
+          final keyboard = HardwareKeyboard.instance;
+          return _stageKeys.contains(key) &&
+                  !keyboard.isControlPressed &&
+                  !keyboard.isMetaPressed
               ? KeyEventResult.skipRemainingHandlers
               : KeyEventResult.ignored;
         },

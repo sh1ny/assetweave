@@ -347,6 +347,27 @@ void main() {
       final selection = field.controller.selection;
       expect((selection.baseOffset, selection.extentOffset), (offset, offset));
     }
+    await f.press(tester, LogicalKeyboardKey.keyA, control: true);
+    final selected = field.controller.selection;
+    expect((selected.start, selected.end), (0, 2));
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map<Object?, Object?>)['text'] as String?;
+      }
+      return null;
+    });
+    try {
+      await f.press(tester, LogicalKeyboardKey.keyC, control: true);
+      expect(copied, '12');
+      expect(field.controller.text, '12');
+      await f.press(tester, LogicalKeyboardKey.keyX, control: true);
+      expect(field.controller.text, isEmpty);
+      expect(f.media.viewer?.candidateId, id);
+    } finally {
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    }
     for (final shortcut in [
       LogicalKeyboardKey.digit1,
       LogicalKeyboardKey.equal,

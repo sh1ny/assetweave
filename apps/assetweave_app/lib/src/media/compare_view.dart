@@ -113,9 +113,11 @@ final class CompareView extends StatelessWidget {
               chooseScale(null),
           const SingleActivator(LogicalKeyboardKey.digit1): () =>
               chooseScale(1),
-          if (activeId != null)
-            const SingleActivator(LogicalKeyboardKey.keyX): () =>
-                unawaited(compare.remove(activeId)),
+          const SingleActivator(LogicalKeyboardKey.keyX): () {
+            if (media.viewer?.candidateId case final id?) {
+              unawaited(compare.remove(id));
+            }
+          },
           ...decisionBindings(context),
         },
         child: Column(

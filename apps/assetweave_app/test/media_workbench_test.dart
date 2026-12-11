@@ -963,6 +963,16 @@ void main() {
     expect(f.media.compare.pan, pan);
     await tester.sendKeyEvent(LogicalKeyboardKey.home);
     expect(f.media.compare.pan, Offset.zero);
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      expect(f.media.viewer?.candidateId, first);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyX);
+    });
+    await tester.pumpAndSettle();
+    expect(f.media.compare.ids, [second]);
+    expect(f.media.viewer?.candidateId, second);
+    expect(f.media.compare.active, isFalse);
   });
 
   testWidgets('filmstrip activates marked rows and X changes the set', (
