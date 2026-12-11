@@ -173,9 +173,32 @@ void main() {
       await f.refresh(tester);
       expect(drawn(tester, 'game-reference').size, const Size(48, 72));
       expect(find.text('Base body › Front 64'), findsOneWidget);
+      final referenceCaption = find.text('Base body › Front 64');
+      final spriteCaption = find.descendant(
+        of: key('game-size-stage'),
+        matching: find.text('Sprite'),
+      );
+      expect(
+        tester.getRect(referenceCaption).right,
+        lessThan(tester.getRect(spriteCaption).left),
+      );
+      final minimum = f.core.saveGameSize(
+        link.id,
+        expectedRevision: saved.revision,
+        tileSize: 8,
+        referenceSlotId: ref.id,
+      );
+      await f.refresh(tester);
+      expect(drawn(tester, 'game-reference').size, const Size(8, 12));
+      expect(drawn(tester, 'game-art-$id').size.width, 8);
+      expect(tester.getSize(referenceCaption).width, greaterThan(60));
+      expect(
+        tester.getRect(referenceCaption).right,
+        lessThan(tester.getRect(spriteCaption).left),
+      );
       expect(
         f.core.readGameSize(f.project.id, f.slot.id)!.settings.revision,
-        saved.revision,
+        minimum.revision,
       );
     },
   );

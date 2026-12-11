@@ -381,22 +381,34 @@ final class GameSizeStage extends StatelessWidget {
           0.0,
           (a, sprite) => math.max(a, sprite.size.height),
         );
+        const namedCaptionWidth = 128.0;
+        const numberedCaptionWidth = 24.0;
+        final captionSpace = 12 + MediaQuery.textScalerOf(context).scale(30);
+        double captionWidth(int index) =>
+            compared && (reference == null || index > 0)
+            ? numberedCaptionWidth
+            : namedCaptionWidth;
+        double cellWidth(int index, _Sprite sprite) =>
+            math.max(sprite.size.width, captionWidth(index));
         final refGap = reference?.artworkId == null ? tiles * 1.5 : tiles / 2;
         double gap(int index) => index == sprites.length - 1
             ? 0
             : (index == 0 && reference != null ? refGap : tiles);
         final width = sprites.indexed.fold(
           0.0,
-          (a, entry) => a + entry.$2.size.width + gap(entry.$1),
+          (a, entry) => a + cellWidth(entry.$1, entry.$2) + gap(entry.$1),
         );
         final xLimit = math.max(0.0, (width - viewport.width) / 2);
-        final ground = rowHeight + 30 > viewport.height
-            ? (viewport.height + rowHeight - 30) / 2
+        final ground = rowHeight + captionSpace > viewport.height
+            ? (viewport.height + rowHeight - captionSpace) / 2
             : (viewport.height * .62).clamp(
                 rowHeight,
-                math.max(rowHeight, viewport.height - 30),
+                math.max(rowHeight, viewport.height - captionSpace),
               );
-        final yLimit = math.max(0.0, (rowHeight + 30 - viewport.height) / 2);
+        final yLimit = math.max(
+          0.0,
+          (rowHeight + captionSpace - viewport.height) / 2,
+        );
         Offset clamp(Offset pan) => Offset(
           pan.dx.clamp(-xLimit, xLimit),
           pan.dy.clamp(-yLimit, yLimit),
@@ -408,10 +420,12 @@ final class GameSizeStage extends StatelessWidget {
         final art = <Widget>[];
         for (final (index, sprite) in sprites.indexed) {
           final display = sprite.size;
+          final cell = cellWidth(index, sprite);
+          final center = left + cell / 2;
           final pixels = sprite.pixels;
           art.add(
             Positioned(
-              left: left,
+              left: center - display.width / 2,
               top: line - display.height,
               width: display.width,
               height: display.height,
@@ -439,19 +453,22 @@ final class GameSizeStage extends StatelessWidget {
               ),
             ),
           );
-          final labelWidth = math.max(
-            display.width,
-            math.min(132.0, tiles * 2),
-          );
+          final labelWidth = captionWidth(index);
           art.add(
             Positioned(
-              left: left + (display.width - labelWidth) / 2,
+              left: center - labelWidth / 2,
               top: line + 3,
               width: labelWidth,
-              child: Center(child: MediaOverlayTag(sprite.label)),
+              child: Center(
+                child: DefaultTextStyle.merge(
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  child: MediaOverlayTag(sprite.label),
+                ),
+              ),
             ),
           );
-          left += display.width + gap(index);
+          left += cell + gap(index);
         }
         return CallbackShortcuts(
           bindings: {

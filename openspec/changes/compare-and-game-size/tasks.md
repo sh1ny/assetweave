@@ -66,8 +66,8 @@
 
 ## 5. Verify the Windows application
 
-- [ ] 5.1 Run scoped analysis and affected core and Windows widget tests, then run `openspec validate --all --strict`.
-- [ ] 5.2 [evidence] Capture the real Windows app in both themes for three- and four-column compare, Game size single and compare with a reference, and the settings popover. Use a temporary library and game folder. Link the ten screenshots in the evidence index. → evidence/windows-screenshots.md
+- [x] 5.1 Run scoped analysis and affected core and Windows widget tests, then run `openspec validate --all --strict`.
+- [x] 5.2 [evidence] Capture the real Windows app in both themes for three- and four-column compare, Game size single and compare with a reference, and the settings popover. Use a temporary library and game folder. Link the ten screenshots in the evidence index. → evidence/windows-screenshots.md
 
 ## Workflow follow-up
 
