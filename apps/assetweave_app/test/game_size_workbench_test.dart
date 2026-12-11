@@ -325,11 +325,28 @@ void main() {
     tester,
   ) async {
     f.link();
-    final id = (await tester.runAsync(() => f.capture('Sprite')))!;
+    final [id, other] = (await tester.runAsync(
+      () async => [await f.capture('Sprite'), await f.capture('Alternative')],
+    ))!;
     await f.mount(tester, id);
+    await f.compare(tester, [id, other]);
     await f.enter(tester);
     final before = f.core.watermark;
-    await tester.tap(key('footprint-width'));
+    await tester.enterText(key('footprint-width'), '12');
+    final field = tester.widget<EditableText>(editable('footprint-width'));
+    field.controller.selection = const TextSelection.collapsed(offset: 1);
+    for (final (key, offset) in const [
+      (LogicalKeyboardKey.arrowRight, 2),
+      (LogicalKeyboardKey.arrowLeft, 1),
+      (LogicalKeyboardKey.home, 0),
+      (LogicalKeyboardKey.end, 2),
+    ]) {
+      await f.press(tester, key);
+      expect(f.media.viewer?.candidateId, id);
+      expect(field.focusNode.hasFocus, isTrue);
+      final selection = field.controller.selection;
+      expect((selection.baseOffset, selection.extentOffset), (offset, offset));
+    }
     for (final shortcut in [
       LogicalKeyboardKey.digit1,
       LogicalKeyboardKey.equal,
@@ -342,7 +359,7 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(f.core.watermark, before);
-    expect(f.media.compare.ids, isEmpty);
+    expect(f.media.compare.ids, [id, other]);
     expect(key('game-size-stage'), findsOneWidget);
   });
 
@@ -395,6 +412,7 @@ void main() {
       body.id,
       CreateCatalogInput(name: 'Back 64'),
     );
+    f.core.saveSlotFootprint(back.id, expectedRevision: 0, width: 1, height: 2);
     final id = (await tester.runAsync(() => f.capture('Sprite')))!;
     await f.mount(tester, id);
     await f.enter(tester);
@@ -422,6 +440,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(key('reference-${back.id}'), findsOneWidget);
     expect(key('reference-${front.id}'), findsOneWidget);
+    expect(
+      tester.getSemantics(key('reference-${front.id}')).label,
+      endsWith('nothing selected, 1 by 1 tile'),
+    );
+    expect(
+      tester.getSemantics(key('reference-${back.id}')).label,
+      endsWith('nothing selected, 1 by 2 tiles'),
+    );
     await tester.enterText(key('reference-search'), 'front');
     await tester.pumpAndSettle();
     expect(key('reference-none'), findsOneWidget);
@@ -443,6 +469,10 @@ void main() {
       front.id,
     );
     expect(drawn(tester, 'game-art-$id').size.width, 56);
+    expect(
+      tester.getSemantics(key('game-size-stage')).label,
+      contains('1 by 1 tile, next to the empty footprint'),
+    );
     expect(
       find.text('Game size saved. Showing next to Báse body › Front 64.'),
       findsOneWidget,

@@ -453,11 +453,15 @@ final class _GameReferencePickerState extends State<GameReferencePicker> {
     final active = id == _active;
     final name = row?.slotName ?? 'None';
     final footprint = row?.footprint;
+    final unit = switch (footprint) {
+      SlotFootprint(width: 1, height: 1) => 'tile',
+      _ => 'tiles',
+    };
     final selection = row?.selectionName ?? 'Nothing selected';
     final thisSlot = id == _slotId;
     final detail = footprint == null
         ? 'Show no reference'
-        : '${thisSlot ? 'This slot · ' : ''}$selection · ${footprint.width} × ${footprint.height} ${footprint.width == 1 && footprint.height == 1 ? 'tile' : 'tiles'}';
+        : '${thisSlot ? 'This slot · ' : ''}$selection · ${footprint.width} × ${footprint.height} $unit';
     return Semantics(
       key: ValueKey('reference-${id ?? 'none'}'),
       container: true,
@@ -465,7 +469,7 @@ final class _GameReferencePickerState extends State<GameReferencePicker> {
       selected: picked,
       label: row == null
           ? 'None, show no reference'
-          : '${row.label}, ${thisSlot ? 'this slot, ' : ''}${row.selectionName == null ? 'nothing selected' : 'selection $selection'}, ${footprint!.width} by ${footprint.height} tiles',
+          : '${row.label}, ${thisSlot ? 'this slot, ' : ''}${row.selectionName == null ? 'nothing selected' : 'selection $selection'}, ${footprint!.width} by ${footprint.height} $unit',
       onTap: () => widget.pick(row),
       child: ExcludeSemantics(
         child: InkWell(

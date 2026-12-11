@@ -554,9 +554,11 @@ final class _MediaPaneState extends State<MediaPane> {
             const SingleActivator(LogicalKeyboardKey.end): () =>
                 _moveTo(media.items.length - 1),
             const SingleActivator(LogicalKeyboardKey.enter): _open,
-            if (media.current case final current?)
-              const SingleActivator(LogicalKeyboardKey.keyX): () =>
-                  unawaited(media.compare.toggle(current.candidate.id)),
+            const SingleActivator(LogicalKeyboardKey.keyX): () {
+              if (media.current case final current?) {
+                unawaited(media.compare.toggle(current.candidate.id));
+              }
+            },
             const SingleActivator(LogicalKeyboardKey.keyH): () =>
                 unawaited(media.toggleHidden()),
             const SingleActivator(LogicalKeyboardKey.f10, shift: true): () =>
@@ -978,7 +980,9 @@ final class _TileState extends State<_Tile> {
             Positioned(
               top: 5,
               left: 5,
-              child: CompareMark(widget.media, value),
+              child: ExcludeFocusTraversal(
+                child: CompareMark(widget.media, value),
+              ),
             ),
         ],
       ),

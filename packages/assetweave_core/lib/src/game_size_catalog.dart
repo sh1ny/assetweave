@@ -200,7 +200,12 @@ final class GameSizeCatalog {
                 .firstOrNull ??
             _missingLink();
         final current = _settings(gameLinkId, row);
-        _checkRevision(current, current.revision, expectedRevision);
+        _checkRevision(
+          current,
+          current.revision,
+          expectedRevision,
+          'The game-size settings changed. Reload them before saving again.',
+        );
         final pin = referenceSlotId == null
             ? null
             : _reference(row['project_id'] as String, referenceSlotId) ??
@@ -279,7 +284,12 @@ final class GameSizeCatalog {
                 .firstOrNull ??
             CatalogTable.slot.notFound();
         final current = _footprint(row);
-        _checkRevision(current, current.revision, expectedRevision);
+        _checkRevision(
+          current,
+          current.revision,
+          expectedRevision,
+          'The slot footprint changed. Reload it before saving again.',
+        );
         return current;
       },
       unchanged: (current) =>
@@ -414,11 +424,16 @@ void _validateRevision(int revision) {
   }
 }
 
-void _checkRevision(JsonRecord current, int revision, int expected) {
+void _checkRevision(
+  JsonRecord current,
+  int revision,
+  int expected,
+  String message,
+) {
   if (revision != expected) {
     throw AssetWeaveError(
       AssetWeaveErrorCode.conflict,
-      'The game-size settings changed. Reload them before saving again.',
+      message,
       expectedRevision: expected,
       current: current.toJson(),
     );

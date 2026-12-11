@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:assetweave_app/src/catalog_session.dart';
+import 'package:assetweave_app/src/controls.dart';
 import 'package:assetweave_app/src/core_host.dart';
 import 'package:assetweave_app/src/decision_commands.dart';
 import 'package:assetweave_app/src/media/media_commands.dart';
@@ -37,6 +38,19 @@ void main() {
     expect(f.media.current?.name, 'Capture 21');
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     expect(f.media.current?.name, 'Capture 20');
+    await tester.runAsync(() => tester.sendKeyEvent(LogicalKeyboardKey.keyX));
+    await tester.pumpAndSettle();
+    expect(f.media.compare.ids, [f.media.current!.candidate.id]);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    final focusedAfterMarkedGrid = FocusManager.instance.primaryFocus!.context!;
+    expect(
+      find.ancestor(
+        of: find.byWidget(focusedAfterMarkedGrid.widget),
+        matching: find.byKey(const ValueKey('slot-grid')),
+      ),
+      findsNothing,
+    );
     await tester.runAsync(f.media.loadMore);
     await tester.pump();
     expect(f.media.items.last.name, 'Capture 1');
@@ -889,16 +903,38 @@ void main() {
     await _tap(tester, 'compare-mark-${second.id}');
     await _openCompare(tester, f.media);
     f.core.setCandidateHidden(
-      first.id,
-      expectedRevision: first.revision,
+      second.id,
+      expectedRevision: second.revision,
       hidden: true,
     );
     await tester.runAsync(f.media.refresh);
     await tester.pumpAndSettle();
-    expect(_compareKey('compare-column-${first.id}'), findsOneWidget);
+    expect(f.media.viewer?.candidateId, first.id);
+    expect(_compareKey('compare-column-${second.id}'), findsOneWidget);
     expect(find.textContaining("isn't a candidate in"), findsOneWidget);
+    for (final action in ['approve', 'select']) {
+      expect(
+        tester
+            .widget<AwButton>(_compareKey('compare-$action-${first.id}'))
+            .onPressed,
+        isNotNull,
+      );
+      expect(
+        tester
+            .widget<AwButton>(_compareKey('compare-$action-${second.id}'))
+            .onPressed,
+        isNull,
+      );
+    }
+    await tester.runAsync(() => f.media.compare.activate(second.id));
+    await tester.pumpAndSettle();
+    expect(f.media.viewer?.candidateId, second.id);
     final watermark = f.core.watermark;
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.runAsync(() async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await f.media.review.pending;
+    });
+    await tester.pumpAndSettle();
     expect(f.core.watermark, watermark);
   });
 

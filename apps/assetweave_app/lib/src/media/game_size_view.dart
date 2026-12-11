@@ -159,40 +159,43 @@ final class _FootprintBarState extends State<_FootprintBar> {
   Widget _field(String axis, TextEditingController controller) => SizedBox(
     width: 52,
     height: 34,
-    child: Focus(
-      canRequestFocus: false,
-      onKeyEvent: (_, event) {
-        final key = event.logicalKey;
-        if (event is KeyDownEvent) {
-          if (key == LogicalKeyboardKey.escape) {
-            if (!_saving) setState(_restore);
-            return KeyEventResult.handled;
+    // Let caret keys edit here before the surrounding Compare shortcuts.
+    child: DefaultTextEditingShortcuts(
+      child: Focus(
+        canRequestFocus: false,
+        onKeyEvent: (_, event) {
+          final key = event.logicalKey;
+          if (event is KeyDownEvent) {
+            if (key == LogicalKeyboardKey.escape) {
+              if (!_saving) setState(_restore);
+              return KeyEventResult.handled;
+            }
+            if (key == LogicalKeyboardKey.enter ||
+                key == LogicalKeyboardKey.numpadEnter) {
+              unawaited(_submit());
+              return KeyEventResult.handled;
+            }
           }
-          if (key == LogicalKeyboardKey.enter ||
-              key == LogicalKeyboardKey.numpadEnter) {
-            unawaited(_submit());
-            return KeyEventResult.handled;
-          }
-        }
-        return _stageKeys.contains(key)
-            ? KeyEventResult.skipRemainingHandlers
-            : KeyEventResult.ignored;
-      },
-      child: Semantics(
-        label: 'Footprint $axis in tiles',
-        child: TextField(
-          key: ValueKey('footprint-$axis'),
-          controller: controller,
-          readOnly: _saving,
-          textAlign: TextAlign.center,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(
-            isDense: true,
-            contentPadding: EdgeInsets.symmetric(vertical: 7),
-            border: OutlineInputBorder(),
+          return _stageKeys.contains(key)
+              ? KeyEventResult.skipRemainingHandlers
+              : KeyEventResult.ignored;
+        },
+        child: Semantics(
+          label: 'Footprint $axis in tiles',
+          child: TextField(
+            key: ValueKey('footprint-$axis'),
+            controller: controller,
+            readOnly: _saving,
+            textAlign: TextAlign.center,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              isDense: true,
+              contentPadding: EdgeInsets.symmetric(vertical: 7),
+              border: OutlineInputBorder(),
+            ),
+            onChanged: _edit,
+            onEditingComplete: () => unawaited(_submit()),
           ),
-          onChanged: _edit,
-          onEditingComplete: () => unawaited(_submit()),
         ),
       ),
     ),
@@ -370,8 +373,12 @@ final class GameSizeStage extends StatelessWidget {
     final candidate = sprites.firstWhere(
       (sprite) => sprite.id == 'game-art-$active',
     );
+    final footprint = snapshot.footprint;
+    final unit = footprint.width == 1 && footprint.height == 1
+        ? 'tile'
+        : 'tiles';
     final label =
-        '${media.artworkName ?? 'Artwork'} at game size, ${candidate.size.width.round()} pixels, ${snapshot.footprint.width} by ${snapshot.footprint.height} tiles'
+        '${media.artworkName ?? 'Artwork'} at game size, ${candidate.size.width.round()} pixels, ${footprint.width} by ${footprint.height} $unit'
         '${reference == null ? '' : ', next to ${reference.artworkId == null ? 'the empty footprint of ' : ''}${reference.label}'}';
 
     return LayoutBuilder(

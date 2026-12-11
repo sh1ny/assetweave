@@ -268,7 +268,13 @@ void main() {
           width: 4,
           height: 9,
         ),
-        _error(AssetWeaveErrorCode.conflict),
+        throwsA(
+          captureError(AssetWeaveErrorCode.conflict).having(
+            (error) => error.message,
+            'message',
+            startsWith('The slot footprint changed.'),
+          ),
+        ),
       );
       expect(
         other
