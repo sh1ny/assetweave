@@ -368,12 +368,12 @@ final class GameSizeCatalog {
 
 const _referenceQuery = '''
   SELECT a.id AS asset_id, a.name AS asset_name, s.id AS slot_id, s.name AS slot_name,
-    f.width, f.height, f.revision AS footprint_revision, art.id AS artwork_id,
-    art.name AS artwork_name
+    f.width, f.height, f.revision AS footprint_revision, c.artifact_id AS artwork_id,
+    m.source_name AS selection_name
   FROM assets a JOIN slots s ON s.asset_id = a.id
   LEFT JOIN slot_footprints f ON f.slot_id = s.id
   LEFT JOIN candidates c ON c.id = s.selected_candidate_id
-  LEFT JOIN artifacts art ON art.id = c.artifact_id
+  LEFT JOIN content_members m ON m.artifact_id = c.artifact_id AND m.ordinal = 0
 ''';
 
 GameReferenceSlot _referenceFromRow(Row row) => GameReferenceSlot._(
@@ -382,7 +382,7 @@ GameReferenceSlot _referenceFromRow(Row row) => GameReferenceSlot._(
   slotName: row['slot_name'] as String,
   footprint: _footprint(row),
   artworkId: row['artwork_id'] as String?,
-  selectionName: row['artwork_name'] as String?,
+  selectionName: row['selection_name'] as String?,
 );
 
 SlotFootprint _footprint(Row row) => SlotFootprint._(

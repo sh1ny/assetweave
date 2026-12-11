@@ -16,6 +16,7 @@ final class GameSizeSession {
   ArtworkFrame? referenceFrame;
   bool referenceFailed = false;
   String? _previewId;
+  String? savedNotice;
 
   bool get _inSlot => _media.viewer?.candidateId != null && _media.slot != null;
   bool get active => _selected && _inSlot;
@@ -36,6 +37,7 @@ final class GameSizeSession {
     referenceFrame = null;
     referenceFailed = false;
     _previewId = null;
+    savedNotice = null;
     _media._signal();
   }
 
@@ -48,6 +50,7 @@ final class GameSizeSession {
     snapshot = null;
     referenceFrame = null;
     _previewId = null;
+    savedNotice = null;
     pan = Offset.zero;
   }
 
@@ -128,18 +131,35 @@ final class GameSizeSession {
     }
   }
 
-  Future<void> saveFootprint(SlotFootprint base, int width, int height) {
-    final operation = _save(base, width, height);
+  Future<void> saveFootprint(SlotFootprint base, int width, int height) =>
+      _commit(SaveSlotFootprint(base.slotId, base.revision, width, height));
+
+  Future<void> saveSettings(
+    GameSizeSettings base,
+    int tileSize,
+    GameReferenceSlot? reference,
+  ) async {
+    final epoch = _media._epoch;
+    await _commit(
+      SaveGameSize(base.gameLinkId, base.revision, tileSize, reference?.slotId),
+    );
+    if (!_media._live(epoch) || !active) return;
+    savedNotice = reference == null
+        ? 'Game size saved. No reference shows.'
+        : 'Game size saved. Showing next to ${reference.label}.';
+    _media._signal();
+  }
+
+  Future<T> _commit<T>(MediaCommand<T> command) {
+    final operation = _write(command);
     _writing = operation;
     return operation;
   }
 
-  Future<void> _save(SlotFootprint base, int width, int height) async {
+  Future<T> _write<T>(MediaCommand<T> command) async {
     final epoch = _media._epoch;
     try {
-      await _media.request(
-        SaveSlotFootprint(base.slotId, base.revision, width, height),
-      );
+      return await _media.request(command);
     } finally {
       if (_media._live(epoch)) {
         _writing = null;

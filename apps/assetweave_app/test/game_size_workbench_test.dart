@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -10,6 +11,7 @@ import 'package:assetweave_app/src/media/media_stage.dart';
 import 'package:assetweave_app/src/workbench.dart';
 import 'package:assetweave_app/src/workspace_commands.dart';
 import 'package:assetweave_core/assetweave_core.dart';
+import 'package:assetweave_core/src/library.dart' show Library;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -353,9 +355,297 @@ void main() {
       expect(f.footprint.revision, 1);
     },
   );
+
+  testWidgets('searches and chooses a reference without saving until submit', (
+    tester,
+  ) async {
+    final link = f.link();
+    final body = f.core.createAsset(
+      f.project.id,
+      CreateCatalogInput(name: 'Báse body'),
+    );
+    final front = f.core.createSlot(
+      body.id,
+      CreateCatalogInput(name: 'Front 64'),
+    );
+    final back = f.core.createSlot(
+      body.id,
+      CreateCatalogInput(name: 'Back 64'),
+    );
+    final id = (await tester.runAsync(() => f.capture('Sprite')))!;
+    await f.mount(tester, id);
+    await f.enter(tester);
+    await f.tap(tester, 'game-size-change');
+    expect(
+      tester
+          .widget<EditableText>(editable('game-tile-size'))
+          .focusNode
+          .hasFocus,
+      isTrue,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<EditableText>(editable('reference-search'))
+          .focusNode
+          .hasFocus,
+      isTrue,
+    );
+    await tester.enterText(key('reference-search'), 'BÁSE');
+    await tester.pumpAndSettle();
+    expect(key('reference-${back.id}'), findsOneWidget);
+    expect(key('reference-${front.id}'), findsOneWidget);
+    await tester.enterText(key('reference-search'), 'front');
+    await tester.pumpAndSettle();
+    expect(key('reference-none'), findsOneWidget);
+    expect(key('reference-${back.id}'), findsNothing);
+    await f.press(tester, LogicalKeyboardKey.arrowDown);
+    await f.press(tester, LogicalKeyboardKey.enter);
+    expect(key('reference-search'), findsNothing);
+    expect(key('game-reference'), findsNothing);
+    expect(
+      f.core.readGameSize(f.project.id, f.slot.id)!.settings.referenceSlotId,
+      isNull,
+    );
+    await tester.enterText(key('game-tile-size'), '56');
+    await f.press(tester, LogicalKeyboardKey.enter, control: true);
+    expect(key('game-size-popover'), findsNothing);
+    expect(key('game-reference'), findsOneWidget);
+    expect(
+      f.core.readGameSize(f.project.id, f.slot.id)!.settings.referenceSlotId,
+      front.id,
+    );
+    expect(drawn(tester, 'game-art-$id').size.width, 56);
+    expect(
+      find.text('Game size saved. Showing next to Báse body › Front 64.'),
+      findsOneWidget,
+    );
+    expect(f.core.listGameReferenceSlots(link.id).items.length, 3);
+
+    await f.tap(tester, 'game-size-change');
+    await f.tap(tester, 'reference-field');
+    await f.press(tester, LogicalKeyboardKey.home);
+    await f.press(tester, LogicalKeyboardKey.enter);
+    await f.tap(tester, 'game-size-save');
+    expect(key('game-reference'), findsNothing);
+    expect(find.text('Game size saved. No reference shows.'), findsOneWidget);
+  });
+
+  testWidgets(
+    "distinguishes the reference picker's empty and unavailable states",
+    (tester) async {
+      final link = f.link();
+      final id = (await tester.runAsync(() => f.capture('Sprite')))!;
+      final library = (await tester.runAsync(
+        () => Library.open(f.ref.path, existingOnly: true),
+      ))!;
+      try {
+        library.database.execute(
+          'INSERT INTO game_size_settings VALUES (?, 48, ?, ?, 1)',
+          [
+            link.id,
+            'a62b135e-2133-41cb-a1bf-959aad65706f',
+            'Base body › Missing',
+          ],
+        );
+      } finally {
+        library.close();
+      }
+      await f.mount(tester, id, size: const Size(1024, 720));
+      await f.enter(tester);
+      expect(key('game-reference'), findsNothing);
+      await f.tap(tester, 'game-size-change');
+      expect(
+        find.text(
+          'Base body › Missing is no longer in Darksail, so no reference shows. Pick another slot or keep None.',
+        ),
+        findsOneWidget,
+      );
+      await f.tap(tester, 'reference-field');
+      expect(
+        find.textContaining('Held 48 is the only slot in Darksail so far.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('This slot'), findsOneWidget);
+      await tester.enterText(key('reference-search'), 'mast');
+      await tester.pumpAndSettle();
+      expect(find.text('No slots match "mast"'), findsOneWidget);
+      expect(key('reference-none'), findsOneWidget);
+      await f.press(tester, LogicalKeyboardKey.escape);
+      expect(key('game-size-popover'), findsOneWidget);
+      expect(key('reference-search'), findsNothing);
+      await f.press(tester, LogicalKeyboardKey.escape);
+      expect(key('game-size-popover'), findsNothing);
+      expect(
+        f.core.readGameSize(f.project.id, f.slot.id)!.settings.referenceSlotId,
+        isNotNull,
+      );
+      await f.tap(tester, 'game-size-change');
+      await f.tap(tester, 'game-size-save');
+      expect(
+        f.core.readGameSize(f.project.id, f.slot.id)!.settings.referenceSlotId,
+        isNull,
+      );
+    },
+  );
+
+  testWidgets(
+    'refuses invalid scale and footprint and discards cancelled settings',
+    (tester) async {
+      f.link();
+      final id = (await tester.runAsync(() => f.capture('Sprite')))!;
+      final reference = f.addReference();
+      await f.mount(tester, id);
+      await f.enter(tester);
+      await tester.enterText(key('footprint-width'), '2.5');
+      await f.submitFootprint(tester, 'footprint-width');
+      expect(
+        find.text('Use 1 to 64 tiles for each dimension.'),
+        findsOneWidget,
+      );
+      expect(drawn(tester, 'game-art-$id').size.width, 48);
+      await f.tap(tester, 'game-size-change');
+      await tester.enterText(key('game-tile-size'), '257');
+      await f.tap(tester, 'game-size-save');
+      expect(find.text('Use a tile size from 8 to 256 px.'), findsOneWidget);
+      await tester.enterText(key('game-tile-size'), '64');
+      await f.tap(tester, 'reference-field');
+      await f.tap(tester, 'reference-${reference.id}');
+      await f.tap(tester, 'game-size-cancel');
+      expect(key('game-reference'), findsNothing);
+      expect(drawn(tester, 'game-art-$id').size.width, 48);
+      expect(
+        f.core.readGameSize(f.project.id, f.slot.id)!.settings.revision,
+        0,
+      );
+      expect(f.footprint.revision, 0);
+    },
+  );
+
+  testWidgets(
+    'keeps the searched picker anchor and active row when its data refreshes',
+    (tester) async {
+      f.link();
+      final body = f.core.createAsset(
+        f.project.id,
+        CreateCatalogInput(name: 'Body'),
+      );
+      final slots = [
+        for (var index = 1; index <= 55; index++)
+          f.core.createSlot(
+            body.id,
+            CreateCatalogInput(name: 'Front ${'$index'.padLeft(3, '0')}'),
+          ),
+      ];
+      final id = (await tester.runAsync(() => f.capture('Sprite')))!;
+      await f.mount(tester, id);
+      await f.enter(tester);
+      await f.tap(tester, 'game-size-change');
+      await f.tap(tester, 'reference-field');
+      await tester.enterText(key('reference-search'), 'front ');
+      await tester.pumpAndSettle();
+      await f.tap(tester, 'reference-more');
+      await f.press(tester, LogicalKeyboardKey.end);
+      final last = key('reference-${slots.last.id}');
+      final offset = tester.getTopLeft(last).dy;
+      f.core.createSlot(body.id, CreateCatalogInput(name: 'Front 000'));
+      await tester.runAsync(() async {
+        await f.session.pollNow();
+        await f.media.refresh();
+      });
+      await tester.pumpAndSettle();
+      expect(field(tester, 'reference-search'), 'front ');
+      expect(tester.getTopLeft(last).dy, closeTo(offset, 1));
+      await f.press(tester, LogicalKeyboardKey.enter);
+      expect(find.textContaining('Body › Front 055'), findsOneWidget);
+    },
+  );
+
+  testWidgets('retries a failed picker page without presenting no matches', (
+    tester,
+  ) async {
+    f.link();
+    final reference = f.addReference();
+    final id = (await tester.runAsync(() => f.capture('Sprite')))!;
+    await f.mount(tester, id);
+    await f.enter(tester);
+    await f.tap(tester, 'game-size-change');
+    f.host.failReferences = true;
+    await f.tap(tester, 'reference-field');
+    await tester.enterText(key('reference-search'), 'front');
+    await tester.pumpAndSettle();
+    expect(key('reference-retry'), findsOneWidget);
+    expect(find.textContaining('No slots match'), findsNothing);
+    f.host.failReferences = false;
+    await f.tap(tester, 'reference-retry');
+    expect(key('reference-${reference.id}'), findsOneWidget);
+  });
+
+  testWidgets('ignores a late reply after the reference search changes', (
+    tester,
+  ) async {
+    final link = f.link();
+    final reference = f.addReference();
+    final id = (await tester.runAsync(() => f.capture('Sprite')))!;
+    await f.mount(tester, id);
+    await f.enter(tester);
+    await f.tap(tester, 'game-size-change');
+    await f.tap(tester, 'reference-field');
+    final held = Completer<QueryPage<GameReferenceSlot>>();
+    f.host.holdReferences = held;
+    await tester.enterText(key('reference-search'), 'front');
+    await tester.pump();
+    expect(f.host.holdReferences, isNull);
+    await tester.enterText(key('reference-search'), 'held');
+    await tester.pumpAndSettle();
+    held.complete(f.core.listGameReferenceSlots(link.id, search: 'front'));
+    await tester.pumpAndSettle();
+    expect(key('reference-${reference.id}'), findsNothing);
+    expect(key('reference-${f.slot.id}'), findsOneWidget);
+    await f.press(tester, LogicalKeyboardKey.tab);
+    expect(key('reference-search'), findsNothing);
+    await f.press(tester, LogicalKeyboardKey.enter);
+    expect(key('game-size-popover'), findsNothing);
+  });
+
+  testWidgets('keeps a stale settings draft until explicit resubmission', (
+    tester,
+  ) async {
+    final link = f.link();
+    final reference = f.addReference();
+    final id = (await tester.runAsync(() => f.capture('Sprite')))!;
+    await f.mount(tester, id);
+    await f.enter(tester);
+    await f.tap(tester, 'game-size-change');
+    await tester.enterText(key('game-tile-size'), '72');
+    await f.tap(tester, 'reference-field');
+    await f.tap(tester, 'reference-${reference.id}');
+    f.core.saveGameSize(
+      link.id,
+      expectedRevision: 0,
+      tileSize: 64,
+      referenceSlotId: null,
+    );
+    await f.tap(tester, 'game-size-save');
+    expect(field(tester, 'game-tile-size'), '72');
+    expect(drawn(tester, 'game-art-$id').size.width, 64);
+    expect(key('game-reference'), findsNothing);
+    await f.tap(tester, 'game-size-adopt');
+    expect(f.core.readGameSize(f.project.id, f.slot.id)!.settings.revision, 1);
+    await f.tap(tester, 'game-size-save');
+    expect(drawn(tester, 'game-art-$id').size.width, 72);
+    expect(key('game-reference'), findsOneWidget);
+  });
 }
 
 Finder key(String name) => find.byKey(ValueKey(name));
+
+Finder editable(String name) =>
+    find.descendant(of: key(name), matching: find.byType(EditableText));
 
 String field(WidgetTester tester, String name) => tester
     .widget<EditableText>(
@@ -567,6 +857,22 @@ final class _Fixture {
     });
     await tester.pumpAndSettle();
   }
+
+  Future<void> press(
+    WidgetTester tester,
+    LogicalKeyboardKey keyboard, {
+    bool control = false,
+  }) async {
+    await tester.runAsync(() async {
+      if (control) {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      }
+      await tester.sendKeyEvent(keyboard);
+      if (control) await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await media.gameSize.pending;
+    });
+    await tester.pumpAndSettle();
+  }
 }
 
 final class _Host extends Fake implements CoreHost {
@@ -574,10 +880,19 @@ final class _Host extends Fake implements CoreHost {
   final LocalCoreHost inner;
   final thumbnails = <String, ArtworkFrame>{};
   bool failSettings = false;
+  bool failReferences = false;
+  Completer<QueryPage<GameReferenceSlot>>? holdReferences;
 
   @override
   Future<T> media<T>(MediaCommand<T> command) async {
     if (command is ReadGameSize && failSettings) throw const CoreBusy();
+    if (command is ListGameReferenceSlots) {
+      if (failReferences) throw const CoreBusy();
+      if (holdReferences case final held?) {
+        holdReferences = null;
+        return (await held.future) as T;
+      }
+    }
     if (command case ReadThumbnail(:final id)) return thumbnails[id]! as T;
     return inner.media(command);
   }

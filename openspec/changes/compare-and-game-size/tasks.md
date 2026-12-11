@@ -35,12 +35,12 @@
 | View artwork at game size | Show a refused preview of a pinned selection | `apps/assetweave_app/test/game_size_workbench_test.dart` | names the refused first still in the reference outline | green |
 | View artwork at game size | Do not assume a scale after a settings read fails | `apps/assetweave_app/test/game_size_workbench_test.dart` | offers retry without painting a default scale on read failure | green |
 | View artwork at game size | Pan an oversized game-size row at true scale | `apps/assetweave_app/test/game_size_workbench_test.dart` | pans an oversized game-size row to its edge at true scale | green |
-| Set game-size scale and choose a reference | Choose a slot or None with the keyboard | `apps/assetweave_app/test/game_size_workbench_test.dart` | searches and chooses a reference without saving until submit | red |
-| Set game-size scale and choose a reference | Explain no matches, only this slot, or an unavailable pin | `apps/assetweave_app/test/game_size_workbench_test.dart` | distinguishes the reference picker's empty and unavailable states | red |
-| Set game-size scale and choose a reference | Refuse invalid sizing input | `apps/assetweave_app/test/game_size_workbench_test.dart` | refuses invalid scale and footprint and discards cancelled settings | red |
+| Set game-size scale and choose a reference | Choose a slot or None with the keyboard | `apps/assetweave_app/test/game_size_workbench_test.dart` | searches and chooses a reference without saving until submit | green |
+| Set game-size scale and choose a reference | Explain no matches, only this slot, or an unavailable pin | `apps/assetweave_app/test/game_size_workbench_test.dart` | distinguishes the reference picker's empty and unavailable states | green |
+| Set game-size scale and choose a reference | Refuse invalid sizing input | `apps/assetweave_app/test/game_size_workbench_test.dart` | refuses invalid scale and footprint and discards cancelled settings | green |
 | Set game-size scale and choose a reference | Save both footprint fields explicitly and recover from a stale draft | `apps/assetweave_app/test/game_size_workbench_test.dart` | saves both footprint fields and adopts stale edits without replay | green |
-| Set game-size scale and choose a reference | Keep depth and focus when refreshing the picker | `apps/assetweave_app/test/game_size_workbench_test.dart` | keeps the searched picker anchor and active row when its data refreshes | red |
-| Set game-size scale and choose a reference | Distinguish picker read failure from no matches | `apps/assetweave_app/test/game_size_workbench_test.dart` | retries a failed picker page without presenting no matches | red |
+| Set game-size scale and choose a reference | Keep depth and focus when refreshing the picker | `apps/assetweave_app/test/game_size_workbench_test.dart` | keeps the searched picker anchor and active row when its data refreshes | green |
+| Set game-size scale and choose a reference | Distinguish picker read failure from no matches | `apps/assetweave_app/test/game_size_workbench_test.dart` | retries a failed picker page without presenting no matches | green |
 | Set game-size scale and choose a reference | Type in the footprint fields without controlling the stage | `apps/assetweave_app/test/game_size_workbench_test.dart` | ignores stage shortcuts while editing the footprint | green |
 | Set game-size scale and choose a reference | Keep a footprint draft when the catalog refreshes | `apps/assetweave_app/test/game_size_workbench_test.dart` | keeps the footprint draft through refresh and discards it on Escape | green |
 
@@ -61,8 +61,8 @@
 
 ## 4. Set tile size and pin a reference
 
-- [ ] 4.1 Write and run failing fixture tests for the popover, reference search, keyboard focus, cancel, save, conflict and refresh.
-- [ ] 4.2 Implement the popover and reference picker. Verify the related game-size workbench tests, including no matches, one slot, an unavailable pin, and a late page reply.
+- [x] 4.1 Write and run failing fixture tests for the popover, reference search, keyboard focus, cancel, save, conflict and refresh.
+- [x] 4.2 Implement the popover and reference picker. Verify the related game-size workbench tests, including no matches, one slot, an unavailable pin, and a late page reply.
 
 ## 5. Verify the Windows application
 

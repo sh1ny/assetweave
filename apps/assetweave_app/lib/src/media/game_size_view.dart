@@ -10,6 +10,7 @@ import '../controls.dart';
 import '../core_host.dart';
 import '../stage.dart';
 import '../theme.dart';
+import 'game_size_settings.dart';
 import 'media_session.dart';
 import 'media_stage.dart';
 
@@ -228,12 +229,22 @@ final class _FootprintBarState extends State<_FootprintBar> {
                     'Tile size ${game.snapshot!.settings.tileSize} px',
                     style: awCaption,
                   ),
+                  const SizedBox(width: 4),
+                  GameSizeChangeButton(widget.media),
                   const SizedBox(width: 10),
                   MediaBackdropButtons(game.backdrop, game.setBackdrop),
                 ],
               ),
             ),
           ),
+          if (game.savedNotice case final notice?)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(notice, style: awCaption),
+              ),
+            ),
           if (_error case final error?)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 5),
