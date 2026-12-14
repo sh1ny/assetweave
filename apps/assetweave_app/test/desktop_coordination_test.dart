@@ -38,7 +38,7 @@ Future<Directory> _library() async {
 }
 
 void main() {
-  test('A busy startup can reopen only on Try again', () async {
+  test('A busy startup can reopen only on Check again', () async {
     final directory = await Directory.systemTemp.createTemp('desktop retry ');
     addTearDown(() => directory.delete(recursive: true));
     final time = DateTime.utc(2026, 12, 5);
@@ -72,7 +72,7 @@ void main() {
   }, skip: !Platform.isWindows);
 
   test(
-    'A refused upgrade can reopen only on Try again',
+    'A refused upgrade can reopen only on Check again',
     () async {
       final directory = await _library();
       final ref = LibraryRef(directory.path);
@@ -156,6 +156,36 @@ void main() {
     await focus.request();
     expect(windowActivations, 2);
   });
+
+  test(
+    'a failed identity retirement still releases the desktop lease',
+    () async {
+      final directory = await _library();
+      final ref = LibraryRef(directory.path);
+      final primary = await DesktopCoordinator.start(
+        ref: ref,
+        fixedTime: _time,
+        onFocus: () {},
+        onFault: () => fail('The request inbox failed.'),
+        onLost: () => fail('The desktop coordination isolate exited.'),
+      );
+      final owned = (await primary.claim())!;
+      final identity = File.fromUri(
+        Directory(owned.path).uri.resolve('run/app.json'),
+      );
+      if (await identity.exists()) await identity.delete();
+      final badEntry = await Directory(identity.path).create();
+      try {
+        await expectLater(primary.close(), throwsA(isA<AssetWeaveError>()));
+      } finally {
+        await badEntry.delete();
+      }
+      final next = await _coordinator(ref);
+      expect(await next.claim(), isNotNull);
+    },
+    skip: !Platform.isWindows,
+    timeout: _hangGuard,
+  );
 
   test(
     'Catalog failure leaves desktop ownership with the first window',

@@ -54,8 +54,10 @@ final class AwButton extends StatefulWidget {
     this.expanded,
     this.icon = false,
     this.primary = false,
+    this.blocked = false,
     this.quiet = false,
     this.size,
+    this.pressedColors,
   });
 
   final VoidCallback? onPressed;
@@ -66,9 +68,11 @@ final class AwButton extends StatefulWidget {
   final bool? toggled;
   final bool? expanded;
   final bool icon;
+  final bool blocked;
   final bool primary;
   final bool quiet;
   final double? size;
+  final (AwColor fill, AwColor ink)? pressedColors;
 
   @override
   State<AwButton> createState() => _AwButtonState();
@@ -80,7 +84,7 @@ final class _AwButtonState extends State<AwButton> {
   @override
   Widget build(BuildContext context) {
     final palette = AwPalette.of(context);
-    final enabled = widget.onPressed != null;
+    final enabled = widget.onPressed != null && !widget.blocked;
     final active = widget.toggled == true || widget.expanded == true;
     final chromeless = widget.icon || widget.quiet;
     final bg = !enabled && !chromeless
@@ -88,14 +92,14 @@ final class _AwButtonState extends State<AwButton> {
         : widget.primary
         ? palette[AwColor.accent]
         : active
-        ? palette[AwColor.accentFill]
+        ? palette[widget.pressedColors?.$1 ?? AwColor.accentFill]
         : Colors.transparent;
     final fg = !enabled
         ? palette[AwColor.disabledInk]
         : widget.primary
         ? palette[AwColor.onAccent]
         : active
-        ? palette[AwColor.accentInk]
+        ? palette[widget.pressedColors?.$2 ?? AwColor.accentInk]
         : widget.icon
         ? palette[AwColor.muted]
         : palette[AwColor.text];
@@ -218,35 +222,45 @@ final class AwAlert extends StatelessWidget {
 }
 
 final class DashedFrame extends StatelessWidget {
-  const DashedFrame({super.key, required this.child, this.radius = 8});
+  const DashedFrame({
+    super.key,
+    required this.child,
+    this.radius = 8,
+    this.color,
+    this.strokeWidth = 1,
+  });
   final Widget child;
   final double radius;
+  final Color? color;
+  final double strokeWidth;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
     foregroundPainter: _DashedBorder(
-      AwPalette.of(context)[AwColor.placeholderLine],
+      color ?? AwPalette.of(context)[AwColor.placeholderLine],
       radius,
+      strokeWidth,
     ),
     child: child,
   );
 }
 
 final class _DashedBorder extends CustomPainter {
-  const _DashedBorder(this.color, this.radius);
+  const _DashedBorder(this.color, this.radius, this.strokeWidth);
   final Color color;
   final double radius;
+  final double strokeWidth;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    final box = (Offset.zero & size).deflate(.5);
+    final box = (Offset.zero & size).deflate(strokeWidth / 2);
     final path = Path()
       ..addRRect(RRect.fromRectAndRadius(box, Radius.circular(radius)));
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
+      ..strokeWidth = strokeWidth;
     for (final metric in path.computeMetrics()) {
       for (var start = 0.0; start < metric.length; start += 6) {
         canvas.drawPath(metric.extractPath(start, start + 3), paint);
@@ -256,5 +270,7 @@ final class _DashedBorder extends CustomPainter {
 
   @override
   bool shouldRepaint(_DashedBorder oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.radius != radius;
+      oldDelegate.color != color ||
+      oldDelegate.radius != radius ||
+      oldDelegate.strokeWidth != strokeWidth;
 }

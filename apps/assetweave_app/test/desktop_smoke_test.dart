@@ -102,5 +102,8 @@ final class _Host extends Fake implements CoreHost {
       const ProjectWindow([], null, 0, null);
 
   @override
+  Future<RecoveryCounts> reconcileContent() async => const RecoveryCounts();
+
+  @override
   Future<void> close() => _close();
 }

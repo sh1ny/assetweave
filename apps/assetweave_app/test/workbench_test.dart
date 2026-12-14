@@ -2,9 +2,11 @@ import 'dart:io';
 
 import 'package:assetweave_app/src/catalog_session.dart';
 import 'package:assetweave_app/src/core_host.dart';
+import 'package:assetweave_app/src/decision_commands.dart';
 import 'package:assetweave_app/src/preferences.dart';
 import 'package:assetweave_app/src/stage.dart';
 import 'package:assetweave_app/src/workbench.dart';
+import 'package:assetweave_app/src/workspace_commands.dart';
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -63,7 +65,13 @@ void main() {
     final fixture = await _mount(tester, rows: [record]);
     await tester.tap(find.text('<em>Sky</em>').first);
     await tester.pumpAndSettle();
-    expect(find.text('<b>literal notes</b>'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(ValueKey('project-content-${record.id}')),
+        matching: find.text('<b>literal notes</b>'),
+      ),
+      findsOneWidget,
+    );
     expect(fixture.titles.last, '<em>Sky</em> – AssetWeave');
   });
 
@@ -135,10 +143,32 @@ void main() {
     tester,
   ) async {
     await _mount(tester, unavailable: true);
-    expect(find.text("Couldn't load projects."), findsOneWidget);
-    expect(find.text('Try again'), findsOneWidget);
+    expect(find.text('The library isn’t available'), findsOneWidget);
+    expect(find.text('Check again'), findsOneWidget);
     expect(find.text('No projects yet'), findsNothing);
   });
+
+  testWidgets(
+    'explains how to recover invalid settings without replacing them',
+    (tester) async {
+      final fixture = await _mount(tester, settings: '{');
+      expect(find.text('Library settings'), findsOneWidget);
+      expect(
+        find.textContaining(
+          'Restore a valid settings.json, then reopen AssetWeave.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        await tester.runAsync(
+          () => File.fromUri(
+            Directory(fixture.host.path).uri.resolve('settings.json'),
+          ).readAsString(),
+        ),
+        '{',
+      );
+    },
+  );
 
   testWidgets('creates from the keyboard and announces the selected project', (
     tester,
@@ -315,7 +345,7 @@ _mount(
   return (session: session, host: host, ticks: ticks, titles: titles);
 }
 
-final class _WorkbenchHost implements CoreHost {
+final class _WorkbenchHost extends Fake implements CoreHost {
   _WorkbenchHost(this.path, this.rows);
   @override
   final String path;
@@ -324,6 +354,33 @@ final class _WorkbenchHost implements CoreHost {
   bool _polled = false;
   int saves = 0;
   Exception? writeFailure;
+
+  @override
+  Future<RecoveryCounts> reconcileContent() async => const RecoveryCounts();
+
+  @override
+  Future<QueryPage<AssetRecord>> assets(
+    String projectId,
+    PageInput input,
+  ) async => const QueryPage.empty(watermark: 0);
+
+  @override
+  Future<T> workspace<T>(WorkspaceCommand<T> command) async =>
+      switch (command) {
+        ReadProjectOverview() =>
+          (assetCount: 0, assets: const <String, ProjectAssetOverview>{}) as T,
+        _ => super.noSuchMethod(Invocation.method(#workspace, [command])) as T,
+      };
+
+  @override
+  Future<T> decision<T>(DecisionCommand<T> command) async => switch (command) {
+    ReadProjectExportSummary() => const ProjectExportSummary(
+      watermark: 0,
+      attentionCount: 0,
+      assets: {},
+    ) as T,
+    _ => super.noSuchMethod(Invocation.method(#decision, [command])) as T,
+  };
 
   @override
   Future<ProjectWindow> window(int depth, String? selectedId) async =>

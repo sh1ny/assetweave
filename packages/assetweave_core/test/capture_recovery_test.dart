@@ -7,11 +7,13 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:assetweave_core/assetweave_core.dart';
+import 'package:assetweave_core/src/capture/capture_lineage.dart';
 import 'package:assetweave_core/src/capture/capture_service.dart';
 import 'package:assetweave_core/src/content/content_store.dart';
 import 'package:assetweave_core/src/coordination_lock.dart';
 import 'package:assetweave_core/src/library.dart' show Library;
-import 'package:assetweave_core/src/mutation/mutation.dart' show MutationEngine;
+import 'package:assetweave_core/src/mutation/mutation.dart'
+    show MutationChange, MutationEngine;
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -30,6 +32,13 @@ void main() {
     captureError(AssetWeaveErrorCode.serviceUnavailable),
   );
   final conflict = throwsA(captureError(AssetWeaveErrorCode.conflict));
+  final incompleteStorage = throwsA(
+    captureError(AssetWeaveErrorCode.incompleteCapture).having(
+      (error) => error.toJson().keys,
+      'storage error fields',
+      isNot(anyOf(contains('reason'), contains('memberOrdinal'))),
+    ),
+  );
   const interrupted = AssetWeaveError.unavailable('Injected interruption.');
 
   Future<ContentManifest> abandon(CaptureInput request) async {
@@ -116,6 +125,57 @@ void main() {
     },
     timeout: captureHangGuard,
   );
+
+  test('another process sees the committed receipt before the publisher releases its lock', () async {
+    final op = operationId(1);
+    final before = f.core.watermark;
+    final child = await Process.start(Platform.resolvedExecutable, [
+      'run',
+      '--verbosity=error',
+      'test/fixtures/capture_process.dart',
+      f.ref.path,
+      f.asset.projectId,
+      f.asset.id,
+      op,
+      f.source.path,
+      captureTime.toIso8601String(),
+      '--after-commit',
+    ], workingDirectory: Directory.current.path);
+    final errors = child.stderr.transform(utf8.decoder).join();
+    final output = StreamIterator(
+      child.stdout.transform(utf8.decoder).transform(const LineSplitter()),
+    );
+    addTearDown(() async {
+      child.kill();
+      await child.exitCode;
+      await output.cancel();
+    });
+    if (!await output.moveNext()) fail(await errors);
+    expect(output.current, 'closing lease');
+
+    final lock = (await CoordinationLock.open(
+      f.ref.path,
+      'capture-$op.lock',
+      create: false,
+    ))!;
+    try {
+      expect(await lock.tryAcquire(FileLock.shared), isFalse);
+    } finally {
+      await lock.close();
+    }
+    final receipt = await f.core.captureOperation(op);
+    expect(receipt.status, CaptureStatus.committed);
+    expect(receipt.operationId, op);
+    expect(receipt.artifactId, isNotNull);
+    expect(receipt.artifact?.content, ArtifactContent.available);
+    expect(f.core.watermark, before + 1);
+
+    await child.stdin.close();
+    if (!await output.moveNext()) fail(await errors);
+    expect(jsonDecode(output.current), receipt.toJson());
+    expect(await output.moveNext(), isFalse);
+    expect(await child.exitCode, 0, reason: await errors);
+  }, timeout: captureHangGuard);
 
   test(
     'concurrent process and isolate claims do not read duplicate sources',
@@ -416,6 +476,343 @@ void main() {
     expect(f.published(good.artifactId!).readAsStringSync(), 'artwork');
     expect(f.published(orphan.artifactId).readAsStringSync(), 'artwork');
   });
+
+  test('refuses a junction read while reconciliation is paused', () async {
+    final registered = await f.core.captureFiles(f.input());
+    final orphan = await abandon(f.input(operation: 2));
+    final id = registered.artifactId!;
+    final library = await f.connect();
+    final facts = {
+      for (final row in library.database.select(
+        'SELECT artifact_id, operation_id, fingerprint FROM capture_receipts',
+      ))
+        row['artifact_id'] as String: (
+          operationId: row['operation_id'] as String,
+          fingerprint: row['fingerprint'] as String,
+        ),
+    };
+    final before = f.core.watermark;
+    final reached = Completer<void>();
+    final release = Completer<void>();
+    final scan = ContentStore(f.ref.path).reconcile(
+      registered: facts,
+      afterStagingScan: () {
+        reached.complete();
+        return release.future;
+      },
+    );
+    final registeredPath = f.published(id).parent.path;
+    final orphanPath = f.published(orphan.artifactId).parent.path;
+    final registeredTarget = p.join(f.root.path, 'registered-target');
+    final orphanTarget = p.join(f.root.path, 'orphan-target');
+    try {
+      expect(
+        await Future.any([
+          reached.future.then((_) => true),
+          scan.then((_) => false),
+        ]),
+        isTrue,
+      );
+      Directory(registeredPath).renameSync(registeredTarget);
+      Directory(orphanPath).renameSync(orphanTarget);
+      await _junction(registeredPath, registeredTarget);
+      await _junction(orphanPath, orphanTarget);
+      expect(() => f.core.readArtifactOriginal(id, 0), unavailable);
+    } finally {
+      release.complete();
+      await scan;
+    }
+    final report = await scan;
+    expect(report.incompleteStaging, isEmpty);
+    expect(report.unavailableRegistered, [
+      (name: id, operationId: operationId(1)),
+    ]);
+    expect(report.publishedOrphans, [
+      (name: orphan.artifactId, operationId: null),
+    ]);
+    expect(f.core.watermark, before);
+    for (final target in [registeredTarget, orphanTarget]) {
+      expect(File(p.join(target, '0000.bin')).readAsStringSync(), 'artwork');
+    }
+  }, timeout: captureHangGuard);
+
+  test(
+    'orphan replay refuses a slot absent from the restored catalog',
+    () async {
+      final restoredDirectory = Directory(p.join(f.root.path, 'restored'))
+        ..createSync();
+      final database = (await f.connect()).database;
+      database.execute('VACUUM INTO ?', [
+        p.join(restoredDirectory.path, 'catalog.sqlite'),
+      ]);
+      final slot = f.core.createSlot(
+        f.asset.id,
+        CreateCatalogInput(name: 'New slot'),
+      );
+      final request = f.input(slotId: slot.id);
+      final orphan = await abandon(request);
+      final published = Directory(
+        p.join(restoredDirectory.path, 'artwork', orphan.artifactId),
+      )..createSync(recursive: true);
+      final preserved = {
+        for (final name in ['manifest.json', '0000.bin'])
+          f
+              .published(orphan.artifactId, name)
+              .copySync(p.join(published.path, name)): f
+              .published(orphan.artifactId, name)
+              .readAsBytesSync(),
+      };
+      final restored = await AssetWeave.open(
+        LibraryRef(restoredDirectory.path),
+        channel: Channel.app,
+        clock: () => captureTime,
+      );
+      addTearDown(restored.close);
+      final before = restored.watermark;
+      final prior = await restored.captureOperation(request.operationId);
+      expect(
+        (prior.status, prior.artifactId),
+        (CaptureStatus.orphan, orphan.artifactId),
+      );
+
+      await expectLater(
+        restored.captureFiles(request),
+        throwsA(captureError(AssetWeaveErrorCode.notFound)),
+      );
+      expect(restored.watermark, before);
+      expect(restored.listArtifacts(f.asset.id).items, isEmpty);
+      expect(
+        (await restored.captureOperation(request.operationId)).toJson(),
+        prior.toJson(),
+      );
+      expect((await restored.reconcileContent()).incompleteStaging, isEmpty);
+      for (final MapEntry(key: file, value: bytes) in preserved.entries) {
+        expect(file.readAsBytesSync(), bytes);
+      }
+    },
+  );
+
+  test('orphan replay refuses a new lineage cycle without writing', () async {
+    final upstream = (await f.core.captureFiles(f.input(operation: 2)))
+        .artifactId!;
+    final request = f.input(
+      slotId: f.slot.id,
+      claims: [
+        const ProvenanceClaim.known('prompt', ClaimSource('agent'), 'paint'),
+      ],
+      inputs: [ArtifactInput(upstream)],
+    );
+    final orphan = await abandon(request);
+    final library = await f.connect();
+    final db = library.database;
+    // Simulate catalog drift that points back to the unpublished record while
+    // preserving the real lineage write guard for the subsequent replay.
+    db.execute('PRAGMA foreign_keys = OFF');
+    try {
+      MutationEngine(
+        db,
+        channel: Channel.app,
+        clock: () => captureTime,
+      ).mutate<void, Never>(
+        targetType: 'artifact',
+        targetId: upstream,
+        write: (context, _) {
+          CaptureLineage(library).addInMutation(context, upstream, [
+            ArtifactInput(orphan.artifactId),
+          ]);
+          return const MutationChange(after: {}, result: null);
+        },
+      );
+    } finally {
+      db.execute('PRAGMA foreign_keys = ON');
+    }
+    final before = f.core.watermark;
+    final manifests = [
+      f.published(orphan.artifactId, 'manifest.json'),
+      f.published(orphan.artifactId),
+    ];
+    final bytes = manifests.map((file) => file.readAsBytesSync()).toList();
+    final prior = await f.core.captureOperation(request.operationId);
+    expect(prior.status, CaptureStatus.orphan);
+    await expectLater(
+      f.core.captureFiles(request),
+      throwsA(
+        captureError(AssetWeaveErrorCode.conflict).having(
+          (error) => error.message,
+          'failure',
+          contains('lineage cycle'),
+        ),
+      ),
+    );
+    expect(f.core.watermark, before);
+    expect(f.core.listArtifacts(f.asset.id).items.single.id, upstream);
+    expect(f.core.listCandidates(f.slot.id).items, isEmpty);
+    expect(db.select('SELECT * FROM provenance_assertions'), isEmpty);
+    expect(
+      f.core.listArtifactInputs(upstream).items.single.inputArtifactId,
+      orphan.artifactId,
+    );
+    expect(
+      (await f.core.captureOperation(request.operationId)).toJson(),
+      prior.toJson(),
+    );
+    expect((await f.core.reconcileContent()).incompleteStaging, isEmpty);
+    expect(manifests.map((file) => file.readAsBytesSync()), bytes);
+  });
+
+  test(
+    'capture keeps existing bytes on staged member and destination collisions',
+    () async {
+      final library = await f.connect();
+      final before = f.core.watermark;
+      final stageRoot = Directory(p.join(f.ref.path, 'staging'));
+      for (final (operation, destination) in [(1, false), (2, true)]) {
+        final request = f.input(operation: operation);
+        late File occupied;
+        late String stageId;
+        var opens = 0;
+        final service = f.service(
+          library,
+          waitForRead: (read) => read,
+          openSource: (path) {
+            if (++opens == 2) {
+              final stage = stageRoot
+                  .listSync()
+                  .whereType<Directory>()
+                  .singleWhere(
+                    (entry) =>
+                        jsonDecode(
+                          File(p.join(entry.path, 'operation.json'))
+                              .readAsStringSync(),
+                        )['operationId'] ==
+                        request.operationId,
+                  );
+              stageId = p.basename(stage.path);
+              occupied = destination
+                  ? f.published(stageId, 'sentinel')
+                  : File(p.join(stage.path, '0000.bin'));
+              occupied.parent.createSync(recursive: true);
+              occupied.writeAsStringSync('existing bytes');
+            }
+            return File(path).openRead();
+          },
+        );
+        await expectLater(service.capture(request), incompleteStorage);
+        expect(occupied.readAsStringSync(), 'existing bytes');
+        expect(f.published(stageId, 'manifest.json').existsSync(), isFalse);
+        expect(
+          (await f.core.captureOperation(request.operationId)).status,
+          CaptureStatus.absent,
+        );
+        final report = await f.core.reconcileContent();
+        expect(
+          report.incompleteStaging,
+          contains((name: stageId, operationId: request.operationId)),
+        );
+        expect(
+          report.incompleteStaging.every(
+            (entry) => !entry.name.startsWith('.reserve-'),
+          ),
+          isTrue,
+        );
+      }
+      expect(f.core.watermark, before);
+      expect(f.core.listArtifacts(f.asset.id).items, isEmpty);
+    },
+    timeout: captureHangGuard,
+  );
+
+  test(
+    'capture reports a parent flush failure without registering the orphan',
+    () async {
+      final request = f.input();
+      final before = f.core.watermark;
+      final service = f.service(
+        await f.connect(),
+        store: ContentStore(
+          f.ref.path,
+          flushArtwork: (path) {
+            throw FileSystemException('Injected flush failure', path);
+          },
+        ),
+      );
+      await expectLater(service.capture(request), incompleteStorage);
+      expect(f.core.watermark, before);
+      expect(f.core.listArtifacts(f.asset.id).items, isEmpty);
+      final receipt = await f.core.captureOperation(request.operationId);
+      expect(receipt.status, CaptureStatus.orphan);
+      final id = receipt.artifactId!;
+      expect(f.published(id).readAsStringSync(), 'artwork');
+      final report = await f.core.reconcileContent();
+      expect(report.incompleteStaging, [
+        (name: '.reserve-$id', operationId: null),
+      ]);
+      expect(report.publishedOrphans, [
+        (name: id, operationId: request.operationId),
+      ]);
+    },
+  );
+
+  test(
+    'partial source read failure retains staging only in the copy pass',
+    () async {
+      final library = await f.connect();
+      final before = f.core.watermark;
+      for (final failedPass in [1, 2]) {
+        final request = f.input(operation: failedPass);
+        var pass = 0;
+        final service = f.service(
+          library,
+          waitForRead: (read) => read,
+          openSource: (path) async* {
+            if (++pass == failedPass) {
+              yield 'art'.codeUnits;
+              throw FileSystemException('Injected source read failure', path);
+            }
+            yield 'artwork'.codeUnits;
+          },
+        );
+        await expectLater(
+          service.capture(request),
+          sourceFailure('unreadable', 0),
+        );
+        expect(
+          (await f.core.captureOperation(request.operationId)).status,
+          CaptureStatus.absent,
+        );
+        expect(f.hasArtwork, isFalse);
+        final report = await f.core.reconcileContent();
+        expect(report.publishedOrphans, isEmpty);
+        if (failedPass == 1) {
+          expect(f.hasStaging, isFalse);
+          expect(report.incompleteStaging, isEmpty);
+        } else {
+          final stage = report.incompleteStaging.single;
+          expect(stage.operationId, request.operationId);
+          expect(
+            File(p.join(f.ref.path, 'staging', stage.name, '0000.bin'))
+                .readAsStringSync(),
+            'art',
+          );
+        }
+      }
+      expect(f.core.watermark, before);
+      expect(f.core.listArtifacts(f.asset.id).items, isEmpty);
+    },
+    timeout: captureHangGuard,
+  );
+}
+
+Future<void> _junction(String path, String target) async {
+  final result = await Process.run('cmd.exe', [
+    '/d',
+    '/c',
+    'mklink',
+    '/J',
+    path,
+    target,
+  ]);
+  expect(result.exitCode, 0, reason: '${result.stderr}');
 }
 
 Future<void> _holdIsolateCapture(

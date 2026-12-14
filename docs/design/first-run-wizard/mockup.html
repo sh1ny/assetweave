@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AssetWeave first-run wizard, M2 mockup</title>
+<style>
+/* Tokens: values mirror ../app-shell/tokens.json plus tokens.json in this folder. */
+:root {
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, monospace;
+  --s-xxs: 2px; --s-xs: 4px; --s-sm: 8px; --s-md: 12px; --s-lg: 16px; --s-xl: 24px; --s-xxl: 32px; --s-xxxl: 48px;
+  --r-xs: 3px; --r-sm: 4px; --r-md: 6px; --r-lg: 8px;
+  --control-h: 34px; --input-h: 36px; --icon-btn: 32px; --list-row: 48px;
+  --toolbar-h: 44px; --status-h: 26px;
+  --d-fast: 90ms; --d-base: 160ms; --d-slow: 240ms;
+  --e-standard: cubic-bezier(0.2, 0, 0, 1); --e-exit: cubic-bezier(0.3, 0, 1, 1);
+  /* wizard additions (tokens.json in this folder) */
+  --wz-rail: 248px; --wz-measure: 640px; --wz-footer: 64px; --wz-step-row: 44px; --wz-page-pad-y: 48px; --wz-page-pad-x: 56px;
+}
+[data-theme="dark"] {
+  --canvas: #121315; --chrome: #17181B; --surface: #1C1D21; --surface-raised: #26282D;
+  --line: #2D2F35; --control-line: #787D87;
+  --text: #E7E8EB; --muted: #A9ADB5; --subtle: #989DA7;
+  --accent: #A3B8F2; --accent-fill: #242D42; --accent-ink: #CCD8FB; --on-accent: #121827;
+  --focus: #B5C7FF;
+  --selection-fill: #273046; --selection-ink: #DCE4FB; --selection-edge: #7189C8;
+  --disabled-fill: #212226; --disabled-ink: #6C7079; --placeholder-line: #3A3D44;
+  --error-fill: #3B2225; --error-ink: #F3BAB6; --error-edge: #B9585E;
+  --st-appr-ink: #A9DDB9;
+  --scrim: #000000A3; --shadow: #00000080;
+  /* new roles */
+  --warning-fill: #3B3221; --warning-ink: #EDD69D; --warning-edge: #A8853A;
+  --pass-ink: #A9DDB9;
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --canvas: #E6E7EA; --chrome: #F2F3F5; --surface: #FFFFFF; --surface-raised: #EEEFF2;
+  --line: #D8DADF; --control-line: #6E737D;
+  --text: #1A1B1F; --muted: #4D5159; --subtle: #545961;
+  --accent: #3150A6; --accent-fill: #E3E9F8; --accent-ink: #213A7E; --on-accent: #FFFFFF;
+  --focus: #3150A6;
+  --selection-fill: #E2E8F7; --selection-ink: #1E336D; --selection-edge: #5A74B7;
+  --disabled-fill: #ECEDF0; --disabled-ink: #9A9EA6; --placeholder-line: #C4C7CE;
+  --error-fill: #FBE5E3; --error-ink: #8B2922; --error-edge: #C4534B;
+  --st-appr-ink: #1C5832;
+  --scrim: #1A1B1F52; --shadow: #1A1B1F29;
+  --warning-fill: #F4EACF; --warning-ink: #694B10; --warning-edge: #A87B1E;
+  --pass-ink: #1C5832;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 400 14px/20px var(--font); background: #0b0c0d; color: #d8d9dc; -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- Mockup controls (not part of the app) ---------- */
+.harness { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: center; padding: 10px 16px; background: #0b0c0d; border-bottom: 1px solid #26282d; font-size: 12px; color: #a9adb5; }
+.harness b { color: #e7e8eb; font-weight: 600; margin-right: 4px; }
+.harness .grp { display: flex; gap: 4px; align-items: center; }
+.harness button, .harness select { background: #1c1d21; border: 1px solid #3a3d44; color: #d8d9dc; border-radius: 4px; padding: 3px 8px; cursor: pointer; font-size: 12px; }
+.harness button[aria-pressed="true"] { background: #273046; border-color: #7189c8; color: #dce4fb; }
+.viewport { padding: 20px; display: flex; justify-content: center; align-items: flex-start; }
+body.shot .harness { display: none; }
+body.shot .viewport { padding: 0; }
+
+/* ---------- Window frame ---------- */
+.window { background: var(--canvas); color: var(--text); display: flex; flex-direction: column; border: 1px solid #3a3d44; box-shadow: 0 16px 48px #00000099; overflow: hidden; position: relative; }
+body.shot .window { border: 0; box-shadow: none; }
+.titlebar { height: 32px; flex: none; display: flex; align-items: center; background: var(--chrome); border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); user-select: none; }
+.titlebar .appicon { width: 16px; height: 16px; margin: 0 8px 0 12px; }
+.titlebar .ttl { flex: 1; color: var(--text); }
+.titlebar .caps { display: flex; height: 100%; }
+.titlebar .caps span { width: 46px; display: grid; place-items: center; color: var(--muted); }
+#app { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
+
+/* ---------- Shared controls ---------- */
+.btn { height: var(--control-h); display: inline-flex; align-items: center; gap: var(--s-sm); padding: 0 var(--s-md); border-radius: var(--r-md); border: 1px solid var(--control-line); background: transparent; color: var(--text); cursor: pointer; font-weight: 600; white-space: nowrap; transition: background var(--d-fast) var(--e-standard); }
+.btn:hover { background: var(--surface-raised); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary:hover { filter: brightness(1.06); }
+.btn.quiet { border-color: transparent; color: var(--muted); }
+.btn.quiet:hover { background: var(--surface-raised); color: var(--text); }
+.btn[disabled], .btn[aria-disabled="true"] { background: var(--disabled-fill); color: var(--disabled-ink); border-color: transparent; cursor: default; filter: none; }
+.btn.small { height: 28px; padding: 0 10px; font-size: 13px; }
+.link { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+::selection { background: var(--selection-fill); color: var(--selection-ink); }
+.scroll { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--placeholder-line) transparent; }
+code, .mono { font: 12px/16px var(--font-mono); }
+code { background: var(--surface-raised); padding: 1px 5px; border-radius: var(--r-xs); color: var(--text); }
+.kbd { font: 400 11px/14px var(--font); color: var(--subtle); border: 1px solid var(--line); border-radius: var(--r-xs); padding: 0 4px; }
+.tag { display: inline-block; white-space: nowrap; font-size: 11px; line-height: 14px; font-weight: 600; letter-spacing: .2px; padding: 1px 6px; border-radius: 999px; background: var(--surface-raised); color: var(--muted); vertical-align: 1px; }
+.tag.warn { background: var(--warning-fill); color: var(--warning-ink); }
+
+/* ---------- Wizard layout ---------- */
+.wz { flex: 1; display: grid; grid-template-columns: var(--wz-rail) 1fr; min-height: 0; }
+.rail { background: var(--chrome); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; padding: var(--s-xl) var(--s-sm) var(--s-lg); }
+.rail-head { padding: 0 var(--s-md) var(--s-lg); }
+.rail-head .t { font: 600 16px/22px var(--font); }
+.rail-head .s { font-size: 12px; line-height: 16px; color: var(--subtle); margin-top: 2px; }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.step { width: 100%; display: grid; grid-template-columns: 16px 1fr; gap: 10px; align-items: start; min-height: var(--wz-step-row); padding: 6px var(--s-md); border: 0; border-radius: var(--r-md); background: transparent; text-align: left; cursor: pointer; position: relative; color: var(--text); }
+.step:hover:not([aria-disabled="true"]) { background: var(--surface-raised); }
+.step[aria-current="step"] { background: var(--selection-fill); color: var(--selection-ink); }
+.step[aria-current="step"]::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 1px; background: var(--selection-edge); }
+.step[aria-disabled="true"] { cursor: default; color: var(--muted); }
+.step .mk { margin-top: 2px; display: grid; place-items: center; width: 16px; height: 16px; color: var(--subtle); }
+.step .mk.done { color: var(--pass-ink); }
+.step[aria-current="step"] .mk { color: var(--accent); }
+.step > span:last-child { min-width: 0; }
+.step .nm { font-weight: 600; display: block; }
+.step .sm { display: block; font-size: 12px; line-height: 16px; color: var(--subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.step[aria-current="step"] .sm { color: var(--muted); }
+.step .sm.mono { font-family: var(--font-mono); }
+.rail-foot { margin-top: auto; padding: var(--s-md); font-size: 12px; line-height: 16px; color: var(--subtle); border-top: 1px solid var(--line); }
+
+.main { display: flex; flex-direction: column; min-height: 0; background: var(--surface); }
+.page { flex: 1; min-height: 0; padding: var(--wz-page-pad-y) var(--wz-page-pad-x) var(--s-xxl); }
+.inner { max-width: var(--wz-measure); }
+.page h1 { margin: 0; font: 600 24px/30px var(--font-display); letter-spacing: -0.3px; text-wrap: balance; }
+.lede { margin: var(--s-sm) 0 var(--s-xl); color: var(--muted); max-width: 62ch; }
+.page h2 { margin: var(--s-xl) 0 var(--s-sm); font: 600 14px/20px var(--font); }
+.page p { margin: 0 0 var(--s-md); }
+.hint { font-size: 13px; line-height: 18px; color: var(--subtle); }
+.footer { height: var(--wz-footer); flex: none; display: flex; align-items: center; gap: var(--s-sm); padding: 0 var(--s-xl); background: var(--chrome); border-top: 1px solid var(--line); }
+.footer .spacer { flex: 1; }
+.footer .keys { font-size: 12px; color: var(--subtle); margin-right: var(--s-sm); display: inline-flex; gap: 6px; align-items: center; }
+
+/* Option rows (radio and checkbox) */
+.opts { display: flex; flex-direction: column; gap: var(--s-sm); margin: 0; padding: 0; border: 0; }
+.opts legend { padding: 0; margin-bottom: var(--s-sm); font-weight: 600; }
+.opt { display: grid; grid-template-columns: 18px 1fr; gap: var(--s-md); padding: var(--s-md) var(--s-lg); border: 1px solid var(--line); border-radius: var(--r-lg); cursor: pointer; transition: border-color var(--d-fast) var(--e-standard), background var(--d-fast) var(--e-standard); }
+.opt:hover { background: color-mix(in srgb, var(--surface-raised) 50%, transparent); }
+.opt.on { border-color: var(--selection-edge); }
+.opt.off { cursor: default; color: var(--muted); }
+.opt.off:hover { background: transparent; }
+.opt input { margin: 2px 0 0; width: 16px; height: 16px; accent-color: var(--accent); }
+.opt input.textin, .opt select.textin { width: 100%; height: var(--input-h); margin: 0; }
+.opt .ot { font-weight: 600; }
+.opt .od { font-size: 13px; line-height: 18px; color: var(--subtle); margin-top: 2px; }
+.opt .od .mono { color: var(--muted); }
+.opt .extra { margin-top: var(--s-md); }
+.opts.flat .opt { border-color: transparent; padding: 6px 0; }
+.opts.flat .opt.on { border-color: transparent; }
+.opts.flat .opt:hover { background: transparent; }
+
+/* Path field */
+.pathrow { display: flex; gap: var(--s-sm); align-items: center; }
+.path { flex: 1; min-width: 0; height: var(--input-h); display: flex; align-items: center; gap: var(--s-sm); padding: 0 10px; border: 1px solid var(--control-line); border-radius: var(--r-md); background: var(--surface); font: 12px/16px var(--font-mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.path .ph { font-family: var(--font); font-size: 13px; color: var(--subtle); }
+.path svg { color: var(--subtle); }
+.path span { overflow: hidden; text-overflow: ellipsis; }
+.textin { height: var(--input-h); padding: 0 10px; border: 1px solid var(--control-line); border-radius: var(--r-md); background: var(--surface); width: 100%; max-width: 320px; }
+.textin:focus-visible { outline-offset: 0; }
+select.textin { cursor: pointer; }
+
+/* Result panels */
+.result { display: grid; grid-template-columns: 16px 1fr; gap: 10px; padding: var(--s-md) 14px; border-radius: var(--r-md); margin-top: var(--s-md); font-size: 13px; line-height: 18px; }
+.result .rt { font-weight: 600; font-size: 14px; line-height: 20px; }
+.result p { margin: 2px 0 0; }
+.result svg { margin-top: 2px; }
+.result.ok { background: var(--surface-raised); color: var(--text); }
+.result.ok > svg { color: var(--pass-ink); }
+.result.info { background: var(--surface-raised); color: var(--muted); }
+.result.warn { background: var(--warning-fill); color: var(--warning-ink); border: 1px solid var(--warning-edge); }
+.result.err { background: var(--error-fill); color: var(--error-ink); border: 1px solid var(--error-edge); }
+.result.busy { background: transparent; color: var(--muted); padding-left: 0; }
+.result .acts { margin-top: var(--s-sm); display: flex; gap: 6px; }
+.result.err .btn { border-color: var(--error-edge); color: var(--error-ink); }
+.result.err .btn:hover { background: transparent; text-decoration: underline; }
+.spin { animation: spin 900ms linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } * { transition: none !important; } }
+
+/* Rules checklist */
+.rules { list-style: none; margin: var(--s-md) 0 0; padding: 0; display: grid; gap: 4px; font-size: 13px; line-height: 18px; }
+.rules li { display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; align-items: start; }
+.rules li svg { margin-top: 1px; }
+.rules .pass { color: var(--pass-ink); }
+.rules .fail { color: var(--error-ink); }
+.rules .warnc { color: var(--warning-ink); }
+.rules .skip { color: var(--subtle); }
+.rules .rs { color: var(--subtle); font-size: 12px; }
+.rules .bad .rl { font-weight: 600; }
+details.why { margin-top: var(--s-md); }
+details.why summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; list-style: none; display: inline-flex; gap: 6px; align-items: center; border-radius: var(--r-sm); }
+details.why summary::-webkit-details-marker { display: none; }
+details.why[open] summary svg { transform: rotate(90deg); }
+details.why summary svg { transition: transform var(--d-fast) var(--e-standard); }
+
+/* Detected project */
+.detect { display: grid; grid-template-columns: 32px 1fr; gap: var(--s-md); align-items: center; margin-top: var(--s-md); padding: var(--s-md) 14px; border-radius: var(--r-md); background: var(--surface-raised); }
+.detect .gi { width: 32px; height: 32px; border-radius: var(--r-md); display: grid; place-items: center; background: var(--accent-fill); color: var(--accent-ink); }
+.detect .dn { font-weight: 600; }
+.detect .dd { font-size: 13px; line-height: 18px; color: var(--subtle); }
+
+/* Client list (agents) */
+.client { display: grid; grid-template-columns: 18px 1fr; gap: var(--s-md); padding: var(--s-md) 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.client:first-of-type { border-top: 1px solid var(--line); }
+.client input { margin: 2px 0 0; width: 16px; height: 16px; accent-color: var(--accent); }
+.client .ct { font-weight: 600; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.client .cd { font-size: 13px; line-height: 18px; color: var(--subtle); margin-top: 2px; }
+
+/* Apply progress */
+.tasks { list-style: none; margin: var(--s-lg) 0 0; padding: 0; display: grid; gap: var(--s-sm); }
+.tasks li { display: grid; grid-template-columns: 16px 1fr; gap: 10px; align-items: start; }
+.tasks li svg { margin-top: 2px; }
+.tasks .done svg { color: var(--pass-ink); }
+.tasks .now { color: var(--text); }
+.tasks .todo { color: var(--subtle); }
+.tasks .failed svg { color: var(--error-ink); }
+.tasks .note { font-size: 13px; line-height: 18px; color: var(--subtle); }
+.next-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-md); }
+.next-list li { display: grid; grid-template-columns: 120px 1fr; gap: var(--s-lg); padding-bottom: var(--s-md); border-bottom: 1px solid var(--line); }
+.next-list li b { font-weight: 600; }
+.next-list li span { color: var(--muted); }
+
+/* Notice (resume) */
+.notice { display: flex; gap: var(--s-md); align-items: flex-start; padding: var(--s-md) var(--s-lg); background: var(--accent-fill); color: var(--accent-ink); border-radius: var(--r-md); margin-bottom: var(--s-xl); font-size: 13px; line-height: 18px; }
+.notice .nt { font-weight: 600; font-size: 14px; line-height: 20px; }
+.notice p { margin: 2px 0 0; }
+.notice .btn { margin-left: auto; border-color: var(--accent); color: var(--accent-ink); flex: none; }
+
+/* Simulated folder dialog */
+.picker { position: absolute; z-index: 20; width: 460px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: 0 6px 16px 0 var(--shadow); padding: var(--s-sm); }
+.picker .pk-head { font-size: 12px; line-height: 16px; color: var(--subtle); padding: 6px var(--s-sm) var(--s-sm); border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.picker button { display: grid; grid-template-columns: 16px 1fr; gap: 10px; width: 100%; text-align: left; padding: 6px var(--s-sm); border: 0; background: transparent; border-radius: var(--r-sm); cursor: pointer; }
+.picker button:hover, .picker button:focus-visible { background: var(--surface-raised); outline-offset: -2px; }
+.picker .pp { font: 12px/16px var(--font-mono); }
+.picker .pd { display: block; font-size: 12px; line-height: 16px; color: var(--subtle); }
+
+/* Modal */
+.scrim { position: absolute; inset: 0; background: var(--scrim); display: grid; place-items: center; z-index: 30; }
+.dialog { width: 420px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: 0 6px 16px 0 var(--shadow); padding: var(--s-xl); }
+.dialog h2 { margin: 0 0 var(--s-sm); font: 600 20px/26px var(--font-display); letter-spacing: -0.1px; }
+.dialog p { margin: 0 0 var(--s-xl); color: var(--muted); }
+.dialog .acts { display: flex; justify-content: flex-end; gap: var(--s-sm); }
+
+/* ---------- Shell (hand-off and unavailable) ---------- */
+.toolbar { height: var(--toolbar-h); flex: none; display: flex; align-items: center; gap: var(--s-sm); padding: 0 var(--s-sm) 0 var(--s-lg); background: var(--chrome); border-bottom: 1px solid var(--line); }
+.crumb { display: flex; align-items: center; gap: var(--s-xs); color: var(--muted); }
+.crumb strong { color: var(--text); font-weight: 600; }
+.toolbar .spacer { flex: 1; }
+.gchip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; line-height: 16px; background: var(--surface-raised); color: var(--muted); white-space: nowrap; }
+.gchip b { color: var(--text); font-weight: 600; }
+.gchip .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--st-appr-ink); }
+.ibtn { width: var(--icon-btn); height: var(--icon-btn); display: inline-grid; place-items: center; border-radius: var(--r-md); border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.ibtn:hover { background: var(--surface-raised); color: var(--text); }
+.sbody { flex: 1; display: grid; grid-template-columns: 256px 1fr; min-height: 0; }
+.snav { background: var(--chrome); border-right: 1px solid var(--line); }
+.pane-head { display: flex; align-items: center; height: 48px; padding: 0 var(--s-sm) 0 var(--s-lg); }
+.pane-head h2 { margin: 0; font: 600 16px/22px var(--font); flex: 1; }
+.pane-head .count { color: var(--subtle); font-weight: 400; margin-left: 6px; font-size: 13px; }
+.list { list-style: none; margin: 0; padding: 0 var(--s-sm); }
+.row { position: relative; display: flex; flex-direction: column; justify-content: center; min-height: var(--list-row); padding: 6px var(--s-md); border-radius: var(--r-md); }
+.row[aria-selected="true"] { background: var(--selection-fill); color: var(--selection-ink); }
+.row[aria-selected="true"]::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 1px; background: var(--selection-edge); }
+.row .name { font-weight: 600; }
+.row .meta { font-size: 12px; line-height: 16px; color: var(--muted); }
+.scontent { background: var(--surface); display: flex; flex-direction: column; min-width: 0; }
+.content-head { padding: var(--s-xl) var(--s-xl) var(--s-lg); border-bottom: 1px solid var(--line); }
+.content-head h1 { margin: 0; font: 600 24px/30px var(--font-display); letter-spacing: -0.3px; }
+.content-head .meta { margin-top: 4px; color: var(--subtle); font-size: 13px; line-height: 18px; display: flex; gap: var(--s-md); flex-wrap: wrap; }
+.banner { display: flex; gap: var(--s-md); align-items: center; margin: var(--s-lg) var(--s-xl) 0; padding: 10px var(--s-lg); border-radius: var(--r-md); background: var(--accent-fill); color: var(--accent-ink); font-size: 13px; line-height: 18px; }
+.banner svg { flex: none; }
+.banner .grow { flex: 1; }
+.banner .ibtn { color: var(--accent-ink); width: 28px; height: 28px; }
+.placeholder { margin: var(--s-xl); border: 1px dashed var(--placeholder-line); border-radius: var(--r-lg); color: var(--subtle); padding: var(--s-lg); font-size: 13px; line-height: 18px; }
+.placeholder b { color: var(--muted); display: block; font-size: 14px; line-height: 20px; }
+.statusbar { height: var(--status-h); flex: none; display: flex; align-items: center; gap: var(--s-lg); padding: 0 var(--s-md); background: var(--chrome); border-top: 1px solid var(--line); font-size: 12px; line-height: 16px; color: var(--subtle); }
+.statusbar .spacer { flex: 1; }
+.watch { display: inline-flex; align-items: center; gap: 6px; }
+.watch .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--st-appr-ink); }
+.watch[data-state="down"] .dot { background: var(--error-edge); }
+.unavail { flex: 1; display: grid; place-items: center; background: var(--surface); padding: var(--s-xl); }
+.unavail .box { max-width: 520px; }
+.unavail .ic { width: 40px; height: 40px; border-radius: var(--r-lg); display: grid; place-items: center; background: var(--error-fill); color: var(--error-ink); margin-bottom: var(--s-lg); }
+.unavail .ic svg { width: 20px; height: 20px; }
+.unavail h1 { margin: 0 0 var(--s-sm); font: 600 24px/30px var(--font-display); letter-spacing: -0.3px; }
+.unavail p { margin: 0 0 var(--s-md); color: var(--muted); }
+.unavail .reason { color: var(--text); }
+.unavail dl { display: grid; grid-template-columns: auto 1fr; gap: 4px var(--s-md); margin: var(--s-lg) 0 var(--s-xl); font-size: 13px; line-height: 18px; }
+.unavail dt { color: var(--subtle); }
+.unavail dd { margin: 0; }
+.unavail .acts { display: flex; gap: var(--s-sm); }
+</style>
+</head>
+<body>
+<div class="harness" role="region" aria-label="Mockup controls">
+  <div class="grp"><b>Theme</b><button data-theme-set="dark">Dark</button><button data-theme-set="light">Light</button></div>
+  <div class="grp"><b>Window</b><button data-size="1280x800">1280 × 800</button><button data-size="960x640">960 × 640 (minimum)</button></div>
+  <div class="grp"><b>Opened</b><button data-entry="first">First run</button><button data-entry="menu">From Settings › Run setup</button></div>
+  <div class="grp"><b>Agents step</b><button data-agents="writer">With mcp-config-writer</button><button data-agents="stub">This change only</button></div>
+  <div class="grp"><b>Jump to</b><select id="jump" aria-label="Jump to a state"></select></div>
+</div>
+<div class="viewport">
+  <div class="window" id="win">
+    <div class="titlebar" aria-hidden="true">
+      <svg class="appicon" viewBox="0 0 16 16"><rect x="1" y="1" width="14" height="14" rx="3" fill="var(--accent)"/><path d="M4 5h8M4 8h8M4 11h8M6 3.5v9M10 3.5v9" stroke="var(--on-accent)" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>
+      <span class="ttl" id="winTitle">Set up AssetWeave</span>
+      <span class="caps"><span><svg class="i" viewBox="0 0 16 16"><path d="M3 8h10"/></svg></span><span><svg class="i" viewBox="0 0 16 16"><rect x="3.5" y="3.5" width="9" height="9"/></svg></span><span><svg class="i" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></span></span>
+    </div>
+    <div id="app"></div>
+    <div class="sr" aria-live="polite" id="live"></div>
+    <div class="sr" aria-live="assertive" id="liveAlert"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ---------- Icons: one 16 px grid, 1.5 stroke ---------- */
+const I = {
+  check: '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>',
+  done: '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M5.5 8.2l1.8 1.8 3.3-3.8"/></svg>',
+  current: '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><circle cx="8" cy="8" r="2.5" fill="currentColor" stroke="none"/></svg>',
+  todo: '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/></svg>',
+  skipped: '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" stroke-dasharray="2.2 2.2"/><path d="M5.5 8h5"/></svg>',
+  warn: '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2L14.2 13H1.8z"/><path d="M8 6.5v3"/><circle cx="8" cy="11.2" r=".4" fill="currentColor"/></svg>',
+  stop: '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4"/></svg>',
+  info: '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 7.2v4"/><circle cx="8" cy="5" r=".4" fill="currentColor"/></svg>',
+  dash: '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 8h6"/></svg>',
+  folder: '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.8 4.2v8.3h12.4V5.5H7.6L6.2 3.8H2.2z"/></svg>',
+  chev: '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>',
+  spin: '<svg class="i spin" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8a6.2 6.2 0 1 1-6.2 6.2"/></svg>',
+  game: '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="4.5" width="12.4" height="7.5" rx="3"/><path d="M5 7v2.5M3.8 8.2h2.5"/><circle cx="10.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="11.6" cy="9.2" r=".5" fill="currentColor"/></svg>',
+  plainFolder: '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.8 4.2v8.3h12.4V5.5H7.6L6.2 3.8H2.2z"/><path d="M5 9h6"/></svg>',
+  close: '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>',
+  plus: '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>',
+  lib: '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2" width="11" height="12" rx="1.5"/><path d="M5.5 2v12M8 5h3M8 7.5h3"/></svg>',
+};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- Sample data: what each simulated folder pick returns ---------- */
+const DEFAULT_LIB = 'C:\\Users\\dev\\AppData\\Local\\AssetWeave';
+const LIB_PICKS = [
+  { path: 'D:\\Art\\AssetWeave', note: 'New folder on a local drive', result: 'new' },
+  { path: 'D:\\Art\\Library-2025', note: 'Holds an AssetWeave library', result: 'existing', projects: ['Darksail', 'Darksail UI icons', 'Tile experiments', 'Title screen'] },
+  { path: 'D:\\Work\\Library', note: 'Local drive; sync check incomplete', result: 'warn' },
+  { path: 'C:\\Users\\dev\\OneDrive\\Art', note: 'Inside OneDrive', result: 'refused', rule: 'sync', reason: 'Choose a library folder outside OneDrive and other synced folders.' },
+  { path: 'E:\\AssetWeave', note: 'USB drive', result: 'refused', rule: 'fixed', reason: 'Choose a library folder on a fixed local drive.' },
+  { path: '\\\\studio-nas\\art\\AssetWeave', note: 'Network share', result: 'refused', rule: 'fixed', reason: 'Choose a library folder on a fixed local drive.' },
+  { path: 'D:\\', note: 'Whole drive', result: 'refused', rule: 'root', reason: 'A drive root cannot be used as the library folder.' },
+  { path: 'D:\\Downloads', note: 'Has other files in it', result: 'nonempty' },
+];
+const GAME_PICKS = [
+  { path: 'D:\\Games\\Darksail', note: 'Godot 4 project', kind: 'godot', name: 'Darksail' },
+  { path: 'D:\\Games\\old-prototype', note: 'Godot 3 project', kind: 'oldgodot', name: 'Old Prototype' },
+  { path: 'D:\\Sketches\\pixel-tests', note: 'No project.godot', kind: 'generic', name: 'pixel-tests' },
+  { path: 'D:\\Art\\AssetWeave\\games', note: 'Inside the library folder', kind: 'refused', reason: 'Choose a game folder outside the AssetWeave library.' },
+];
+const EXPORT_PICKS = [
+  { rel: 'art', note: 'Default; not created yet', result: 'new' },
+  { rel: 'assets\\sprites', note: 'Existing folder', result: 'exists' },
+  { rel: '.godot\\imported', note: 'Godot’s own cache', result: 'refused', reason: 'Godot rebuilds the .godot folder and would delete these files. Choose a folder outside it.' },
+  { abs: 'D:\\Exports', note: 'Outside the game folder', result: 'refused', reason: 'Choose a folder inside the game folder.' },
+];
+const CLIENTS = [
+  { id: 'claude', name: 'Claude Code', file: '.mcp.json', existing: 'This file already lists 2 other servers. They stay as they are.' },
+  { id: 'omp', name: 'OMP', file: '.omp/mcp.json' },
+  { id: 'codex', name: 'Codex', file: '.codex/config.toml' },
+  { id: 'agy', name: 'Antigravity (agy)', file: '.agents/mcp_config.json', unconfirmed: true },
+];
+const NEXT_NOTES = {
+  claude: 'Asks you to approve the assetweave server the first time you start it in this folder.',
+  omp: 'Loads project servers when project config is on, which is its default.',
+  codex: 'Reads project config only in trusted projects. Trust this folder in Codex if you haven’t.',
+  agy: 'The file location is not confirmed yet. If agy doesn’t list AssetWeave, run setup again after an update.',
+};
+
+const STEPS = [
+  { id: 'welcome', name: 'Welcome' },
+  { id: 'library', name: 'Library' },
+  { id: 'game', name: 'Game project' },
+  { id: 'export', name: 'Export folder' },
+  { id: 'agents', name: 'Agents' },
+  { id: 'done', name: 'Finish' },
+];
+
+/* ---------- State ---------- */
+const fresh = () => ({
+  theme: 'dark', size: '1280x800', entry: 'first', agentsMode: 'writer',
+  view: 'wizard',            // wizard | applying | handoff | unavailable
+  step: 'welcome',
+  visited: new Set(['welcome']),
+  resumed: false,
+  quitOpen: false,
+  picker: null,              // 'library' | 'game' | 'export'
+  lib: { choice: 'default', pick: null, status: 'idle', committed: false },
+  game: { pick: null, status: 'idle', skipped: false, link: 'create', projName: '', linkTo: '' },
+  exp: { pick: EXPORT_PICKS[0], status: 'ok', removeOnClear: false },
+  agents: { skipped: false, sel: { claude: true, omp: false, codex: false, agy: false }, git: 'ignore', noteAgents: false, noteClaude: false },
+  apply: { phase: 'idle', failCodex: false },
+});
+let S = fresh();
+
+/* ---------- Derived ---------- */
+const libPath = () => S.lib.choice === 'default' ? DEFAULT_LIB : (S.lib.pick ? S.lib.pick.path : null);
+const libResult = () => {
+  if (S.lib.choice === 'default') return { result: 'new' };
+  return S.lib.pick || null;
+};
+const libBlocked = () => {
+  if (S.lib.status === 'checking') return true;
+  const r = libResult();
+  return !r || r.result === 'refused' || r.result === 'nonempty';
+};
+const gameOk = () => S.game.pick && S.game.pick.kind !== 'refused' && S.game.status === 'ok';
+const gameName = () => (S.game.link === 'create' ? (S.game.projName || (S.game.pick && S.game.pick.name)) : S.game.linkTo) || '';
+const gameFolderName = () => S.game.pick ? S.game.pick.path.split('\\').pop() : '';
+const exportShown = () => {
+  const p = S.exp.pick; if (!p) return '';
+  if (p.abs) return p.abs;
+  const isGodot = S.game.pick && S.game.pick.kind === 'godot';
+  return isGodot ? 'res://' + p.rel.replace(/\\/g, '/') + '/' : p.rel.replace(/\\/g, '/') + '/';
+};
+const expBlocked = () => S.exp.pick && S.exp.pick.result === 'refused';
+const chosenClients = () => CLIENTS.filter(c => S.agents.sel[c.id]);
+const libExisting = () => { const r = libResult(); return r && r.result === 'existing'; };
+
+function stepState(id) {
+  if (id === S.step && S.view === 'wizard') return 'current';
+  const order = STEPS.findIndex(s => s.id === id), cur = STEPS.findIndex(s => s.id === S.step);
+  if (id === 'export' && (S.game.skipped || (!gameOk() && order <= cur))) return S.game.skipped ? 'notneeded' : 'todo';
+  if (id === 'game' && S.game.skipped) return 'skipped';
+  if (id === 'agents' && S.agents.skipped) return 'skipped';
+  if (S.visited.has(id) && order < cur) return 'done';
+  if (S.view !== 'wizard' && id !== 'done') return S.visited.has(id) ? 'done' : 'todo';
+  return 'todo';
+}
+function stepSummary(id) {
+  switch (id) {
+    case 'library': return S.lib.committed || S.visited.has('game') ? { text: shortPath(libPath()), full: libPath(), mono: true } : null;
+    case 'game': return S.game.skipped ? { text: 'Skipped' } : (gameOk() && S.visited.has('export') ? { text: gameName() + (S.game.pick.kind === 'godot' ? ' · Godot' : ' · generic') } : null);
+    case 'export': return S.game.skipped ? { text: 'Not needed without a game project' } : (S.visited.has('agents') ? { text: exportShown(), mono: true } : null);
+    case 'agents': return S.agents.skipped ? { text: 'Skipped' } : (S.visited.has('done') ? { text: chosenClients().map(c => c.name.replace(' (agy)', '')).join(', ') || 'None' } : null);
+    default: return null;
+  }
+}
+const shortPath = p => { const parts = p.split('\\'); return p.length <= 26 ? p : parts[0] + '\\…\\' + parts[parts.length - 1]; };
+const canVisit = id => {
+  const st = stepState(id);
+  return st === 'done' || st === 'skipped' || (S.visited.has(id) && st !== 'notneeded');
+};
+
+/* ---------- Rendering ---------- */
+const app = document.getElementById('app');
+function say(msg, assertive) { const el = document.getElementById(assertive ? 'liveAlert' : 'live'); el.textContent = ''; setTimeout(() => { el.textContent = msg; }, 30); }
+
+function render(focusHeading) {
+  document.documentElement.dataset.theme = S.theme;
+  document.getElementById('win').dataset.theme = S.theme;
+  const [w, h] = S.size.split('x').map(Number);
+  const win = document.getElementById('win');
+  win.style.width = w + 'px'; win.style.height = h + 'px';
+  document.querySelectorAll('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeSet === S.theme));
+  document.querySelectorAll('[data-size]').forEach(b => b.setAttribute('aria-pressed', b.dataset.size === S.size));
+  document.querySelectorAll('[data-entry]').forEach(b => b.setAttribute('aria-pressed', b.dataset.entry === S.entry));
+  document.querySelectorAll('[data-agents]').forEach(b => b.setAttribute('aria-pressed', b.dataset.agents === S.agentsMode));
+
+  if (S.view === 'handoff') { app.innerHTML = shellHandoff(); title(gameOk() && !S.game.skipped ? gameName() + ' – AssetWeave' : 'AssetWeave'); bindShell(); return; }
+  if (S.view === 'unavailable') { app.innerHTML = shellUnavailable(); title('AssetWeave'); bindShell(); return; }
+  title(S.entry === 'menu' ? 'Setup – AssetWeave' : 'Set up AssetWeave');
+  app.innerHTML = `<div class="wz">${rail()}<main class="main" aria-labelledby="pageTitle"><div class="page scroll"><div class="inner">${page()}</div></div>${footer()}</main></div>${S.picker ? picker() : ''}${S.quitOpen ? quitDialog() : ''}`;
+  bind();
+  if (S.quitOpen) document.getElementById('keepGoing').focus();
+  else if (S.picker) { const f = app.querySelector('.picker button'); f && f.focus(); }
+  else if (focusHeading) { const hd = document.getElementById('pageTitle'); hd && hd.focus({ preventScroll: true }); }
+}
+function title(t) { document.getElementById('winTitle').textContent = t; }
+
+function rail() {
+  const items = STEPS.map(s => {
+    const st = stepState(s.id);
+    const mk = { current: I.current, done: I.done, skipped: I.skipped, notneeded: I.skipped, todo: I.todo }[st];
+    const sum = stepSummary(s.id);
+    const stateWord = { current: 'current step', done: 'done', skipped: 'skipped', notneeded: 'not needed', todo: 'not started' }[st];
+    const disabled = st !== 'current' && !canVisit(s.id) || S.view === 'applying';
+    return `<li><button class="step" data-go="${s.id}" tabindex="${st === 'current' || (S.view !== 'wizard' && s.id === 'done') ? 0 : -1}" ${st === 'current' ? 'aria-current="step"' : ''} ${disabled ? 'aria-disabled="true"' : ''} aria-label="${s.name}, ${stateWord}${sum ? ', ' + esc(sum.full || sum.text) : ''}">
+      <span class="mk ${st === 'done' ? 'done' : ''}">${mk}</span>
+      <span><span class="nm">${s.name}</span>${sum ? `<span class="sm ${sum.mono ? 'mono' : ''}" title="${esc(sum.full || sum.text)}">${esc(sum.text)}</span>` : ''}</span>
+    </button></li>`;
+  }).join('');
+  return `<nav class="rail" aria-label="Setup steps">
+    <div class="rail-head"><div class="t">${S.entry === 'menu' ? 'Setup' : 'Set up AssetWeave'}</div><div class="s">${S.entry === 'menu' ? 'Changes apply when you finish.' : 'About two minutes.'}</div></div>
+    <ol class="steps">${items}</ol>
+    <div class="rail-foot">Only the library is required. You can run setup again from Settings.</div>
+  </nav>`;
+}
+
+/* ----- pages ----- */
+function page() {
+  if (S.view === 'applying') return pageApplying();
+  return ({ welcome: pageWelcome, library: pageLibrary, game: pageGame, export: pageExport, agents: pageAgents, done: pageDone })[S.step]();
+}
+const H1 = t => `<h1 id="pageTitle" tabindex="-1">${t}</h1>`;
+const resumeNotice = () => S.resumed ? `<div class="notice" role="status">${I.info}<div><div class="nt">Picking up where you left off</div><p>The library is ready${gameOk() ? ' and ' + esc(gameName()) + ' is chosen' : ''}. Nothing has been written to a game folder yet.</p></div><button class="btn small" id="startOver">Start over</button></div>` : '';
+
+function pageWelcome() {
+  return `${H1(S.entry === 'menu' ? 'Change your setup' : 'Set up AssetWeave')}
+  <p class="lede">${S.entry === 'menu'
+    ? 'Change where the library lives, connect another game project, or pick which coding agents can reach AssetWeave. Nothing changes until you finish.'
+    : 'AssetWeave keeps the art for your game in one library: every candidate image, where it came from, and which one you picked. When you select a candidate, its file goes into your game project. Coding agents can read and add to the same library.'}</p>
+  <h2>Setup asks four things</h2>
+  <ul class="rules" style="gap:8px;font-size:14px;line-height:20px">
+    <li>${I.lib}<span>Where to keep the library. <span class="hint">Required.</span></span><span></span></li>
+    <li>${I.game}<span>Which game project the art is for. <span class="hint">You can skip this.</span></span><span></span></li>
+    <li>${I.folder}<span>Where exported art goes inside that project.</span><span></span></li>
+    <li>${I.plainFolder}<span>Which coding agents should find AssetWeave. <span class="hint">You can skip this.</span></span><span></span></li>
+  </ul>`;
+}
+
+function rulesList(r) {
+  // rules in check order; the core returns the first refusal only, later rules show as not checked
+  const rules = [
+    ['fixed', 'On a fixed local drive', 'not a network share or removable drive'],
+    ['root', 'Not a whole drive', ''],
+    ['parent', 'Parent folder exists', 'AssetWeave never creates parent folders'],
+    ['install', 'Outside the AssetWeave program folder', ''],
+    ['sync', 'Not in OneDrive or another synced folder', ''],
+  ];
+  let failed = false;
+  return `<ul class="rules" aria-label="Location checks">${rules.map(([id, label, sub]) => {
+    let cls = 'pass', icon = I.check, state = 'passed';
+    if (failed) { cls = 'skip'; icon = I.dash; state = 'not checked'; }
+    else if (r.result === 'refused' && r.rule === id) { cls = 'fail'; icon = I.stop; state = 'failed'; failed = true; }
+    else if (r.result === 'warn' && id === 'sync') { cls = 'warnc'; icon = I.warn; state = 'could not be fully checked'; }
+    return `<li class="${cls === 'fail' ? 'bad' : ''}"><span class="${cls}">${icon}</span><span class="rl">${label}${sub ? ` <span class="rs">· ${sub}</span>` : ''}</span><span class="rs ${cls}">${state === 'passed' ? '' : state}</span></li>`;
+  }).join('')}</ul>`;
+}
+
+function libResultPanel() {
+  if (S.lib.status === 'checking') return `<div class="result busy" role="status">${I.spin}<div>Checking the folder…</div></div>`;
+  const r = libResult();
+  if (!r) return '';
+  const custom = S.lib.choice === 'custom';
+  const permNote = custom && (r.result === 'new' || r.result === 'warn' || r.result === 'existing')
+    ? `<div class="result info">${I.info}<div>AssetWeave doesn’t change permissions on a folder you choose. Anyone who can open this folder can read the library.</div></div>` : '';
+  let main = '';
+  if (r.result === 'new') main = `<div class="result ok" role="status">${I.check}<div><div class="rt">This folder can hold the library</div><p>A new, empty library will be created here when you continue.</p></div></div>`;
+  if (r.result === 'existing') main = `<div class="result ok" role="status">${I.check}<div><div class="rt">This folder already holds an AssetWeave library</div><p>It has ${r.projects.length} projects. Setup will use it as it is and change nothing in it.</p></div></div>`;
+  if (r.result === 'warn') main = `<div class="result warn" role="status">${I.warn}<div><div class="rt">AssetWeave could not check all synced folders</div><p>Windows didn’t list every sync service. If one of them syncs this folder, choose another folder: syncing the catalog while it is open can damage it. If not, you can continue.</p></div></div>`;
+  if (r.result === 'refused') main = `<div class="result err" role="alert">${I.stop}<div><div class="rt">This folder can’t hold the library</div><p>${esc(r.reason)}</p></div></div>`;
+  if (r.result === 'nonempty') main = `<div class="result err" role="alert">${I.stop}<div><div class="rt">This folder has other files in it</div><p>Choose an empty folder, a new one, or a folder that already holds an AssetWeave library.</p></div></div>`;
+  const rulesOpen = r.result === 'refused' || r.result === 'warn';
+  const rules = r.result === 'nonempty' ? '' : `<details class="why" ${rulesOpen ? 'open' : ''}><summary>${I.chev}What AssetWeave checks</summary>${rulesList(r)}</details>`;
+  return main + rules + permNote;
+}
+
+function pageLibrary() {
+  const custom = S.lib.choice === 'custom';
+  const pick = S.lib.pick;
+  return `${resumeNotice()}${H1('Where should the library live?')}
+  <p class="lede">The library holds the catalog and every image you keep. It needs a folder on a local drive that no sync service touches, because syncing a database while it is open can damage it.</p>
+  ${S.lib.committed ? `<div class="result info" style="margin:0 0 var(--s-lg)">${I.info}<div>The library at <span class="mono">${esc(libPath())}</span> is already in use. Choosing another folder switches AssetWeave to it; the current library stays where it is.</div></div>` : ''}
+  <fieldset class="opts" role="radiogroup" aria-labelledby="libLegend">
+    <legend id="libLegend" class="sr">Library folder</legend>
+    <label class="opt ${!custom ? 'on' : ''}"><input type="radio" name="lib" value="default" ${!custom ? 'checked' : ''}>
+      <span><span class="ot">Default folder</span> <span class="tag">Recommended</span>
+      <span class="od" style="display:block"><span class="mono">${DEFAULT_LIB}</span><br>Private to your Windows account.</span></span></label>
+    <label class="opt ${custom ? 'on' : ''}"><input type="radio" name="lib" value="custom" ${custom ? 'checked' : ''}>
+      <span><span class="ot">Another folder</span><span class="od" style="display:block">A new empty folder, or one that already holds an AssetWeave library.</span>
+      ${custom ? `<div class="extra pathrow"><div class="path" id="libPath" aria-label="Chosen folder">${I.folder}${pick ? `<span>${esc(pick.path)}</span>` : '<span class="ph">No folder chosen</span>'}</div><button class="btn" data-pick="library" aria-haspopup="dialog">Choose folder…</button></div>` : ''}
+      </span></label>
+  </fieldset>
+  <div aria-live="polite">${custom && !pick && S.lib.status !== 'checking' ? '' : libResultPanel()}</div>`;
+}
+
+function pageGame() {
+  const p = S.game.pick;
+  let det = '';
+  if (S.game.status === 'checking') det = `<div class="result busy" role="status">${I.spin}<div>Looking for project.godot…</div></div>`;
+  else if (p && p.kind === 'godot') det = `<div class="detect" role="status"><span class="gi">${I.game}</span><div><div class="dn">Godot project “${esc(p.name)}”</div><div class="dd">Godot 4.x, read from <span class="mono">project.godot</span>. Exports use <span class="mono">res://</span> paths.</div></div></div>`;
+  else if (p && p.kind === 'generic') det = `<div class="detect" role="status"><span class="gi">${I.plainFolder}</span><div><div class="dn">Folder “${esc(p.name)}”</div><div class="dd">No <span class="mono">project.godot</span> here, so AssetWeave treats it as a plain folder. Exports use paths relative to it.</div></div></div>`;
+  else if (p && p.kind === 'oldgodot') det = `<div class="detect" role="status"><span class="gi">${I.plainFolder}</span><div><div class="dn">Folder “${esc(gameFolderName())}”</div><div class="dd">Its <span class="mono">project.godot</span> is from Godot 3 or earlier, so AssetWeave treats it as a plain folder.</div></div></div>`;
+  else if (p && p.kind === 'refused') det = `<div class="result err" role="alert">${I.stop}<div><div class="rt">This folder can’t be connected</div><p>${esc(p.reason)}</p></div></div>`;
+  const existing = libExisting() ? libResult().projects : [];
+  const projectBlock = gameOk() ? `
+  <h2 id="projLegend">AssetWeave project for this game</h2>
+  <fieldset class="opts" role="radiogroup" aria-labelledby="projLegend">
+    <label class="opt ${S.game.link === 'create' ? 'on' : ''}"><input type="radio" name="proj" value="create" ${S.game.link === 'create' ? 'checked' : ''}>
+      <span><span class="ot">Create a new project</span>
+      ${S.game.link === 'create' ? `<div class="extra"><label class="sr" for="projName">Project name</label><input class="textin" id="projName" value="${esc(S.game.projName || p.name)}" maxlength="200"></div>` : `<span class="od" style="display:block">Named after the game: “${esc(p.name)}”.</span>`}</span></label>
+    <label class="opt ${S.game.link === 'link' ? 'on' : ''} ${existing.length ? '' : 'off'}"><input type="radio" name="proj" value="link" ${S.game.link === 'link' ? 'checked' : ''} ${existing.length ? '' : 'disabled'}>
+      <span><span class="ot">Use a project already in the library</span>
+      ${!existing.length ? `<span class="od" style="display:block">This library has no projects yet.</span>` : S.game.link === 'link'
+        ? `<div class="extra"><label class="sr" for="linkTo">Project</label><select class="textin" id="linkTo">${existing.map(n => `<option ${n === S.game.linkTo ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>`
+        : `<span class="od" style="display:block">${existing.length} projects in this library.</span>`}</span></label>
+  </fieldset>` : '';
+  return `${resumeNotice()}${H1('Connect a game project')}
+  <p class="lede">Pick the folder of the game this art is for. AssetWeave exports selected art into it, and coding agents started there can find the library.</p>
+  <div class="pathrow"><div class="path" aria-label="Game folder">${I.folder}${p ? `<span>${esc(p.path)}</span>` : '<span class="ph">No folder chosen</span>'}</div><button class="btn ${p ? '' : 'primary'}" data-pick="game" aria-haspopup="dialog">Choose folder…</button></div>
+  <div aria-live="polite">${det}</div>
+  ${projectBlock}
+  ${!p ? `<p class="hint" style="margin-top:var(--s-lg)">No game yet? Skip this step. You can connect one later from Settings › Run setup.</p>` : ''}`;
+}
+
+function pageExport() {
+  const p = S.exp.pick;
+  let res = '';
+  if (S.exp.status === 'checking') res = `<div class="result busy" role="status">${I.spin}<div>Checking the folder…</div></div>`;
+  else if (p.result === 'new') res = `<div class="result ok" role="status">${I.check}<div><div class="rt">Inside ${esc(gameFolderName())}</div><p>This folder doesn’t exist yet. AssetWeave creates it with the first export.</p></div></div>`;
+  else if (p.result === 'exists') res = `<div class="result ok" role="status">${I.check}<div><div class="rt">Inside ${esc(gameFolderName())}</div><p>AssetWeave adds its files next to what is already here.</p></div></div>`;
+  else res = `<div class="result err" role="alert">${I.stop}<div><div class="rt">Exported art can’t go here</div><p>${esc(p.reason)}</p></div></div>`;
+  return `${resumeNotice()}${H1('Where should exported art go?')}
+  <p class="lede">When you select a candidate for a slot, AssetWeave writes its file into this folder of ${esc(gameName())}. Each slot can use its own subfolder later.</p>
+  <div class="pathrow"><div class="path" aria-label="Export folder">${I.folder}<span>${esc(exportShown())}</span></div><button class="btn" data-pick="export" aria-haspopup="dialog">Choose folder…</button></div>
+  <div aria-live="polite">${res}</div>
+  <fieldset class="opts flat" style="margin-top:var(--s-lg)"><legend class="sr">Export options</legend>
+    <label class="opt"><input type="checkbox" id="rmOnClear" ${S.exp.removeOnClear ? 'checked' : ''}>
+      <span><span class="ot" style="font-weight:400">Remove an exported file when its selection is cleared</span><span class="od" style="display:block">Only if nobody changed the file since AssetWeave wrote it. Off by default.</span></span></label>
+  </fieldset>`;
+}
+
+function pageAgents() {
+  if (!gameOk() || S.game.skipped) return `${resumeNotice()}${H1('Coding agents')}
+    <p class="lede">Agents find AssetWeave through a config file in the game folder, so this step needs a game project.</p>
+    <div class="result info">${I.info}<div>You skipped the game project. <button class="link" data-go="game">Connect one now</button>, or finish setup and connect one later from Settings › Run setup.</div></div>`;
+  if (S.agentsMode === 'stub') return `${resumeNotice()}${H1('Coding agents')}
+    <p class="lede">Coding agents started in ${esc(gameFolderName())} will be able to use AssetWeave once agent setup is added in an update. When it is, run setup again from Settings to pick your agents.</p>
+    <div class="result info">${I.info}<div>Nothing is written to ${esc(gameFolderName())} by this step.</div></div>`;
+  const rows = CLIENTS.map(c => `<label class="client"><input type="checkbox" data-client="${c.id}" ${S.agents.sel[c.id] ? 'checked' : ''}>
+    <span><span class="ct">${c.name}${c.unconfirmed ? ' <span class="tag warn">Location not confirmed</span>' : ''}</span>
+    <span class="cd">Writes <span class="mono">${c.file}</span>${c.existing ? ' · ' + c.existing : ''}</span></span></label>`).join('');
+  return `${resumeNotice()}${H1('Which coding agents should find AssetWeave?')}
+  <p class="lede">AssetWeave adds its entry to a config file in ${esc(gameFolderName())} for each agent you pick. An agent started in that folder then lists the AssetWeave tools. Other entries in those files stay as they are.</p>
+  <fieldset class="opts" style="gap:0"><legend id="clLegend">Agents</legend>${rows}</fieldset>
+  <h2 id="gitLegend">These files hold paths on this PC</h2>
+  <fieldset class="opts flat" role="radiogroup" aria-labelledby="gitLegend">
+    <label class="opt"><input type="radio" name="git" value="ignore" ${S.agents.git === 'ignore' ? 'checked' : ''}><span><span class="ot" style="font-weight:400">Keep them out of git</span> <span class="tag">Recommended</span><span class="od" style="display:block">Adds them to <span class="mono">.gitignore</span>.</span></span></label>
+    <label class="opt"><input type="radio" name="git" value="commit" ${S.agents.git === 'commit' ? 'checked' : ''}><span><span class="ot" style="font-weight:400">Commit them</span><span class="od" style="display:block">Other machines get paths that don’t exist there.</span></span></label>
+  </fieldset>
+  <h2 id="noteLegend">Agent instructions</h2>
+  <fieldset class="opts flat" aria-labelledby="noteLegend">
+    <label class="opt"><input type="checkbox" id="noteAgents" ${S.agents.noteAgents ? 'checked' : ''}><span><span class="ot" style="font-weight:400">Add an AssetWeave section to <span class="mono">AGENTS.md</span></span><span class="od" style="display:block">Tells agents that AssetWeave records history and that only you make decisions. Removable later.</span></span></label>
+    <label class="opt"><input type="checkbox" id="noteClaude" ${S.agents.noteClaude ? 'checked' : ''}><span><span class="ot" style="font-weight:400">Add the same section to <span class="mono">CLAUDE.md</span></span></span></label>
+  </fieldset>`;
+}
+
+function pageApplying() {
+  const ph = S.apply.phase;
+  const tasks = [];
+  if (gameOk() && !S.game.skipped) {
+    tasks.push(S.game.link === 'create' ? `Create project “${gameName()}”` : `Link project “${gameName()}”`);
+    tasks.push(`Connect ${gameFolderName()} with export folder ${exportShown()}`);
+    if (!S.agents.skipped && S.agentsMode === 'writer') {
+      chosenClients().forEach(c => tasks.push(`Write ${c.file}`));
+      if (chosenClients().length && S.agents.git === 'ignore') tasks.push('Add these files to .gitignore');
+      if (S.agents.noteAgents) tasks.push('Add the AssetWeave section to AGENTS.md');
+      if (S.agents.noteClaude) tasks.push('Add the AssetWeave section to CLAUDE.md');
+    }
+  }
+  tasks.push('Save settings');
+  const nowAt = ph === 'running' ? Math.min(2, tasks.length - 1) : tasks.length;
+  return `${H1('Finishing setup…')}
+  <p class="lede">This takes a moment. Each file is written in one step, so a file is either changed completely or not at all.</p>
+  <ol class="tasks" aria-label="Setup tasks">${tasks.map((t, i) => {
+    const st = i < nowAt ? 'done' : i === nowAt ? 'now' : 'todo';
+    return `<li class="${st}">${st === 'done' ? I.check : st === 'now' ? I.spin : I.todo}<span>${esc(t)}</span></li>`;
+  }).join('')}</ol>`;
+}
+
+function pageDone() {
+  const clients = gameOk() && !S.game.skipped && !S.agents.skipped && S.agentsMode === 'writer' ? chosenClients() : [];
+  if (S.apply.phase !== 'done') {
+    // Review: last stop before writing anything
+    return `${resumeNotice()}${H1('Ready to finish')}
+    <p class="lede">${clients.length ? 'Finishing creates the project and writes the files listed below. Nothing has been written to ' + esc(gameFolderName()) + ' yet.' : 'Finishing saves these choices.'}</p>
+    <dl class="next-list" style="display:grid;grid-template-columns:140px 1fr;gap:10px 16px;margin:0">
+      <dt class="hint">Library</dt><dd class="mono" style="margin:0">${esc(libPath())}</dd>
+      <dt class="hint">Game project</dt><dd style="margin:0">${gameOk() && !S.game.skipped ? `${esc(gameName())} <span class="hint">· ${esc(S.game.pick.path)}</span>` : '<span class="hint">None yet</span>'}</dd>
+      ${gameOk() && !S.game.skipped ? `<dt class="hint">Export folder</dt><dd class="mono" style="margin:0">${esc(exportShown())}</dd>` : ''}
+      <dt class="hint">Agents</dt><dd style="margin:0">${clients.length ? clients.map(c => esc(c.name)).join(', ') + (S.agents.git === 'ignore' ? ' <span class="hint">· kept out of git</span>' : '') : '<span class="hint">None</span>'}</dd>
+    </dl>
+    <p class="hint" style="margin-top:var(--s-xl)">Change anything by picking its step on the left.</p>`;
+  }
+  const failed = S.apply.failCodex && clients.some(c => c.id === 'codex');
+  return `${H1('AssetWeave is ready')}
+  <p class="lede">${gameOk() && !S.game.skipped ? `${esc(gameName())} is connected. Selected art goes to <span class="mono">${esc(exportShown())}</span>.` : 'The library is ready. Connect a game project when you have one.'}</p>
+  ${failed ? `<div class="result err" role="alert" style="margin-bottom:var(--s-xl)">${I.stop}<div><div class="rt">Codex wasn’t set up</div><p>The existing <span class="mono">.codex/config.toml</span> isn’t valid TOML, so AssetWeave left it unchanged. Fix the file, then try again. Everything else was written.</p><div class="acts"><button class="btn small" id="retryCodex">Try again</button></div></div></div>` : ''}
+  ${clients.length ? `<h2>Before you start an agent</h2><ul class="next-list">${clients.filter(c => !(failed && c.id === 'codex')).map(c => `<li><b>${esc(c.name)}</b><span>${NEXT_NOTES[c.id]}</span></li>`).join('')}</ul>` : ''}`;
+}
+
+/* ----- footer ----- */
+function footer() {
+  if (S.view === 'applying') return `<div class="footer"><span class="spacer"></span><button class="btn primary" disabled>Finishing…</button></div>`;
+  const quitLabel = S.entry === 'menu' ? 'Cancel' : 'Quit setup';
+  const left = S.step === 'done' && S.apply.phase === 'done' ? '' : `<button class="btn quiet" id="quit">${quitLabel}</button>`;
+  let back = S.step !== 'welcome' && !(S.step === 'done' && S.apply.phase === 'done') ? `<button class="btn" id="back">Back</button>` : '';
+  let skip = '', nextLabel = 'Next', nextDisabled = false;
+  switch (S.step) {
+    case 'welcome': nextLabel = S.entry === 'menu' ? 'Next' : 'Start'; break;
+    case 'library':
+      nextDisabled = libBlocked();
+      nextLabel = S.lib.committed && S.lib.choice === 'default' ? 'Next' : libExisting() ? 'Use this library' : 'Create library';
+      if (S.lib.committed) nextLabel = 'Next';
+      if (S.entry === 'menu' && S.lib.choice === 'custom') nextLabel = 'Switch library';
+      break;
+    case 'game': skip = `<button class="btn quiet" id="skip">Skip for now</button>`; nextDisabled = !gameOk(); break;
+    case 'export': nextDisabled = expBlocked() || S.exp.status === 'checking'; break;
+    case 'agents':
+      if (gameOk() && !S.game.skipped && S.agentsMode === 'writer') skip = `<button class="btn quiet" id="skip">Skip for now</button>`;
+      break;
+    case 'done': nextLabel = S.apply.phase === 'done' ? 'Open AssetWeave' : 'Finish setup'; break;
+  }
+  return `<div class="footer">${left}<span class="spacer"></span>${back}${skip}<button class="btn primary" id="next" ${nextDisabled ? 'aria-disabled="true"' : ''}>${nextLabel}</button></div>`;
+}
+
+/* ----- simulated folder dialog ----- */
+function picker() {
+  let list = [];
+  if (S.picker === 'library') list = LIB_PICKS.map((p, i) => ({ i, path: p.path, note: p.note }));
+  if (S.picker === 'game') list = GAME_PICKS.map((p, i) => ({ i, path: p.path, note: p.note }));
+  if (S.picker === 'export') list = EXPORT_PICKS.map((p, i) => ({ i, path: p.abs || (S.game.pick.path + '\\' + p.rel), note: p.note }));
+  const btn = app.querySelector(`[data-pick="${S.picker}"]`);
+  return `<div class="picker" role="dialog" aria-label="Simulated folder dialog" id="picker" style="visibility:hidden">
+    <div class="pk-head">Simulated folder dialog. The app opens the Windows folder picker${S.picker === 'export' ? ', starting in the game folder' : ''}.</div>
+    ${list.map(o => `<button data-pick-i="${o.i}">${I.folder}<span><span class="pp">${esc(o.path)}</span><span class="pd">${esc(o.note)}</span></span></button>`).join('')}
+    <button data-pick-i="-1">${I.close}<span>Cancel</span></button>
+  </div>`;
+}
+function placePicker() {
+  const pk = document.getElementById('picker'); if (!pk) return;
+  const b = app.querySelector(`[data-pick="${S.picker}"]`);
+  const ar = app.getBoundingClientRect(), br = b.getBoundingClientRect();
+  let top = br.bottom - ar.top + 6; const left = Math.max(8, br.right - ar.left - pk.offsetWidth);
+  if (top + pk.offsetHeight > ar.height - 8) top = Math.max(8, br.top - ar.top - pk.offsetHeight - 6);
+  pk.style.top = top + 'px'; pk.style.left = left + 'px'; pk.style.visibility = 'visible';
+}
+
+function quitDialog() {
+  const menu = S.entry === 'menu';
+  const body = menu ? 'Nothing you changed here has been applied. Your current setup stays as it was.'
+    : S.lib.committed ? 'The library is ready and your choices so far are saved. Setup picks up from here next time you open AssetWeave.'
+    : 'Nothing has been saved yet. Setup starts again next time you open AssetWeave.';
+  return `<div class="scrim"><div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="qT" aria-describedby="qB">
+    <h2 id="qT">${menu ? 'Discard changes?' : 'Quit setup?'}</h2><p id="qB">${body}</p>
+    <div class="acts"><button class="btn" id="keepGoing">Keep going</button><button class="btn" id="confirmQuit">${menu ? 'Discard' : 'Quit'}</button></div></div></div>`;
+}
+
+/* ----- shell views ----- */
+function shellHandoff() {
+  const connected = gameOk() && !S.game.skipped;
+  const name = connected ? gameName() : null;
+  const projects = libExisting() ? libResult().projects.slice() : [];
+  if (connected && !projects.includes(name)) projects.push(name);
+  projects.sort((a, b) => a.toLowerCase() < b.toLowerCase() ? -1 : 1);
+  return `<div class="toolbar">
+      <div class="crumb">Projects${name ? ` ${I.chev}<strong>${esc(name)}</strong>` : ''}</div><span class="spacer"></span>
+      ${connected ? `<span class="gchip" title="Game project">${I.game}<b>${S.game.pick.kind === 'godot' ? 'Godot' : 'Folder'}</b>· ${esc(gameFolderName())}<span class="dot" aria-hidden="true"></span>connected</span>` : `<button class="btn small" style="border-style:dashed">${I.plus}Connect a game project</button>`}
+      <button class="ibtn" aria-label="Theme"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="sbody">
+      <nav class="snav" aria-label="Projects"><div class="pane-head"><h2>Projects<span class="count">${projects.length}</span></h2><button class="ibtn" aria-label="New project">${I.plus}</button></div>
+        ${projects.length ? `<ul class="list" role="listbox" aria-label="Projects, ${projects.length} items">${projects.map(p => `<li class="row" role="option" aria-selected="${p === name}"><span class="name">${esc(p)}</span><span class="meta">${p === name && S.game.link === 'create' ? 'Created 5 Dec 2026' : 'Updated 28 Nov 2026'}</span></li>`).join('')}</ul>` : '<div class="hint" style="padding:8px 16px">No projects yet.</div>'}
+      </nav>
+      <section class="scontent">
+        <div class="banner" role="status">${I.check}<span class="grow">Setup finished.${connected ? ` The game folder ${esc(gameFolderName())} is connected. Selected art goes to <span class="mono">${esc(exportShown())}</span>.` : ' Connect a game project when you have one.'}</span><button class="ibtn" aria-label="Dismiss">${I.close}</button></div>
+        ${name ? `<div class="content-head"><h1>${esc(name)}</h1><div class="meta"><span>${S.game.link === 'create' ? 'Created 5 Dec 2026' : 'Updated 28 Nov 2026'}</span><span>Revision 1</span></div></div>
+        <div class="placeholder"><b>No assets yet</b>Assets and their slots appear here. Capture art from the app, or ask an agent in ${esc(gameFolderName())} to capture what it generates.</div>`
+        : `<div class="placeholder"><b>Pick a project</b>Or create one with the + button.</div>`}
+      </section>
+    </div>
+    <div class="statusbar"><span class="mono">${esc(libPath())}</span><span class="spacer"></span><span class="watch"><span class="dot"></span>Up to date</span></div>`;
+}
+function shellUnavailable() {
+  return `<div class="toolbar"><div class="crumb">Projects</div><span class="spacer"></span></div>
+    <div class="unavail"><div class="box" role="alert">
+      <div class="ic">${I.lib}</div>
+      <h1>The library isn’t available</h1>
+      <p class="reason">The library folder must have an existing, readable parent.</p>
+      <p>AssetWeave hasn’t changed anything. If the folder is on a drive that isn’t connected, connect it and check again. To use a different folder, run setup.</p>
+      <dl><dt>Library folder</dt><dd class="mono">F:\\Art\\AssetWeave</dd><dt>Last opened</dt><dd>4 Dec 2026</dd></dl>
+      <div class="acts"><button class="btn primary" id="checkAgain">Check again</button><button class="btn" id="runSetup">Run setup</button></div>
+    </div></div>
+    <div class="statusbar"><span class="mono">F:\\Art\\AssetWeave</span><span class="spacer"></span><span class="watch" data-state="down"><span class="dot"></span>Library unavailable</span></div>`;
+}
+
+/* ---------- Behaviour ---------- */
+const ORDER = STEPS.map(s => s.id);
+function go(id, announce = true) {
+  if (id === 'export' && (S.game.skipped || !gameOk())) id = ORDER[ORDER.indexOf(id) + (ORDER.indexOf(id) > ORDER.indexOf(S.step) ? 1 : -1)];
+  S.step = id; S.visited.add(id); S.picker = null;
+  render(true);
+  if (announce) say(`Step ${ORDER.indexOf(id) + 1} of ${ORDER.length}: ${STEPS.find(s => s.id === id).name}`);
+}
+function next() {
+  const btn = document.getElementById('next');
+  if (btn && btn.getAttribute('aria-disabled') === 'true') {
+    const msg = { library: 'Choose a folder that passes the checks first.', game: 'Choose a game folder, or skip this step.', export: 'Choose a folder inside the game folder first.' }[S.step];
+    msg && say(msg, true); return;
+  }
+  switch (S.step) {
+    case 'welcome': return go('library');
+    case 'library': S.lib.committed = true; say(libExisting() ? 'Library selected.' : 'Library created.'); return go('game', false);
+    case 'game': S.game.skipped = false; return go('export');
+    case 'export': return go('agents');
+    case 'agents': return go('done');
+    case 'done':
+      if (S.apply.phase === 'done') { S.view = 'handoff'; render(); say('Setup finished.'); return; }
+      S.view = 'applying'; S.apply.phase = 'running'; render(true);
+      setTimeout(() => { S.view = 'wizard'; S.apply.phase = 'done'; render(true); say(S.apply.failCodex ? 'Setup finished with one problem.' : 'Setup finished.'); }, 1400);
+  }
+}
+function back() { const i = ORDER.indexOf(S.step); go(ORDER[i - 1]); }
+function skip() {
+  if (S.step === 'game') { S.game.skipped = true; S.game.pick = null; S.game.status = 'idle'; return go('agents'); }
+  if (S.step === 'agents') { S.agents.skipped = true; return go('done'); }
+}
+function check(target, fn) {
+  target.status = 'checking'; render();
+  if (document.body.classList.contains('shot')) { target.status = 'ok'; fn && fn(); render(); return; }
+  setTimeout(() => { target.status = 'ok'; fn && fn(); render(); }, 450);
+}
+
+function bind() {
+  app.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => {
+    if (b.getAttribute('aria-disabled') === 'true' || b.getAttribute('aria-current')) return; go(b.dataset.go);
+  }));
+  const rail = app.querySelector('.steps');
+  rail && rail.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const bs = [...rail.querySelectorAll('.step')], i = bs.indexOf(document.activeElement); if (i < 0) return;
+    e.preventDefault(); bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length].focus();
+  });
+  const on = (id, fn) => { const el = document.getElementById(id); el && el.addEventListener('click', fn); };
+  on('next', next); on('back', back); on('skip', skip);
+  on('quit', () => { S.quitOpen = true; render(); });
+  on('keepGoing', () => { S.quitOpen = false; render(); document.getElementById('quit').focus(); });
+  on('confirmQuit', () => { S.quitOpen = false; if (S.entry === 'menu') { S.view = 'handoff'; render(); return; } const keep = S.lib.committed; const st = S.step; const snap = S; S = fresh(); Object.assign(S, { theme: snap.theme, size: snap.size, agentsMode: snap.agentsMode }); if (keep) { Object.assign(S, { lib: snap.lib, game: snap.game, exp: snap.exp, agents: snap.agents, visited: snap.visited, step: st, resumed: true }); } render(true); say(keep ? 'Setup reopened where you left off.' : 'Setup started again.'); });
+  on('startOver', () => { const snap = S; S = fresh(); Object.assign(S, { theme: snap.theme, size: snap.size, agentsMode: snap.agentsMode, lib: snap.lib }); S.visited.add('library'); go('library'); });
+  on('retryCodex', () => { S.apply.failCodex = false; render(true); say('Codex set up.'); });
+  app.querySelectorAll('input[name="lib"]').forEach(r => r.addEventListener('change', () => { S.lib.choice = r.value; if (r.value === 'default') S.lib.status = 'idle'; render(); }));
+  app.querySelectorAll('input[name="proj"]').forEach(r => r.addEventListener('change', () => { S.game.link = r.value; if (r.value === 'link' && !S.game.linkTo) S.game.linkTo = libResult().projects[0]; render(); }));
+  app.querySelectorAll('input[name="git"]').forEach(r => r.addEventListener('change', () => { S.agents.git = r.value; }));
+  app.querySelectorAll('[data-client]').forEach(c => c.addEventListener('change', () => { S.agents.sel[c.dataset.client] = c.checked; }));
+  const pn = document.getElementById('projName'); pn && pn.addEventListener('input', () => { S.game.projName = pn.value; });
+  const lt = document.getElementById('linkTo'); lt && lt.addEventListener('change', () => { S.game.linkTo = lt.value; });
+  const rc = document.getElementById('rmOnClear'); rc && rc.addEventListener('change', () => { S.exp.removeOnClear = rc.checked; });
+  const na = document.getElementById('noteAgents'); na && na.addEventListener('change', () => { S.agents.noteAgents = na.checked; });
+  const nc = document.getElementById('noteClaude'); nc && nc.addEventListener('change', () => { S.agents.noteClaude = nc.checked; });
+  app.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); S.picker = b.dataset.pick; render(); }));
+  app.querySelectorAll('[data-pick-i]').forEach(b => b.addEventListener('click', () => {
+    const i = Number(b.dataset.pickI), which = S.picker; S.picker = null;
+    if (i < 0) { render(); app.querySelector(`[data-pick="${which}"]`).focus(); return; }
+    if (which === 'library') { S.lib.pick = LIB_PICKS[i]; check(S.lib); }
+    if (which === 'game') { S.game.pick = GAME_PICKS[i]; S.game.projName = ''; S.game.skipped = false; S.game.link = 'create'; check(S.game); }
+    if (which === 'export') { S.exp.pick = EXPORT_PICKS[i]; check(S.exp); }
+    const f = app.querySelector(`[data-pick="${which}"]`); f && f.focus();
+  }));
+  if (S.picker) placePicker();
+}
+function bindShell() {
+  const on = (id, fn) => { const el = document.getElementById(id); el && el.addEventListener('click', fn); };
+  on('runSetup', () => { const t = S.theme, sz = S.size; S = fresh(); Object.assign(S, { theme: t, size: sz, entry: 'menu', step: 'library' }); S.visited = new Set(['welcome', 'library']); S.lib.choice = 'custom'; render(true); });
+  on('checkAgain', () => { say('Still unavailable. The library folder must have an existing, readable parent.', true); });
+}
+
+/* Global keys: Enter = primary in the wizard (not inside a select or text field), Esc = quit dialog / close picker */
+document.addEventListener('keydown', e => {
+  if (S.view !== 'wizard') return;
+  if (e.key === 'Escape') {
+    if (S.picker) { const w = S.picker; S.picker = null; render(); app.querySelector(`[data-pick="${w}"]`).focus(); }
+    else if (S.quitOpen) { S.quitOpen = false; render(); document.getElementById('quit') && document.getElementById('quit').focus(); }
+    else if (document.getElementById('quit')) { S.quitOpen = true; render(); }
+    e.preventDefault();
+  }
+  if (e.key === 'F6' && !S.quitOpen && !S.picker) { // rail, page, footer
+    const regions = [app.querySelector('.step[tabindex="0"]'), document.getElementById('pageTitle'), document.getElementById('next')];
+    const i = regions.findIndex(r => r && r.closest('.rail, .page, .footer') === document.activeElement.closest('.rail, .page, .footer'));
+    e.preventDefault(); regions[(i + (e.shiftKey ? -1 : 1) + 3) % 3].focus();
+  }
+  if (e.key === 'Tab' && S.quitOpen) { // focus trap
+    const f = [...app.querySelectorAll('.dialog button')]; const i = f.indexOf(document.activeElement);
+    e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+  }
+  if (e.key === 'Enter' && !S.quitOpen && !S.picker && e.altKey === false) {
+    const t = e.target; if (t.tagName === 'BUTTON' || t.tagName === 'SELECT' || t.tagName === 'SUMMARY' || t.type === 'checkbox' || t.type === 'radio') return;
+    e.preventDefault(); next();
+  }
+});
+
+/* ---------- Scenarios (Jump to, and ?s= for screenshots) ---------- */
+function at(step, patch) { return () => { const k = { theme: S.theme, size: S.size, entry: S.entry, agentsMode: S.agentsMode }; S = fresh(); Object.assign(S, k); S.step = step; const idx = ORDER.indexOf(step); ORDER.slice(0, idx + 1).forEach(id => S.visited.add(id)); if (idx > 1) S.lib.committed = true; patch && patch(S); }; }
+const godot = s => { s.game.pick = GAME_PICKS[0]; s.game.status = 'ok'; };
+const SCEN = {
+  'welcome': at('welcome'),
+  'library-default': at('library'),
+  'library-custom-ok': at('library', s => { s.lib.choice = 'custom'; s.lib.pick = LIB_PICKS[0]; s.lib.status = 'ok'; }),
+  'library-existing': at('library', s => { s.lib.choice = 'custom'; s.lib.pick = LIB_PICKS[1]; s.lib.status = 'ok'; }),
+  'library-warning': at('library', s => { s.lib.choice = 'custom'; s.lib.pick = LIB_PICKS[2]; s.lib.status = 'ok'; }),
+  'library-refused-sync': at('library', s => { s.lib.choice = 'custom'; s.lib.pick = LIB_PICKS[3]; s.lib.status = 'ok'; }),
+  'library-refused-network': at('library', s => { s.lib.choice = 'custom'; s.lib.pick = LIB_PICKS[5]; s.lib.status = 'ok'; }),
+  'library-nonempty': at('library', s => { s.lib.choice = 'custom'; s.lib.pick = LIB_PICKS[7]; s.lib.status = 'ok'; }),
+  'library-checking': at('library', s => { s.lib.choice = 'custom'; s.lib.pick = LIB_PICKS[0]; s.lib.status = 'checking'; }),
+  'game-empty': at('game'),
+  'game-godot': at('game', godot),
+  'game-generic': at('game', s => { s.game.pick = GAME_PICKS[2]; s.game.status = 'ok'; }),
+  'game-link-existing': at('game', s => { godot(s); s.lib.choice = 'custom'; s.lib.pick = LIB_PICKS[1]; s.game.link = 'link'; s.game.linkTo = 'Darksail'; }),
+  'game-refused': at('game', s => { s.game.pick = GAME_PICKS[3]; s.game.status = 'ok'; }),
+  'export-default': at('export', godot),
+  'export-refused': at('export', s => { godot(s); s.exp.pick = EXPORT_PICKS[2]; }),
+  'agents': at('agents', godot),
+  'agents-this-change': at('agents', s => { godot(s); s.agentsMode = 'stub'; }),
+  'agents-no-game': at('agents', s => { s.game.skipped = true; }),
+  'review': at('done', s => { godot(s); s.agents.sel.codex = true; }),
+  'applying': at('done', s => { godot(s); s.agents.sel.codex = true; s.view = 'applying'; s.apply.phase = 'running'; }),
+  'done': at('done', s => { godot(s); s.agents.sel.codex = true; s.agents.sel.omp = true; s.apply.phase = 'done'; }),
+  'done-partial': at('done', s => { godot(s); s.agents.sel.codex = true; s.apply.phase = 'done'; s.apply.failCodex = true; }),
+  'resumed': at('export', s => { godot(s); s.resumed = true; }),
+  'quit-dialog': at('game', s => { godot(s); s.quitOpen = true; }),
+  'handoff': at('done', s => { godot(s); s.apply.phase = 'done'; s.view = 'handoff'; }),
+  'handoff-no-game': at('done', s => { s.game.skipped = true; s.apply.phase = 'done'; s.view = 'handoff'; }),
+  'unavailable': () => { const k = { theme: S.theme, size: S.size }; S = fresh(); Object.assign(S, k); S.view = 'unavailable'; },
+};
+const jump = document.getElementById('jump');
+jump.innerHTML = Object.keys(SCEN).map(k => `<option value="${k}">${k}</option>`).join('');
+jump.addEventListener('change', () => { SCEN[jump.value](); render(true); });
+document.querySelectorAll('[data-theme-set]').forEach(b => b.addEventListener('click', () => { S.theme = b.dataset.themeSet; render(); }));
+document.querySelectorAll('[data-size]').forEach(b => b.addEventListener('click', () => { S.size = b.dataset.size; render(); }));
+document.querySelectorAll('[data-entry]').forEach(b => b.addEventListener('click', () => { S.entry = b.dataset.entry; render(); }));
+document.querySelectorAll('[data-agents]').forEach(b => b.addEventListener('click', () => { S.agentsMode = b.dataset.agents; render(); }));
+
+const q = new URLSearchParams(location.search);
+if (q.get('theme')) S.theme = q.get('theme');
+if (q.get('size')) S.size = q.get('size');
+if (q.get('entry')) S.entry = q.get('entry');
+if (q.get('shot')) document.body.classList.add('shot');
+if (q.get('s') && SCEN[q.get('s')]) { SCEN[q.get('s')](); jump.value = q.get('s'); }
+if (q.get('picker')) S.picker = q.get('picker');
+render();
+})();
+</script>
+</body>
+</html>

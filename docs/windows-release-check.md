@@ -29,8 +29,10 @@ a clean system without relying on the build runner's installed runtimes.
   `mcp\lib\sqlite3.dll` retain their paths. Record any Windows warning and
   whether the documented choices are available. Do not change the sandbox's
   security policy to make a blocked build pass.
-- Open `AssetWeave.exe`. Check that the workbench opens with an empty Projects
-  list. A DLL error dialog or missing workbench is a failure.
+- Open `AssetWeave.exe`. Check that setup opens at Welcome, accept the
+  default library, and finish without a game. The workbench should open
+  with an empty Projects list. A DLL error dialog or missing workbench is
+  a failure.
 - In a PowerShell window outside the extracted folder, run the MCP check by
   absolute path, substituting your actual path. It should report `ok` and exit 0:
 
@@ -50,7 +52,8 @@ need Claude Code with a working sign-in and network access. Use a separate
 test machine or a fresh sandbox with networking enabled for this part. Start
 with an empty default library and do not use a production library.
 
-1. Start `AssetWeave.exe` and leave the empty Projects list open.
+1. Start `AssetWeave.exe`. Finish setup without a game and leave the empty
+   Projects list open.
 2. In a scratch Claude Code working directory, register the extracted MCP
    executable with its absolute path. With no `--library` argument or
    `ASSETWEAVE_DATA_DIR` override, both programs use the same default library.
@@ -63,3 +66,27 @@ with an empty default library and do not use a production library.
    `catalog_create_project` to create a project named `M1 release check`.
 4. Confirm the new project appears in AssetWeave without restarting or
    refreshing the app. Record the result at milestone close.
+
+## M2 milestone close: set up a game and agents
+
+Use an extracted release and a scratch Godot 4 project on a fixed local
+drive. Do not use a production library or agent configuration.
+
+1. Start with no library pointer. On the Library page, pick a refused
+   location and confirm that the reason is visible and the primary button
+   does not advance. Pick an empty folder that passes the checks and accept it.
+2. Select the game folder, choose the default `res://art/` export folder,
+   then quit before Finish. Reopen AssetWeave and verify that the draft
+   resumes and that setup has not added files to the game folder.
+3. Select Claude Code, OMP, and Codex. Finish and open the workbench.
+   Check the selected project and connected chip. Start each client in
+   the game folder, follow its usual approval or trust prompt, and check
+   that it can read the project's AssetWeave context.
+4. Extract the release to a different directory and run it there. Check
+   that startup offers Repair without changing the configs. Choose Repair
+   and confirm that only the MCP executable path in each saved entry
+   changes.
+5. Close the clients and move the scratch game folder. The next status
+   check should show Disconnected. Use the chip to relink the same project.
+   Run setup from Settings and cancel an unapplied draft. No game files or
+   settings from that draft should be applied.

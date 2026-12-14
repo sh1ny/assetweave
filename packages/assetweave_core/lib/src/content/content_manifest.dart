@@ -10,7 +10,8 @@ const memberLimit = 32 * 1024 * 1024;
 const captureByteLimit = 128 * 1024 * 1024;
 const memberCountLimit = 128;
 
-final _id = RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$');
+const contentIdPattern = r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$';
+final _id = RegExp(contentIdPattern);
 final _digest = RegExp(r'^[0-9a-f]{64}$');
 
 bool isContentId(String id) => id.length == 36 && _id.hasMatch(id);

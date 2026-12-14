@@ -7,8 +7,6 @@ import 'dart:typed_data';
 
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:assetweave_core/src/capture/capture_lineage.dart';
-import 'package:assetweave_core/src/content/content_manifest.dart'
-    show memberLimit;
 import 'package:assetweave_core/src/mutation/mutation.dart'
     show MutationChange, MutationEngine;
 import 'package:path/path.dart' as p;
@@ -21,9 +19,6 @@ void main() {
   setUp(() async => f = await CaptureFixture.open());
 
   final invalid = throwsA(captureError(AssetWeaveErrorCode.invalidRequest));
-  final incomplete = throwsA(
-    captureError(AssetWeaveErrorCode.incompleteCapture),
-  );
   final missing = throwsA(captureError(AssetWeaveErrorCode.notFound));
 
   test('preserves members in submission order', () async {
@@ -202,13 +197,13 @@ void main() {
           sources: [...files, FileSource(p.join(f.root.path, 'extra.bin'))],
         ),
       ),
-      incomplete,
+      sourceFailure('too-large', 4),
     );
     expect(f.hasStaging, isFalse);
     extra = true;
     await expectLater(
       service.capture(f.input(sources: [files.first])),
-      incomplete,
+      sourceFailure('too-large', 0),
     );
     expect(f.hasStaging, isFalse);
     extra = false;
@@ -227,63 +222,87 @@ void main() {
     );
   }, timeout: captureHangGuard);
 
-  test('refuses invalid files and abandons a stalled source', () async {
-    for (final path in [
-      p.join(f.root.path, 'missing.png'),
-      f.file('empty.png', '').path,
-      f.root.path,
-    ]) {
-      await expectLater(
-        f.core.captureFiles(
-          f.input(sources: [FileSource(path, sourceName: 'source.png')]),
-        ),
-        incomplete,
+  test(
+    'reports source limits, unavailable files and deadline by ordinal',
+    () async {
+      for (final path in [
+        p.join(f.root.path, 'missing.png'),
+        f.file('empty.png', '').path,
+        f.root.path,
+      ]) {
+        await expectLater(
+          f.core.captureFiles(
+            f.input(
+              kind: 'png-sequence',
+              sources: [
+                FileSource(f.source.path),
+                FileSource(path, sourceName: 'missing-member.png'),
+              ],
+            ),
+          ),
+          sourceFailure('unreadable', 1),
+        );
+      }
+      final library = await f.connect();
+      final chunks = StreamController<List<int>>();
+      final readStarted = Completer<void>();
+      final elapsed = Completer<bool>();
+      final service = f.service(
+        library,
+        openSource: (_) => chunks.stream,
+        waitForRead: (read) {
+          readStarted.complete();
+          return Future.any([read, elapsed.future]);
+        },
       );
-    }
-    final library = await f.connect();
-    final chunks = StreamController<List<int>>();
-    final readStarted = Completer<void>();
-    final elapsed = Completer<bool>();
-    final service = f.service(
-      library,
-      openSource: (_) => chunks.stream,
-      waitForRead: (read) {
-        readStarted.complete();
-        return Future.any([read, elapsed.future]);
-      },
-    );
-    final fails = expectLater(service.capture(f.input()), incomplete);
-    await readStarted.future;
-    elapsed.completeError(TimeoutException('injected read deadline'));
-    await fails;
-    chunks.add([42]);
-    await chunks.close();
-    expect(f.hasStaging, isFalse);
-    expect(
-      (await f.core.captureOperation(operationId(1))).status,
-      CaptureStatus.absent,
-    );
-  }, timeout: captureHangGuard);
-
-  test('rejects a same-size edit between the two file passes', () async {
-    final library = await f.connect();
-    var reads = 0;
-    final service = f.service(
-      library,
-      openSource: (_) =>
-          Stream.value((reads++ == 0 ? 'before' : 'edited').codeUnits),
-    );
-    await expectLater(service.capture(f.input()), incomplete);
-    expect(f.hasStaging, isTrue);
-    expect(f.hasArtwork, isFalse);
-    expect(
-      (await f.core.captureOperation(operationId(1))).status,
-      CaptureStatus.absent,
-    );
-  });
+      final fails = expectLater(
+        service.capture(f.input()),
+        sourceFailure('stalled', 0),
+      );
+      await readStarted.future;
+      elapsed.completeError(TimeoutException('injected read deadline'));
+      await fails;
+      chunks.add([42]);
+      await chunks.close();
+      expect(f.hasStaging, isFalse);
+      expect(
+        (await f.core.captureOperation(operationId(1))).status,
+        CaptureStatus.absent,
+      );
+    },
+    timeout: captureHangGuard,
+  );
 
   test(
-    'commits artifact, claims, inputs, and foreign placement in one event',
+    'rejects a same-size edit or overrun between the two file passes',
+    () async {
+      final library = await f.connect();
+      for (final (operation, next) in [
+        (1, 'edited'),
+        (2, 'longer than before'),
+      ]) {
+        var reads = 0;
+        final service = f.service(
+          library,
+          openSource: (_) =>
+              Stream.value((reads++ == 0 ? 'before' : next).codeUnits),
+        );
+        await expectLater(
+          service.capture(f.input(operation: operation)),
+          sourceFailure('changed', 0),
+        );
+        expect(f.hasStaging, isTrue);
+        expect(f.hasArtwork, isFalse);
+        expect(
+          (await f.core.captureOperation(operationId(operation))).status,
+          CaptureStatus.absent,
+        );
+      }
+    },
+  );
+
+  test(
+    'commits an ordered sequence with claims, inputs, and foreign placement',
     () async {
       final foreign = f.core.createAsset(
         f.core.createProject(CreateProjectInput(name: 'Source project')).id,
@@ -293,47 +312,92 @@ void main() {
         f.input(operation: 2, owner: foreign),
       )).artifact!;
       f.core.setArtifactHidden(source.id, expectedRevision: 1, hidden: true);
+      final reference = (await f.core.captureFiles(f.input(operation: 3)))
+          .artifact!;
+      const members = [
+        ('frame-2.png', 'second frame'),
+        ('frame-1.png', 'first frame'),
+        ('frame-3.png', 'last frame'),
+      ];
+      const claims = [
+        ProvenanceClaim.known(
+          'prompt',
+          ClaimSource('app', detail: 'capture form'),
+          'paint this',
+        ),
+        ProvenanceClaim.unknown('model', ClaimSource('agent')),
+        ProvenanceClaim.absent('producer', ClaimSource('user')),
+      ];
+      final inputs = [
+        ArtifactInput(source.id, role: 'base'),
+        ArtifactInput(reference.id, role: 'reference'),
+        ArtifactInput(source.id, role: 'mask'),
+      ];
       final before = f.core.watermark;
       final result = await f.core.captureFiles(
         f.input(
           owner: foreign,
           slotId: f.slot.id,
-          claims: [
-            ProvenanceClaim.known(
-              'prompt',
-              const ClaimSource('app'),
-              'paint this',
-            ),
+          kind: 'png-sequence',
+          sources: [
+            for (final (name, bytes) in members)
+              FileSource(f.file(name, bytes).path),
           ],
-          inputs: [
-            ArtifactInput(source.id),
-            ArtifactInput(source.id, role: 'base'),
-          ],
+          claims: claims,
+          inputs: inputs,
         ),
       );
       final artifact = result.artifact!;
       expect(artifact.projectId, foreign.projectId);
       expect(f.core.watermark, before + 1);
+      await f.reopen();
+      expect(f.core.watermark, before + 1);
+      final saved = f.core.getArtifact(artifact.id);
+      expect(saved.content, ArtifactContent.available);
+      expect(saved.candidateId, artifact.candidateId);
+      expect(saved.members.map((member) => member.sourceName), [
+        for (final (name, _) in members) name,
+      ]);
+      for (final (ordinal, (_, bytes)) in members.indexed) {
+        expect(f.core.readArtifactOriginal(saved.id, ordinal), bytes.codeUnits);
+      }
+      for (final claim in claims) {
+        final savedClaim = f.core.readProvenanceField(
+          saved.id,
+          claim.field,
+        ) as ProvenanceRecord;
+        final json = savedClaim.toJson();
+        expect(json['state'], claim.state.name);
+        expect(json['source'], claim.source.toJson());
+        expect(json.containsKey('value'), claim.state == ClaimState.known);
+        expect(json['value'], claim.value);
+        expect(savedClaim.revision, 1);
+      }
       final candidate = f.core.getCandidate(artifact.candidateId!);
       expect(
         (candidate.slotId, candidate.reviewState, candidate.revision),
         (f.slot.id, CandidateReviewState.unreviewed, 1),
       );
       expect(f.core.getSlot(f.slot.id).toJson(), f.slot.toJson());
-      final edges = f.core.listArtifactInputs(artifact.id).items;
-      expect(edges.map((edge) => edge.inputArtifactId), [source.id, source.id]);
-      expect(edges.map((edge) => edge.id).toSet().length, 2);
-      expect(edges.map((edge) => edge.revision), [1, 1]);
-      expect(edges.map((edge) => edge.actor), [Channel.app, Channel.app]);
-      expect(edges.map((edge) => edge.at), [
-        artifact.capturedAt,
-        artifact.capturedAt,
-      ]);
+      final edges = f.core.readArtworkInputs(saved.id).map((fact) => fact.edge);
+      expect(
+        edges.map((edge) => (edge.inputArtifactId, edge.role)),
+        inputs.map((input) => (input.artifactId, input.role)),
+      );
+      expect(edges.map((edge) => edge.id).toSet().length, inputs.length);
+      expect(edges.map((edge) => edge.revision), everyElement(1));
+      expect(edges.map((edge) => edge.actor), everyElement(Channel.app));
+      expect(edges.map((edge) => edge.at), everyElement(saved.capturedAt));
+      final summary = f.core.listArtifacts(foreign.id).items.single;
+      expect(
+        (summary.candidateId, summary.candidateCount, summary.content),
+        (artifact.candidateId, 1, ArtifactContent.notChecked),
+      );
       final db = (await f.connect()).database;
       for (final (table, count) in [
         ('artifact_revisions', 1),
-        ('provenance_revisions', 1),
-        ('input_edge_revisions', 2),
+        ('provenance_revisions', 3),
+        ('input_edge_revisions', 3),
         ('candidate_revisions', 1),
       ]) {
         expect(

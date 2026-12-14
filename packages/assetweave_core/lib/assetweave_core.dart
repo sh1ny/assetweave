@@ -10,7 +10,12 @@ export 'src/agent_config/agent_config.dart'
         AgentRegistrationResult,
         AgentRegistrationStatus;
 export 'src/asset_weave.dart' show AssetWeave;
-export 'src/candidates.dart' show CandidateRecord, CandidateReviewState;
+export 'src/candidates.dart'
+    show
+        CandidateArtwork,
+        CandidateRecord,
+        CandidateReviewState,
+        SlotCandidateCounts;
 export 'src/capture/artifact_catalog.dart'
     show ArtifactContent, ArtifactRecord, ArtifactSnapshot, ArtifactSummary;
 export 'src/capture/capture_input.dart'
@@ -21,11 +26,36 @@ export 'src/capture/capture_input.dart'
         ClaimState,
         FileSource,
         ProvenanceClaim;
-export 'src/capture/capture_lineage.dart' show ArtifactInputRecord;
-export 'src/capture/capture_service.dart' show CaptureReceipt, CaptureStatus;
+export 'src/capture/capture_lineage.dart'
+    show ArtifactInputRecord, ArtworkInputFact;
+export 'src/capture/capture_service.dart'
+    show
+        CaptureControl,
+        CapturePhase,
+        CaptureProgress,
+        CaptureReceipt,
+        CaptureStatus,
+        OpenCaptureLease,
+        openCaptureLease;
 export 'src/capture/provenance_catalog.dart'
     show ProvenanceField, ProvenanceRecord, UnrecordedClaim;
-export 'src/catalog_operations.dart' show CatalogOperation, catalogOperations;
+export 'src/capture/windows_capture_reader.dart'
+    show
+        CaptureReaderPool,
+        CaptureSourceReader,
+        SourceFacts,
+        WindowsCaptureReader,
+        captureSourceAttributes;
+export 'src/catalog_operations.dart'
+    show CatalogOperation, catalogOperations, workspaceInfoOperation;
+export 'src/catalog_overview.dart'
+    show
+        AssetOverview,
+        OverviewSelection,
+        OverviewSlot,
+        ProjectAssetOverview,
+        ProjectOverview,
+        SlotSelectionPreview;
 export 'src/catalog_records.dart'
     show
         AssetRecord,
@@ -34,14 +64,72 @@ export 'src/catalog_records.dart'
         CreateCatalogInput,
         SlotRecord,
         UpdateCatalogInput;
-export 'src/content/content_manifest.dart' show ContentMember;
+export 'src/content/content_manifest.dart'
+    show ContentMember, captureByteLimit, memberCountLimit, memberLimit;
 export 'src/content/content_recovery.dart'
     show ContentRecovery, ContentRecoveryEntry;
+export 'src/coordination_lock.dart' show CoordinationLease;
 export 'src/desktop_ownership.dart' show DesktopOwnership, FocusDeliveryFailure;
+export 'src/decisions/decision_inputs.dart'
+    show
+        ReviewCandidateInput,
+        SelectCandidateInput,
+        SelectionDisposition,
+        SetAssetStageInput;
+export 'src/decisions/decision_records.dart'
+    show
+        AssetStageDecision,
+        CandidateReviewDecision,
+        DecisionHistoryOrder,
+        DecisionRecord,
+        ReviewResult,
+        SelectionResult,
+        SelectionTarget,
+        SlotDecisionState,
+        SlotSelectionDecision,
+        StageResult;
 export 'src/errors.dart'
-    show AssetWeaveError, AssetWeaveErrorCode, ValidationIssue;
-export 'src/library.dart' show ChangeWatcher, LibraryRef, PlatformPaths;
-export 'src/library_security.dart' show LibraryLocation;
+    show
+        AssetWeaveError,
+        AssetWeaveErrorCode,
+        CaptureFailureReason,
+        CaptureStopped,
+        ValidationIssue;
+export 'src/export/export_records.dart';
+export 'src/game_size_catalog.dart'
+    show GameReferenceSlot, GameSizeSettings, GameSizeSnapshot, SlotFootprint;
+export 'src/game_project_paths.dart'
+    show GameEngine, GameExportRootPreview, GameFolderPreview;
+export 'src/game_project_registry.dart'
+    show
+        ExportClearPolicy,
+        GameProjectAgentTarget,
+        GameProjectRecord,
+        GameProjectStatus;
+export 'src/library.dart'
+    show
+        ChangeWatcher,
+        LibraryPreview,
+        LibraryPreviewKind,
+        LibraryRef,
+        PlatformPaths;
+export 'src/library_security.dart'
+    show LibraryLocation, LibraryLocationRule, LibraryRuleState;
+export 'src/media/media_types.dart'
+    show
+        ArtworkFrame,
+        ArtworkOriginal,
+        ArtworkPreview,
+        MediaDescription,
+        MediaFormat,
+        MediaIntegrity,
+        MediaLimit,
+        MediaPixels,
+        MediaPlayback,
+        MediaReason,
+        MemberMedia;
+export 'src/media/media_wire.dart'
+    show MediaAddress, MediaVariant, MediaWirePayload, originalMediaTool;
 export 'src/mutation/mutation.dart' show Channel, Clock;
 export 'src/pagination.dart' show JsonRecord, PageInput, QueryPage;
 export 'src/projects.dart'
@@ -53,6 +141,8 @@ export 'src/projects.dart'
         UpdateProjectInput,
         compareProjects,
         isProjectId;
+export 'src/windows_library_probe.dart'
+    show regularLocalFileExists, replaceRegularLocalFile;
 
 /// Product name shared by the desktop and console applications.
 const assetWeaveName = 'AssetWeave';

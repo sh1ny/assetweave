@@ -8,7 +8,18 @@ import 'package:assetweave_core/src/library_security.dart';
 import 'package:assetweave_core/src/windows_library_probe.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
-import 'package:win32/win32.dart' show ERROR_SUCCESS, PCWSTR, Win32Result;
+import 'package:win32/win32.dart'
+    show
+        DRIVE_CDROM,
+        DRIVE_FIXED,
+        DRIVE_NO_ROOT_DIR,
+        DRIVE_RAMDISK,
+        DRIVE_REMOTE,
+        DRIVE_REMOVABLE,
+        DRIVE_UNKNOWN,
+        ERROR_SUCCESS,
+        PCWSTR,
+        Win32Result;
 
 const _path = r'C:\local\library';
 const _runner = r'C:\flutter\flutter_tester.exe';
@@ -44,6 +55,21 @@ LibraryLocation _check(
 );
 
 void main() {
+  test('Windows drive probe accepts only fixed drives', () {
+    for (final (kind, accepted) in [
+      (DRIVE_FIXED, true),
+      (DRIVE_REMOVABLE, false),
+      (DRIVE_REMOTE, false),
+      (DRIVE_CDROM, false),
+      (DRIVE_RAMDISK, false),
+      (DRIVE_NO_ROOT_DIR, false),
+      (DRIVE_UNKNOWN, false),
+    ]) {
+      final probe = Win32LocationProbe(getDriveType: (_) => kind);
+      expect(probe.isFixed(r'C:\'), accepted, reason: 'drive type $kind');
+    }
+  });
+
   test('refuses unsafe volume paths', () {
     final probe = _Probe();
     for (final (path, reason) in [
@@ -314,6 +340,59 @@ void main() {
     final location = _check(_path, _Probe()..registryComplete = false);
     expect(location.path, _path);
     expect(location.warning, 'AssetWeave could not check all synced folders.');
+  });
+
+  test('identifies a complete or incomplete sync check without guessing', () {
+    for (final complete in [true, false]) {
+      final preview = LibrarySecurity.inspectWindows(
+        _path,
+        probe: _Probe()..registryComplete = complete,
+        executable: _runner,
+        environment: const {},
+      );
+      expect(preview.location?.path, _path);
+      expect(preview.error, isNull);
+      expect(
+        preview.checks[LibraryLocationRule.fixedDrive],
+        LibraryRuleState.passed,
+      );
+      expect(
+        preview.checks[LibraryLocationRule.syncRoots],
+        complete ? LibraryRuleState.passed : LibraryRuleState.incomplete,
+      );
+    }
+  });
+
+  test('identifies a failed rule without asserting unchecked outcomes', () {
+    final refused = LibrarySecurity.inspectWindows(
+      r'\\host\share\library',
+      probe: _Probe(),
+      executable: _runner,
+      environment: const {},
+    );
+    expect(refused.error, _refusal(_fixedDrive));
+    expect(
+      refused.checks[LibraryLocationRule.fixedDrive],
+      LibraryRuleState.failed,
+    );
+    expect(refused.checks[LibraryLocationRule.parent], isNull);
+    expect(refused.checks[LibraryLocationRule.syncRoots], isNull);
+
+    final known = LibrarySecurity.inspectWindows(
+      _path,
+      probe: _Probe()..registryComplete = false,
+      executable: _runner,
+      environment: const {'OneDrive': _path},
+    );
+    expect(known.error, _refusal(_synced));
+    expect(
+      known.checks[LibraryLocationRule.syncRoots],
+      LibraryRuleState.failed,
+    );
+    expect(
+      known.checks[LibraryLocationRule.fixedDrive],
+      LibraryRuleState.passed,
+    );
   });
 
   test(

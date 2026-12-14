@@ -5,6 +5,7 @@ import 'package:assetweave_core/src/capture/capture_service.dart';
 import 'package:assetweave_core/src/content/content_store.dart';
 import 'package:assetweave_core/src/content/member_transfer.dart';
 import 'package:assetweave_core/src/library.dart' show Library;
+import 'package:assetweave_core/src/media/media_runtime.dart' show MediaRuntime;
 import 'package:assetweave_core/src/mutation/mutation.dart' show MutationEngine;
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -16,10 +17,21 @@ String operationId(int n) => '60000000-0000-4000-8000-${'$n'.padLeft(12, '0')}';
 TypeMatcher<AssetWeaveError> captureError(AssetWeaveErrorCode code) =>
     isA<AssetWeaveError>().having((error) => error.code, 'code', code);
 
+Matcher sourceFailure(String reason, int ordinal) => throwsA(
+  captureError(AssetWeaveErrorCode.incompleteCapture).having(
+    (error) => error.toJson(),
+    'member failure',
+    allOf(
+      containsPair('reason', reason),
+      containsPair('memberOrdinal', ordinal),
+    ),
+  ),
+);
+
 final class CaptureFixture {
   CaptureFixture._(this.root, this.ref, this.core, this.asset, this.slot);
 
-  static Future<CaptureFixture> open() async {
+  static Future<CaptureFixture> open({MediaRuntime? mediaRuntime}) async {
     final root = Directory.systemTemp.createTempSync('assetweave capture ');
     addTearDown(() => root.deleteSync(recursive: true));
     final ref = LibraryRef(p.join(root.path, 'library'));
@@ -27,6 +39,7 @@ final class CaptureFixture {
       ref,
       channel: Channel.app,
       clock: () => captureTime,
+      mediaRuntime: mediaRuntime,
     );
     final project = core.createProject(CreateProjectInput(name: 'Game'));
     final asset = core.createAsset(

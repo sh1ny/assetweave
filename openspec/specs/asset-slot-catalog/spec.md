@@ -122,3 +122,58 @@ Assets ordered by `(name, id)` SHALL be listable across projects or for one proj
 #### Scenario: Read a missing catalog record
 - **WHEN** a caller gets an asset, slot, or candidate, or requests its history by a canonical ID that does not exist
 - **THEN** the core returns `NOT_FOUND`
+
+### Requirement: Read candidate counts and newest-first pages for a slot
+
+The core SHALL return separate visible and hidden candidate counts for an existing slot without paging through its records or checking artwork bytes. A desktop candidate page SHALL be ordered by descending `(placedAt, id)` and SHALL follow the existing page and visibility rules. The default candidate order SHALL stay unchanged. (UI-10, UI-20–35, ADR-024.)
+
+#### Scenario: Count all candidates independently of page size
+- **WHEN** a caller reads a slot with 10 shown and 2 hidden candidates after loading only its first page
+- **THEN** the counts are 10 shown and 2 hidden, while the page excludes hidden candidates unless requested
+- **AND** hiding a shown candidate changes the counts to 9 and 3 without changing its placement or review
+
+#### Scenario: Count a page of slot rows without reading artwork
+- **WHEN** the desktop requests counts for the slot IDs in a visible navigation page
+- **THEN** the bounded batch contains the counts for each requested slot, including zeros for an empty slot
+- **AND** damage to a stored image does not change the counts
+
+#### Scenario: Continue at a placement time tie after a write
+- **WHEN** a newest-first page ends within a group of placements with equal timestamps and a different process adds a newer candidate
+- **THEN** the continuation returns the remaining candidates in descending ID order within that timestamp, without repeating a row from the first page
+- **AND** an ascending or differently filtered query refuses that cursor with `INVALID_REQUEST`
+
+#### Scenario: Distinguish an empty slot from a missing slot
+- **WHEN** a caller asks for counts on an empty existing slot and a canonical but unknown slot ID
+- **THEN** the first returns two zeros and the second returns `NOT_FOUND`
+
+### Requirement: Read catalog overview metadata for a bounded window
+
+A project overview read SHALL return the project asset count, complete slot and selection counts for up to 50 requested assets, each asset's first selected artwork, and selection previews for a caller-chosen number, at most 24, of its leading slots in catalog order. An asset overview read SHALL return the asset slot count, shown and hidden candidate counts and selected artwork for up to 50 requested slots. Both SHALL read a catalog snapshot and SHALL NOT read artwork bytes or write the catalog.
+
+#### Scenario: Count records beyond the loaded page and resolve a hidden selection
+- **WHEN** a caller requests summaries for a catalog window and a visible asset has more slots than the app has loaded, including a selection whose placement is hidden
+- **THEN** the asset's counts cover all its slots, its representative artwork comes from the first selected slot in catalog order, and requested slot summaries identify their selected artwork even if its placement is hidden
+- **AND** an empty slot has zero candidates and no selection, and a damaged image does not change any count
+- **AND** the slot selection previews distinguish a slot with no selection from a selected slot and do not change totals
+
+#### Scenario: Reject an invalid overview window without returning partial counts
+- **WHEN** a caller supplies more than 50 records, asks for more than 24 previews per asset, or supplies an ID outside the requested parent
+- **THEN** the first two return `INVALID_REQUEST` and the third returns `NOT_FOUND`, without partial summaries or a watermark change
+
+### Requirement: Keep a game-size footprint for each slot
+
+The library SHALL store a width and height in whole tiles for each slot, defaulting to 1 × 1. An explicit revision-guarded footprint edit SHALL store both integers together, from 1 to 64 inclusive. The edit SHALL NOT change the slot's selection, decisions, or export target.
+
+#### Scenario: Edit and reopen one slot's footprint
+- **WHEN** a caller saves a 1 × 2 footprint and later reopens the library
+- **THEN** that slot has a 1 × 2 footprint, other slots retain their own footprints, and the slot's revision, selected candidate and export target are unchanged
+- **AND** the changed save records one `slot-footprint` audit event and advances the watermark once
+
+#### Scenario: Do not write identical settings or let a first save overwrite another
+- **WHEN** two callers read the default footprint at revision 0 and one commits an edit
+- **THEN** the other caller receives `CONFLICT` if it submits revision 0; the slot revision is unchanged
+- **AND** repeating the stored dimensions with the current revision leaves the revision, audit and watermark unchanged
+
+#### Scenario: Reject invalid or stale footprint edits
+- **WHEN** width or height is below 1 or above 64, or the observed footprint revision is stale
+- **THEN** the core returns `INVALID_REQUEST` or `CONFLICT`, respectively; neither dimension is saved, the watermark does not advance, and no export starts

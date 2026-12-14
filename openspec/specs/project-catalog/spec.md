@@ -21,6 +21,16 @@ The core SHALL create projects with a canonical UUID v4, revision 1, and matchin
 - **WHEN** a caller gets a project or requests its history by a valid ID that does not exist
 - **THEN** the core returns `NOT_FOUND`
 
+#### Scenario: Replay a desktop setup project creation
+- **WHEN** desktop setup creates a project using its reserved canonical UUID v4 and repeats the same creation at revision 1
+- **THEN** the first call writes one audited project at that UUID and the second returns that record
+- **AND** replay does not add another revision, audit record, or watermark advance
+
+#### Scenario: Refuse replay over a changed project
+- **WHEN** a reserved ID is invalid, an existing row at the ID has different values or has advanced beyond revision 1, or an MCP caller supplies a reserved ID
+- **THEN** that call returns `INVALID_REQUEST` for invalid input or `CONFLICT` for an existing different or modified row
+- **AND** no project, revision, or watermark changes
+
 ### Requirement: Update projects at the expected revision
 
 A project update SHALL provide a positive `expectedRevision` and at least one of `name` or `notes`. Each successful update SHALL keep the ID and creation time, increment the revision, and record a snapshot even when the submitted values are unchanged. The core SHALL validate input before checking the revision inside the write transaction.

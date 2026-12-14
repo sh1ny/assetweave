@@ -81,7 +81,8 @@ Future<int> runWindowSmoke(WidgetsBinding binding) async {
     final status = await runDesktopSmoke(
       render: (session) async {
         final window = await WorkbenchWindow.configure(
-          session,
+          setMinimized: session.setMinimized,
+          closeSession: session.close,
           closeOnRequest: false,
         );
         final mounted = Completer<void>();

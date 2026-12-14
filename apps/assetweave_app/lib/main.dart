@@ -4,10 +4,10 @@ import 'dart:io';
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'src/catalog_session.dart';
-import 'src/core_host.dart';
 import 'src/desktop_coordinator.dart';
 import 'src/desktop_smoke.dart';
+import 'src/setup_actions.dart';
+import 'src/setup_startup.dart';
 import 'src/windows_window.dart';
 import 'src/workbench.dart';
 
@@ -17,40 +17,43 @@ Future<void> main(List<String> arguments) async {
     exit(await runWindowSmoke(binding));
   }
   binding.deferFirstFrame();
-  final canShow = Completer<void>();
   final focus = DesktopFocus();
-  final coordinator = await DesktopCoordinator.start(
+  final environment = Platform.environment;
+  final setup = DesktopSetup(
+    paths: PlatformPaths.current(environment),
+    environment: environment,
+    executablePath: bundledMcpExecutable(),
     onFocus: focus.request,
-    onFault: () => _diagnostic('AssetWeave could not read focus requests.'),
-    onLost: () => _exitDesktop(1, 'AssetWeave lost desktop coordination.'),
+    onCoordinationFault: () =>
+        _diagnostic('AssetWeave could not read focus requests.'),
+    onCoordinationLost: () =>
+        _exitDesktop(1, 'AssetWeave lost desktop coordination.'),
   );
-  final session = CatalogSession(
-    connect: () async {
-      try {
-        final ref = await coordinator.claim();
-        if (ref == null) _exitDesktop(0);
-        if (!canShow.isCompleted) canShow.complete();
-        return await IsolateCoreHost.open(ref: ref);
-      } on FocusDeliveryFailure catch (error) {
-        _exitDesktop(1, error.message);
-      } finally {
-        if (!canShow.isCompleted) canShow.complete();
-      }
-    },
-  );
-  unawaited(session.open());
-  await canShow.future;
+  try {
+    if (!await setup.start()) _exitDesktop(0);
+  } on FocusDeliveryFailure catch (error) {
+    _exitDesktop(1, error.message);
+  }
   final workbench = await WorkbenchWindow.configure(
-    session,
+    setMinimized: setup.setMinimized,
+    closeSession: setup.closeSession,
+    onFocus: () => unawaited(setup.refreshConnection()),
+    interceptClose: () => setup.interceptClose?.call() ?? false,
     releaseOwnership: () async {
       try {
-        await coordinator.close();
+        await setup.release();
       } on AssetWeaveError catch (error) {
         _exitDesktop(1, error.message);
       }
     },
   );
-  runApp(AssetWeaveApp(session: session, setTitle: workbench.setTitle));
+  runApp(
+    AssetWeaveApp.desktop(
+      setup: setup,
+      setTitle: workbench.setTitle,
+      onQuit: workbench.close,
+    ),
+  );
   binding.allowFirstFrame();
   await focus.ready(workbench.focus);
 }

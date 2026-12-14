@@ -4,10 +4,16 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:assetweave_core/assetweave_core.dart';
+import 'package:assetweave_core/src/coordination_lock.dart';
+import 'package:assetweave_core/src/export/windows_export_fs.dart';
+import 'package:assetweave_core/src/media/media_runtime.dart' show MediaRuntime;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
 import 'console_process.dart';
+import 'fixtures/decision_time.dart';
+
+part 'decision_stdio_cases.dart';
 
 typedef Json = Map<String, Object?>;
 
@@ -44,14 +50,59 @@ void main() {
     return session;
   }
 
-  Future<AssetWeave> openApp(String library) async {
+  Future<(StdioSession, GateClient)> startGatedFixture(
+    String library, {
+    String fixture = 'capture',
+  }) async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    final child = await Process.start(Platform.resolvedExecutable, [
+      'run',
+      '--verbosity=error',
+      'test/fixtures/${fixture}_console.dart',
+      library,
+      '${server.port}',
+      _catalogTime.toIso8601String(),
+    ], environment: testEnvironment(directory));
+    final session = StdioSession(child);
+    addTearDown(session.dispose);
+    final socket = await Future.any<Socket>([
+      server.first,
+      child.exitCode.then(
+        (code) async =>
+            fail('$fixture fixture exited $code. ${await session.stderr}'),
+      ),
+    ]);
+    final gates = GateClient(socket);
+    addTearDown(gates.close);
+    await session.initialize();
+    return (session, gates);
+  }
+
+  Future<AssetWeave> openApp(
+    String library, {
+    MediaRuntime? mediaRuntime,
+  }) async {
     final app = await AssetWeave.open(
       LibraryRef(library),
       channel: Channel.app,
       clock: () => _catalogTime,
+      mediaRuntime: mediaRuntime,
     );
     addTearDown(app.close);
     return app;
+  }
+
+  int catalogSchemaVersion(String library) {
+    final db = sqlite3.open(
+      childPath(Directory(library), 'catalog.sqlite'),
+      mode: OpenMode.readOnly,
+    );
+    try {
+      return db.userVersion;
+    } finally {
+      db.close();
+    }
   }
 
   Future<StdioSession> gated(String library, File release, String mode) async {
@@ -81,6 +132,8 @@ void main() {
     await lock.lock(FileLock.exclusive, 0, 1);
     return lock;
   }
+
+  _decisionAndExportTools(() => directory, hangGuard);
 
   Future<void> discover(StdioSession client) async {
     await client.initialize();
@@ -224,13 +277,17 @@ void main() {
     timeout: hangGuard,
   );
 
-  test('advertises catalog tools with strict schemas', () async {
+  test('advertises 34 v1 tools with strict schemas', () async {
     final client = await start();
     final hello = await client.initialize();
     expect(hello['serverInfo'], containsPair('name', 'assetweave'));
     expect(hello['serverInfo'], containsPair('version', appVersion));
     expect(hello['protocolVersion'], _floor);
-    expect((hello['capabilities'] as Json).keys, ['tools']);
+    expect(
+      (hello['capabilities'] as Json).keys,
+      unorderedEquals(['tools', 'resources']),
+    );
+    expect((hello['capabilities'] as Json)['resources'], isEmpty);
 
     final tools =
         (await client.request('tools/list'))['tools']! as List<Object?>;
@@ -271,14 +328,137 @@ void main() {
         ['slotId', 'artifactId'],
         false,
       ),
+      'capture_files': (
+        [
+          'operationId',
+          'projectId',
+          'assetId',
+          'kind',
+          'name',
+          'files',
+          'notes',
+          'slotId',
+          'claims',
+          'inputs',
+        ],
+        ['operationId', 'projectId', 'assetId', 'kind', 'name', 'files'],
+        false,
+      ),
+      'capture_operation': (['operationId'], ['operationId'], true),
+      'capture_artifact': (['artifactId'], ['artifactId'], true),
+      'capture_artifacts': (
+        ['assetId', 'includeHidden', 'limit', 'cursor'],
+        ['assetId'],
+        true,
+      ),
+      'capture_recovery': (<String>[], <String>[], true),
+      'workspace_info': (<String>[], <String>[], true),
+      'catalog_assets': (['projectId', 'limit', 'cursor'], <String>[], true),
+      'catalog_asset': (['assetId'], ['assetId'], true),
+      'catalog_slots': (['assetId', 'limit', 'cursor'], ['assetId'], true),
+      'catalog_slot': (['slotId'], ['slotId'], true),
+      'catalog_candidates': (
+        ['slotId', 'limit', 'cursor', 'includeHidden'],
+        ['slotId'],
+        true,
+      ),
+      'catalog_candidate': (['candidateId'], ['candidateId'], true),
+      'media_describe': (['artifactId'], ['artifactId'], true),
+      'media_preview': (
+        ['artifactId', 'ordinal'],
+        ['artifactId', 'ordinal'],
+        true,
+      ),
+      'media_original': (
+        ['artifactId', 'ordinal'],
+        ['artifactId', 'ordinal'],
+        true,
+      ),
+      'provenance_claims': (
+        ['artifactId', 'limit', 'cursor'],
+        ['artifactId'],
+        true,
+      ),
+      'provenance_correct_assertion': (
+        ['assertionId', 'expectedRevision', 'claim'],
+        ['assertionId', 'expectedRevision', 'claim'],
+        false,
+      ),
+      'lineage_inputs': (
+        ['artifactId', 'limit', 'cursor'],
+        ['artifactId'],
+        true,
+      ),
+      'decisions_slot': (['slotId'], ['slotId'], true),
+      'decisions_review': (
+        [
+          'candidateId',
+          'expectedCandidateRevision',
+          'nextState',
+          'expectedSlotRevision',
+          'disposition',
+          'replacementCandidateId',
+          'expectedReplacementCandidateRevision',
+          'instruction',
+          'rationale',
+        ],
+        ['candidateId', 'expectedCandidateRevision', 'nextState'],
+        false,
+      ),
+      'decisions_select': (
+        [
+          'slotId',
+          'expectedSlotRevision',
+          'nextCandidateId',
+          'expectedCandidateRevision',
+          'instruction',
+          'rationale',
+        ],
+        ['slotId', 'expectedSlotRevision', 'nextCandidateId'],
+        false,
+      ),
+      'decisions_set_stage': (
+        [
+          'assetId',
+          'expectedAssetRevision',
+          'stage',
+          'instruction',
+          'rationale',
+        ],
+        ['assetId', 'expectedAssetRevision', 'stage'],
+        false,
+      ),
+      'export_status': (['slotId'], ['slotId'], true),
+      'export_set_target': (
+        ['slotId', 'expectedRevision', 'relativePath'],
+        ['slotId', 'expectedRevision', 'relativePath'],
+        false,
+      ),
+      'export_retry': (
+        ['slotId', 'overwriteModified', 'instruction'],
+        ['slotId'],
+        false,
+      ),
     };
     expect(byName.keys, unorderedEquals(expected.keys));
     expect(tools, hasLength(expected.length));
     for (final MapEntry(key: name, value: (fields, required, readOnly))
         in expected.entries) {
       final tool = byName[name]!;
-      expect(tool['description'], endsWith(_suffix), reason: name);
+      final evidence = endsWith(_suffix);
+      expect(
+        tool['description'],
+        name == 'capture_files' ||
+                name == 'capture_operation' ||
+                name.startsWith('export_')
+            ? isNot(evidence)
+            : evidence,
+        reason: name,
+      );
       expect(tool['annotations'], containsPair('readOnlyHint', readOnly));
+      if (name == 'capture_files') {
+        expect(tool['annotations'], containsPair('idempotentHint', true));
+      }
       final input = tool['inputSchema']! as Json;
       expect(input['type'], 'object');
       expect(input['additionalProperties'], false);
@@ -301,10 +481,209 @@ void main() {
         ],
       }, reason: name);
     }
+    for (final name in [
+      'decisions_review',
+      'decisions_select',
+      'decisions_set_stage',
+    ]) {
+      expect(
+        byName[name]!['description'],
+        contains('ONLY after a specific reported human instruction'),
+      );
+    }
+    expect(
+      byName['decisions_slot']!['description'],
+      isNot(contains('playback')),
+    );
+    Json field(String tool, String key) =>
+        ((byName[tool]!['inputSchema']! as Json)['properties']! as Json)[key]!
+            as Json;
+    expect(
+      field('decisions_review', 'nextState')['enum'],
+      unorderedEquals([
+        'unreviewed',
+        'reviewed-undecided',
+        'approved',
+        'rejected',
+      ]),
+    );
+    expect(
+      field('decisions_review', 'disposition')['enum'],
+      unorderedEquals(['keep', 'clear', 'replace']),
+    );
+    for (final (tool, key) in [
+      ('decisions_select', 'nextCandidateId'),
+      ('decisions_set_stage', 'stage'),
+      ('export_set_target', 'relativePath'),
+    ]) {
+      expect(field(tool, key)['anyOf'], contains(containsPair('type', 'null')));
+    }
+    expect(field('decisions_select', 'expectedSlotRevision')['minimum'], 1);
+    expect(field('export_set_target', 'expectedRevision')['minimum'], 0);
+    expect(field('export_retry', 'overwriteModified')['type'], 'boolean');
     expect(await client.finish(), isEmpty);
     expect(await client.stderr, contains(_banner));
     expect(await client.stderr, isNot(contains(directory.path)));
   }, timeout: hangGuard);
+
+  test(
+    'workspace_info reports the bound game without local paths',
+    () async {
+      final library = childPath(directory, 'Private Library');
+      final app = await openApp(library);
+      final schemaVersion = catalogSchemaVersion(library);
+      final godotFolder = await Directory(childPath(directory, 'Private Game'))
+          .create();
+      await File(childPath(godotFolder, 'project.godot')).writeAsString(
+        'config_version=5\n[application]\nconfig/name="Harbor"\n',
+      );
+      final plainFolder = await Directory(childPath(directory, 'Plain Game'))
+          .create();
+      for (final (folder, engine, name, export) in [
+        (godotFolder, 'godot', 'Harbor', 'res://new/sprites/'),
+        (plainFolder, 'generic', 'Plain Game', 'new/sprites/'),
+      ]) {
+        final project = app.createProject(
+          CreateProjectInput(name: name, notes: 'Review notes'),
+        );
+        app.saveGameProject(
+          project.id,
+          gameFolder: folder.path,
+          exportRoot: r'new\sprites',
+        );
+        final initial = app.watermark;
+        final client = await start(
+          options: ['--library', library, '--project', project.id],
+        );
+        final hello = await client.initialize();
+        expect(_data(await client.tool('workspace_info')), {
+          'library': {'schemaVersion': schemaVersion, 'watermark': initial},
+          'boundProject': project.toJson(),
+          'gameProject': {
+            'engine': engine,
+            'name': name,
+            'connected': true,
+            'exportRoot': export,
+          },
+          'app': {'version': (hello['serverInfo']! as Json)['version']},
+        });
+        expect(app.watermark, initial);
+        expect(await client.finish(), isEmpty);
+      }
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
+
+  test(
+    'workspace_info observes a move without writing',
+    () async {
+      final library = childPath(directory, 'library');
+      final app = await openApp(library);
+      final schemaVersion = catalogSchemaVersion(library);
+      final project = app.createProject(CreateProjectInput(name: 'Harbor'));
+      final game = await Directory(childPath(directory, 'Game')).create();
+      final link = app.saveGameProject(project.id, gameFolder: game.path);
+      final before = app.watermark;
+      final client = await start(
+        options: ['--library', library, '--project', project.id],
+      );
+      await client.initialize();
+      expect(
+        _data(await client.tool('workspace_info'))['gameProject'],
+        containsPair('connected', true),
+      );
+      await game.rename(childPath(directory, 'Moved'));
+      final observed = _data(await client.tool('workspace_info'));
+      expect(observed['gameProject'], {
+        'engine': 'generic',
+        'name': 'Game',
+        'connected': false,
+        'exportRoot': 'art/',
+      });
+      final expected = {'schemaVersion': schemaVersion, 'watermark': before};
+      expect(observed['library'], expected);
+      expect(app.getGameProject(project.id)!.link.toJson(), link.toJson());
+      expect(app.watermark, before);
+      expect(await client.finish(), isEmpty);
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
+
+  test(
+    'workspace_info distinguishes absent and unlinked bindings',
+    () async {
+      final library = childPath(directory, 'library');
+      final app = await openApp(library);
+      final project = app.createProject(CreateProjectInput(name: 'Harbor'));
+      for (final binding in [null, project]) {
+        final client = await start(
+          options: [
+            '--library',
+            library,
+            if (binding != null) ...['--project', binding.id],
+          ],
+        );
+        await client.initialize();
+        final result = _data(await client.tool('workspace_info'));
+        expect(result['boundProject'], binding?.toJson());
+        expect(result, containsPair('gameProject', null));
+        expect(await client.finish(), isEmpty);
+      }
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
+
+  test(
+    'workspace_info rejects unknown bindings without hiding other tools',
+    () async {
+      final library = childPath(directory, 'library');
+      final app = await openApp(library);
+      final project = app.createProject(CreateProjectInput(name: 'Harbor'));
+      final client = await start(
+        options: ['--library', library, '--project', _unknownId],
+      );
+      await discover(client);
+      expect(_error(await client.tool('workspace_info'))['code'], 'NOT_FOUND');
+      expect(
+        _data(await client.tool('catalog_project', {'projectId': project.id})),
+        project.toJson(),
+      );
+      expect(await client.finish(), isEmpty);
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
+
+  test(
+    'workspace_info rejects arguments and keeps library-open errors',
+    () async {
+      final library = childPath(directory, 'library');
+      final app = await openApp(library);
+      final available = await start(options: ['--library', library]);
+      await available.initialize();
+      final error = _error(
+        await available.tool('workspace_info', {'projectId': _unknownId}),
+      );
+      expect(error['code'], 'INVALID_REQUEST');
+      expect(error['issues'], contains(containsPair('path', 'projectId')));
+      expect(app.watermark, 0);
+      expect(await available.finish(), isEmpty);
+
+      const invalid = 'refused-library-with-no-absolute-path';
+      final refused = await start(options: ['--library', invalid]);
+      await discover(refused);
+      final workspace = _error(await refused.tool('workspace_info'));
+      expect(workspace, _error(await refused.tool('catalog_projects')));
+      expect(workspace['code'], 'SERVICE_UNAVAILABLE');
+      expect(workspace['message'], isNot(contains(invalid)));
+      expect(await refused.finish(), isEmpty);
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
 
   test('negotiates a supported protocol above the floor', () async {
     final client = await start();
@@ -345,6 +724,399 @@ void main() {
       ]);
       expect(app.watermark, 2);
     },
+    timeout: hangGuard,
+  );
+
+  test('drains a capture reply after client EOF', () async {
+    final library = childPath(directory, 'library');
+    final app = await openApp(library);
+    final (asset, _) = _captureTarget(app);
+    final path = childPath(directory, 'eof.bin');
+    final bytes = [0, 7, 240];
+    File(path).writeAsBytesSync(bytes);
+    final client = await start(options: ['--library', library]);
+    await client.initialize();
+    final capture = _call('capture_files', _captureArgs(asset, path));
+    client.write('${jsonEncode(_request('tools/call', 50, capture))}\n');
+    final responses = await client.finish();
+    final reply = responses.single;
+    expect(reply['id'], 50);
+    final receipt = _data(reply['result']! as Json)['receipt']! as Json;
+    expect(receipt['status'], 'committed');
+    expect(
+      app.readArtifactOriginal(receipt['artifactId']! as String, 0),
+      bytes,
+    );
+  }, timeout: hangGuard);
+
+  test(
+    'captures exact bytes and returns the original placement link',
+    () async {
+      final library = childPath(directory, 'library');
+      final app = await openApp(library);
+      final (asset, slot) = _captureTarget(app);
+      final watcher = app.watchCatalog();
+      addTearDown(watcher.close);
+      final a = File(childPath(directory, 'frame-a.png'))
+        ..writeAsBytesSync([5, 0, 24]);
+      final b = File(childPath(directory, 'frame-b.png'))
+        ..writeAsBytesSync([1, 200, 66]);
+      final client = await start(options: ['--library', library]);
+      await client.initialize();
+      final args = {
+        ..._captureArgs(asset, a.path),
+        'kind': 'png-sequence',
+        'slotId': slot.id,
+        'files': [
+          {'path': b.path, 'sourceName': 'First.png'},
+          {'path': a.path, 'sourceName': 'Second.png'},
+        ],
+      };
+      final data = _data(await client.tool('capture_files', args));
+      expect(data.keys, unorderedEquals(['receipt', 'artifact', 'link']));
+      final receipt = data['receipt']! as Json;
+      expect(receipt['status'], 'committed');
+      expect(receipt.keys, isNot(contains('artifact')));
+      final id = receipt['artifactId']! as String;
+      final artifact = app.getArtifact(id);
+      expect(data['artifact'], artifact.toJson());
+      expect(app.readArtifactOriginal(id, 0), [1, 200, 66]);
+      expect(app.readArtifactOriginal(id, 1), [5, 0, 24]);
+      expect(watcher.poll(), app.watermark);
+      expect(app.listArtifacts(asset.id).items.single.id, id);
+      final extra = app.createSlot(asset.id, CreateCatalogInput(name: 'Other'));
+      app.placeCandidate(extra.id, id);
+      expect(
+        Uri.parse(data['link']! as String),
+        Uri(
+          scheme: 'assetweave',
+          host: 'open',
+          queryParameters: {
+            'project': asset.projectId,
+            'asset': asset.id,
+            'slot': slot.id,
+            'artifact': id,
+            'candidate': artifact.candidateId!,
+          },
+        ),
+      );
+      expect(
+        _data(
+          await client.tool('capture_operation', {
+            'operationId': args['operationId'],
+          }),
+        ),
+        data,
+      );
+      expect(_data(await client.tool('capture_files', args)), data);
+      expect(await client.finish(), isEmpty);
+      expect(await client.stderr, isNot(contains(directory.path)));
+    },
+    timeout: hangGuard,
+  );
+
+  test(
+    'reports nested validation and source failures without source paths',
+    () async {
+      final library = childPath(directory, 'library');
+      final app = await openApp(library);
+      final (asset, _) = _captureTarget(app);
+      final before = app.watermark;
+      final path = childPath(directory, 'absent-source.bin');
+      final client = await start(options: ['--library', library]);
+      await client.initialize();
+      final args = _captureArgs(asset, path);
+      for (final (overrides, issue) in <(Json, String)>[
+        ({'projectId': 'invalid'}, 'projectId'),
+        ({'slotId': 'invalid'}, 'slotId'),
+        (
+          {
+            'files': [
+              {'path': 12},
+            ],
+          },
+          'files.0.path',
+        ),
+        (
+          {
+            'files': [
+              {'path': path, 'sourceName': 'a/b'},
+            ],
+          },
+          'files.0.sourceName',
+        ),
+        (
+          {
+            'claims': [
+              {
+                'field': 'model',
+                'source': {'kind': 'agent'},
+                'state': 'unknown',
+              },
+              {
+                'field': 'prompt',
+                'source': {'kind': 7},
+                'state': 'absent',
+              },
+            ],
+          },
+          'claims.1.source.kind',
+        ),
+        (
+          {
+            'inputs': [
+              {'artifactId': _unknownId, 'role': 1},
+            ],
+          },
+          'inputs.0.role',
+        ),
+      ]) {
+        final error = _error(
+          await client.tool('capture_files', {...args, ...overrides}),
+        );
+        expect(error['code'], 'INVALID_REQUEST');
+        expect(error['issues'], contains(containsPair('path', issue)));
+        expect(jsonEncode(error), isNot(contains('absent-source.bin')));
+      }
+      final failure = _error(await client.tool('capture_files', args));
+      expect(failure, containsPair('code', 'INCOMPLETE_CAPTURE'));
+      expect(failure, containsPair('memberOrdinal', 0));
+      expect(failure, containsPair('reason', 'unreadable'));
+      expect(jsonEncode(failure), isNot(contains('absent-source.bin')));
+      final lookup = _data(
+        await client.tool('capture_operation', {
+          'operationId': args['operationId'],
+        }),
+      );
+      expect(lookup, {
+        'receipt': {'status': 'absent', 'operationId': args['operationId']},
+        'artifact': null,
+        'link': null,
+      });
+      expect(app.watermark, before);
+      expect(await client.finish(), isEmpty);
+      expect(await client.stderr, isNot(contains('absent-source.bin')));
+    },
+    timeout: hangGuard,
+  );
+
+  test('pages artwork and inspects recovery without repairing', () async {
+    final library = childPath(directory, 'library');
+    final app = await openApp(library);
+    final (asset, _) = _captureTarget(app);
+    final path = childPath(directory, 'art.bin');
+    File(path).writeAsBytesSync([10, 4]);
+    final root = Directory(library);
+    final client = await start(options: ['--library', library]);
+    await client.initialize();
+    final args = _captureArgs(asset, path);
+    final ids = <String>[
+      for (final operation in [1, 2, 3])
+        (_data(
+                  await client.tool('capture_files', {
+                    ...args,
+                    'operationId': _captureId(operation),
+                  }),
+                )['receipt']!
+                as Json)['artifactId']!
+            as String,
+    ];
+    app.setArtifactHidden(ids.last, expectedRevision: 1, hidden: true);
+    final query = {'assetId': asset.id, 'limit': 1};
+    final first = _data(await client.tool('capture_artifacts', query));
+    final page1 = app.listArtifacts(asset.id, input: PageInput(limit: 1));
+    expect(first, page1.toJson());
+    final second = _data(
+      await client.tool('capture_artifacts', {
+        ...query,
+        'cursor': page1.nextCursor,
+      }),
+    );
+    expect(
+      second,
+      app
+          .listArtifacts(
+            asset.id,
+            input: PageInput(limit: 1, cursor: page1.nextCursor),
+          )
+          .toJson(),
+    );
+    expect(second['nextCursor'], isNull);
+    final detail = _data(
+      await client.tool('capture_artifact', {'artifactId': ids.first}),
+    );
+    expect(detail, app.getArtifact(ids.first).toJson());
+    final damagedFile = File.fromUri(
+      root.uri.resolve('artwork/${ids.first}/0000.bin'),
+    );
+    damagedFile.writeAsBytesSync([10, 5, 0]);
+    Directory.fromUri(root.uri.resolve('staging/incomplete-dir/'))
+        .createSync(recursive: true);
+    Directory.fromUri(root.uri.resolve('artwork/orphan-dir/')).createSync();
+    final before = app.watermark;
+    final report = _data(await client.tool('capture_recovery'));
+    expect(report, {
+      'incompleteStaging': [
+        {'name': 'incomplete-dir'},
+      ],
+      'publishedOrphans': [
+        {'name': 'orphan-dir'},
+      ],
+      'unavailableRegistered': [
+        {'name': ids.first, 'operationId': _captureId(1)},
+      ],
+    });
+    final unavailable = _data(
+      await client.tool('capture_operation', {'operationId': _captureId(1)}),
+    );
+    expect(unavailable['receipt'], containsPair('status', 'unavailable'));
+    expect(unavailable['artifact'], isNull);
+    expect(unavailable['link'], isNull);
+    final visible = _data(
+      await client.tool('capture_artifacts', {
+        'assetId': asset.id,
+        'includeHidden': true,
+      }),
+    );
+    final items = (visible['items']! as List<Object?>).cast<Json>();
+    expect(items.map((item) => item['id']), unorderedEquals(ids));
+    expect(items.map((item) => item['content']), everyElement('not-checked'));
+    expect(
+      _data(await client.tool('capture_artifact', {'artifactId': ids.first})),
+      containsPair('content', 'unavailable'),
+    );
+    final otherAsset = app.createAsset(
+      asset.projectId,
+      CreateCatalogInput(name: 'Other asset'),
+    );
+    for (final (name, args, code) in [
+      ('capture_artifact', {'artifactId': _unknownId}, 'NOT_FOUND'),
+      ('capture_artifacts', {'assetId': 'bad'}, 'INVALID_REQUEST'),
+      (
+        'capture_artifacts',
+        {...query, 'includeHidden': true, 'cursor': page1.nextCursor},
+        'INVALID_REQUEST',
+      ),
+      (
+        'capture_artifacts',
+        {...query, 'assetId': otherAsset.id, 'cursor': page1.nextCursor},
+        'INVALID_REQUEST',
+      ),
+      ('capture_recovery', {'repair': true}, 'INVALID_REQUEST'),
+    ]) {
+      expect(_error(await client.tool(name, args))['code'], code);
+    }
+    expect(app.watermark, before + 1); // Only the second asset was added.
+    expect(damagedFile.readAsBytesSync(), [10, 5, 0]);
+    expect(_data(await client.tool('capture_recovery')), report);
+    expect(await client.finish(), isEmpty);
+  }, timeout: hangGuard);
+
+  test(
+    'keeps a still-closing reader counted without blocking reads',
+    () async {
+      final library = childPath(directory, 'library');
+      final app = await openApp(library);
+      final (asset, _) = _captureTarget(app);
+      final before = app.watermark;
+      final (client, gates) = await startGatedFixture(library);
+      Json arguments(int operation, String leaf) {
+        final path = childPath(directory, leaf);
+        File(path).writeAsBytesSync([operation]);
+        return {
+          ..._captureArgs(asset, path),
+          'operationId': _captureId(operation),
+        };
+      }
+
+      void start(int id, Json args) => client.write(
+        '${jsonEncode(_request('tools/call', id, _call('capture_files', args)))}\n',
+      );
+      start(51, arguments(1, 'active.bin'));
+      await gates.expectEvent('active');
+      gates.send('arm');
+      await gates.expectEvent('armed');
+      start(52, arguments(2, 'stalled.bin'));
+      await gates.expectEvent('stalled');
+      gates.send('expire');
+      await gates.expectEvent('still-closing');
+      final stalled = await client.read();
+      expect(stalled['id'], 52);
+      expect(
+        _error(stalled['result']! as Json),
+        containsPair('reason', 'stalled'),
+      );
+      final third = arguments(3, 'third.bin');
+      final refusal = _error(await client.tool('capture_files', third));
+      expect(refusal['code'], 'SERVICE_UNAVAILABLE');
+      expect(refusal['retryable'], true);
+      expect(app.watermark, before);
+      expect(
+        Directory.fromUri(Directory(library).uri.resolve('staging/'))
+            .existsSync(),
+        isFalse,
+      );
+      final status = _data(
+        await client.tool('capture_operation', {'operationId': _captureId(1)}),
+      );
+      expect(status['receipt'], containsPair('status', 'in-progress'));
+      expect(status['artifact'], isNull);
+      expect(status['link'], isNull);
+      expect(
+        _data(
+          await client.tool('capture_artifacts', {'assetId': asset.id}),
+        )['items'],
+        isEmpty,
+      );
+      gates.send('release');
+      await gates.expectEvent('closed');
+      expect(
+        _data(await client.tool('capture_files', third))['receipt'],
+        containsPair('status', 'committed'),
+      );
+      gates.send('resume');
+      final active = await client.read();
+      expect(active['id'], 51);
+      expect(
+        _data(active['result']! as Json)['receipt'],
+        containsPair('status', 'committed'),
+      );
+      expect(app.watermark, before + 2);
+      expect(await client.finish(), isEmpty);
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
+
+  test(
+    'exits at EOF while a stalled native read is still closing',
+    () async {
+      final library = childPath(directory, 'library');
+      final app = await openApp(library);
+      final (asset, _) = _captureTarget(app);
+      final (client, gates) = await startGatedFixture(library);
+      gates.send('arm');
+      await gates.expectEvent('armed');
+      final path = childPath(directory, 'stalled.bin');
+      File(path).writeAsBytesSync([1]);
+      final request = _request(
+        'tools/call',
+        50,
+        _call('capture_files', _captureArgs(asset, path)),
+      );
+      client.write('${jsonEncode(request)}\n');
+      await gates.expectEvent('stalled');
+      gates.send('expire');
+      await gates.expectEvent('still-closing');
+      final reply = (await client.finish()).single; // No release signal.
+      expect(reply['id'], 50);
+      expect(
+        _error(reply['result']! as Json),
+        containsPair('reason', 'stalled'),
+      );
+      expect(app.listArtifacts(asset.id).items, isEmpty);
+    },
+    skip: !Platform.isWindows,
     timeout: hangGuard,
   );
 
@@ -406,6 +1178,74 @@ void main() {
     }
   }, timeout: hangGuard);
 
+  test(
+    'refuses a deleted library on bound MCP launch',
+    () async {
+      final library = childPath(directory, 'saved library');
+      final core = await AssetWeave.open(
+        LibraryRef(library),
+        channel: Channel.app,
+        clock: () => _catalogTime,
+      );
+      final project = core.createProject(CreateProjectInput(name: 'Harbor'));
+      core.close();
+      final folder = Directory(library);
+      await folder.rename(childPath(directory, 'moved library'));
+      for (final leaveEmpty in [false, true]) {
+        if (leaveEmpty) await folder.create();
+        final bound = await start(
+          options: ['--library', library, '--project', project.id],
+        );
+        await discover(bound);
+        final failure = _error(await bound.tool('catalog_projects'));
+        expect(failure['code'], 'SERVICE_UNAVAILABLE');
+        expect(failure['message'], contains('catalog is missing'));
+        expect(jsonEncode(failure), isNot(contains(library)));
+        expect(await bound.finish(), isEmpty);
+        expect(await bound.stderr, isNot(contains(library)));
+        if (leaveEmpty) {
+          expect(await folder.list().toList(), isEmpty);
+        } else {
+          expect(await folder.exists(), isFalse);
+        }
+      }
+
+      final unbound = await start(options: ['--library', library]);
+      await discover(unbound);
+      expect(_data(await unbound.tool('catalog_projects'))['items'], isEmpty);
+      expect(await unbound.finish(), isEmpty);
+      expect(await File(childPath(folder, 'catalog.sqlite')).exists(), isTrue);
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
+
+  test(
+    'does not create an environment-selected MCP catalog',
+    () async {
+      final path = childPath(directory, 'missing override library');
+      final folder = Directory(path);
+      for (final leaveEmpty in [false, true]) {
+        if (leaveEmpty) await folder.create();
+        final client = await start(environment: {'ASSETWEAVE_DATA_DIR': path});
+        await discover(client);
+        final failure = _error(await client.tool('catalog_projects'));
+        expect(failure['code'], 'SERVICE_UNAVAILABLE');
+        expect(failure['message'], contains('catalog is missing'));
+        expect(jsonEncode(failure), isNot(contains(path)));
+        expect(await client.finish(), isEmpty);
+        expect(await client.stderr, isNot(contains(path)));
+        if (leaveEmpty) {
+          expect(await folder.list().toList(), isEmpty);
+        } else {
+          expect(await folder.exists(), isFalse);
+        }
+      }
+    },
+    skip: !Platform.isWindows,
+    timeout: hangGuard,
+  );
+
   test('refuses relative paths and missing parents without writing', () async {
     final relative =
         'bad-${directory.uri.pathSegments.where((s) => s.isNotEmpty).last}';
@@ -426,7 +1266,10 @@ void main() {
       await client.initialize();
       final tools =
           (await client.request('tools/list'))['tools']! as List<Object?>;
-      expect(tools, hasLength(9));
+      expect(
+        tools.cast<Json>().map((tool) => tool['name']),
+        containsAll(['catalog_projects', 'capture_files', 'capture_recovery']),
+      );
       for (final tool in tools.cast<Json>()) {
         final error = _error(await client.tool(tool['name']! as String));
         expect(error['code'], 'SERVICE_UNAVAILABLE');
@@ -1016,6 +1859,630 @@ void main() {
     expect(app.watermark, before + 1);
     expect(await client.finish(), isEmpty);
   }, timeout: hangGuard);
+
+  test(
+    'reads scoped catalogs with explicit IDs and returns hidden placements',
+    () async {
+      final library = childPath(directory, 'media-scope');
+      final app = await openApp(library);
+      final (asset, slot) = _captureTarget(app);
+      final project = app.createProject(CreateProjectInput(name: 'Other'));
+      final other = app.createAsset(
+        project.id,
+        CreateCatalogInput(name: 'Second'),
+      );
+      final captured = await _mediaCapture(app, directory, asset, [
+        ('icon.png', _mediaFixture('sequence-0.png')),
+      ], slot: slot);
+      final candidate = app.setCandidateHidden(
+        captured.candidateId!,
+        expectedRevision: 1,
+        hidden: true,
+      );
+      final client = await start(options: ['--library', library]);
+      await client.initialize();
+      final before = app.watermark;
+      expect(
+        _data(await client.tool('catalog_assets')),
+        app.listAssets().toJson(),
+      );
+      expect(
+        _data(
+          await client.tool('catalog_assets', {'projectId': project.id}),
+        )['items'],
+        [other.toJson()],
+      );
+      expect(
+        _data(await client.tool('catalog_asset', {'assetId': other.id})),
+        other.toJson(),
+      );
+      expect(
+        _data(
+          await client.tool('catalog_slots', {'assetId': asset.id}),
+        )['items'],
+        [slot.toJson()],
+      );
+      expect(
+        _data(await client.tool('catalog_slot', {'slotId': slot.id})),
+        slot.toJson(),
+      );
+      expect(
+        _data(
+          await client.tool('catalog_candidates', {
+            'slotId': slot.id,
+            'includeHidden': false,
+          }),
+        )['items'],
+        isEmpty,
+      );
+      expect(
+        _data(
+          await client.tool('catalog_candidates', {'slotId': slot.id}),
+        )['items'],
+        [candidate.toJson()],
+      );
+      expect(
+        _data(
+          await client.tool('catalog_candidate', {'candidateId': candidate.id}),
+        ),
+        candidate.toJson(),
+      );
+      expect(app.watermark, before);
+      expect(await client.finish(), isEmpty);
+    },
+    timeout: hangGuard,
+    skip: !Platform.isWindows,
+  );
+
+  test(
+    'reads input evidence and records an audited correction',
+    () async {
+      final library = childPath(directory, 'media-evidence');
+      final app = await openApp(library);
+      final (asset, slot) = _captureTarget(app);
+      final source = await _mediaCapture(app, directory, asset, [
+        ('input.png', _mediaFixture('sequence-0.png')),
+      ]);
+      final output = await _mediaCapture(
+        app,
+        directory,
+        asset,
+        [('output.png', _mediaFixture('sequence-1.png'))],
+        operation: 2,
+        slot: slot,
+        inputs: [ArtifactInput(source.id, role: 'base')],
+        claims: [
+          const ProvenanceClaim.known('prompt', ClaimSource('app'), 'first'),
+        ],
+      );
+      final client = await start(options: ['--library', library]);
+      await client.initialize();
+      final page = _data(
+        await client.tool('provenance_claims', {'artifactId': output.id}),
+      );
+      final claim = (page['items']! as List<Object?>).cast<Json>().single;
+      final assertionId = claim['id']! as String;
+      final args = {'artifactId': output.id};
+      final edges = _data(await client.tool('lineage_inputs', args))['items'];
+      expect(edges, app.listArtifactInputs(output.id).toJson()['items']);
+      final corrected = _data(
+        await client.tool('provenance_correct_assertion', {
+          'assertionId': assertionId,
+          'expectedRevision': 1,
+          'claim': {
+            'field': 'prompt',
+            'state': 'known',
+            'source': {'kind': 'app'},
+            'value': 'corrected',
+          },
+        }),
+      );
+      expect(corrected, containsPair('revision', 2));
+      expect(corrected, containsPair('value', 'corrected'));
+      expect(
+        app
+            .provenanceHistory(assertionId)
+            .items
+            .map((item) => (item.value, item.actor)),
+        [('first', Channel.app), ('corrected', Channel.agent)],
+      );
+      expect(_data(await client.tool('lineage_inputs', args))['items'], edges);
+      expect(app.getSlot(slot.id).selectedCandidateId, isNull);
+      expect(app.getCandidate(output.candidateId!).revision, 1);
+      expect(await client.finish(), isEmpty);
+    },
+    timeout: hangGuard,
+    skip: !Platform.isWindows,
+  );
+
+  test(
+    'rejects wrong-scope pages and stale corrections without writes',
+    () async {
+      final library = childPath(directory, 'media-conflict');
+      final app = await openApp(library);
+      final (asset, _) = _captureTarget(app);
+      final p = app.createProject(CreateProjectInput(name: 'Secondary'));
+      app.createAsset(p.id, CreateCatalogInput(name: 'Other'));
+      final artifact = await _mediaCapture(
+        app,
+        directory,
+        asset,
+        [
+          ('opaque.bin', Uint8List.fromList([1])),
+        ],
+        claims: [
+          const ProvenanceClaim.known('prompt', ClaimSource('app'), 'kept'),
+        ],
+      );
+      final assertion = app.listProvenance(artifact.id).items.single;
+      final client = await start(options: ['--library', library]);
+      await client.initialize();
+      final before = app.watermark;
+      final first = _data(await client.tool('catalog_assets', {'limit': 1}));
+      expect(
+        _error(
+          await client.tool('catalog_assets', {
+            'projectId': p.id,
+            'limit': 1,
+            'cursor': first['nextCursor'],
+          }),
+        ),
+        containsPair('code', 'INVALID_REQUEST'),
+      );
+      final correction = {
+        'assertionId': assertion.id,
+        'expectedRevision': 2,
+        'claim': {
+          'field': 'prompt',
+          'state': 'known',
+          'source': {'kind': 'agent'},
+          'value': 'stale',
+        },
+      };
+      expect(
+        _error(await client.tool('provenance_correct_assertion', correction)),
+        containsPair('code', 'CONFLICT'),
+      );
+      expect(
+        _error(
+          await client.tool('provenance_correct_assertion', {
+            ...correction,
+            'claim': {
+              'field': 'prompt',
+              'state': 'known',
+              'value': 'unattributed',
+            },
+          }),
+        ),
+        containsPair('code', 'INVALID_REQUEST'),
+      );
+      expect(
+        _error(
+          await client.tool('media_preview', {
+            'artifactId': artifact.id,
+            'ordinal': 128,
+          }),
+        ),
+        containsPair('code', 'INVALID_REQUEST'),
+      );
+      expect(app.watermark, before);
+      expect(await client.finish(), isEmpty);
+    },
+    timeout: hangGuard,
+    skip: !Platform.isWindows,
+  );
+
+  test(
+    'reads exact originals and bounded previews in tool and resource forms',
+    () async {
+      final library = childPath(directory, 'media-bytes');
+      final app = await openApp(library);
+      final (asset, _) = _captureTarget(app);
+      final bytes = _paddedPng(256 * 1024);
+      final artwork = await _mediaCapture(app, directory, asset, [
+        ('icon.png', bytes),
+      ]);
+      final (client, _) = await startGatedFixture(library, fixture: 'media');
+      expect(await client.request('resources/list'), {
+        'resources': <Object?>[],
+      });
+      final templates =
+          (await client.request(
+                'resources/templates/list',
+              ))['resourceTemplates']!
+              as List<Object?>;
+      expect(
+        templates.cast<Json>().map((t) => t['uriTemplate']),
+        unorderedEquals([
+          'assetweave://artifacts/{artifactId}/members/{ordinal}/original',
+          'assetweave://artifacts/{artifactId}/members/{ordinal}/preview',
+        ]),
+      );
+      final described = _data(
+        await client.tool('media_describe', {'artifactId': artwork.id}),
+      );
+      final member = (described['members']! as List<Object?>)
+          .cast<Json>()
+          .single;
+      final args = {'artifactId': artwork.id, 'ordinal': 0};
+      final preview = _data(await client.tool('media_preview', args));
+      final original = await client.tool('media_original', args);
+      final data = (original['structuredContent']! as Json)['data']! as Json;
+      final text = _originalText(original);
+      final originalUri = member['originalUri']! as String;
+      final previewUri = member['previewUri']! as String;
+      expect(originalUri, _resource(artwork.id, 0, 'original'));
+      expect(previewUri, _resource(artwork.id, 0, 'preview'));
+      expect(preview['originalUri'], originalUri);
+      expect(preview['mimeType'], 'image/png');
+      expect(base64Decode(preview['dataBase64']! as String), bytes);
+      expect(base64Decode(data['dataBase64']! as String), bytes);
+      expect(data['byteCount'], bytes.length);
+      expect(data['sha256'], artwork.members.single.sha256);
+      expect(text, containsPair('sha256', artwork.members.single.sha256));
+      expect(text, isNot(contains('dataBase64')));
+      expect(text['label'], data['label']);
+      for (final (uri, mime) in [
+        (originalUri, 'application/octet-stream'),
+        (previewUri, 'image/png'),
+      ]) {
+        final result = await client.request('resources/read', {'uri': uri});
+        final contents = (result['contents']! as List<Object?>).cast<Json>();
+        final blob = contents.singleWhere((c) => c.containsKey('blob'));
+        final meta = contents.singleWhere((c) => c.containsKey('text'));
+        expect(blob['mimeType'], mime);
+        expect(base64Decode(blob['blob']! as String), bytes);
+        expect(jsonDecode(meta['text']! as String), contains('label'));
+        expect(result, isNot(contains('_meta')));
+      }
+      expect(await client.finish(), isEmpty);
+    },
+    timeout: hangGuard,
+    skip: !Platform.isWindows,
+  );
+
+  test(
+    'checks preview existence eligibility and size in order',
+    () async {
+      final library = childPath(directory, 'media-limits');
+      final app = await openApp(library);
+      final (asset, _) = _captureTarget(app);
+      final bytes = _paddedPng(256 * 1024 + 1);
+      final opaque = Uint8List(bytes.length);
+      final art = await _mediaCapture(app, directory, asset, [
+        ('opaque.bin', opaque),
+        ('big.png', bytes),
+      ]);
+      final (client, _) = await startGatedFixture(library, fixture: 'media');
+      Future<Json> preview(int ordinal) => client.tool('media_preview', {
+        'artifactId': art.id,
+        'ordinal': ordinal,
+      });
+      expect(_data(await preview(0)), containsPair('reason', 'unsupported'));
+      expect(
+        _data(await preview(1)),
+        containsPair(
+          'reason',
+          'Verified preview exceeds the 262144-byte MCP display limit; use the exact original resource.',
+        ),
+      );
+      final uri = _resource(art.id, 1, 'original');
+      final original = await client.request('resources/read', {'uri': uri});
+      final blob = (original['contents']! as List<Object?>)
+          .cast<Json>()
+          .singleWhere((c) => c.containsKey('blob'));
+      expect(base64Decode(blob['blob']! as String), bytes);
+      File(childPath(Directory(library), 'artwork/${art.id}/0000.bin'))
+          .deleteSync();
+      expect(_error(await preview(127)), containsPair('code', 'NOT_FOUND'));
+      expect(
+        _data(await preview(1)),
+        containsPair('reason', 'missing-or-corrupt'),
+      );
+      expect(
+        _error(
+          await client.tool('media_original', {
+            'artifactId': art.id,
+            'ordinal': 1,
+          }),
+        ),
+        containsPair('code', 'CONTENT_UNAVAILABLE'),
+      );
+      expect(await client.finish(), isEmpty);
+    },
+    timeout: hangGuard,
+    skip: !Platform.isWindows,
+  );
+
+  test(
+    'thumbnail finds member 4 when MCP preview refuses damaged artwork',
+    () async {
+      final library = childPath(directory, 'media-damaged-sequence');
+      final app = await openApp(
+        library,
+        mediaRuntime: MediaRuntime(scheduleDecodeDeadline: (_) => () {}),
+      );
+      final (asset, _) = _captureTarget(app);
+      final artwork = await _mediaCapture(app, directory, asset, [
+        for (var ordinal = 0; ordinal < 5; ordinal++)
+          (
+            'frame-$ordinal.png',
+            _mediaFixture('bounded-sequence-$ordinal.png'),
+          ),
+      ]);
+      final (client, _) = await startGatedFixture(library, fixture: 'media');
+      for (var ordinal = 0; ordinal < 4; ordinal++) {
+        File(
+          childPath(
+            Directory(library),
+            'artwork/${artwork.id}/000$ordinal.bin',
+          ),
+        ).deleteSync();
+      }
+
+      final thumbnail = await app.readMediaThumbnail(
+        artwork.id,
+        maxWidth: 20,
+        maxHeight: 20,
+      );
+      expect(thumbnail.member?.member.ordinal, 4);
+      expect(thumbnail.pixels, isNotNull);
+      final result = await client.tool('media_preview', {
+        'artifactId': artwork.id,
+        'ordinal': 4,
+      });
+      expect(
+        _data(result),
+        allOf(
+          containsPair('status', 'unavailable'),
+          containsPair('reason', 'missing-or-corrupt'),
+          containsPair('originalUri', _resource(artwork.id, 4, 'original')),
+          isNot(contains('dataBase64')),
+        ),
+      );
+      expect(
+        (result['content'] as List<Object?>).cast<Json>().map(
+          (item) => item['type'],
+        ),
+        everyElement('text'),
+      );
+      expect(await client.finish(), isEmpty);
+    },
+    timeout: hangGuard,
+    skip: !Platform.isWindows,
+  );
+
+  test(
+    'reports path-free decode-limit details and dimensions',
+    () async {
+      final library = childPath(directory, 'media-describe');
+      final app = await openApp(library);
+      final (asset, _) = _captureTarget(app);
+      final artwork = await _mediaCapture(app, directory, asset, [
+        ('absolute-source-hidden.png', _mediaFixture('over-pixel-budget.png')),
+        ('animated.gif', _mediaFixture('excess-frames.gif')),
+        for (var i = 0; i < 5; i++)
+          ('frame-$i.png', _mediaFixture('bounded-sequence-$i.png')),
+      ]);
+      final (client, _) = await startGatedFixture(library, fixture: 'media');
+      final described = _data(
+        await client.tool('media_describe', {'artifactId': artwork.id}),
+      );
+      final items = (described['members']! as List<Object?>).cast<Json>();
+      expect(items.map((m) => m['detail']), [
+        'size',
+        'frames',
+        null,
+        null,
+        null,
+        null,
+        'aggregate',
+      ]);
+      expect(
+        (items.first['reason'], items.first['width'], items.first['height']),
+        ('decode-limit', 2049, 2049),
+      );
+      expect(jsonEncode(described), isNot(contains(directory.path)));
+      expect(await client.finish(), isEmpty);
+    },
+    timeout: hangGuard,
+    skip: !Platform.isWindows,
+  );
+
+  test(
+    'separates JSON-RPC resource errors from unavailable previews',
+    () async {
+      final library = childPath(directory, 'media-resource-errors');
+      final app = await openApp(library);
+      final (asset, _) = _captureTarget(app);
+      final art = await _mediaCapture(app, directory, asset, [
+        ('note.bin', Uint8List.fromList([0, 7])),
+      ]);
+      final client = await start(options: ['--library', library]);
+      await client.initialize();
+      final bad = _resource(art.id, 128, 'original');
+      final missing = _resource(art.id, 1, 'original');
+      for (final (id, uri, code) in [
+        (50, bad, 'INVALID_REQUEST'),
+        (51, missing, 'NOT_FOUND'),
+      ]) {
+        client.write(
+          '${jsonEncode(_request('resources/read', id, {'uri': uri}))}\n',
+        );
+        final reply = await client.read();
+        expect(reply['id'], id);
+        final error = _resourceError(reply);
+        expect(error, containsPair('code', code));
+        if (id == 50) {
+          expect(
+            error['message'],
+            'Use an opaque UUID and member ordinal 0..127.',
+          );
+        }
+      }
+      final preview = await client.request('resources/read', {
+        'uri': _resource(art.id, 0, 'preview'),
+      });
+      final item = (preview['contents']! as List<Object?>).cast<Json>().single;
+      expect(item, isNot(contains('blob')));
+      expect(
+        jsonDecode(item['text']! as String),
+        allOf(
+          containsPair('reason', 'unsupported'),
+          containsPair('originalUri', _resource(art.id, 0, 'original')),
+        ),
+      );
+      expect(await client.finish(), isEmpty);
+    },
+    timeout: hangGuard,
+    skip: !Platform.isWindows,
+  );
+
+  test(
+    'permits one original across tools and resources through output flush',
+    () async {
+      final library = childPath(directory, 'media-flush');
+      final app = await openApp(library);
+      final (asset, _) = _captureTarget(app);
+      final art = await _mediaCapture(app, directory, asset, [
+        ('icon.png', _mediaFixture('sequence-0.png')),
+      ]);
+      final (client, gates) = await startGatedFixture(
+        library,
+        fixture: 'media',
+      );
+      gates.send('hold flush');
+      await gates.expectEvent('armed');
+      final args = {'artifactId': art.id, 'ordinal': 0};
+      final uri = _resource(art.id, 0, 'original');
+      client.write(
+        '${jsonEncode(_request('tools/call', 50, _call('media_original', args)))}\n',
+      );
+      await gates.expectEvent('flushing');
+      expect(
+        _originalText((await client.read())['result']! as Json),
+        contains('sha256'),
+      );
+      gates.send('release flush');
+      await client.request('ping');
+      final reply = await client.request('resources/read', {'uri': uri});
+      expect(
+        (reply['contents']! as List<Object?>).cast<Json>(),
+        contains(contains('blob')),
+      );
+      expect(await client.finish(), isEmpty);
+    },
+    timeout: hangGuard,
+    skip: !Platform.isWindows,
+  );
+
+  test(
+    'refuses a second original while stdout has not drained',
+    () async {
+      final library = childPath(directory, 'media-contended');
+      final app = await openApp(library);
+      final (asset, _) = _captureTarget(app);
+      final art = await _mediaCapture(app, directory, asset, [
+        ('icon.png', _mediaFixture('sequence-0.png')),
+      ]);
+      final (client, gates) = await startGatedFixture(
+        library,
+        fixture: 'media',
+      );
+      gates.send('hold flush');
+      await gates.expectEvent('armed');
+      final args = {'artifactId': art.id, 'ordinal': 0};
+      client.write(
+        '${jsonEncode(_request('tools/call', 50, _call('media_original', args)))}\n',
+      );
+      await gates.expectEvent('flushing');
+      client.write(
+        '${jsonEncode(_request('resources/read', 51, {'uri': _resource(art.id, 0, 'original')}))}\n',
+      );
+      client.write(
+        '${jsonEncode(_request('tools/call', 52, _call('catalog_asset', {'assetId': asset.id})))}\n',
+      );
+      final completion = client.finish();
+      await gates.expectEvent('eof');
+      gates.send('release flush');
+      final output = {for (final reply in await completion) reply['id']: reply};
+      expect(_originalText(output[50]!['result']! as Json), contains('sha256'));
+      expect(
+        _resourceError(output[51]!),
+        allOf(
+          containsPair('code', 'SERVICE_UNAVAILABLE'),
+          containsPair('retryable', true),
+        ),
+      );
+      expect(_data(output[52]!['result']! as Json), asset.toJson());
+    },
+    timeout: hangGuard,
+    skip: !Platform.isWindows,
+  );
+
+  test(
+    'ignores requests without an ID that cannot send an original reply',
+    () async {
+      final library = childPath(directory, 'media-notification');
+      final app = await openApp(library);
+      final (asset, _) = _captureTarget(app);
+      final art = await _mediaCapture(app, directory, asset, [
+        ('icon.png', _mediaFixture('sequence-0.png')),
+      ]);
+      final client = await start(options: ['--library', library]);
+      await client.initialize();
+      final args = {'artifactId': art.id, 'ordinal': 0};
+      client.write(
+        '${jsonEncode({'jsonrpc': '2.0', 'method': 'tools/call', 'params': _call('media_original', args)})}\n',
+      );
+      await client.request('ping');
+      expect(
+        _originalText(await client.tool('media_original', args)),
+        contains('sha256'),
+      );
+      expect(await client.finish(), isEmpty);
+    },
+    timeout: hangGuard,
+    skip: !Platform.isWindows,
+  );
+
+  test(
+    'drains a held resource response after client EOF',
+    () async {
+      final library = childPath(directory, 'media-eof');
+      final app = await openApp(library);
+      final (asset, _) = _captureTarget(app);
+      final bytes = _mediaFixture('sequence-0.png');
+      final art = await _mediaCapture(app, directory, asset, [
+        ('icon.png', bytes),
+      ]);
+      final (client, gates) = await startGatedFixture(
+        library,
+        fixture: 'media',
+      );
+      gates.send('hold verify');
+      await gates.expectEvent('armed');
+      client.write(
+        '${jsonEncode(_request('resources/read', 50, {'uri': _resource(art.id, 0, 'preview')}))}\n',
+      );
+      await gates.expectEvent('verifying');
+      final remaining = client.finish();
+      await gates.expectEvent('eof');
+      gates.send('release verify');
+      final reply = (await remaining).single;
+      expect(reply['id'], 50);
+      final contents = ((reply['result']! as Json)['contents'] as List<Object?>)
+          .cast<Json>();
+      expect(
+        base64Decode(
+          contents.singleWhere((c) => c.containsKey('blob'))['blob']! as String,
+        ),
+        bytes,
+      );
+    },
+    timeout: hangGuard,
+    skip: !Platform.isWindows,
+  );
 }
 
 Json _request(String method, int id, [Json? params]) => {
@@ -1027,7 +2494,32 @@ Json _request(String method, int id, [Json? params]) => {
 
 Json _call(String name, Object? args) => {'name': name, 'arguments': args};
 
+(AssetRecord, SlotRecord) _captureTarget(AssetWeave app) {
+  final project = app.createProject(CreateProjectInput(name: 'Capture'));
+  final asset = app.createAsset(
+    project.id,
+    CreateCatalogInput(name: 'Artwork'),
+  );
+  final slot = app.createSlot(asset.id, CreateCatalogInput(name: 'Use'));
+  return (asset, slot);
+}
+
+String _captureId(int id) =>
+    '7d37c8bc-d491-49d5-9690-${id.toString().padLeft(12, '0')}';
+
+Json _captureArgs(AssetRecord asset, String path) => {
+  'operationId': _captureId(1),
+  'projectId': asset.projectId,
+  'assetId': asset.id,
+  'kind': 'opaque',
+  'name': 'Captured',
+  'files': [
+    {'path': path},
+  ],
+};
+
 Json _payload(Json result, String key) {
+  expect(result['structuredContent'], isA<Json>(), reason: '$result');
   final structured = result['structuredContent']! as Json;
   expect(structured.keys, [key]);
   final text = (result['content']! as List<Object?>).cast<Json>().single;
@@ -1037,13 +2529,120 @@ Json _payload(Json result, String key) {
 }
 
 Json _data(Json result) {
-  expect(result['isError'] ?? false, false);
+  expect(result['isError'] ?? false, false, reason: '$result');
   return _payload(result, 'data');
 }
 
 Json _error(Json result) {
   expect(result['isError'], true);
   return _payload(result, 'error');
+}
+
+const _fixtureDirectory = '../../packages/assetweave_core/test/fixtures/media';
+
+Uint8List _mediaFixture(String name) =>
+    File('$_fixtureDirectory/$name').readAsBytesSync();
+
+Future<ArtifactRecord> _mediaCapture(
+  AssetWeave app,
+  Directory directory,
+  AssetRecord asset,
+  List<(String, Uint8List)> members, {
+  int operation = 1,
+  SlotRecord? slot,
+  List<ArtifactInput> inputs = const [],
+  List<ProvenanceClaim> claims = const [],
+}) async {
+  final files = [
+    for (final (ordinal, (name, bytes)) in members.indexed)
+      FileSource(
+        (File(
+          childPath(directory, 'media-$operation-$ordinal'),
+        )..writeAsBytesSync(bytes)).path,
+        sourceName: name,
+      ),
+  ];
+  final result = await app.captureFiles(
+    CaptureInput(
+      operationId: _captureId(operation),
+      assetId: asset.id,
+      projectId: asset.projectId,
+      kind: files.length == 1 ? 'still' : 'png-sequence',
+      name: 'Media $operation',
+      sources: files,
+      slotId: slot?.id,
+      inputs: inputs,
+      claims: claims,
+    ),
+  );
+  return result.artifact!;
+}
+
+String _resource(String artwork, int ordinal, String variant) =>
+    'assetweave://artifacts/$artwork/members/$ordinal/$variant';
+
+Json _resourceError(Json reply) {
+  expect(reply, isNot(contains('result')));
+  final error = reply['error']! as Json;
+  final envelope = jsonDecode(error['message']! as String) as Json;
+  return envelope['error']! as Json;
+}
+
+Json _originalText(Json original) {
+  expect(original['isError'] ?? false, false);
+  final text = (original['content']! as List<Object?>).cast<Json>().single;
+  return jsonDecode(text['text']! as String) as Json;
+}
+
+// Add one valid tEXt chunk after IHDR to hit the byte limit without making
+// the fixture larger on disk or adding any pixel work.
+Uint8List _paddedPng(int size) {
+  final source = _mediaFixture('sequence-0.png');
+  final result = Uint8List(size);
+  const start = 33;
+  final length = size - source.length - 12;
+  final end = start + length + 8;
+  final view = ByteData.sublistView(result)
+    ..setUint32(start, length)
+    ..setUint32(start + 4, 0x74455874);
+  result
+    ..setRange(0, start, source)
+    ..setRange(start + 8, start + 13, 'note\u0000'.codeUnits)
+    ..fillRange(start + 13, end, 120)
+    ..setRange(end + 4, size, source, start);
+  var crc = 0xffffffff;
+  for (var i = start + 4; i < end; i++) {
+    crc ^= result[i];
+    for (var bit = 0; bit < 8; bit++) {
+      crc = (crc >>> 1) ^ ((crc & 1) == 1 ? 0xedb88320 : 0);
+    }
+  }
+  view.setUint32(end, crc ^ 0xffffffff);
+  return result;
+}
+
+final class GateClient {
+  GateClient(this._socket)
+    : _messages = StreamIterator(
+        _socket
+            .cast<List<int>>()
+            .transform(utf8.decoder)
+            .transform(const LineSplitter()),
+      );
+  final Socket _socket;
+  final StreamIterator<String> _messages;
+
+  void send(String command) => _socket.writeln(command);
+
+  Future<void> expectEvent(String name) async {
+    expect(await _messages.moveNext(), isTrue, reason: 'Missing $name event');
+    expect(_messages.current, name);
+  }
+
+  Future<void> close() async {
+    _socket.destroy();
+    await _messages.cancel();
+  }
 }
 
 /// Await protocol and process events; no sleeps or clock comparisons across

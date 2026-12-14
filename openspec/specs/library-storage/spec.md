@@ -7,7 +7,7 @@ Let the app and MCP process share one local catalog without risking existing lib
 
 ### Requirement: Resolve the library path
 
-The core SHALL resolve the first configured source in this order: explicit library path, `ASSETWEAVE_DATA_DIR`, the `library` field in `%APPDATA%/AssetWeave/library.json`, and `%LOCALAPPDATA%/AssetWeave`. Every source SHALL supply an absolute path. The core SHALL report an unusable selected source instead of opening a different library.
+The core SHALL select the first configured source: explicit path, `ASSETWEAVE_DATA_DIR`, `%APPDATA%/AssetWeave/library.json`, then `%LOCALAPPDATA%/AssetWeave`. It SHALL report a non-absolute or unusable selection without falling back. The pointer, the environment override, and project-bound MCP launches SHALL require an existing catalog. Explicit wizard creation at the override path SHALL require an existing, empty, eligible folder.
 
 #### Scenario: Overrides and fallback
 - **WHEN** more than one source is configured, or the higher-priority sources are absent
@@ -20,6 +20,11 @@ The core SHALL resolve the first configured source in this order: explicit libra
 #### Scenario: Explicit or environment path is relative
 - **WHEN** the selected explicit path or `ASSETWEAVE_DATA_DIR` is relative
 - **THEN** the core returns `SERVICE_UNAVAILABLE` without creating a directory or catalog
+
+#### Scenario: Do not recreate a saved library
+- **WHEN** an open uses the bootstrap pointer or `ASSETWEAVE_DATA_DIR`, a project-bound MCP launch names the library explicitly, or a desktop owner reopens its catalog, and the folder or catalog no longer exists
+- **THEN** the core returns `SERVICE_UNAVAILABLE` with a path-free missing-library reason and creates no library, catalog, or coordination files
+- **AND** neither the pointer nor the default directory changes
 
 ### Requirement: Open a compatible catalog
 
@@ -231,3 +236,15 @@ An open SHALL use only the selected library. On an unsupported platform or when 
 #### Scenario: Refuse malformed migration state on a compatible catalog
 - **WHEN** a process opens a supported current schema and finds a migration lock that is non-empty, not a regular file, or cannot be opened
 - **THEN** it returns path-free `SERVICE_UNAVAILABLE` without opening a normal catalog connection or changing that state
+
+### Requirement: Report structured library location checks
+
+The core SHALL supply machine-readable outcomes for the library location checks in preview. An accepted preview SHALL identify incomplete sync discovery without reporting it as a pass. A refusal SHALL identify the failed check and SHALL NOT claim success for checks it did not complete.
+
+#### Scenario: Identify a qualified location and incomplete sync discovery
+- **WHEN** a preview accepts a local location with complete or incomplete sync discovery
+- **THEN** it reports the completed location checks and distinguishes a sync pass from an incomplete result
+
+#### Scenario: Identify the failed check without inferring later results
+- **WHEN** a preview refuses a location before completing all checks
+- **THEN** it returns the failing check and the path-free reason, with later checks not checked

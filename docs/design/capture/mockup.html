@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AssetWeave capture, M3 capture-sources mockup</title>
+<style>
+/* Tokens: app-shell values from ../app-shell/tokens.json, plus the capture additions in tokens.json in this folder. */
+:root {
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, monospace;
+  --s-xxs: 2px; --s-xs: 4px; --s-sm: 8px; --s-md: 12px; --s-lg: 16px; --s-xl: 24px; --s-xxl: 32px; --s-xxxl: 48px;
+  --r-xs: 3px; --r-sm: 4px; --r-md: 6px; --r-lg: 8px;
+  --control-h: 34px; --input-h: 36px; --icon-btn: 32px; --list-row: 48px; --list-row-dense: 32px;
+  --toolbar-h: 44px; --status-h: 26px; --member-row: 56px; --member-tile: 40px; --progress-h: 4px; --notice-h: 40px;
+  --d-fast: 90ms; --d-base: 160ms; --d-slow: 240ms; --d-arrival: 1600ms;
+  --e-standard: cubic-bezier(0.2, 0, 0, 1); --e-exit: cubic-bezier(0.3, 0, 1, 1); --e-arrival: cubic-bezier(0.4, 0, 0.2, 1);
+  --stage-checker-dark-a: #2A2A2A; --stage-checker-dark-b: #353535;
+  --stage-checker-light-a: #D6D6D6; --stage-checker-light-b: #F0F0F0;
+}
+[data-theme="dark"] {
+  --canvas: #121315; --chrome: #17181B; --surface: #1C1D21; --surface-raised: #26282D;
+  --line: #2D2F35; --control-line: #787D87;
+  --text: #E7E8EB; --muted: #A9ADB5; --subtle: #989DA7;
+  --accent: #A3B8F2; --accent-fill: #242D42; --accent-ink: #CCD8FB; --on-accent: #121827;
+  --focus: #B5C7FF;
+  --selection-fill: #273046; --selection-ink: #DCE4FB; --selection-edge: #7189C8;
+  --disabled-fill: #212226; --disabled-ink: #6C7079; --placeholder-line: #3A3D44;
+  --error-fill: #3B2225; --error-ink: #F3BAB6; --error-edge: #B9585E;
+  --arrival-fill: #22324A;
+  --st-unrev-fill: #2B2D32; --st-unrev-ink: #C6C9CF; --st-appr-fill: #1F3628; --st-appr-ink: #A9DDB9;
+  --scrim: #000000A3; --shadow: #00000080;
+  /* capture additions */
+  --drop-fill: #242D42EB; --drop-edge: #7189C8; --drop-ink: #CCD8FB;
+  --refuse-fill: #3B2225EB; --refuse-edge: #B9585E; --refuse-ink: #F3BAB6;
+  --progress-track: #26282D; --progress-fill: #A3B8F2;
+  --notice-fill: #26282D; --notice-ink: #E7E8EB; --notice-edge: #3A3D44;
+  --warning-fill: #3B3221; --warning-ink: #EDD69D; --warning-edge: #A88A47;
+  --success-fill: #1F3628; --success-ink: #A9DDB9; --success-edge: #4F8A62;
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --canvas: #E6E7EA; --chrome: #F2F3F5; --surface: #FFFFFF; --surface-raised: #EEEFF2;
+  --line: #D8DADF; --control-line: #6E737D;
+  --text: #1A1B1F; --muted: #4D5159; --subtle: #545961;
+  --accent: #3150A6; --accent-fill: #E3E9F8; --accent-ink: #213A7E; --on-accent: #FFFFFF;
+  --focus: #3150A6;
+  --selection-fill: #E2E8F7; --selection-ink: #1E336D; --selection-edge: #5A74B7;
+  --disabled-fill: #ECEDF0; --disabled-ink: #9A9EA6; --placeholder-line: #C4C7CE;
+  --error-fill: #FBE5E3; --error-ink: #8B2922; --error-edge: #C4534B;
+  --arrival-fill: #DCE6FB;
+  --st-unrev-fill: #E5E7EB; --st-unrev-ink: #3D424A; --st-appr-fill: #DBEFE1; --st-appr-ink: #1C5832;
+  --scrim: #1A1B1F52; --shadow: #1A1B1F29;
+  --drop-fill: #E3E9F8EB; --drop-edge: #5A74B7; --drop-ink: #213A7E;
+  --refuse-fill: #FBE5E3EB; --refuse-edge: #C4534B; --refuse-ink: #8B2922;
+  --progress-track: #E5E7EB; --progress-fill: #3150A6;
+  --notice-fill: #EEEFF2; --notice-ink: #1A1B1F; --notice-edge: #C4C7CE;
+  --warning-fill: #F4EACF; --warning-ink: #694B10; --warning-edge: #9A7623;
+  --success-fill: #DBEFE1; --success-ink: #1C5832; --success-edge: #4E9A68;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 400 14px/20px var(--font); background: #0b0c0d; color: #d8d9dc; -webkit-font-smoothing: antialiased; }
+button, input, textarea, select { font: inherit; color: inherit; }
+
+/* ---------- Mockup controls (not part of the app) ---------- */
+.harness { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: center; padding: 10px 16px; background: #0b0c0d; border-bottom: 1px solid #26282d; font-size: 12px; color: #a9adb5; }
+.harness b { color: #e7e8eb; font-weight: 600; margin-right: 4px; }
+.harness .grp { display: flex; gap: 4px; align-items: center; }
+.harness button, .harness select { background: #1c1d21; border: 1px solid #3a3d44; color: #d8d9dc; border-radius: 4px; padding: 3px 8px; cursor: pointer; font-size: 12px; }
+.harness button[aria-pressed="true"] { background: #273046; border-color: #7189c8; color: #dce4fb; }
+.harness label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.viewport { padding: 20px; display: flex; justify-content: center; align-items: flex-start; overflow: hidden; }
+.scaler { transform-origin: top left; }
+body.shot .harness { display: none; }
+body.shot .viewport { padding: 0; }
+
+/* ---------- Window frame ---------- */
+.window { background: var(--canvas); color: var(--text); display: flex; flex-direction: column; border: 1px solid #3a3d44; box-shadow: 0 16px 48px #00000099; overflow: hidden; position: relative; }
+body.shot .window { border: 0; box-shadow: none; }
+.titlebar { height: 32px; flex: none; display: flex; align-items: center; background: var(--chrome); border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); user-select: none; }
+.titlebar .appicon { width: 16px; height: 16px; margin: 0 8px 0 12px; }
+.titlebar .ttl { flex: 1; color: var(--text); }
+.titlebar .caps { display: flex; height: 100%; }
+.titlebar .caps span { width: 46px; display: grid; place-items: center; color: var(--muted); }
+
+.app { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
+.toolbar { height: var(--toolbar-h); flex: none; display: flex; align-items: center; gap: var(--s-sm); padding: 0 var(--s-sm) 0 var(--s-lg); background: var(--chrome); border-bottom: 1px solid var(--line); }
+.crumb { display: flex; align-items: center; gap: var(--s-xs); min-width: 0; color: var(--muted); white-space: nowrap; }
+.crumb strong { color: var(--text); font-weight: 600; }
+.toolbar .spacer { flex: 1; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; line-height: 16px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--st-appr-ink); }
+
+.body { flex: 1; display: grid; min-height: 0; position: relative; }
+.pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.nav { background: var(--chrome); border-right: 1px solid var(--line); }
+.content { background: var(--surface); }
+.inspector { background: var(--chrome); border-left: 1px solid var(--line); }
+.inspector[hidden] { display: none; }
+
+.statusbar { height: var(--status-h); flex: none; display: flex; align-items: center; gap: var(--s-lg); padding: 0 var(--s-md); background: var(--chrome); border-top: 1px solid var(--line); font-size: 12px; line-height: 16px; color: var(--subtle); }
+.statusbar .lib { font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.statusbar .spacer { flex: 1; }
+.watch { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.watch .dot, .sb-check .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--st-appr-ink); }
+.watch[data-state="busy"] .dot { background: var(--warning-ink); }
+.sb-check { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--subtle); font-size: 12px; height: 20px; padding: 0 6px; border-radius: var(--r-sm); cursor: pointer; }
+.sb-check:hover { background: var(--surface-raised); color: var(--text); }
+.sb-check .dot { background: var(--subtle); }
+.sb-check[data-sev="warn"] .dot { background: var(--warning-ink); }
+.sb-check[data-sev="running"] .dot { background: transparent; border: 1px solid var(--subtle); }
+
+.pane-head { flex: none; display: flex; align-items: center; gap: var(--s-sm); height: 48px; padding: 0 var(--s-sm) 0 var(--s-lg); }
+.pane-head h2 { margin: 0; font: 600 16px/22px var(--font); flex: 1; }
+
+/* ---------- Controls ---------- */
+.btn { height: var(--control-h); display: inline-flex; align-items: center; gap: var(--s-sm); padding: 0 var(--s-md); border-radius: var(--r-md); border: 1px solid var(--control-line); background: transparent; color: var(--text); cursor: pointer; font-weight: 600; white-space: nowrap; transition: background var(--d-fast) var(--e-standard); }
+.btn:hover { background: var(--surface-raised); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary:hover { filter: brightness(1.06); }
+.btn.quiet { border-color: transparent; }
+.btn.small { height: 28px; padding: 0 10px; font-size: 13px; }
+.btn[disabled] { background: var(--disabled-fill); color: var(--disabled-ink); border-color: transparent; cursor: default; filter: none; }
+.ibtn { width: var(--icon-btn); height: var(--icon-btn); display: inline-grid; place-items: center; border-radius: var(--r-md); border: 0; background: transparent; color: var(--muted); cursor: pointer; flex: none; }
+.ibtn:hover { background: var(--surface-raised); color: var(--text); }
+.ibtn[disabled] { color: var(--disabled-ink); background: transparent; cursor: default; }
+.ibtn.sm { width: 28px; height: 28px; }
+svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.kbd { font: 400 11px/14px var(--font); color: var(--subtle); border: 1px solid var(--line); border-radius: var(--r-xs); padding: 0 4px; white-space: nowrap; }
+::selection { background: var(--selection-fill); color: var(--selection-ink); }
+.scroll { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--placeholder-line) transparent; }
+code { font: 12px/16px var(--font-mono); background: var(--surface-raised); padding: 1px 5px; border-radius: var(--r-xs); color: var(--text); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ms-tag { white-space: nowrap; font-size: 11px; line-height: 14px; font-weight: 600; letter-spacing: .2px; padding: 1px 6px; border-radius: 999px; background: var(--surface-raised); color: var(--muted); }
+.placeholder { border: 1px dashed var(--placeholder-line); border-radius: var(--r-lg); color: var(--subtle); padding: var(--s-md) var(--s-lg); font-size: 13px; line-height: 18px; }
+.placeholder .pt { font-weight: 600; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+body.no-future .future { display: none !important; }
+
+/* ---------- Navigation tree ---------- */
+.tree { list-style: none; margin: 0; padding: 0 var(--s-sm) var(--s-sm); }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.node { position: relative; display: flex; align-items: center; gap: 8px; border-radius: var(--r-md); cursor: pointer; color: var(--text); }
+.node:hover { background: var(--surface-raised); }
+.node.proj { min-height: 40px; padding: 0 var(--s-md); font-weight: 600; }
+.node.proj .chev { color: var(--subtle); }
+.node.asset { height: var(--list-row-dense); padding: 0 var(--s-md) 0 28px; }
+.node.slot { height: 28px; padding: 0 var(--s-md) 0 52px; font-size: 13px; color: var(--muted); }
+.node .ct { margin-left: auto; font-size: 12px; color: var(--subtle); font-variant-numeric: tabular-nums; }
+.node[aria-selected="true"] { background: var(--selection-fill); color: var(--selection-ink); }
+.node[aria-selected="true"]::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 1px; background: var(--selection-edge); }
+.node .newdot { font-size: 11px; line-height: 14px; font-weight: 600; color: var(--accent-ink); background: var(--accent-fill); padding: 1px 6px; border-radius: 999px; }
+.node.drop-ok { background: var(--drop-fill); color: var(--drop-ink); outline: 1px dashed var(--drop-edge); outline-offset: -1px; }
+.node.drop-no { background: var(--refuse-fill); color: var(--refuse-ink); outline: 1px dashed var(--refuse-edge); outline-offset: -1px; cursor: no-drop; }
+.drop-tip { margin: 2px var(--s-md) 6px 52px; font-size: 12px; line-height: 16px; color: var(--drop-ink); display: flex; gap: 6px; align-items: center; }
+.drop-tip.no { color: var(--refuse-ink); margin-left: var(--s-md); }
+
+/* ---------- Notice bar (startup check) ---------- */
+.notice { flex: none; border-bottom: 1px solid var(--notice-edge); background: var(--notice-fill); color: var(--notice-ink); font-size: 13px; line-height: 18px; }
+.notice[data-sev="warn"] { background: var(--warning-fill); color: var(--warning-ink); border-bottom-color: var(--warning-edge); }
+.notice .bar { min-height: var(--notice-h); display: flex; align-items: center; gap: var(--s-sm); padding: 0 var(--s-sm) 0 var(--s-lg); }
+.notice .bar .msg { flex: 1; }
+.notice .btn { height: 28px; padding: 0 10px; font-size: 13px; border-color: currentColor; color: inherit; }
+.notice .btn:hover { background: transparent; text-decoration: underline; }
+.notice .ibtn { color: inherit; }
+.notice .detail { padding: 0 var(--s-lg) var(--s-md) 40px; max-width: 840px; }
+.notice dl { display: grid; grid-template-columns: 40px 1fr; gap: 8px var(--s-md); margin: 0 0 var(--s-sm); }
+.notice dt { font: 600 16px/20px var(--font); font-variant-numeric: tabular-nums; text-align: right; }
+.notice dd { margin: 0; }
+.notice dd strong { display: block; }
+.notice .foot { font-size: 12px; line-height: 16px; opacity: .92; }
+
+/* ---------- Alerts ---------- */
+.alert { display: flex; gap: var(--s-sm); align-items: flex-start; padding: var(--s-sm) var(--s-md); border-radius: var(--r-md); background: var(--error-fill); color: var(--error-ink); border: 1px solid var(--error-edge); font-size: 13px; line-height: 18px; }
+.alert.ok { background: var(--success-fill); color: var(--success-ink); border-color: var(--success-edge); }
+.alert.warn { background: var(--warning-fill); color: var(--warning-ink); border-color: var(--warning-edge); }
+.alert.info { background: var(--notice-fill); color: var(--notice-ink); border-color: var(--notice-edge); }
+.alert > svg { margin-top: 1px; }
+.alert .msg { flex: 1; }
+.alert .msg strong { display: block; font-weight: 600; }
+.alert .acts { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.alert .btn { height: 28px; padding: 0 10px; border-color: currentColor; color: inherit; font-size: 13px; }
+.alert .btn:hover { background: transparent; text-decoration: underline; }
+.alert .linkish { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font-size: 13px; }
+
+/* ---------- Asset view ---------- */
+.content-head { flex: none; padding: var(--s-xl) var(--s-xl) var(--s-lg); border-bottom: 1px solid var(--line); display: flex; gap: var(--s-lg); align-items: flex-start; }
+.content-head .t { flex: 1; min-width: 0; }
+.content-head h1 { margin: 0; font: 600 24px/30px var(--font-display); letter-spacing: -0.3px; overflow-wrap: anywhere; }
+.content-head .meta { margin-top: 4px; color: var(--subtle); font-size: 13px; line-height: 18px; display: flex; gap: var(--s-md); flex-wrap: wrap; }
+.content-head .acts { display: flex; gap: var(--s-sm); align-items: center; }
+.viewbar { flex: none; display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 var(--s-lg); border-bottom: 1px solid var(--line); }
+.seg { display: inline-flex; border: 1px solid var(--placeholder-line); border-radius: var(--r-md); overflow: hidden; }
+.seg span { padding: 0 10px; height: 28px; display: grid; place-items: center; font-size: 13px; color: var(--disabled-ink); border-right: 1px solid var(--placeholder-line); }
+.seg span:last-child { border-right: 0; }
+.content-body { padding: var(--s-xl); display: flex; flex-direction: column; gap: var(--s-lg); }
+.sec-h { display: flex; align-items: baseline; gap: var(--s-sm); margin: 0; font: 600 16px/22px var(--font); }
+.sec-h .sub { font: 400 13px/18px var(--font); color: var(--subtle); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: var(--s-lg) var(--s-md); }
+.tile { display: flex; flex-direction: column; gap: 6px; border-radius: var(--r-md); padding: 4px; margin: -4px; }
+.tile .img { aspect-ratio: 1; border-radius: var(--r-md); position: relative; overflow: hidden; }
+.tile .img .stage { position: absolute; inset: 0; }
+.tile .img svg { position: absolute; inset: 18%; width: 64%; height: 64%; }
+.tile .nm { font-weight: 600; font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; gap: 6px; align-items: center; }
+.tile .mt { font-size: 12px; line-height: 16px; color: var(--subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile .new { font-size: 11px; line-height: 14px; font-weight: 600; color: var(--accent-ink); background: var(--accent-fill); padding: 1px 6px; border-radius: 999px; }
+.tile.arrived { animation: arrive var(--d-arrival) var(--e-arrival); }
+.tile.justmade { box-shadow: 0 0 0 2px var(--success-edge); }
+@keyframes arrive { 0%, 55% { background: var(--arrival-fill); } 100% { background: transparent; } }
+.st-checkerDark { background-color: var(--stage-checker-dark-a); background-image: conic-gradient(var(--stage-checker-dark-b) 25%, transparent 0 50%, var(--stage-checker-dark-b) 0 75%, transparent 0); background-size: 16px 16px; }
+.st-checkerLight { background-color: var(--stage-checker-light-a); background-image: conic-gradient(var(--stage-checker-light-b) 25%, transparent 0 50%, var(--stage-checker-light-b) 0 75%, transparent 0); background-size: 16px 16px; }
+.ph-band { position: absolute; left: 0; right: 0; bottom: 0; font-size: 11px; line-height: 14px; padding: 3px 6px; background: #00000099; color: #E7E8EB; }
+
+/* Empty / pick states */
+.empty { margin: auto; max-width: 460px; padding: var(--s-xxl) var(--s-xl); }
+.empty h1 { margin: 0 0 var(--s-sm); font: 600 24px/30px var(--font-display); letter-spacing: -0.3px; }
+.empty p { margin: 0 0 var(--s-lg); color: var(--muted); }
+
+/* ---------- Drop overlay ---------- */
+.drop { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; padding: var(--s-lg); pointer-events: none; animation: dropin var(--d-base) var(--e-standard); }
+.drop .frame { position: absolute; inset: var(--s-md); border: 2px dashed var(--drop-edge); border-radius: var(--r-lg); background: var(--drop-fill); }
+.drop .say { position: relative; text-align: center; color: var(--drop-ink); max-width: 380px; }
+.drop .say svg { width: 32px; height: 32px; stroke-width: 1.5; margin-bottom: var(--s-sm); }
+.drop .say strong { display: block; font: 600 20px/26px var(--font-display); }
+.drop .say span { display: block; margin-top: 4px; font-size: 13px; line-height: 18px; }
+.drop.no .frame { border-color: var(--refuse-edge); background: var(--refuse-fill); }
+.drop.no .say { color: var(--refuse-ink); }
+@keyframes dropin { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- Capture form ---------- */
+.form { padding: var(--s-xl) var(--s-xl) 0; max-width: 760px; width: 100%; }
+.form-head { display: flex; align-items: flex-start; gap: var(--s-md); margin-bottom: var(--s-lg); }
+.form-head .t { flex: 1; }
+.form-head h1 { margin: 0; font: 600 24px/30px var(--font-display); letter-spacing: -0.3px; }
+.form-head .dest { margin-top: 2px; color: var(--muted); }
+.form-head .dest strong { color: var(--text); font-weight: 600; }
+.form > .alert { margin-bottom: var(--s-lg); }
+fieldset { border: 0; margin: 0 0 var(--s-xl); padding: 0; min-width: 0; }
+legend { padding: 0; margin: 0 0 var(--s-md); font: 600 16px/22px var(--font); display: flex; gap: var(--s-sm); align-items: baseline; width: 100%; }
+legend .sub { font: 400 13px/18px var(--font); color: var(--subtle); }
+legend .tot { margin-left: auto; font: 400 12px/16px var(--font); color: var(--subtle); font-variant-numeric: tabular-nums; }
+legend .tot.over { color: var(--error-ink); font-weight: 600; }
+.field { margin-bottom: var(--s-lg); }
+.field > label, .field > .lbl { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 6px; }
+.field label .opt, .field .lbl .opt { font-weight: 400; color: var(--subtle); }
+.field input, .field textarea, .field select { width: 100%; height: var(--input-h); padding: 0 10px; border: 1px solid var(--control-line); border-radius: var(--r-md); background: var(--surface); color: var(--text); }
+.field select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 16px) 16px, calc(100% - 11px) 16px; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 28px; }
+.field textarea { height: 64px; padding: 8px 10px; resize: vertical; line-height: 20px; }
+.field textarea.tall { height: 108px; }
+.field input:focus-visible, .field textarea:focus-visible, .field select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-color: var(--focus); }
+.field[data-invalid] input, .field[data-invalid] textarea, .field[data-invalid] select { border-color: var(--error-edge); }
+.field .hint { display: flex; justify-content: space-between; gap: var(--s-md); margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--subtle); }
+.err { color: var(--error-ink); display: flex; gap: 6px; align-items: flex-start; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--s-lg); }
+.locked input, .locked textarea, .locked select { background: var(--disabled-fill); color: var(--muted); border-color: var(--line); }
+
+/* Member list */
+.members { list-style: none; margin: 0 0 var(--s-sm); padding: 0; border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
+.members:empty { display: none; }
+.member { display: flex; align-items: center; gap: var(--s-md); min-height: var(--member-row); padding: 8px var(--s-sm) 8px var(--s-md); border-top: 1px solid var(--line); background: var(--surface); }
+.member:first-child { border-top: 0; }
+.member .ord { width: 22px; text-align: right; color: var(--subtle); font-size: 12px; font-variant-numeric: tabular-nums; flex: none; }
+.member .tile40 { width: var(--member-tile); height: var(--member-tile); border-radius: var(--r-sm); border: 1px dashed var(--placeholder-line); display: grid; place-items: center; font-size: 10px; font-weight: 600; letter-spacing: .3px; color: var(--subtle); flex: none; }
+.member .who { flex: 1; min-width: 0; }
+.member .nm { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.member .mt { font-size: 12px; line-height: 16px; color: var(--subtle); font-variant-numeric: tabular-nums; }
+.member .mt .err { display: inline-flex; }
+.member[data-invalid] { background: var(--error-fill); }
+.member[data-invalid] .nm { color: var(--error-ink); }
+.member[data-invalid] .mt { color: var(--error-ink); }
+.member .acts { display: flex; gap: 2px; }
+.member .state { font-size: 12px; color: var(--subtle); display: flex; gap: 6px; align-items: center; min-width: 96px; justify-content: flex-end; font-variant-numeric: tabular-nums; }
+.member .state.done { color: var(--success-ink); }
+.member .rename { height: 28px; width: 220px; padding: 0 8px; border: 1px solid var(--focus); border-radius: var(--r-sm); background: var(--surface); color: var(--text); }
+.member[data-focus] { box-shadow: inset 0 0 0 2px var(--focus); }
+.dropzone { display: flex; align-items: center; gap: var(--s-md); padding: var(--s-md) var(--s-lg); border: 1px dashed var(--control-line); border-radius: var(--r-lg); color: var(--muted); }
+.dropzone.big { flex-direction: column; text-align: center; padding: var(--s-xxl) var(--s-lg); gap: var(--s-sm); }
+.dropzone.big svg { width: 28px; height: 28px; color: var(--subtle); }
+.dropzone .txt { flex: 1; font-size: 13px; line-height: 18px; }
+.dropzone .txt strong { color: var(--text); display: block; font-size: 14px; }
+.limits { font-size: 12px; line-height: 16px; color: var(--subtle); margin-top: 6px; }
+
+/* Made-from */
+.inputs { list-style: none; margin: 0 0 var(--s-sm); padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.input-row { display: flex; align-items: center; gap: var(--s-md); padding: 6px var(--s-sm) 6px 6px; border: 1px solid var(--line); border-radius: var(--r-md); }
+.input-row .th { width: 36px; height: 36px; border-radius: var(--r-sm); position: relative; overflow: hidden; flex: none; }
+.input-row .th svg { position: absolute; inset: 12%; width: 76%; height: 76%; }
+.input-row .who { flex: 1; min-width: 0; }
+.input-row .nm { font-weight: 600; font-size: 13px; line-height: 18px; }
+.input-row .mt { font-size: 12px; line-height: 16px; color: var(--subtle); }
+.input-row input { width: 150px; height: 28px; padding: 0 8px; border: 1px solid var(--control-line); border-radius: var(--r-sm); background: var(--surface); color: var(--text); font-size: 13px; }
+.picker { border: 1px solid var(--control-line); border-radius: var(--r-lg); margin-top: var(--s-sm); background: var(--surface); box-shadow: 0 6px 16px 0 var(--shadow); }
+.picker .ph { display: flex; gap: var(--s-sm); align-items: center; padding: var(--s-sm) var(--s-sm) var(--s-sm) var(--s-md); border-bottom: 1px solid var(--line); }
+.picker .ph select { height: 30px; border: 1px solid var(--control-line); border-radius: var(--r-sm); background: var(--surface); padding: 0 8px; }
+.picker .ph label { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.field .picker .ph select { width: 260px; height: 30px; }
+.field .picker .ph input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.picker ul { list-style: none; margin: 0; padding: 4px; max-height: 248px; overflow: auto; }
+.picker li { display: flex; align-items: center; gap: var(--s-md); padding: 4px 8px; border-radius: var(--r-sm); cursor: pointer; }
+.picker li:hover, .picker li.cur { background: var(--selection-fill); color: var(--selection-ink); }
+.picker li .th { width: 40px; height: 40px; border-radius: var(--r-sm); position: relative; overflow: hidden; flex: none; }
+.picker li .th svg { position: absolute; inset: 12%; width: 76%; height: 76%; }
+.picker li .who { flex: 1; }
+.picker li .nm { font-weight: 600; font-size: 13px; }
+.picker li .mt { font-size: 12px; color: var(--subtle); }
+.picker li .ck { width: 16px; color: var(--accent); }
+.picker .pf { display: flex; justify-content: space-between; align-items: center; padding: var(--s-sm) var(--s-md); border-top: 1px solid var(--line); font-size: 12px; color: var(--subtle); }
+
+/* Action bar + progress */
+.actbar { position: sticky; bottom: 0; z-index: 3; background: var(--surface); border-top: 1px solid var(--line); margin: 0 calc(-1 * var(--s-xl)); padding: var(--s-md) var(--s-xl); display: flex; gap: var(--s-sm); align-items: center; }
+.actbar .kbd { margin-left: var(--s-sm); }
+.actbar .hint { font-size: 12px; color: var(--subtle); }
+.prog { flex: 1; min-width: 0; }
+.prog .line1 { display: flex; justify-content: space-between; gap: var(--s-md); font-size: 13px; line-height: 18px; margin-bottom: 6px; }
+.prog .line1 strong { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prog .line1 span { color: var(--subtle); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.prog .track { height: var(--progress-h); border-radius: 999px; background: var(--progress-track); overflow: hidden; }
+.prog .fill { height: 100%; background: var(--progress-fill); border-radius: 999px; transition: width var(--d-base) linear; }
+.prog .steps { display: flex; gap: var(--s-md); margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--subtle); }
+.prog .steps .on { color: var(--text); font-weight: 600; }
+.prog .steps .done { color: var(--success-ink); }
+.prog.stalled .fill { background: var(--warning-edge); }
+.prog .stall { color: var(--warning-ink); }
+
+/* Inspector */
+.insp-body { padding: 0 var(--s-lg) var(--s-lg); display: flex; flex-direction: column; gap: var(--s-lg); }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 6px var(--s-md); margin: 0; font-size: 13px; line-height: 18px; }
+.facts dt { color: var(--subtle); }
+.facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.facts dd.none { color: var(--subtle); }
+.sect h3 { margin: 0 0 var(--s-sm); font: 600 12px/16px var(--font); letter-spacing: .2px; color: var(--muted); }
+.sect p { margin: 0; font-size: 13px; line-height: 18px; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0ms !important; transition-duration: 0ms !important; }
+  .tile.arrived { animation: none; background: var(--arrival-fill); }
+}
+</style>
+</head>
+<body>
+<div class="harness" aria-label="Mockup controls">
+  <div class="grp"><b>Theme</b><button data-k="theme" data-v="dark">Dark</button><button data-k="theme" data-v="light">Light</button></div>
+  <div class="grp"><b>Window</b><button data-k="w" data-v="1024">Compact 1024</button><button data-k="w" data-v="1440">Regular 1440</button></div>
+  <div class="grp"><b>State</b><select id="statePick" aria-label="State"></select></div>
+  <div class="grp"><b>Simulate</b><button id="simAgent">Agent captures over MCP</button><button id="simLarge">Capture a 64 MiB sheet</button></div>
+  <label><input type="checkbox" id="futureToggle" checked> Show later-change placeholders</label>
+  <span>Real files dragged from Explorer onto the window also work.</span>
+</div>
+
+<div class="viewport" id="viewport"><div class="scaler" id="scaler">
+<div class="window" id="win" data-theme="dark">
+  <div class="titlebar" aria-hidden="true">
+    <svg class="appicon" viewBox="0 0 16 16"><rect x="1" y="1" width="14" height="14" rx="3" fill="var(--accent)"/><path d="M4 5h8M4 8h8M4 11h8M6 3.5v9M10 3.5v9" stroke="var(--on-accent)" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>
+    <span class="ttl" id="winTitle">Darksail props – AssetWeave</span>
+    <span class="caps"><span><svg class="i" viewBox="0 0 16 16"><path d="M3 8h10"/></svg></span><span><svg class="i" viewBox="0 0 16 16"><rect x="3.5" y="3.5" width="9" height="9"/></svg></span><span><svg class="i" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></span></span>
+  </div>
+  <div class="app" id="app">
+    <div class="toolbar" role="toolbar" aria-label="Workbench">
+      <nav class="crumb" aria-label="Location" id="crumb"></nav>
+      <span class="spacer"></span>
+      <span class="chip"><span class="dot" aria-hidden="true"></span>Godot · Darksail · in sync</span>
+      <button class="ibtn" aria-label="Theme" title="Theme"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor" stroke="none"/></svg></button>
+      <button class="ibtn" id="inspBtn" aria-pressed="true" aria-label="Inspector" title="Inspector (Ctrl+I)"><svg class="i" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M10 2.5v11"/></svg></button>
+    </div>
+    <div id="notice"></div>
+    <div class="body" id="body">
+      <section class="pane nav" aria-label="Projects" id="nav">
+        <div class="pane-head"><h2 id="navHead">Projects</h2></div>
+        <div class="scroll" style="flex:1"><ul class="tree" role="tree" aria-labelledby="navHead" id="tree"></ul></div>
+      </section>
+      <main class="pane content scroll" id="content" aria-label="Content"></main>
+      <aside class="pane inspector scroll" id="inspector" aria-label="Inspector"></aside>
+    </div>
+    <footer class="statusbar">
+      <span class="lib" title="Library folder">F:\Art\AssetWeave</span>
+      <span class="spacer"></span>
+      <span id="sbCheck"></span>
+      <span class="watch" id="watch" data-state="ok" role="status"><span class="dot" aria-hidden="true"></span><span id="watchText">Up to date</span></span>
+    </footer>
+    <div class="sr" aria-live="polite" id="live"></div>
+    <div class="sr" aria-live="assertive" id="liveAlert"></div>
+  </div>
+</div>
+</div></div>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const MiB = 1048576;
+  const fmtSize = b => b >= MiB ? (b / MiB).toFixed(1) + ' MiB' : b >= 1024 ? Math.round(b / 1024) + ' KiB' : b + ' bytes';
+  const I = {
+    chev: '<svg class="i" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4"/></svg>',
+    down: '<svg class="i" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg>',
+    up: '<svg class="i" viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></svg>',
+    dn: '<svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M4 9l4 4 4-4"/></svg>',
+    x: '<svg class="i" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
+    plus: '<svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>',
+    alert: '<svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.5M8 11v.01"/></svg>',
+    info: '<svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 7.5V11M8 5v.01"/></svg>',
+    check: '<svg class="i" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg>',
+    capture: '<svg class="i" viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7L8 10.5 11.5 7"/><path d="M2.5 10.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"/></svg>',
+    files: '<svg class="i" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg>',
+    asset: '<svg class="i" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M2.5 10.5l3-3 3 3 2-2 3 3"/></svg>',
+    slot: '<svg class="i" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1.5" stroke-dasharray="2 2"/></svg>',
+    no: '<svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M4.2 11.8l7.6-7.6"/></svg>',
+    spin: '<svg class="i" viewBox="0 0 16 16"><path d="M8 2.5a5.5 5.5 0 1 1-5.5 5.5" /></svg>',
+    clock: '<svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg>',
+  };
+  // Flat placeholder sprites, drawn as geometry. They stand in for thumbnails, which arrive with media-and-viewer.
+  const SPR = {
+    gear: '<svg viewBox="0 0 64 64"><g transform="translate(32 32)"><g fill="#9AA4AE">' + Array.from({ length: 8 }, (_, i) => `<rect x="-5" y="-26" width="10" height="12" rx="2" transform="rotate(${i * 45})"/>`).join('') + '</g><circle r="18" fill="#9AA4AE"/><circle r="7" fill="#4C5560"/></g></svg>',
+    gearB: '<svg viewBox="0 0 64 64"><g transform="translate(32 32)"><g fill="#C9A15A">' + Array.from({ length: 10 }, (_, i) => `<rect x="-4" y="-25" width="8" height="11" rx="2" transform="rotate(${i * 36})"/>`).join('') + '</g><circle r="17" fill="#C9A15A"/><circle r="6" fill="#6E5428"/></g></svg>',
+    gearC: '<svg viewBox="0 0 64 64"><g transform="translate(32 32)"><g fill="#7FA7C9">' + Array.from({ length: 6 }, (_, i) => `<rect x="-6" y="-27" width="12" height="13" rx="2" transform="rotate(${i * 60})"/>`).join('') + '</g><circle r="18" fill="#7FA7C9"/><rect x="-5" y="-5" width="10" height="10" fill="#3D5468"/></g></svg>',
+    body: '<svg viewBox="0 0 64 64"><circle cx="32" cy="18" r="9" fill="#F0C9A0"/><rect x="21" y="28" width="22" height="20" rx="6" fill="#B8BEC6"/><rect x="24" y="48" width="6" height="10" fill="#8A929C"/><rect x="34" y="48" width="6" height="10" fill="#8A929C"/></svg>',
+    crate: '<svg viewBox="0 0 64 64"><rect x="10" y="18" width="44" height="38" rx="3" fill="#8A5A34"/><rect x="10" y="18" width="44" height="8" fill="#A8703F"/><path d="M14 30h36M14 42h36" stroke="#6B4426" stroke-width="3"/><rect x="28" y="18" width="8" height="38" fill="#6B4426"/></svg>',
+    sheet: '<svg viewBox="0 0 64 64">' + Array.from({ length: 9 }, (_, i) => `<rect x="${6 + (i % 3) * 18}" y="${6 + Math.floor(i / 3) * 18}" width="16" height="16" rx="2" fill="${['#8A5A34', '#9AA4AE', '#3FB6A8', '#C9A15A', '#5A6FC4', '#B9585E', '#7FA7C9', '#6E5428', '#A8703F'][i]}"/>`).join('') + '</svg>',
+  };
+
+  // Catalog sample data
+  const projects = [
+    { id: 'p1', name: 'Darksail characters', assets: [{ id: 'a0', name: 'Base body', n: 4, slots: [] }] },
+    { id: 'p2', name: 'Darksail props', assets: [
+      { id: 'a1', name: 'Crate', n: 3, slots: ['World'] },
+      { id: 'a2', name: 'Gear', n: 5, slots: ['Held 48', 'Icon 32', 'World'] },
+      { id: 'a3', name: 'Prop sheet', n: 1, slots: [] },
+      { id: 'a4', name: 'Workbench', n: 2, slots: ['World'] },
+    ] },
+    { id: 'p3', name: 'Darksail terrain tiles', assets: [] },
+  ];
+  const baseTiles = [
+    { name: 'gear_v2.png', by: 'You', at: '14:22', slot: 'Held 48', spr: 'gearB' },
+    { name: 'gear_v1.png', by: 'Agent', at: 'Yesterday', slot: 'Held 48', spr: 'gear' },
+    { name: 'gear_icon_a.png', by: 'Agent', at: 'Yesterday', slot: 'Icon 32', spr: 'gearC' },
+    { name: 'gear_icon_b.png', by: 'Agent', at: 'Yesterday', slot: 'Icon 32', spr: 'gear' },
+    { name: 'gear_ref.png', by: 'You', at: '2 Dec', slot: null, spr: 'gearB' },
+  ];
+  const pickable = {
+    a0: [{ name: 'base_body_v3.png', meta: 'PNG · 5 Dec', spr: 'body' }, { name: 'base_body_v2.png', meta: 'PNG · 3 Dec', spr: 'body' }, { name: 'base_body_v1.png', meta: 'PNG · 2 Dec · hidden', spr: 'body', hidden: true }],
+    a2: baseTiles.map(t => ({ name: t.name, meta: 'PNG · ' + t.at, spr: t.spr })),
+    a3: [{ name: 'prop_sheet_3x3.png', meta: 'PNG · 4 Dec', spr: 'sheet' }],
+  };
+  const KINDS = [['', 'Detect from files'], ['png', 'PNG'], ['png-spritesheet', 'PNG sprite sheet'], ['irregular-atlas', 'Irregular atlas'], ['gif', 'GIF'], ['png-sequence', 'PNG sequence'], ['opaque', 'Other file']];
+
+  const S = {
+    theme: 'dark', w: 1440, h: 900, inspector: true, state: 'asset',
+    view: 'asset', projectId: 'p2', assetId: 'a2', slot: null,
+    tiles: baseTiles.map(t => ({ ...t })), arrivedName: null, justMade: null, navNew: false,
+    notice: null, noticeOpen: false, check: 'clean',
+    drag: null,
+    files: [], f: blankDetails(), picker: null, err: null, fieldErr: {}, rowErr: {}, renaming: null,
+    phase: null, success: null, skipped: null,
+  };
+  function blankDetails() { return { name: '', kind: '', slot: '', notes: '', prompt: '', model: '', producer: '', inputs: [] }; }
+  const asset = () => projects.flatMap(p => p.assets).find(a => a.id === S.assetId);
+  const project = () => projects.find(p => p.id === S.projectId);
+  const stem = n => n.replace(/\.[^.]+$/, '');
+  const extKind = n => /\.png$/i.test(n) ? 'PNG' : /\.gif$/i.test(n) ? 'GIF' : (n.split('.').pop() || 'file').toUpperCase().slice(0, 4);
+  const detectKind = () => {
+    if (!S.files.length) return '';
+    if (S.files.length > 1) return S.files.every(f => extKind(f.name) === 'PNG') ? 'png-sequence' : '';
+    const k = extKind(S.files[0].name); return k === 'PNG' ? 'png' : k === 'GIF' ? 'gif' : 'opaque';
+  };
+  const kindOf = () => S.f.kind || detectKind();
+  const kindLabel = k => (KINDS.find(x => x[0] === k) || [k, k])[1];
+  const total = () => S.files.reduce((a, f) => a + f.size, 0);
+
+  // ---------- Validation (runs in the form, with the core's rules) ----------
+  function validate() {
+    const fe = {}, re = {}; let filesErr = null;
+    const k = kindOf();
+    if (!S.files.length) filesErr = { msg: 'Add at least one file.' };
+    else if (S.files.length > 128) filesErr = { msg: `A capture can hold up to 128 files. This one has ${S.files.length}.` };
+    else if (k === 'png-sequence' && S.files.length < 2) filesErr = { msg: 'A PNG sequence needs at least two files.' };
+    else if (k !== 'png-sequence' && S.files.length > 1) filesErr = { msg: `${S.files.length} files can only be captured together as a PNG sequence.`, split: true };
+    if (!filesErr && total() > 128 * MiB) filesErr = { msg: `These files add up to ${fmtSize(total())}. A capture can hold up to 128 MiB.` };
+    const seen = {};
+    S.files.forEach((f, i) => {
+      if (f.size === 0) re[i] = `${f.name} is empty. Remove it.`;
+      else if (f.size > 32 * MiB) re[i] = `${fmtSize(f.size)}, over the 32 MiB limit for one file. Remove it.`;
+      else if (f.folder) re[i] = 'This is a folder. Remove it and add the files inside.';
+      const key = f.name.trim().toLowerCase();
+      if (seen[key] != null && !re[i]) re[i] = { dup: true, msg: 'Another file has this name. Rename one of them.' };
+      seen[key] = i;
+    });
+    if (!S.f.name.trim()) fe.name = 'Enter a name for this artwork.';
+    else if (S.f.name.trim().length > 200) fe.name = `Use 200 characters or fewer. This name has ${S.f.name.trim().length}.`;
+    if (S.f.inputs.length > 128) fe.inputs = 'Up to 128 made-from artworks.';
+    return { fe, re, filesErr };
+  }
+
+  // ---------- Error copy for results from the core ----------
+  const ERR = {
+    busy: { t: "Nothing was captured.", b: "The library is busy right now; nothing was changed. Try again in a moment. Your files and details are still here.", a: [['retry', 'Try again']] },
+    changed: { t: 'gear_sheet.png changed while it was being captured.', b: 'Nothing was added to the library. If another program is still saving the file, wait until it finishes, then capture again.', a: [['retry', 'Capture again']], row: 0 },
+    unreadable: { t: "gear_v3.png can't be read any more.", b: 'It may have been moved, deleted, or locked by another program. Nothing was added. Remove it, or add it again from its new place.', a: [['removeBad', 'Remove it'], ['addFiles', 'Add files…']], row: 0 },
+    stalled: { t: 'gear_sheet.png stopped responding.', b: 'No data arrived from the file for 2 minutes, so the capture stopped. Nothing was added. If the file is on a slow or sleeping drive, wake the drive and try again.', a: [['retry', 'Try again']], row: 0 },
+    inprogress: { t: 'This capture is already running.', b: 'An agent or another AssetWeave window is capturing these files right now. The artwork appears on Gear when it finishes; you don’t need to capture it again.', a: [['toAsset', 'Back to Gear']], sev: 'info' },
+    conflict: { t: "These files don't match the first attempt.", b: 'A file or a detail changed since this capture was first tried, so it can’t be finished as the same capture. Capture it as new artwork instead. Nothing was changed.', a: [['asNew', 'Capture as new']], sev: 'warn' },
+    twoCopies: { t: "This capture can't be finished automatically.", b: 'Two stored copies claim it, and AssetWeave won’t pick one for you. Nothing was changed. Capture it as new artwork.', a: [['asNew', 'Capture as new']], sev: 'warn' },
+    damaged: { t: 'The earlier copy of this capture is damaged.', b: 'Its stored files no longer match what was saved, so it can’t be finished. Nothing was changed, and the damaged copy stays as it is. Capture it as new artwork.', a: [['asNew', 'Capture as new']], sev: 'warn' },
+    tooBig: { t: 'The details are too long to save.', b: 'The prompt, notes and other details add up to more than 256 KiB. Shorten the prompt or the notes, then capture again.', a: [], field: 'prompt' },
+    gone: { t: 'Something this capture points to wasn’t found.', b: 'The slot or a made-from artwork is no longer in this library. Pick them again, then capture.', a: [], field: 'slot' },
+    internal: { t: 'Something went wrong, and nothing was captured.', b: 'The details are in the app log. Your files and details are still here.', a: [['retry', 'Try again']] },
+  };
+
+  // ---------- Rendering ----------
+  function renderCrumb() {
+    const p = project(), a = S.view === 'project' ? null : asset();
+    const parts = ['<span>Projects</span>', I.chev, `<span>${esc(p.name)}</span>`];
+    if (a) parts.push(I.chev, S.view === 'form' ? `<span>${esc(a.name)}</span>` : `<strong>${esc(a.name)}</strong>`);
+    if (S.view === 'form') parts.push(I.chev, '<strong>Capture artwork</strong>');
+    $('#crumb').innerHTML = parts.join('');
+    $('#winTitle').textContent = a ? `${a.name} · ${p.name} – AssetWeave` : `${p.name} – AssetWeave`;
+  }
+
+  function renderTree() {
+    const d = S.drag;
+    $('#tree').innerHTML = projects.map(p => {
+      const open = p.id === S.projectId;
+      const projDrop = d && d.on === 'proj:' + p.id;
+      let h = `<li role="treeitem" aria-expanded="${open}"><div class="node proj${projDrop ? ' drop-no' : ''}" data-proj="${p.id}"><span class="chev">${open ? I.down : I.chev}</span>${esc(p.name)}</div>`;
+      if (projDrop) h += `<div class="drop-tip no">${I.no}Drop on an asset or a slot. A capture belongs to an asset.</div>`;
+      if (open) {
+        h += '<ul role="group">' + p.assets.map(a => {
+          const sel = a.id === S.assetId && !S.slot && S.view !== 'project';
+          const aDrop = d && d.on === 'asset:' + a.id;
+          const busy = aDrop && S.phase;
+          let r = `<li role="treeitem" aria-selected="${sel}" aria-label="${esc(a.name)}, ${a.n} captures"><div class="node asset${aDrop ? (busy ? ' drop-no' : ' drop-ok') : ''}" aria-selected="${sel}" data-asset="${a.id}">${I.asset}<span>${esc(a.name)}</span>${a.id === S.assetId && S.navNew ? '<span class="newdot">1 new</span>' : ''}<span class="ct">${a.id === S.assetId ? S.tiles.length : a.n}</span></div>`;
+          if (aDrop) r += `<div class="drop-tip${busy ? ' no' : ''}">${busy ? I.no + 'Wait for the running capture to finish.' : I.capture + 'Drop to capture to ' + esc(a.name)}</div>`;
+          if (a.id === S.assetId && a.slots.length) {
+            r += '<ul role="group">' + a.slots.map(s => {
+              const sd = d && d.on === 'slot:' + s;
+              return `<li role="treeitem" aria-selected="${S.slot === s}"><div class="node slot${sd ? ' drop-ok' : ''}" aria-selected="${S.slot === s}" data-slot="${esc(s)}">${I.slot}<span>${esc(s)}</span></div>${sd ? `<div class="drop-tip">${I.capture}Drop to capture to ${esc(s)}</div>` : ''}</li>`;
+            }).join('') + '</ul>';
+          }
+          return r + '</li>';
+        }).join('') + `<li class="future"><div class="node asset" style="cursor:default;color:var(--subtle)">${I.plus}<span>New asset</span><span class="ms-tag" style="margin-left:auto">later</span></div></li></ul>`;
+      }
+      return h + '</li>';
+    }).join('');
+  }
+
+  function renderNotice() {
+    const el = $('#notice');
+    const sb = $('#sbCheck');
+    const c = { leftover: 2, orphan: 1, damaged: 1 };
+    if (S.check === 'running') sb.innerHTML = `<span class="sb-check" data-sev="running" role="status"><span class="dot" aria-hidden="true"></span>Checking library…</span>`;
+    else if (S.check === 'found') sb.innerHTML = `<button class="sb-check" data-sev="warn" data-act="noticeShow" aria-label="Library check found 4 items. Show details.">` + `<span class="dot" aria-hidden="true"></span>Library check: 4 found</button>`;
+    else if (S.check === 'failed') sb.innerHTML = `<button class="sb-check" data-act="noticeShow"><span class="dot" aria-hidden="true"></span>Library check didn't finish</button>`;
+    else sb.innerHTML = '';
+    if (!S.notice) { el.innerHTML = ''; return; }
+    if (S.notice === 'failed') {
+      el.innerHTML = `<div class="notice" role="region" aria-label="Library check"><div class="bar">${I.info}<span class="msg">The startup library check couldn't finish. Capturing and browsing still work; the check runs again next time AssetWeave starts.</span><button class="btn" data-act="noticeDismiss">Dismiss</button></div></div>`;
+      return;
+    }
+    el.innerHTML = `<div class="notice" data-sev="warn" role="region" aria-label="Library check">
+      <div class="bar">${I.alert}<span class="msg"><strong>The startup check found 1 damaged artwork and 3 leftover copies.</strong> Nothing was changed.</span>
+        <button class="btn" data-act="noticeToggle" aria-expanded="${S.noticeOpen}" aria-controls="noticeDetail">${S.noticeOpen ? 'Hide details' : 'Details'}</button>
+        <button class="btn" data-act="noticeDismiss">Dismiss</button></div>
+      ${S.noticeOpen ? `<div class="detail" id="noticeDetail"><dl>
+        <dt>${c.damaged}</dt><dd><strong>Damaged artwork</strong>Its record is in the catalog, but its stored files are missing or changed. The record and its history stay; its image can't be shown or exported.</dd>
+        <dt>${c.leftover}</dt><dd><strong>Unfinished copies</strong>Captures that stopped before they finished. They are kept as evidence, take some disk space, and appear nowhere else.</dd>
+        <dt>${c.orphan}</dt><dd><strong>Stored but not recorded</strong>Captures whose files were stored but never added to the catalog, usually because AssetWeave or an agent stopped at that moment. An agent that retries the same capture finishes it; otherwise they stay as they are.</dd>
+      </dl><div class="foot">AssetWeave never repairs or deletes these by itself. Agents get the same report from <code>capture_recovery</code>. <span class="future"><span class="ms-tag">later</span> A recovery view that lists them.</span></div></div>` : ''}
+    </div>`;
+  }
+
+  function tileHtml(t) {
+    const cls = ['tile', t.name === S.arrivedName ? 'arrived' : '', t.name === S.justMade ? 'justmade' : ''].join(' ');
+    const isNew = t.name === S.arrivedName || t.name === S.justMade;
+    return `<div class="${cls}" role="listitem" aria-label="${esc(t.name)}, captured by ${t.by === 'You' ? 'you' : 'an agent'}, ${t.at}${t.slot ? ', in ' + esc(t.slot) : ', no slot'}${isNew ? ', new' : ''}">
+      <div class="img"><div class="stage st-${S.theme === 'dark' ? 'checkerDark' : 'checkerLight'}"></div>${SPR[t.spr]}</div>
+      <div class="nm"><span style="overflow:hidden;text-overflow:ellipsis">${esc(t.name)}</span>${isNew ? '<span class="new">New</span>' : ''}</div>
+      <div class="mt">${t.by} · ${t.at}${t.slot ? ' · ' + esc(t.slot) : ''}</div></div>`;
+  }
+
+  function renderAsset() {
+    const a = asset();
+    const success = S.success && S.view === 'asset' ? `<div class="alert ok" role="status">${I.check}<div class="msg"><strong>Captured ${esc(S.success.name)}${S.success.slot ? ' to ' + esc(S.success.slot) : ''}.</strong>It's unreviewed; capturing never reviews or selects anything.</div></div>` : '';
+    const dropOverlay = S.drag && S.drag.on === 'content' ? (S.phase ? overlay(true, 'Wait for this capture to finish', 'Then drop the files again.') : overlay(false, `Drop to capture to ${a.name}${S.slot ? ' › ' + S.slot : ''}`, 'The files open in the capture form, where you can check them and add details before anything is saved.')) : '';
+    return `<div class="content-head"><div class="t"><h1>${esc(a.name)}${S.slot ? `<span style="color:var(--subtle);font-weight:400"> › ${esc(S.slot)}</span>` : ''}</h1>
+        <div class="meta"><span>${esc(project().name)}</span><span>${a.slots.length} slots</span><span>${S.tiles.length} captures</span></div></div>
+        <div class="acts"><button class="btn primary" data-act="pick" title="Capture artwork (Ctrl+O)">${I.capture}Capture artwork…</button></div></div>
+      <div class="viewbar future" aria-hidden="true"><div class="seg"><span>Fit</span><span>1:1</span><span>Game size</span></div><span style="flex:1"></span><span class="ms-tag">Viewer · media-and-viewer</span></div>
+      <div class="content-body">${success}
+        <h2 class="sec-h">Captured artwork <span class="sub">Newest first. Drop files anywhere here to capture more.</span></h2>
+        <div class="grid" role="list" aria-label="Captured artwork on ${esc(a.name)}">${S.tiles.map(tileHtml).join('')}</div>
+        <div class="placeholder future"><div class="pt">${I.slot}Thumbnails, review badges, slot grid and viewer <span class="ms-tag">media-and-viewer</span></div>The tiles above are stand-ins. Capture-sources only needs the list to show where a new capture lands.</div>
+      </div>${dropOverlay}`;
+  }
+
+  function overlay(no, title, sub) {
+    return `<div class="drop${no ? ' no' : ''}" aria-hidden="true"><div class="frame"></div><div class="say">${no ? I.no : I.capture}<strong>${esc(title)}</strong><span>${esc(sub)}</span></div></div>`;
+  }
+
+  function memberHtml(f, i, v) {
+    const n = S.files.length; const running = !!S.phase; const e = S.rowErr[i] || v.re[i];
+    const emsg = e ? (typeof e === 'string' ? e : e.msg) : null;
+    let right;
+    if (running) {
+      const st = S.phase.rows[i] || 'wait';
+      right = `<span class="state${st === 'done' ? ' done' : ''}">${st === 'done' ? I.check + 'Copied' : st === 'hash' ? I.spin + 'Reading' : st === 'copy' ? I.spin + 'Copying' : st === 'stall' ? I.clock + 'Waiting' : 'Queued'}</span>`;
+    } else {
+      const renameBtn = e && e.dup ? `<button class="btn small" data-act="rename" data-i="${i}">Rename</button>` : '';
+      right = `<span class="acts">${renameBtn}<button class="ibtn sm" data-act="up" data-i="${i}" aria-label="Move ${esc(f.name)} up" title="Move up (Alt+Up)" ${i === 0 ? 'disabled' : ''}>${I.up}</button><button class="ibtn sm" data-act="down" data-i="${i}" aria-label="Move ${esc(f.name)} down" title="Move down (Alt+Down)" ${i === n - 1 ? 'disabled' : ''}>${I.dn}</button><button class="ibtn sm" data-act="remove" data-i="${i}" aria-label="Remove ${esc(f.name)}" title="Remove (Delete)">${I.x}</button></span>`;
+    }
+    const nameCell = S.renaming === i ? `<input class="rename" id="renameIn" value="${esc(f.name)}" aria-label="New name for file ${i + 1}">` : `<div class="nm">${esc(f.name)}</div>`;
+    return `<li class="member" ${emsg ? 'data-invalid' : ''} ${f.focus ? 'data-focus' : ''} aria-label="File ${i + 1} of ${n}, ${esc(f.name)}, ${extKind(f.name)}, ${fmtSize(f.size)}${emsg ? ', ' + esc(emsg) : ''}">
+      <span class="ord">${i + 1}</span><span class="tile40" aria-hidden="true">${f.folder ? 'DIR' : extKind(f.name)}</span>
+      <div class="who">${nameCell}<div class="mt">${emsg ? `<span class="err">${I.alert}${esc(emsg)}</span>` : `${extKind(f.name)} · ${fmtSize(f.size)}`}</div></div>${right}</li>`;
+  }
+
+  function renderForm() {
+    const a = asset(); const v = S.showErrors ? validate() : { fe: {}, re: {}, filesErr: null };
+    const running = !!S.phase; const k = kindOf(); const dk = detectKind();
+    const fe = { ...v.fe, ...S.fieldErr };
+    let alert = '';
+    if (S.err) {
+      const E = ERR[S.err];
+      alert = `<div class="alert ${E.sev || ''}" role="alert" tabindex="-1" id="formAlert">${E.sev === 'info' ? I.info : I.alert}<div class="msg"><strong>${esc(E.t)}</strong>${esc(E.b)}${E.a.length ? `<div class="acts">${E.a.map(([act, l]) => `<button class="btn" data-act="${act}">${l}</button>`).join('')}</div>` : ''}</div></div>`;
+    } else if (S.success) {
+      alert = `<div class="alert ok" role="status">${I.check}<div class="msg"><strong>Captured ${esc(S.success.name)} to ${esc(a.name)}${S.success.slot ? ' › ' + esc(S.success.slot) : ''}.</strong>${keptText()} <button class="linkish" data-act="clearKept">Clear them</button><div class="acts"><button class="btn" data-act="toAsset">Back to ${esc(a.name)}</button></div></div></div>`;
+    } else if (S.skipped) {
+      alert = `<div class="alert info" role="status">${I.info}<div class="msg"><strong>Skipped ${esc(S.skipped)}.</strong>Folders and shortcuts can't be captured. Open the folder and drop the files inside it.</div><button class="ibtn sm" data-act="dismissSkip" aria-label="Dismiss">${I.x}</button></div>`;
+    }
+    const filesErr = v.filesErr ? `<div class="alert" role="alert" style="margin-bottom:var(--s-sm)">${I.alert}<div class="msg"><strong>${esc(v.filesErr.msg)}</strong>${v.filesErr.split ? `Use PNG sequence for frames of one animation, or capture each file as its own artwork with the same details.<div class="acts"><button class="btn" data-act="useSeq">Use PNG sequence</button><button class="btn" data-act="split">Capture ${S.files.length} separately</button></div>` : ''}</div></div>` : '';
+    const tot = total(); const over = tot > 128 * MiB;
+    const zone = S.files.length
+      ? `<div class="dropzone">${I.files}<span class="txt">Drop more files here, or</span><button class="btn small" type="button" data-act="addFiles" ${running ? 'disabled' : ''}>Add files…</button></div>`
+      : `<div class="dropzone big">${I.capture}<span class="txt"><strong>Drop files here</strong>or choose them from a folder</span><button class="btn" type="button" data-act="addFiles">Choose files…</button></div>`;
+    const slotOpts = ['<option value="">No slot (keep on the asset)</option>'].concat(a.slots.map(s => `<option ${S.f.slot === s ? 'selected' : ''}>${esc(s)}</option>`)).join('');
+    const kindOpts = KINDS.map(([kv, l]) => `<option value="${kv}" ${S.f.kind === kv ? 'selected' : ''}>${kv === '' ? (dk ? `Detect from files: ${kindLabel(dk)}` : 'Detect from files') : l}</option>`).join('');
+    const inputs = S.f.inputs.map((x, i) => `<li class="input-row"><span class="th st-${S.theme === 'dark' ? 'checkerDark' : 'checkerLight'}">${SPR[x.spr]}</span><div class="who"><div class="nm">${esc(x.name)}</div><div class="mt">${esc(x.where)}</div></div><input placeholder="Role (optional)" aria-label="Role of ${esc(x.name)}" value="${esc(x.role || '')}" ${running ? 'disabled' : ''}><button class="ibtn sm" data-act="rmInput" data-i="${i}" aria-label="Remove ${esc(x.name)} from made from" ${running ? 'disabled' : ''}>${I.x}</button></li>`).join('');
+    const picker = S.picker ? pickerHtml() : '';
+    let act;
+    if (running) act = progressHtml();
+    else act = `<button class="btn primary" data-act="submit">${S.err && ERR[S.err].a.some(x => x[0] === 'retry') ? 'Try again' : 'Capture'}</button><button class="btn quiet" data-act="toAsset">Cancel</button><span class="kbd">Ctrl+Enter</span><span class="hint">to capture, <span class="kbd">Esc</span> to cancel</span>`;
+    return `<form class="form" id="capForm" novalidate aria-labelledby="capTitle" onsubmit="return false">
+      <div class="form-head"><div class="t"><h1 id="capTitle">Capture artwork</h1><div class="dest">To <strong>${esc(a.name)}</strong> in ${esc(project().name)}</div></div></div>
+      ${alert}
+      <fieldset ${running ? 'aria-busy="true"' : ''}><legend>Files <span class="tot${over ? ' over' : ''}">${S.files.length ? `${S.files.length} file${S.files.length > 1 ? 's' : ''} · ${fmtSize(tot)} of 128 MiB` : ''}</span></legend>
+        ${filesErr}
+        <ul class="members" id="members" aria-label="Files, in capture order">${S.files.map((f, i) => memberHtml(f, i, v)).join('')}</ul>
+        ${zone}
+        <div class="limits">Up to 128 files, 32 MiB each, 128 MiB in total.${S.files.length > 1 ? ' The order here is the frame order.' : ''}</div>
+      </fieldset>
+      <fieldset class="${running ? 'locked' : ''}"><legend>Details</legend>
+        <div class="field" ${fe.name ? 'data-invalid' : ''}><label for="fName">Name</label><input id="fName" value="${esc(S.f.name)}" autocomplete="off" aria-describedby="fNameHint" ${fe.name ? 'aria-invalid="true"' : ''} ${running ? 'readonly' : ''}>
+          <div class="hint" id="fNameHint">${fe.name ? `<span class="err">${I.alert}${esc(fe.name)}</span>` : (S.files.length ? '<span>Filled in from the first file. Change it if you like.</span>' : '<span>Filled in from the first file you add.</span>')}</div></div>
+        <div class="row2">
+          <div class="field"><label for="fKind">Kind</label><select id="fKind" ${running ? 'disabled' : ''}>${kindOpts}</select><div class="hint"><span>${k === 'png-sequence' ? 'Frames of one animation, in file order.' : k === 'opaque' ? 'Kept as is; it won’t be previewed.' : '&nbsp;'}</span></div></div>
+          <div class="field" ${fe.slot ? 'data-invalid' : ''}><label for="fSlot">Slot <span class="opt">Optional</span></label><select id="fSlot" ${running ? 'disabled' : ''}>${slotOpts}</select><div class="hint"><span>${fe.slot ? `<span class="err">${I.alert}${esc(fe.slot)}</span>` : 'Placed as an unreviewed candidate.'}</span></div></div>
+        </div>
+        <div class="field"><label for="fNotes">Notes <span class="opt">Optional</span></label><textarea id="fNotes" ${running ? 'readonly' : ''}>${esc(S.f.notes)}</textarea></div>
+      </fieldset>
+      <fieldset class="${running ? 'locked' : ''}"><legend>How it was made <span class="sub">Saved as facts from you. You can correct them later.</span></legend>
+        <div class="field" ${fe.prompt ? 'data-invalid' : ''}><label for="fPrompt">Prompt <span class="opt">Optional</span></label><textarea class="tall" id="fPrompt" ${running ? 'readonly' : ''} ${fe.prompt ? 'aria-invalid="true" aria-describedby="fPromptHint"' : ''}>${esc(S.f.prompt)}</textarea>${fe.prompt ? `<div class="hint" id="fPromptHint"><span class="err">${I.alert}${esc(fe.prompt)}</span></div>` : ''}</div>
+        <div class="row2">
+          <div class="field"><label for="fModel">Model <span class="opt">Optional</span></label><input id="fModel" value="${esc(S.f.model)}" autocomplete="off" ${running ? 'readonly' : ''}></div>
+          <div class="field"><label for="fProducer">Producer <span class="opt">Optional</span></label><input id="fProducer" value="${esc(S.f.producer)}" placeholder="Who or what made it" autocomplete="off" ${running ? 'readonly' : ''}></div>
+        </div>
+        <div class="field" ${fe.inputs ? 'data-invalid' : ''}><div class="lbl" id="mfLbl">Made from <span class="opt">Optional · artwork already in the library</span></div>
+          <ul class="inputs" aria-labelledby="mfLbl">${inputs}</ul>
+          <button class="btn small" type="button" data-act="openPicker" aria-expanded="${!!S.picker}" aria-controls="picker" ${running ? 'disabled' : ''}>${I.plus}Add artwork…</button>
+          ${picker}</div>
+      </fieldset>
+      <div class="actbar">${act}</div>
+    </form>
+    ${S.drag && S.drag.on === 'content' ? (running ? overlay(true, 'Wait for this capture to finish', 'Then drop the files again.') : overlay(false, 'Drop to add files', 'They go to the end of the list. Reorder them before you capture.')) : ''}`;
+  }
+
+  function keptText() {
+    const k = [S.f.slot && 'the slot', S.f.kind && 'the kind', S.f.model && 'the model', S.f.producer && 'the producer', S.f.inputs.length && 'the made-from artwork'].filter(Boolean);
+    if (!k.length) return 'Add the next files when you’re ready.';
+    const list = k.length === 1 ? k[0] : k.slice(0, -1).join(', ') + ' and ' + k[k.length - 1];
+    return `Kept ${list} for the next capture.`;
+  }
+  function pickerHtml() {
+    const list = (pickable[S.picker.asset] || []).filter(x => S.picker.hidden || !x.hidden);
+    const assetOpts = projects.map(p => p.assets.length ? `<optgroup label="${esc(p.name)}">${p.assets.map(a => `<option value="${a.id}" ${S.picker.asset === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</optgroup>` : '').join('');
+    const chosen = n => S.f.inputs.some(x => x.name === n);
+    return `<div class="picker" id="picker" role="group" aria-label="Pick made-from artwork">
+      <div class="ph"><label for="pkAsset" style="font-size:13px;color:var(--text);font-weight:600">Asset</label><select id="pkAsset">${assetOpts}</select><span style="flex:1"></span><label><input type="checkbox" id="pkHidden" ${S.picker.hidden ? 'checked' : ''}>Include hidden</label><button class="ibtn sm" data-act="closePicker" aria-label="Close artwork picker">${I.x}</button></div>
+      <ul role="listbox" aria-label="Artwork on this asset, newest first" aria-multiselectable="true" tabindex="0">${list.length ? list.map((x, i) => `<li role="option" aria-selected="${chosen(x.name)}" class="${i === 0 ? 'cur' : ''}" data-pick="${esc(x.name)}"><span class="ck">${chosen(x.name) ? I.check : ''}</span><span class="th st-${S.theme === 'dark' ? 'checkerDark' : 'checkerLight'}">${SPR[x.spr]}</span><div class="who"><div class="nm">${esc(x.name)}</div><div class="mt">${esc(x.meta)}</div></div></li>`).join('') : '<li style="cursor:default;color:var(--subtle)">No artwork on this asset yet.</li>'}</ul>
+      <div class="pf"><span>Enter or click adds or removes. <span class="kbd">Esc</span> closes.</span><button class="btn small" data-act="closePicker">Done</button></div></div>`;
+  }
+
+  function progressHtml() {
+    const P = S.phase; const pct = Math.round(100 * P.done / P.total);
+    const stepNames = [['check', 'Check files'], ['hash', 'Read'], ['copy', 'Copy'], ['save', 'Save']];
+    const ix = stepNames.findIndex(s => s[0] === P.step);
+    const line = P.stall ? `<strong class="stall">${esc(P.file)} isn't responding</strong><span class="stall">Waiting · stops after 2 minutes without data</span>` : `<strong>${P.step === 'save' ? 'Saving to the library' : (P.step === 'hash' ? 'Reading ' : P.step === 'copy' ? 'Copying ' : 'Checking ') + esc(P.file)}</strong><span>${P.batch ? `Artwork ${P.batch[0]} of ${P.batch[1]} · ` : ''}${fmtSize(P.doneBytes)} of ${fmtSize(P.totalBytes)}</span>`;
+    return `<div class="prog${P.stall ? ' stalled' : ''}"><div class="line1">${line}</div>
+      <div class="track" role="progressbar" aria-label="Capture progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-valuetext="${stepNames[ix][1]}, ${pct} percent"><div class="fill" style="width:${pct}%"></div></div>
+      <div class="steps">${stepNames.map((s, i) => `<span class="${i < ix ? 'done' : i === ix ? 'on' : ''}" style="display:inline-flex;gap:4px;align-items:center">${i < ix ? I.check : ''}${s[1]}${i < ix ? '<span class="sr">, done</span>' : ''}</span>`).join('')}</div></div>
+      ${ix <= 1 ? '<button class="btn" data-act="stop">Stop</button>' : '<span class="hint" style="white-space:nowrap">Copying can’t be stopped</span>'}`;
+  }
+
+  function renderContent() {
+    const c = $('#content');
+    if (S.view === 'project') { c.innerHTML = `<div class="empty"><h1>Pick an asset</h1><p>Captures go to an asset. Choose one on the left, or drop files on an asset or slot there.</p></div>${S.drag && S.drag.on === 'content' ? overlay(true, 'Pick an asset first', 'Drop the files on an asset or a slot in the list on the left.') : ''}`; return; }
+    c.innerHTML = S.view === 'form' ? renderForm() : renderAsset();
+    wire();
+  }
+
+  function renderInspector() {
+    const el = $('#inspector'); const a = asset();
+    let body;
+    if (S.view === 'form') {
+      const k = kindOf(); const rec = [['Prompt', S.f.prompt], ['Model', S.f.model], ['Producer', S.f.producer]];
+      body = `<div class="sect"><h3>This capture</h3><dl class="facts">
+        <dt>To</dt><dd>${esc(project().name)} › ${esc(a.name)}</dd>
+        <dt>Slot</dt><dd class="${S.f.slot ? '' : 'none'}">${S.f.slot ? esc(S.f.slot) : 'None'}</dd>
+        <dt>Kind</dt><dd class="${k ? '' : 'none'}">${k ? kindLabel(k) : 'Not set'}</dd>
+        <dt>Files</dt><dd class="${S.files.length ? '' : 'none'}">${S.files.length ? `${S.files.length} · ${fmtSize(total())}` : 'None yet'}</dd></dl></div>
+        <div class="sect"><h3>Facts recorded</h3><dl class="facts">${rec.map(([l, val]) => `<dt>${l}</dt><dd class="${val ? '' : 'none'}">${val ? 'Known, from you' : 'Not recorded'}</dd>`).join('')}
+        <dt>Made from</dt><dd class="${S.f.inputs.length ? '' : 'none'}">${S.f.inputs.length ? S.f.inputs.length + ' artwork' : 'None'}</dd></dl></div>
+        <div class="sect"><p>Capturing stores an exact copy of each file. It doesn't review or select anything, and the original files stay where they are.</p></div>`;
+    } else if (S.view === 'project') {
+      body = `<p style="color:var(--subtle);font-size:13px;line-height:18px;margin:0">Select an asset to see its details.</p>`;
+    } else {
+      body = `<div class="sect"><h3>Asset</h3><dl class="facts"><dt>Name</dt><dd>${esc(a.name)}</dd><dt>Project</dt><dd>${esc(project().name)}</dd><dt>Slots</dt><dd>${a.slots.join(', ') || 'None'}</dd><dt>Captures</dt><dd>${S.tiles.length}</dd></dl></div>
+        <div class="placeholder future"><div class="pt">Facts, sources, placement <span class="ms-tag">media-and-viewer</span></div>The selected artwork's facts, prompt, model and made-from list.</div>`;
+    }
+    el.innerHTML = `<div class="pane-head"><h2>Inspector</h2></div><div class="insp-body">${body}</div>`;
+  }
+
+  function layout() {
+    const compact = S.w < 1280; const [nav, insp] = compact ? [240, 320] : [256, 304];
+    const win = $('#win'); win.style.width = S.w + 'px'; win.style.height = S.h + 'px';
+    const docked = !compact && S.inspector;
+    $('#body').style.gridTemplateColumns = docked ? `${nav}px minmax(400px, 1fr) ${insp}px` : `${nav}px minmax(400px, 1fr)`;
+    $('#inspector').hidden = !docked;
+    $('#inspBtn').setAttribute('aria-pressed', String(docked));
+    const sc = $('#scaler');
+    if (document.body.classList.contains('shot')) { sc.style.transform = ''; return; }
+    const k = Math.min(1, (window.innerWidth - 40) / S.w);
+    sc.style.transform = `scale(${k})`; sc.style.width = S.w + 'px'; sc.style.height = (S.h * k) + 'px';
+    $('#viewport').style.height = (S.h * k + 40) + 'px';
+  }
+
+  function render() {
+    $('#win').dataset.theme = S.theme;
+    layout(); renderCrumb(); renderTree(); renderNotice(); renderContent(); renderInspector();
+    document.querySelectorAll('.harness [data-k]').forEach(b => b.setAttribute('aria-pressed', String(String(S[b.dataset.k]) === b.dataset.v)));
+    $('#statePick').value = S.state;
+  }
+  function say(m, assertive) { const el = assertive ? $('#liveAlert') : $('#live'); el.textContent = ''; setTimeout(() => { el.textContent = m; }, 30); }
+
+  // ---------- Form wiring ----------
+  function wire() {
+    const bind = (id, key, rerender) => { const el = document.getElementById(id); if (el) el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => { S.f[key] = el.value; S.err = null; if (rerender) render(); else renderInspector(); }); };
+    bind('fName', 'name'); bind('fKind', 'kind', true); bind('fSlot', 'slot', true); bind('fNotes', 'notes'); bind('fPrompt', 'prompt'); bind('fModel', 'model'); bind('fProducer', 'producer');
+    const pa = $('#pkAsset'); if (pa) pa.addEventListener('change', () => { S.picker.asset = pa.value; render(); });
+    const ph = $('#pkHidden'); if (ph) ph.addEventListener('change', () => { S.picker.hidden = ph.checked; render(); });
+    const ri = $('#renameIn'); if (ri) { ri.focus(); ri.select(); ri.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); S.files[S.renaming].name = ri.value.trim() || S.files[S.renaming].name; S.renaming = null; render(); } if (e.key === 'Escape') { S.renaming = null; render(); } }); }
+    const f = $('#capForm');
+    if (f) f.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); submit(); }
+      if (e.key === 'Escape' && !S.picker && !S.phase && S.renaming == null) { e.preventDefault(); toAsset(); }
+      if (e.key === 'Escape' && S.picker) { e.preventDefault(); S.picker = null; render(); }
+    });
+  }
+
+  function addFiles(list) {
+    const skipped = [];
+    list.forEach(x => { if (x.folder) skipped.push(x.name); else S.files.push(x); });
+    S.skipped = skipped.length ? skipped.join(', ') : null;
+    if (!S.f.name && S.files.length) S.f.name = stem(S.files[0].name);
+    S.err = null; S.success = null;
+  }
+  function openForm(files, slot) {
+    S.view = 'form'; S.files = []; S.err = null; S.success = null; S.showErrors = false; S.picker = null; S.rowErr = {}; S.fieldErr = {};
+    S.f = blankDetails(); if (slot) S.f.slot = slot;
+    addFiles(files); render(); say(`Capture form opened with ${S.files.length} file${S.files.length === 1 ? '' : 's'}.`);
+    const n = $('#fName'); n && n.focus();
+  }
+  function toAsset() { S.view = 'asset'; S.phase = null; S.picker = null; render(); }
+
+  function submit() {
+    if (S.phase) return;
+    S.showErrors = true; S.err = null;
+    const v = validate();
+    if (v.filesErr || Object.keys(v.fe).length || Object.keys(v.re).length) { render(); say('Check the highlighted items.', true); const bad = document.querySelector('.field[data-invalid] input, .member[data-invalid] button, .alert[role=alert] button'); bad && bad.focus(); return; }
+    run();
+  }
+
+  // Simulated capture: checks, reads (pre-hash), copies, saves. Large files show progress.
+  function run(opts = {}) {
+    const files = S.files.slice(); const totalBytes = files.reduce((a, f) => a + f.size, 0);
+    const big = totalBytes > 16 * MiB || opts.large;
+    S.phase = { step: 'check', file: files[0].name, done: 0, total: totalBytes * 2 + 1, doneBytes: 0, totalBytes, rows: files.map(() => 'wait'), batch: opts.batch };
+    if (!big) { finish(); return; }
+    render(); say('Capturing. Checking files.');
+    let t = 0; const tick = 70; const perTick = totalBytes / 30;
+    clearInterval(S.timer);
+    S.timer = setInterval(() => {
+      const P = S.phase; if (!P) { clearInterval(S.timer); return; }
+      t++;
+      if (P.step === 'check' && t > 3) { P.step = 'hash'; P.rows[0] = 'hash'; say('Reading files.'); }
+      else if (P.step === 'hash') { P.done += perTick; P.doneBytes = Math.min(totalBytes, P.done); if (P.done >= totalBytes) { P.step = 'copy'; P.rows[0] = 'copy'; P.doneBytes = 0; say('Copying into the library.'); } }
+      else if (P.step === 'copy') { if (opts.stall && P.done > totalBytes * 1.4) { P.stall = true; P.rows[0] = 'stall'; clearInterval(S.timer); renderContent(); return; } P.done += perTick; P.doneBytes = Math.min(totalBytes, P.done - totalBytes); if (P.done >= totalBytes * 2) { P.step = 'save'; P.rows = P.rows.map(() => 'done'); } }
+      else if (P.step === 'save') { P.done = P.total; clearInterval(S.timer); setTimeout(finish, 300); }
+      renderContent();
+    }, tick);
+  }
+  function finish() {
+    const name = S.f.name.trim();
+    S.tiles.unshift({ name: S.files.length > 1 ? name : S.files[0].name, by: 'You', at: 'Just now', slot: S.f.slot || null, spr: 'gearB' });
+    asset().n = S.tiles.length;
+    S.phase = null; S.success = { name, slot: S.f.slot }; S.justMade = S.tiles[0].name;
+    // Keep the details that repeat across a batch; clear what belongs to one file.
+    S.files = []; S.f = { ...S.f, name: '', prompt: '', notes: '', kind: S.f.kind }; S.showErrors = false;
+    render(); say(`Captured ${name}. Ready for the next capture.`);
+  }
+
+  function agentCaptures() {
+    $('#watch').dataset.state = 'busy'; $('#watchText').textContent = 'Change detected…';
+    setTimeout(() => {
+      const t = { name: 'gear_v4.png', by: 'Agent', at: '16:01', slot: 'Held 48', spr: 'gearC' };
+      S.tiles = S.tiles.filter(x => x.name !== t.name); S.tiles.unshift(t); asset().n = S.tiles.length;
+      S.arrivedName = t.name; if (S.view === 'form') S.navNew = true;
+      $('#watch').dataset.state = 'ok'; $('#watchText').textContent = 'Up to date · changed 16:01';
+      render(); say('An agent captured gear_v4.png to Gear.');
+      clearTimeout(S.arrT); S.arrT = setTimeout(() => { S.arrivedName = null; }, 1700);
+    }, 450);
+  }
+
+  // ---------- Events ----------
+  document.addEventListener('click', e => {
+    const t = e.target.closest('[data-k],[data-act],[data-asset],[data-slot],[data-proj],[data-pick],#simAgent,#simLarge,#inspBtn');
+    if (!t) return;
+    if (t.dataset.k) { S[t.dataset.k] = t.dataset.k === 'w' ? +t.dataset.v : t.dataset.v; if (t.dataset.k === 'w') S.h = t.dataset.v === '1024' ? 720 : 900; render(); return; }
+    if (t.id === 'simAgent') { agentCaptures(); return; }
+    if (t.id === 'simLarge') { setState('form-filled'); S.files = [{ name: 'gear_sheet.png', size: 64 * MiB }]; S.f.name = 'gear_sheet'; S.f.kind = 'png-spritesheet'; S.files[0].size = 30 * MiB; run({ large: true }); return; }
+    if (t.id === 'inspBtn') { S.inspector = !S.inspector; render(); return; }
+    if (t.dataset.pick) { const n = t.dataset.pick; const ix = S.f.inputs.findIndex(x => x.name === n); if (ix >= 0) S.f.inputs.splice(ix, 1); else { const src = Object.entries(pickable).find(([, l]) => l.some(x => x.name === n)); const a = projects.flatMap(p => p.assets.map(as => ({ ...as, p: p.name }))).find(as => as.id === src[0]); S.f.inputs.push({ name: n, where: `${a.p} › ${a.name}`, spr: src[1].find(x => x.name === n).spr }); } render(); return; }
+    if (t.dataset.asset) { S.assetId = t.dataset.asset; S.slot = null; S.view = 'asset'; S.success = null; S.justMade = null; S.navNew = false; render(); return; }
+    if (t.dataset.slot) { S.slot = t.dataset.slot; S.view = 'asset'; render(); return; }
+    if (t.dataset.proj) { S.projectId = t.dataset.proj; render(); return; }
+    const a = t.dataset.act; const i = +t.dataset.i;
+    if (a === 'pick') { openForm([{ name: 'gear_v3.png', size: 2.4 * MiB }], S.slot); return; }
+    if (a === 'addFiles') { addFiles([{ name: `gear_v${S.files.length + 3}.png`, size: 1.9 * MiB }]); render(); return; }
+    if (a === 'up' && i > 0) { [S.files[i - 1], S.files[i]] = [S.files[i], S.files[i - 1]]; render(); say(`Moved to position ${i}.`); return; }
+    if (a === 'down' && i < S.files.length - 1) { [S.files[i + 1], S.files[i]] = [S.files[i], S.files[i + 1]]; render(); say(`Moved to position ${i + 2}.`); return; }
+    if (a === 'remove' || a === 'removeBad') { const k = a === 'removeBad' ? (ERR[S.err].row || 0) : i; const n = S.files[k].name; S.files.splice(k, 1); S.rowErr = {}; S.err = null; render(); say(`Removed ${n}.`); return; }
+    if (a === 'rename') { S.renaming = i; render(); return; }
+    if (a === 'submit' || a === 'retry') { S.rowErr = {}; S.fieldErr = {}; submit(); return; }
+    if (a === 'asNew') { S.err = null; say('Capturing as new artwork.'); submit(); return; }
+    if (a === 'toAsset') { toAsset(); return; }
+    if (a === 'clearKept') { S.f = blankDetails(); render(); return; }
+    if (a === 'dismissSkip') { S.skipped = null; render(); return; }
+    if (a === 'useSeq') { S.f.kind = 'png-sequence'; render(); return; }
+    if (a === 'split') { const n = S.files.length; S.f.kind = 'png'; S.files = [S.files[0]]; run({ large: true, batch: [1, n] }); return; }
+    if (a === 'openPicker') { S.picker = S.picker ? null : { asset: S.assetId, hidden: false }; render(); return; }
+    if (a === 'closePicker') { S.picker = null; render(); return; }
+    if (a === 'rmInput') { S.f.inputs.splice(i, 1); render(); return; }
+    if (a === 'stop') { clearInterval(S.timer); S.phase = null; render(); say('Capture stopped. Nothing was added.'); return; }
+    if (a === 'noticeToggle') { S.noticeOpen = !S.noticeOpen; renderNotice(); return; }
+    if (a === 'noticeDismiss') { S.notice = null; renderNotice(); return; }
+    if (a === 'noticeShow') { S.notice = S.check === 'failed' ? 'failed' : 'found'; S.noticeOpen = true; renderNotice(); return; }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey && (e.key === 'o' || e.key === 'O')) { e.preventDefault(); if (S.view === 'form') { addFiles([{ name: `gear_v${S.files.length + 3}.png`, size: 1.9 * MiB }]); render(); } else openForm([{ name: 'gear_v3.png', size: 2.4 * MiB }], S.slot); }
+    if (e.ctrlKey && (e.key === 'i' || e.key === 'I')) { e.preventDefault(); S.inspector = !S.inspector; render(); }
+    const row = e.target.closest && e.target.closest('.member'); if (row && e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); const b = row.querySelector(`[data-act="${e.key === 'ArrowUp' ? 'up' : 'down'}"]`); b && !b.disabled && b.click(); }
+  });
+
+  // Real drag and drop from Explorer, so the targets can be tried.
+  const targetOf = el => { const n = el.closest && el.closest('[data-asset],[data-slot],[data-proj]'); if (n) return n.dataset.asset ? 'asset:' + n.dataset.asset : n.dataset.slot ? 'slot:' + n.dataset.slot : 'proj:' + n.dataset.proj; return el.closest && el.closest('#content') ? 'content' : null; };
+  let dragDepth = 0;
+  document.addEventListener('dragenter', e => { if (![...e.dataTransfer.types].includes('Files')) return; dragDepth++; });
+  document.addEventListener('dragover', e => { if (![...e.dataTransfer.types].includes('Files')) return; e.preventDefault(); const on = targetOf(e.target); const ok = on && !on.startsWith('proj:') && !(on === 'content' && S.view === 'project') && !S.phase; e.dataTransfer.dropEffect = ok ? 'copy' : 'none'; if (!S.drag || S.drag.on !== on) { S.drag = on ? { on } : null; renderTree(); renderContent(); } });
+  document.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth && S.drag) { S.drag = null; renderTree(); renderContent(); } });
+  document.addEventListener('drop', e => {
+    e.preventDefault(); dragDepth = 0; const on = S.drag && S.drag.on; S.drag = null;
+    const files = [...e.dataTransfer.files].map(f => ({ name: f.name, size: f.size, folder: f.size === 0 && !f.type && !/\./.test(f.name) }));
+    if (!on || on.startsWith('proj:') || S.phase || (on === 'content' && S.view === 'project')) { render(); return; }
+    if (on.startsWith('asset:')) { S.assetId = on.slice(6); S.slot = null; openForm(files); return; }
+    if (on.startsWith('slot:')) { S.slot = on.slice(5); openForm(files, S.slot); return; }
+    if (S.view === 'form') { addFiles(files); render(); say(`Added ${files.length} file${files.length === 1 ? '' : 's'}.`); return; }
+    openForm(files, S.slot);
+  });
+
+  // ---------- Preset states (for the harness and the screenshots) ----------
+  const filled = () => { S.view = 'form'; S.files = [{ name: 'gear_v3.png', size: 2.4 * MiB }]; S.f = { ...blankDetails(), name: 'gear_v3', slot: 'Held 48', prompt: 'Flat-style brass cog, 48 px held item, light from top left, two-tone shading, transparent background', model: 'image model 4.1', producer: 'Art agent', inputs: [{ name: 'base_body_v3.png', where: 'Darksail characters › Base body', role: 'scale reference', spr: 'body' }] }; };
+  const PRESETS = {
+    'asset': ['Asset view', () => {}],
+    'startup-notice': ['Startup check: notice', () => { S.notice = 'found'; S.check = 'found'; }],
+    'startup-details': ['Startup check: details open', () => { S.notice = 'found'; S.noticeOpen = true; S.check = 'found'; }],
+    'startup-running': ['Startup check: running', () => { S.check = 'running'; }],
+    'startup-failed': ['Startup check: failed', () => { S.notice = 'failed'; S.check = 'failed'; }],
+    'drop-workbench': ['Drag over the workbench', () => { S.drag = { on: 'content' }; }],
+    'drop-slot': ['Drag over a slot', () => { S.drag = { on: 'slot:Icon 32' }; }],
+    'drop-refused-project': ['Drag refused: project row', () => { S.drag = { on: 'proj:p1' }; }],
+    'drop-refused-noasset': ['Drag refused: no asset', () => { S.view = 'project'; S.assetId = null; S.drag = { on: 'content' }; }],
+    'drop-refused-busy': ['Drag refused: capture running', () => { filled(); S.files = [{ name: 'gear_sheet.png', size: 30 * MiB }]; S.phase = { step: 'copy', file: 'gear_sheet.png', done: 40 * MiB, total: 60 * MiB + 1, doneBytes: 10 * MiB, totalBytes: 30 * MiB, rows: ['copy'] }; S.drag = { on: 'content' }; }],
+    'form-empty': ['Form: all files removed', () => { S.view = 'form'; S.f = { ...blankDetails(), name: 'gear_v3' }; }],
+    'form-filled': ['Form: one file, facts filled', filled],
+    'form-picker': ['Form: made-from picker', () => { filled(); S.picker = { asset: 'a0', hidden: false }; }],
+    'form-sequence': ['Form: PNG sequence', () => { S.view = 'form'; S.files = ['gear_spin_01.png', 'gear_spin_02.png', 'gear_spin_03.png', 'gear_spin_04.png'].map((n, i) => ({ name: n, size: (0.8 + i * 0.05) * MiB, focus: i === 1 })); S.f = { ...blankDetails(), name: 'gear_spin', kind: 'png-sequence', slot: 'World', model: 'image model 4.1' }; }],
+    'form-skipped': ['Form: dropped a folder', () => { filled(); S.files.push({ name: 'gear_v3_alt.png', size: 2.2 * MiB }); S.skipped = 'art_batch (folder)'; }],
+    'validation': ['Validation errors', () => { S.view = 'form'; S.showErrors = true; S.files = [{ name: 'prop_01.png', size: 0.4 * MiB }, { name: 'prop_02.png', size: 41.2 * MiB }, { name: 'prop_01.png', size: 0.5 * MiB }]; S.f = { ...blankDetails(), kind: 'png', inputs: [{ name: 'prop_sheet_3x3.png', where: 'Darksail props › Prop sheet', spr: 'sheet' }] }; }],
+    'validation-split': ['Validation: several files, one kind', () => { S.view = 'form'; S.showErrors = true; S.files = Array.from({ length: 9 }, (_, i) => ({ name: `prop_0${i + 1}.png`, size: (0.3 + i * 0.02) * MiB })); S.f = { ...blankDetails(), name: 'prop_01', kind: 'png', inputs: [{ name: 'prop_sheet_3x3.png', where: 'Darksail props › Prop sheet', role: 'cut from', spr: 'sheet' }] }; }],
+    'progress': ['Progress: large file', () => { filled(); S.files = [{ name: 'gear_sheet.png', size: 30 * MiB }]; S.f.name = 'gear_sheet'; S.f.kind = 'png-spritesheet'; S.phase = { step: 'hash', file: 'gear_sheet.png', done: 18.2 * MiB, total: 60 * MiB + 1, doneBytes: 18.2 * MiB, totalBytes: 30 * MiB, rows: ['hash'] }; }],
+    'progress-copy': ['Progress: copying', () => { filled(); S.files = [{ name: 'gear_sheet.png', size: 30 * MiB }]; S.f.name = 'gear_sheet'; S.f.kind = 'png-spritesheet'; S.phase = { step: 'copy', file: 'gear_sheet.png', done: 52 * MiB, total: 60 * MiB + 1, doneBytes: 22 * MiB, totalBytes: 30 * MiB, rows: ['copy'] }; }],
+    'progress-stalled': ['Progress: file not responding', () => { filled(); S.files = [{ name: 'gear_sheet.png', size: 30 * MiB }]; S.f.name = 'gear_sheet'; S.f.kind = 'png-spritesheet'; S.phase = { step: 'copy', stall: true, file: 'gear_sheet.png', done: 41 * MiB, total: 60 * MiB + 1, doneBytes: 11 * MiB, totalBytes: 30 * MiB, rows: ['stall'] }; }],
+    'progress-batch': ['Progress: capturing 9 separately', () => { S.view = 'form'; S.files = [{ name: 'prop_04.png', size: 0.36 * MiB }]; S.f = { ...blankDetails(), name: 'prop_04', kind: 'png', inputs: [{ name: 'prop_sheet_3x3.png', where: 'Darksail props › Prop sheet', role: 'cut from', spr: 'sheet' }] }; S.phase = { step: 'copy', file: 'prop_04.png', done: 0.5 * MiB, total: 0.72 * MiB + 1, doneBytes: 0.14 * MiB, totalBytes: 0.36 * MiB, rows: ['copy'], batch: [4, 9] }; }],
+    'success': ['Captured, ready for the next', () => { filled(); S.files = []; S.f.name = ''; S.f.prompt = ''; S.success = { name: 'gear_v3', slot: 'Held 48' }; S.tiles.unshift({ name: 'gear_v3.png', by: 'You', at: 'Just now', slot: 'Held 48', spr: 'gearB' }); }],
+    'success-asset': ['Captured, back on the asset', () => { S.success = { name: 'gear_v3', slot: 'Held 48' }; S.tiles.unshift({ name: 'gear_v3.png', by: 'You', at: 'Just now', slot: 'Held 48', spr: 'gearB' }); S.justMade = 'gear_v3.png'; }],
+    'agent-arrival': ['Agent capture arrives (asset view)', () => { S.tiles.unshift({ name: 'gear_v4.png', by: 'Agent', at: '16:01', slot: 'Held 48', spr: 'gearC' }); S.arrivedName = 'gear_v4.png'; }],
+    'agent-arrival-form': ['Agent capture arrives (form open)', () => { filled(); S.navNew = true; }],
+  };
+  Object.keys(ERR).forEach(k => {
+    PRESETS['err-' + k] = ['Error: ' + ERR[k].t.replace(/\.$/, ''), () => {
+      filled();
+      if (['changed', 'stalled'].includes(k)) { S.files = [{ name: 'gear_sheet.png', size: 30 * MiB }]; S.f.name = 'gear_sheet'; S.rowErr = { 0: k === 'changed' ? 'Changed while it was being captured.' : 'Stopped responding.' }; }
+      if (k === 'unreadable') S.rowErr = { 0: "Can't be read any more." };
+      if (ERR[k].field) S.fieldErr = { [ERR[k].field]: k === 'tooBig' ? 'This prompt is 251 KiB. Shorten it.' : 'Pick the slot again.' };
+      S.err = k;
+    }];
+  });
+  function setState(st) {
+    clearInterval(S.timer);
+    Object.assign(S, { state: st, view: 'asset', projectId: 'p2', assetId: 'a2', slot: null, tiles: baseTiles.map(t => ({ ...t })), arrivedName: null, justMade: null, navNew: false, notice: null, noticeOpen: false, check: 'clean', drag: null, files: [], f: blankDetails(), picker: null, err: null, fieldErr: {}, rowErr: {}, renaming: null, phase: null, success: null, skipped: null, showErrors: false });
+    (PRESETS[st] || PRESETS.asset)[1]();
+    if (!S.assetId) S.assetId = 'a2', S.view = 'project';
+    render();
+  }
+  const sp = $('#statePick');
+  sp.innerHTML = Object.entries(PRESETS).map(([k, [l]]) => `<option value="${k}">${l}</option>`).join('');
+  sp.addEventListener('change', () => setState(sp.value));
+  $('#futureToggle').addEventListener('change', e => document.body.classList.toggle('no-future', !e.target.checked));
+  window.addEventListener('resize', layout);
+
+  // URL parameters drive the screenshots: ?shot&theme=light&w=1440&state=form-filled
+  const q = new URLSearchParams(location.search);
+  if (q.has('shot')) document.body.classList.add('shot');
+  if (q.get('theme')) S.theme = q.get('theme');
+  if (q.get('w')) { S.w = +q.get('w'); S.h = S.w < 1280 ? 720 : 900; }
+  if (q.get('future') === '0') { document.body.classList.add('no-future'); $('#futureToggle').checked = false; }
+  window.__presets = Object.keys(PRESETS);
+  setState(q.get('state') || 'asset');
+  if (q.get('scroll')) { const t = document.getElementById(q.get('scroll')); if (t) { const c = $('#content'); c.scrollTop = t.getBoundingClientRect().top - c.getBoundingClientRect().top + c.scrollTop - 96; } }
+})();
+</script>
+</body>
+</html>

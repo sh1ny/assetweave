@@ -73,6 +73,10 @@ abstract interface class JsonRecord {
 final class QueryPage<T extends JsonRecord> {
   const QueryPage._(this.items, this.nextCursor, this.watermark);
 
+  const QueryPage.empty({required this.watermark})
+    : items = const [],
+      nextCursor = null;
+
   final List<T> items;
   final String? nextCursor;
   final int watermark;
@@ -120,7 +124,7 @@ final class KeysetCursor<K extends Object> {
         final key = _decodeKey(data);
         // Re-encoding also rejects unknown or duplicate fields, noncanonical
         // numbers, and alternate encodings of the same key.
-        if (key != null && _encode(key) == token) return key;
+        if (key != null && encode(key) == token) return key;
       }
     } on FormatException {
       throw _invalidCursor;
@@ -136,11 +140,11 @@ final class KeysetCursor<K extends Object> {
   ) {
     final limit = _input.limit;
     final items = List<T>.unmodifiable(rows.take(limit).map(read));
-    final next = rows.length > limit ? _encode(keyOf(items.last)) : null;
+    final next = rows.length > limit ? encode(keyOf(items.last)) : null;
     return QueryPage<T>._(items, next, watermark);
   }
 
-  String _encode(K key) {
+  String encode(K key) {
     // These are the RFC 8785 property order and JSON types for v2 cursors.
     final data = jsonEncode({
       'k': _encodeKey(key),

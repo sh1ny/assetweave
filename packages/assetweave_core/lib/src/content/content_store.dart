@@ -82,22 +82,34 @@ final class ContentStore {
     Stream<List<int>> source, {
     required int remainingBytes,
     ReadDeadline waitForRead = waitForCaptureRead,
+    void Function(int count)? onBytes,
   }) async {
     try {
       final destination = p.join(_stageDirectory(stage), expected.storedName);
       return await writeNewContentStream(destination, (write) async {
         final copied = await hashMember(
           source,
+          ordinal: expected.ordinal,
           maxBytes: math.min(
             remainingBytes,
             math.min(expected.byteCount, memberLimit),
           ),
           waitForRead: waitForRead,
           write: write,
+          overrun:
+              expected.byteCount <= remainingBytes &&
+                  expected.byteCount <= memberLimit
+              ? CaptureFailureReason.changed
+              : CaptureFailureReason.tooLarge,
+          empty: CaptureFailureReason.changed,
+          onBytes: onBytes,
         );
         if (copied.byteCount != expected.byteCount ||
             copied.sha256 != expected.sha256) {
-          throw incompleteCapture;
+          throw AssetWeaveError.incompleteSource(
+            expected.ordinal,
+            CaptureFailureReason.changed,
+          );
         }
         return expected;
       });
@@ -187,6 +199,40 @@ final class ContentStore {
     return _readMember(directory, member, keepBytes: true)!;
   });
 
+  /// Read and hash a member against the caller's validated registration,
+  /// rather than reopening the descriptor and accepting a different digest.
+  Uint8List readRegisteredMember(String artifactId, ContentMember member) =>
+      _read(
+        () => _readMember(
+          _publishedDirectory(artifactId),
+          member,
+          keepBytes: true,
+        )!,
+      );
+
+  /// Inspect a format signature. Publication still hashes the entire member
+  /// against its authenticated registration before installing any bytes.
+  Uint8List readRegisteredPrefix(
+    String artifactId,
+    ContentMember member,
+    int count,
+  ) => _read(
+    () => readContentPrefix(
+      p.join(_publishedDirectory(artifactId), member.storedName),
+      member.byteCount,
+      count,
+    ),
+  );
+
+  /// Write no more than one verified member, one native read chunk at a time.
+  void copyRegisteredMember(
+    String artifactId,
+    ContentMember member,
+    void Function(Uint8List, int) write,
+  ) => _read(() {
+    _readMember(_publishedDirectory(artifactId), member, consume: write);
+  });
+
   /// Checks each member against one previously validated manifest. Keep only
   /// the requested member's bytes, and never return them on partial success.
   Uint8List? verifyPublished(
@@ -257,8 +303,10 @@ final class ContentStore {
 
   /// Report without repairing. Capture owns registration and must supply a
   /// catalog snapshot here only after publishing and flushing its members.
+  /// Only tests supply [afterStagingScan]; the default scan does not pause.
   Future<ContentRecovery> reconcile({
     Map<String, RegisteredContent> registered = const {},
+    Future<void> Function()? afterStagingScan,
   }) async {
     try {
       _checkLibrary();
@@ -279,6 +327,7 @@ final class ContentStore {
           ));
         }
       }
+      if (afterStagingScan != null) await afterStagingScan();
       final hasArtwork = windowsContentDirectoryExists(artwork);
       if (hasArtwork) {
         await for (final entry in Directory(artwork).list(followLinks: false)) {
@@ -374,7 +423,7 @@ final class ContentStore {
         'The content store requires Windows.',
       );
     }
-    _plainDirectory(_library);
+    if (localWindowsDirectory(_library) == null) throw _invalidContent;
   }
 
   String _stageDirectory(ContentStage stage) {
@@ -457,6 +506,7 @@ Uint8List? _readMember(
   String directory,
   ContentMember member, {
   bool keepBytes = false,
+  void Function(Uint8List, int)? consume,
 }) {
   return readContentFile(p.join(directory, member.storedName), (length, read) {
     if (length != member.byteCount) throw _invalidContent;
@@ -467,6 +517,7 @@ Uint8List? _readMember(
     read((buffer, count) {
       hashing.addSlice(buffer, 0, count, false);
       if (bytes != null) bytes.setRange(offset, offset + count, buffer);
+      consume?.call(buffer, count);
       offset += count;
     });
     hashing.close();

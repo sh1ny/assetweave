@@ -21,6 +21,45 @@ const unavailableArtwork = AssetWeaveError(
   'The preserved artwork could not be verified.',
 );
 
+typedef RegisteredArtwork = (
+  ArtifactSnapshot snapshot,
+  StoredReceipt receipt,
+  List<ContentMember> members,
+);
+
+/// Reconcile a read-only SQLite snapshot with the preserved descriptor before
+/// trusting any member metadata. The snapshot can cross an isolate boundary.
+ContentManifest verifiedArtworkManifest(
+  ContentStore store,
+  RegisteredArtwork registered,
+) {
+  final (snapshot, receipt, members) = registered;
+  final manifest = store.readManifest(snapshot.id);
+  final data = manifest.metadata;
+  if (manifest.operationId != receipt.operationId ||
+      manifest.fingerprint != receipt.fingerprint ||
+      data['projectId'] != snapshot.projectId ||
+      data['assetId'] != snapshot.assetId ||
+      data['kind'] != snapshot.kind ||
+      data['name'] != snapshot.name ||
+      data['notes'] != snapshot.notes ||
+      manifest.members.length != members.length) {
+    throw unavailableArtwork;
+  }
+  for (var index = 0; index < members.length; index++) {
+    final member = members[index];
+    final preserved = manifest.members[index];
+    if (member.ordinal != preserved.ordinal ||
+        member.sourceName != preserved.sourceName ||
+        member.byteCount != preserved.byteCount ||
+        member.sha256 != preserved.sha256 ||
+        member.mediaType != preserved.mediaType) {
+      throw unavailableArtwork;
+    }
+  }
+  return manifest;
+}
+
 enum ArtifactContent {
   available('available'),
   unavailable('unavailable'),
@@ -124,10 +163,12 @@ final class ArtifactSummary extends ArtifactView {
   const ArtifactSummary(
     ArtifactSnapshot snapshot,
     String? candidateId,
-    this.candidateCount,
-  ) : super(snapshot, ArtifactContent.notChecked, candidateId);
+    this.candidateCount, {
+    this.capturedSlotName,
+  }) : super(snapshot, ArtifactContent.notChecked, candidateId);
 
   final int candidateCount;
+  final String? capturedSlotName;
 
   @override
   Map<String, Object?> toJson() => {
@@ -265,10 +306,11 @@ final class ArtifactCatalog {
   }
 
   ArtifactRecord get(String id) {
-    final (snapshot, receipt, members) = _registered(id);
+    final registered = readRegistration(id);
+    final (snapshot, receipt, members) = registered;
     final ArtifactContent status;
     try {
-      _verify(snapshot, receipt, members);
+      _store.verifyPublished(verifiedArtworkManifest(_store, registered));
       status = ArtifactContent.available;
     } on AssetWeaveError catch (error) {
       if (error.code != AssetWeaveErrorCode.contentUnavailable) rethrow;
@@ -289,12 +331,10 @@ final class ArtifactCatalog {
         'Use a member ordinal from 0 to 127.',
       );
     }
-    final (snapshot, receipt, members) = _registered(id);
-    final bytes = _verify(
-      snapshot,
-      receipt,
-      members,
-      ordinal: ordinal < members.length ? ordinal : null,
+    final registered = readRegistration(id);
+    final bytes = _store.verifyPublished(
+      verifiedArtworkManifest(_store, registered),
+      originalOrdinal: ordinal < registered.$3.length ? ordinal : null,
     );
     return bytes ??
         (throw const AssetWeaveError(
@@ -303,9 +343,7 @@ final class ArtifactCatalog {
         ));
   }
 
-  (ArtifactSnapshot, StoredReceipt, List<ContentMember>) _registered(
-    String id,
-  ) {
+  RegisteredArtwork readRegistration(String id) {
     validateCatalogId(id, 'artifactId');
     return protectStorage(
       () => inTransaction(_db, 'BEGIN', () {
@@ -329,38 +367,6 @@ final class ArtifactCatalog {
         return (_snapshot(row), _receipt(row), members);
       }),
     );
-  }
-
-  Uint8List? _verify(
-    ArtifactSnapshot snapshot,
-    StoredReceipt receipt,
-    List<ContentMember> members, {
-    int? ordinal,
-  }) {
-    final manifest = _store.readManifest(snapshot.id);
-    final data = manifest.metadata;
-    if (manifest.operationId != receipt.operationId ||
-        manifest.fingerprint != receipt.fingerprint ||
-        data['projectId'] != snapshot.projectId ||
-        data['assetId'] != snapshot.assetId ||
-        data['kind'] != snapshot.kind ||
-        data['name'] != snapshot.name ||
-        data['notes'] != snapshot.notes ||
-        manifest.members.length != members.length) {
-      throw unavailableArtwork;
-    }
-    for (var index = 0; index < members.length; index++) {
-      final member = members[index];
-      final preserved = manifest.members[index];
-      if (member.ordinal != preserved.ordinal ||
-          member.sourceName != preserved.sourceName ||
-          member.byteCount != preserved.byteCount ||
-          member.sha256 != preserved.sha256 ||
-          member.mediaType != preserved.mediaType) {
-        throw unavailableArtwork;
-      }
-    }
-    return _store.verifyPublished(manifest, originalOrdinal: ordinal);
   }
 
   QueryPage<ArtifactSummary> list(
@@ -388,7 +394,9 @@ final class ArtifactCatalog {
         return _db.select(
           '''
           SELECT page.*, (SELECT count(*) FROM candidates c WHERE c.artifact_id = page.id) AS candidate_count,
-              (SELECT c.id FROM candidates c WHERE c.artifact_id = page.id LIMIT 1) AS one_candidate
+              (SELECT c.id FROM candidates c WHERE c.artifact_id = page.id LIMIT 1) AS one_candidate,
+              (SELECT s.name FROM capture_receipts r JOIN candidates c ON c.id = r.candidate_id
+               JOIN slots s ON s.id = c.slot_id WHERE r.artifact_id = page.id) AS captured_slot_name
           FROM (
             SELECT * FROM artifacts WHERE asset_id = ? ${includeHidden ? '' : 'AND hidden = 0'}
             ${after == null ? '' : 'AND (captured_at < ? OR (captured_at = ? AND id > ?))'}
@@ -408,9 +416,52 @@ final class ArtifactCatalog {
           _snapshot(row),
           count == 1 ? row['one_candidate'] as String : null,
           count,
+          capturedSlotName: row['captured_slot_name'] as String?,
         );
       },
       (item) => (at: item.capturedAt, id: item.id),
+    );
+  }
+
+  Set<String> agentCreatedAfter(int watermark, List<String> ids) {
+    if (ids.length > 50) {
+      throw AssetWeaveError.invalidField('ids', 'Use at most 50 artwork IDs.');
+    }
+    if (ids.isEmpty) return {};
+    return protectStorage(() {
+      final keys = List.filled(ids.length, '?').join(', ');
+      final rows = _db.select(
+        'SELECT a.id FROM artifacts a JOIN artifact_revisions r ON r.artifact_id = a.id '
+        'WHERE a.id IN ($keys) AND a.recorded_by = ? AND r.revision = 1 AND r.audit_event_id > ?',
+        [...ids, Channel.agent.name, watermark],
+      );
+      return {for (final row in rows) row['id'] as String};
+    });
+  }
+
+  // Inspect current assertions only after limiting the indexed artwork page.
+  List<String> producerSuggestions(String assetId) {
+    validateCatalogId(assetId, 'assetId');
+    return protectStorage(
+      () => [
+        for (final row in _db.select(
+          r'''
+        WITH recent AS MATERIALIZED (
+          SELECT id FROM artifacts WHERE asset_id = ?
+          ORDER BY captured_at DESC, id LIMIT 50
+        )
+        SELECT json_extract(r.value_json, '$') AS label
+        FROM recent
+        JOIN provenance_assertions a ON a.artifact_id = recent.id AND a.field = 'producer'
+        JOIN provenance_revisions r ON r.assertion_id = a.id AND r.revision = a.revision
+        WHERE r.state = 'known' AND json_type(r.value_json) = 'text'
+          AND trim(json_extract(r.value_json, '$')) <> ''
+        GROUP BY label ORDER BY max(r.audit_event_id) DESC, label LIMIT 20
+      ''',
+          [assetId],
+        ))
+          row['label'] as String,
+      ],
     );
   }
 

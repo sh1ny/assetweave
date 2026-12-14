@@ -1,10 +1,10 @@
 import 'dart:io';
 
-import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 import 'package:win32/win32.dart';
 
 import 'errors.dart';
+import 'windows_library_probe.dart';
 
 const coordinationUnavailable = AssetWeaveError.unavailable(
   'AssetWeave could not use the library coordination files.',
@@ -14,40 +14,78 @@ const migrationBlocked = AssetWeaveError.unavailable(
   'and try again.',
 );
 
+String gameLinkLockName(String linkId) => 'game-$linkId.lock';
+
+/// Take the same byte lease as [CoordinationLock] without making a synchronous
+/// registry operation wait. Closing the handle releases the lease.
+T underCoordinationLock<T>(
+  String library,
+  String name,
+  FileLock mode,
+  T Function() action,
+) {
+  final directory = p.join(library, 'locks');
+  final file = File(p.join(directory, name));
+  late final RandomAccessFile handle;
+  try {
+    if (coordinationKind(directory) == CoordinationKind.missing) {
+      Directory(directory).createSync();
+    }
+    if (coordinationKind(directory) != CoordinationKind.directory) {
+      throw coordinationUnavailable;
+    }
+    if (coordinationKind(file.path) == CoordinationKind.missing) {
+      try {
+        file.createSync(exclusive: true);
+      } on PathExistsException {
+        // Another process published the empty lock file.
+      }
+    }
+    if (coordinationKind(file.path) != CoordinationKind.file) {
+      throw coordinationUnavailable;
+    }
+    handle = file.openSync(mode: FileMode.append);
+  } on FileSystemException {
+    throw coordinationUnavailable;
+  }
+  try {
+    try {
+      if (handle.lengthSync() != 0) throw coordinationUnavailable;
+      handle.lockSync(mode, 0, 1);
+    } on FileSystemException catch (error) {
+      if (error.osError?.errorCode == ERROR_LOCK_VIOLATION) {
+        throw busyStorageError;
+      }
+      throw coordinationUnavailable;
+    }
+    return action();
+  } finally {
+    try {
+      handle.closeSync();
+    } on FileSystemException {
+      throw coordinationUnavailable;
+    }
+  }
+}
+
 enum CoordinationKind { missing, directory, file, other }
 
 /// Inspect the entry itself. Missing and unreadable are not interchangeable.
-CoordinationKind coordinationKind(String path) => using((arena) {
-  final name = (r'\\?\' + path).toNativeUtf16(allocator: arena);
-  var flags = GetFileAttributes(PCWSTR(name)).value;
-  if (flags == 0xffffffff) {
-    // The FFI wrapper can lose GetLastError across Dart runtime transitions.
-    // Dart I/O captures it in the native call. Only a genuine missing entry
-    // can authorize creation; a dangling link or unreadable entry cannot.
-    try {
-      Directory(path).resolveSymbolicLinksSync();
-    } on FileSystemException catch (error) {
-      final code = error.osError?.errorCode;
-      if (code != ERROR_FILE_NOT_FOUND && code != ERROR_PATH_NOT_FOUND) {
-        throw coordinationUnavailable;
-      }
-      if (FileSystemEntity.typeSync(path, followLinks: false) ==
-          FileSystemEntityType.notFound) {
-        return CoordinationKind.missing;
-      }
+CoordinationKind coordinationKind(String path) {
+  try {
+    if (localWindowsDirectory(p.dirname(path)) == null) {
+      return CoordinationKind.missing;
     }
-    // Another opener may have created the entry since the first query.
-    // Classify the entry itself, not the target of a link.
-    flags = GetFileAttributes(PCWSTR(name)).value;
-    if (flags == 0xffffffff) throw coordinationUnavailable;
+    return switch (localEntryType(path)) {
+      FileSystemEntityType.file => CoordinationKind.file,
+      FileSystemEntityType.directory => CoordinationKind.directory,
+      FileSystemEntityType.notFound => CoordinationKind.missing,
+      _ => CoordinationKind.other,
+    };
+  } on FileSystemException {
+    throw coordinationUnavailable;
   }
-  if (flags & FILE_ATTRIBUTE_REPARSE_POINT != 0) {
-    return CoordinationKind.other;
-  }
-  return flags & FILE_ATTRIBUTE_DIRECTORY != 0
-      ? CoordinationKind.directory
-      : CoordinationKind.file;
-});
+}
 
 Future<Directory?> coordinationDirectory(
   String path, {
@@ -73,8 +111,14 @@ Future<Directory?> coordinationDirectory(
   throw coordinationUnavailable;
 }
 
+abstract interface class CoordinationLease {
+  Future<bool> tryAcquire(FileLock mode);
+  Future<void> unlock();
+  Future<void> close();
+}
+
 /// An empty local file. The kernel's byte lock, not the file, confers ownership.
-final class CoordinationLock {
+final class CoordinationLock implements CoordinationLease {
   CoordinationLock._(this._handle);
 
   static Future<CoordinationLock?> open(
@@ -120,6 +164,7 @@ final class CoordinationLock {
 
   final RandomAccessFile _handle;
 
+  @override
   Future<bool> tryAcquire(FileLock mode) async {
     try {
       await _handle.lock(mode, 0, 1);
@@ -130,6 +175,7 @@ final class CoordinationLock {
     }
   }
 
+  @override
   Future<void> unlock() async {
     try {
       await _handle.unlock(0, 1);
@@ -138,6 +184,7 @@ final class CoordinationLock {
     }
   }
 
+  @override
   Future<void> close() async {
     try {
       await _handle.close();

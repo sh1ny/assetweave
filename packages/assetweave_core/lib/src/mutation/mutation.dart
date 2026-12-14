@@ -12,10 +12,15 @@ enum Channel { app, agent }
 typedef Clock = DateTime Function();
 
 final class MutationContext {
-  const MutationContext({required this.eventId, required this.at});
+  const MutationContext({
+    required this.eventId,
+    required this.at,
+    this.authorityId,
+  });
 
   final int eventId;
   final String at;
+  final String? authorityId;
 }
 
 final class MutationChange<T> {
@@ -26,7 +31,7 @@ final class MutationChange<T> {
   });
 
   final Map<String, Object?>? before;
-  final Map<String, Object?> after;
+  final Map<String, Object?>? after;
   final T result;
 }
 
@@ -47,10 +52,12 @@ final class MutationEngine {
   /// Run revision checks inside the write lock and pass their observations to
   /// the domain write. The domain revision may reference the audit ID before
   /// the audit row exists because the foreign key is deferred until commit.
+  /// An unchanged result skips the clock and audit after the same checks.
   T mutate<T, R>({
     required String targetType,
     required String targetId,
     R Function()? checkRevisions,
+    T? Function(R? observed)? unchanged,
     String? authorityInstruction,
     bool requiresAuthority = false,
     String? rationale,
@@ -75,6 +82,8 @@ final class MutationEngine {
     return protectStorage(
       () => inTransaction(_db, 'BEGIN IMMEDIATE', () {
         final observed = checkRevisions?.call();
+        final same = unchanged?.call(observed);
+        if (same != null) return same;
         final eventId =
             _db.select('''
         UPDATE mutation_clock SET watermark = watermark + 1 WHERE id = 1
@@ -99,7 +108,11 @@ final class MutationEngine {
             ],
           );
         }
-        final context = MutationContext(eventId: eventId, at: at);
+        final context = MutationContext(
+          eventId: eventId,
+          at: at,
+          authorityId: authorityId,
+        );
         final change = write(context, observed);
         _db.execute(
           '''

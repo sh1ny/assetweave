@@ -14,22 +14,37 @@ final class OperationInput {
   };
 }
 
-void rejectUnknownFields(Map<String, Object?> input, Iterable<String> allowed) {
+void rejectUnknownFields(
+  Map<String, Object?> input,
+  Iterable<String> allowed, {
+  String? at,
+}) {
   for (final field in input.keys) {
     if (!allowed.contains(field)) {
-      throw AssetWeaveError.invalidField(field, 'Unknown field.');
+      throw AssetWeaveError.invalidField(_at(at, field), 'Unknown field.');
     }
   }
 }
 
-T readField<T>(Map<String, Object?> input, String field, String description) {
+T readField<T>(
+  Map<String, Object?> input,
+  String field,
+  String description, {
+  String? at,
+}) {
   final value = input[field];
   if (value is T) return value;
-  throw AssetWeaveError.invalidField(field, description);
+  throw AssetWeaveError.invalidField(_at(at, field), description);
 }
 
 T? readOptionalField<T>(
   Map<String, Object?> input,
   String field,
-  String description,
-) => input.containsKey(field) ? readField<T>(input, field, description) : null;
+  String description, {
+  String? at,
+}) => input.containsKey(field)
+    ? readField<T>(input, field, description, at: at)
+    : null;
+
+String _at(String? prefix, String field) =>
+    prefix == null ? field : '$prefix.$field';

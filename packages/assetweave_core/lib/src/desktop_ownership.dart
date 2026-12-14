@@ -45,6 +45,8 @@ final class DesktopOwnership {
       final startup = await LibraryStartup.prepare(
         path,
         checkedLocation: location,
+        existingOnly: ref.existingOnly,
+        requireDirectory: ref.requireDirectory,
       );
       final inspected = await startup.inspect(
         handoffBeforeWait: held == null
@@ -109,8 +111,11 @@ final class DesktopOwnership {
   Future<bool> takeFocusRequests() => _requests.takeFocusRequests();
 
   Future<void> close() async {
-    await _requests.retireIdentity();
-    await _lock.close();
+    try {
+      await _requests.retireIdentity();
+    } finally {
+      await _lock.close();
+    }
   }
 }
 
@@ -207,24 +212,44 @@ final class _FocusFiles {
     String destination,
     String data,
   ) async {
+    if (coordinationKind(run.path) != CoordinationKind.directory ||
+        coordinationKind(p.dirname(destination)) !=
+            CoordinationKind.directory) {
+      throw coordinationUnavailable;
+    }
     final draft = File(p.join(run.path, temporary));
     await draft.create(exclusive: true);
+    var published = false;
     try {
-      await draft.writeAsString(data, flush: true);
-      await draft.rename(destination);
-    } on FileSystemException {
-      try {
-        await draft.delete();
-      } on FileSystemException {
-        // A later primary prunes abandoned drafts outside the request inbox.
+      if (coordinationKind(draft.path) != CoordinationKind.file) {
+        throw coordinationUnavailable;
       }
-      rethrow;
+      await draft.writeAsString(data, flush: true);
+      final kind = coordinationKind(destination);
+      if (kind != CoordinationKind.missing && kind != CoordinationKind.file) {
+        throw coordinationUnavailable;
+      }
+      await draft.rename(destination);
+      published = true;
+    } finally {
+      if (!published) {
+        try {
+          if (coordinationKind(draft.path) == CoordinationKind.file) {
+            await draft.delete();
+          }
+        } on FileSystemException {
+          // A later primary prunes abandoned drafts outside the request inbox.
+        } on AssetWeaveError {
+          // An unverifiable draft is not safe to remove.
+        }
+      }
     }
   }
 
   Future<void> pruneTemporary(DateTime now) async {
     final cutoff = now.subtract(const Duration(hours: 24));
     try {
+      if (coordinationKind(run.path) != CoordinationKind.directory) return;
       await for (final entry in run.list(followLinks: false)) {
         if (entry is! File) continue;
         final name = p.basename(entry.path);
@@ -247,6 +272,8 @@ final class _FocusFiles {
       }
     } on FileSystemException {
       // A failure to prune drafts does not invalidate a usable inbox.
+    } on AssetWeaveError {
+      // Do not touch entries whose type cannot be verified.
     }
   }
 

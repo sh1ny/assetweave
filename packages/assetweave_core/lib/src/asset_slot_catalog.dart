@@ -50,9 +50,7 @@ final class AssetSlotCatalog {
 
   AssetRecord getAsset(String id) {
     validateCatalogId(id, 'assetId');
-    return protectStorage(
-      () => _findAsset(id) ?? CatalogTable.asset.notFound(),
-    );
+    return protectStorage(() => findAsset(id) ?? CatalogTable.asset.notFound());
   }
 
   AssetRecord updateAsset(String id, UpdateCatalogInput input) {
@@ -61,7 +59,7 @@ final class AssetSlotCatalog {
       targetType: 'asset',
       targetId: id,
       checkRevisions: () =>
-          requireCatalogRevision(_findAsset(id), input.expectedRevision),
+          requireCatalogRevision(findAsset(id), input.expectedRevision),
       write: (context, observed) {
         final current = observed!;
         final record = AssetRecord(
@@ -167,7 +165,7 @@ final class AssetSlotCatalog {
 
   SlotRecord getSlot(String id) {
     validateCatalogId(id, 'slotId');
-    return protectStorage(() => _findSlot(id) ?? CatalogTable.slot.notFound());
+    return protectStorage(() => findSlot(id) ?? CatalogTable.slot.notFound());
   }
 
   SlotRecord updateSlot(String id, UpdateCatalogInput input) {
@@ -178,7 +176,7 @@ final class AssetSlotCatalog {
       targetType: 'slot',
       targetId: id,
       checkRevisions: () =>
-          requireCatalogRevision(_findSlot(id), input.expectedRevision),
+          requireCatalogRevision(findSlot(id), input.expectedRevision),
       write: (context, observed) {
         final current = observed!;
         if (newKey != null && newKey != current.normalizedName) {
@@ -256,12 +254,12 @@ final class AssetSlotCatalog {
     _slotFromRow,
   );
 
-  AssetRecord? _findAsset(String id) {
+  AssetRecord? findAsset(String id) {
     final rows = _db.select('SELECT * FROM assets WHERE id = ?', [id]);
     return rows.isEmpty ? null : _assetFromRow(rows.single);
   }
 
-  SlotRecord? _findSlot(String id) {
+  SlotRecord? findSlot(String id) {
     final rows = _db.select('SELECT * FROM slots WHERE id = ?', [id]);
     return rows.isEmpty ? null : _slotFromRow(rows.single);
   }
@@ -278,6 +276,46 @@ final class AssetSlotCatalog {
         current: _slotFromRow(rows.single).toJson(),
       );
     }
+  }
+
+  AssetRecord reviseStage(
+    AssetRecord current,
+    String? stage,
+    MutationContext context,
+  ) {
+    final record = _assetFromRow(
+      _db
+          .select(
+            '''
+      UPDATE assets SET stage = ?, revision = revision + 1, updated_at = ?
+      WHERE id = ? RETURNING *
+    ''',
+            [stage, context.at, current.id],
+          )
+          .single,
+    );
+    _recordAssetRevision(record, context.eventId);
+    return record;
+  }
+
+  SlotRecord reviseSelection(
+    SlotRecord current,
+    String? candidateId,
+    MutationContext context,
+  ) {
+    final record = _slotFromRow(
+      _db
+          .select(
+            '''
+      UPDATE slots SET selected_candidate_id = ?, revision = revision + 1, updated_at = ?
+      WHERE id = ? RETURNING *
+    ''',
+            [candidateId, context.at, current.id],
+          )
+          .single,
+    );
+    _recordSlotRevision(record, context.eventId);
+    return record;
   }
 
   void _recordAssetRevision(AssetRecord record, int eventId) => _db.execute(

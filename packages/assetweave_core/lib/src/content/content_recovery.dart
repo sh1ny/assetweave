@@ -15,4 +15,17 @@ final class ContentRecovery {
   final List<ContentRecoveryEntry> incompleteStaging;
   final List<ContentRecoveryEntry> publishedOrphans;
   final List<ContentRecoveryEntry> unavailableRegistered;
+
+  Map<String, Object?> toJson() => {
+    'incompleteStaging': _entries(incompleteStaging),
+    'publishedOrphans': _entries(publishedOrphans),
+    'unavailableRegistered': _entries(unavailableRegistered),
+  };
+
+  static List<Map<String, Object?>> _entries(
+    List<ContentRecoveryEntry> entries,
+  ) => [
+    for (final entry in entries)
+      {'name': entry.name, 'operationId': ?entry.operationId},
+  ];
 }

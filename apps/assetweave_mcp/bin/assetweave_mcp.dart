@@ -24,6 +24,10 @@ Future<void> main(List<String> arguments) async {
     return;
   }
 
+  final captureReaders = !options.selfTest && Platform.isWindows
+      ? CaptureReaderPool(limit: 2)
+      : null;
+
   try {
     if (options.selfTest) {
       await runSelfTest();
@@ -32,7 +36,9 @@ Future<void> main(List<String> arguments) async {
       await serveMcp(
         options.libraryPath,
         diagnostic: stderr.writeln,
-        serve: serveStdio,
+        serve: (core) => serveStdio(core, projectId: options.projectId),
+        requireExistingCatalog: options.projectId != null,
+        captureReaders: captureReaders,
       );
     }
   } catch (_) {
@@ -43,12 +49,14 @@ Future<void> main(List<String> arguments) async {
     );
     exitCode = 1;
   }
+  if (!options.selfTest) await finishConsole(captureReaders);
 }
 
 final class _Options {
-  const _Options(this.libraryPath, this.selfTest);
+  const _Options(this.libraryPath, this.projectId, this.selfTest);
 
   final String? libraryPath;
+  final String? projectId;
   final bool selfTest;
 
   static _Options? parse(List<String> arguments) {
@@ -64,7 +72,7 @@ final class _Options {
         case '--project' when project == null && i + 1 < arguments.length:
           final value = arguments[++i];
           if (!isProjectId(value)) return null;
-          // The M1 catalog tools always take explicit project IDs.
+          // Only workspace_info uses the launch binding.
           project = value;
         case '--self-test' when !selfTest:
           selfTest = true;
@@ -72,6 +80,6 @@ final class _Options {
           return null;
       }
     }
-    return _Options(library, selfTest);
+    return _Options(library, project, selfTest);
   }
 }

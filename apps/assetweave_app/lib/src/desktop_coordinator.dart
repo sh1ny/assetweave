@@ -134,8 +134,11 @@ final class DesktopCoordinator {
   Future<void> close() => _closing ??= _close();
 
   Future<void> _close() async {
-    if (_commands != null) await _send(_Command.close);
-    await _exited.future;
+    try {
+      if (_commands != null) await _send(_Command.close);
+    } finally {
+      await _exited.future;
+    }
   }
 }
 
@@ -205,8 +208,13 @@ Future<void> _serve((SendPort, LibraryRef?, DateTime?) args) async {
           rescan?.cancel();
           await events?.cancel();
           await scan;
-          await owner?.close();
-          Isolate.exit(reply, (command, null));
+          AssetWeaveError? retirement;
+          try {
+            await owner?.close();
+          } on AssetWeaveError catch (error) {
+            retirement = error;
+          }
+          Isolate.exit(reply, (command, retirement));
       }
     } on AssetWeaveError catch (error) {
       reply.send((command, error));
