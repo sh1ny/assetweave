@@ -4,7 +4,7 @@ npm.package_manager = "npm"
 [tools]
 node = "24.15.0"
 "npm:@fission-ai/openspec" = { version = "1.16.0", npm_args = "--min-release-age=7" }
-flutter = "3.50.1"
+flutter = "3.50.3"
 
 [env]
 NPM_CONFIG_MIN_RELEASE_AGE = "7"

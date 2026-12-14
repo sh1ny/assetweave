@@ -2474,23 +2474,23 @@ the whole artwork.
 | B22 | `index.html` title and theme colour | The window title "AssetWeave — <project>", and the window's dark/light frame. |
 | B23 | Password field for the pairing code | **Dropped.** |
 
-## Appendix D — Package pins (verified 2026-12-03)
+## Appendix D — Package pins (verified 2026-12-14)
 
-Checked on 2026-12-03 against pub.dev, the Flutter release feed, the Godot
+Checked on 2026-12-14 against pub.dev, the Flutter release feed, the Godot
 releases, and each package's changelog.
 
 | Package | Pin | Used by | Note |
 |---|---|---|---|
-| Flutter | 3.50.1 (Dart 3.14.0) | app, CI | ADR-022. SDK Material is deprecated; import `material_ui`. The Windows build path now includes the architecture (§22). |
-| `material_ui` | 1.12.0 | app | replaces the SDK Material import; Flutter 3.50.1 meets its SDK constraints |
-| `sqlite3` | 3.9.2 | core | build hook, bundles SQLite 3.54.0; FTS5 on; DQS off (single-quote string literals). 3.9.2 fixes native finalizers running twice when an isolate is killed while closing (ADR-016 and the decode pool kill isolates). Re-check the hook options for FTS5 and DQS. |
+| Flutter | 3.50.3 (Dart 3.14.3) | app, CI | ADR-022. SDK Material is deprecated; import `material_ui`. The Windows build path now includes the architecture (§22). |
+| `material_ui` | 1.13.0 | app | replaces the SDK Material import; Flutter 3.50.3 meets its SDK constraints. 1.13 adds Material 3 Expressive support and fixes several widgets, with no breaking change |
+| `sqlite3` | 3.9.3 | core | build hook, bundles SQLite 3.54.0; FTS5 on; DQS off (single-quote string literals). 3.9.2 fixes native finalizers running twice when an isolate is killed while closing (ADR-016 and the decode pool kill isolates). 3.9.3 updates SQLCipher to 4.21.0. Re-check the hook options for FTS5 and DQS. |
 | `dart_mcp` | 0.5.2 (exact) | mcp | held. 0.6.0-beta.0 is breaking (Map channels, `MCPServerInitialization`, final capabilities field, `-32602` for unknown resources); take it in the adapter (ADR-005) once stable and re-test MCP-8 then |
 | `mcp_dart` (fallback) | 2.4.4 | — | the fallback named in ADR-005 |
 | `image` | 4.13.1 | core | decode only. 4.12 adds `maxPixels` to every decoder; 4.13 checks PNG zlib checksums and fixes GIF compositing: re-test before writing our own compositor (ADR-009) |
 | `crypto` / `convert` | 3.0.8 / 3.1.2 | core | streaming SHA-256 (content, cursor query hash). No HMAC since ADR-024; 3.0.8 fixes chunked HMAC digests, should it come back. |
-| `uuid` | 4.6.0 | core | v4 + validation |
+| `uuid` | 4.7.0 | core | v4 + validation |
 | NFKC | `unorm_dart` 0.3.4 | core | Unicode 18.0 data; test vectors pin behaviour |
-| Slot lowercase | Node.js 24.15.0 generated data | core | Unicode 17.0, with final sigma context from Dart 3.14.0 properties checked against the generated reference |
+| Slot lowercase | Node.js 24.15.0 generated data | core | Unicode 17.0, with final sigma context from Dart 3.14.3 properties checked against the generated reference |
 | `win32` / `ffi` | 6.4.0 / 2.2.0 | core | drive type, sync roots, file identity, reparse and link checks, dir fsync, registry. 6.x changed its API against 5.x. |
 | `file_selector` | 1.1.0 | app | pickers + save dialog |
 | `desktop_drop` | 0.9.2 | app | Explorer drops. 0.9 is breaking: async `onDrop(DropDetails)`, file access only inside the callback (ADR-022) |

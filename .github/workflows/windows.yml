@@ -35,8 +35,8 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           $flutterPin = mise current flutter
           $sdk = mise exec -- flutter --version --machine | ConvertFrom-Json
-          if ($sdk.flutterVersion -ne $flutterPin -or $sdk.dartSdkVersion -ne '3.14.0') {
-            throw "Expected Flutter $flutterPin and Dart 3.14.0; found Flutter $($sdk.flutterVersion) and Dart $($sdk.dartSdkVersion)."
+          if ($sdk.flutterVersion -ne $flutterPin -or $sdk.dartSdkVersion -ne '3.14.3') {
+            throw "Expected Flutter $flutterPin and Dart 3.14.3; found Flutter $($sdk.flutterVersion) and Dart $($sdk.dartSdkVersion)."
           }
       - name: Resolve the committed lockfile
         run: mise exec -- flutter pub get --enforce-lockfile

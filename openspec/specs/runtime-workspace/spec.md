@@ -8,7 +8,7 @@ Build the Windows desktop and console targets from one Dart workspace without an
 
 ### Requirement: Shared Dart workspace
 
-The checkout SHALL resolve `packages/assetweave_core`, `apps/assetweave_app`, and `apps/assetweave_mcp` under one root lockfile. Both apps SHALL use the local pure-Dart core. The workspace SHALL use Dart 3.14.0 and Flutter 3.50.1. The desktop app SHALL use `material_ui`, not Flutter's SDK Material library.
+The checkout SHALL resolve `packages/assetweave_core`, `apps/assetweave_app`, and `apps/assetweave_mcp` under one root lockfile. Both apps SHALL use the local pure-Dart core. The workspace SHALL use Dart 3.14.3 and Flutter 3.50.3. The desktop app SHALL use `material_ui`, not Flutter's SDK Material library.
 
 #### Scenario: Resolve and run the Windows targets
 - **WHEN** a contributor resolves the checkout with the pinned Flutter SDK and builds both Windows targets
