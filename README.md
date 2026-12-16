@@ -17,7 +17,7 @@ Extract all files, then open `AssetWeave.exe`. The ZIP includes
 
 ## Develop on Windows
 
-Install Visual Studio with Desktop development with C++ and Windows SDK support. Install LLVM and make `llvm-objdump.exe` available on PATH. From the repository root, install the pinned tools with `mise install`. Flutter 3.50.1 includes Dart 3.14.0.
+Install Visual Studio with Desktop development with C++ and Windows SDK support. Install LLVM and make `llvm-objdump.exe` available on PATH. From the repository root, install the pinned tools with `mise install`. Flutter 3.50.3 includes Dart 3.14.3.
 
 ```powershell
 mise exec -- flutter pub get --enforce-lockfile

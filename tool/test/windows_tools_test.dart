@@ -82,7 +82,7 @@ void main() {
       await File.fromUri(app.resolve('pubspec.yaml')).writeAsString('''
 name: build_failure_fixture
 environment:
-  sdk: '3.14.0'
+  sdk: '3.14.3'
 dependencies:
   flutter:
     sdk: flutter

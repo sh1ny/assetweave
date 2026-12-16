@@ -4,7 +4,7 @@ publish_to: none
 resolution: workspace
 
 environment:
-  sdk: '3.14.0'
+  sdk: '3.14.3'
 
 dependencies:
   archive: 4.7.1
@@ -12,11 +12,11 @@ dependencies:
   ffi: 2.2.0
   image: 4.13.1
   path: 1.9.1
-  petitparser: 7.0.2
-  sqlite3: 3.9.2
+  petitparser: 7.3.0
+  sqlite3: 3.9.3
   toml: 0.18.0
   unorm_dart: 0.3.4
-  uuid: 4.6.0
+  uuid: 4.7.0
   win32: 6.4.0
 
 dev_dependencies:
