@@ -1,6 +1,6 @@
 # AssetWeave roadmap
 
-AssetWeave is being rebuilt in Dart and Flutter. Version 1 is built for
+AssetWeave's Dart and Flutter version covers the M1–M4 workflow for
 Darksail, the first game that will use it: capture generated art with its
 prompt and inputs, compare and pick candidates, and get the selected file into
 `res://`. The TypeScript prototype is the reference for behaviour, not a
@@ -37,23 +37,26 @@ checklist the Dart version has to complete.
 
 A person downloads `AssetWeave-<version>-windows-x64.zip`, unzips it anywhere,
 and runs `AssetWeave.exe`. A first-run wizard asks where to keep the art
-library and which game project to connect. For a Godot project it writes
-the project-level MCP config files, so a coding agent started in that folder
-finds the AssetWeave MCP server without further setup. The files are
+library. Connecting a game project is optional. With a game folder, setup
+can write project-level MCP configs for the clients the user selects.
+Clients may require approval or project trust (DESIGN §19.1). The files are
 `.mcp.json` for Claude Code, `.omp/mcp.json` for OMP, `.codex/config.toml` for
 Codex, and `.agents/mcp_config.json` for Antigravity (`agy`; see DESIGN §19.2).
 
 Generated art is captured with its prompt, model, and the artwork it was made
 from. Candidates for a slot can be compared side by side and viewed at their
-size in the game. When the person selects a candidate for a slot, the file
-appears in the right `res://` folder. No Node, no server, no terminal, and no
-pairing.
+size in the game. Selecting a candidate saves the decision first, then
+attempts export to the linked project's `res://` folder. A blocked or failed
+export leaves the selection intact. No Node, HTTP server, terminal or pairing
+is required.
 
 ---
 
 ## Now
 
-Version 1 is complete: M4 was its last milestone. Next comes about two weeks
+The version 1 feature set is complete. M4 was its last milestone. Windows
+builds come from [main-branch CI](README.md#run-a-windows-build). Publishing
+a tagged 1.0 release remains in the M9 backlog. Next comes about two weeks
 of real Darksail use before anything else is planned (Appendix D, answer 3).
 
 ## Next
@@ -108,8 +111,8 @@ independently.
 reviewed and selected per slot, and assets given a stage, in the app or by an
 agent with a reported instruction. Compare shows candidates of one slot side
 by side, and the game-size view shows a candidate at its size in the game.
-Selecting a candidate writes its original into the linked Godot project. It
-shipped in five changes:
+Selection triggers export of the original to the linked Godot project.
+M4 shipped in five changes:
 
 1. `review-and-selection` ([#31](https://github.com/sh1ny/assetweave/pull/31))
 2. `godot-export` ([#32](https://github.com/sh1ny/assetweave/pull/32))
@@ -683,7 +686,7 @@ rows, apart from the open questions in Appendix D.
 | DEC-14 | *changed (ADR-006):* the channels are `app` and `agent`. Agent decisions **must** carry the human's reported instruction (otherwise `MISSING_AUTHORITY` "An agent must retain the explicit human instruction authorizing this decision."), stored with channel `reported`. App decisions **must not** carry one; the core writes the action text instead. Kept as planned (Appendix D, answer 7). | `decisions.controller.ts:23-38` | M4 |
 | DEC-15 | App action text keeps the prototype's shape, for example `App action: review candidate <id> as approved; reject selected: replace with candidate <id>`. | `:67-91` | M4 |
 | DEC-16 | Of two concurrent decisions at the same revision, exactly one commits. The loser leaves no authority row and no watermark increase. | decisions.test `:283` | M4 |
-| DEC-17 | The slot decision state is `{slot, selected: {candidate, playback(current)} \| null}`. | `:100-112` | M4 |
+| DEC-17 | *changed:* `decisions_slot` returns `{slot, selected: {candidate} \| null}` in `data`. Clip and playback fields are backlog. | `:100-112` | M4; playback backlog (M5) |
 | DEC-18 | Review history per candidate, selection history per slot, and stage history per asset, each ordered by revision and carrying the authority and rationale. | — | M4 |
 | DEC-19 | Revision numbers keep the prototype coupling: review revision equals candidate revision, and selection and stage revisions equal the slot and asset revisions. | S9 | M4 |
 | DEC-20 | Viewing, opening, or playing a record never reviews or selects it. | KTD13 | M4 |
@@ -694,10 +697,10 @@ rows, apart from the open questions in Appendix D.
 | ID | Behaviour | M |
 |---|---|---|
 | EXP-1 | Each connected game project has an export root inside the project (default `res://art/`), and the root is validated to be inside the project folder. | M4 |
-| EXP-2 | Each slot has an optional export target, a relative path under the export root. The default is `<asset-slug>/<slot-slug>.<ext>`, and the extension comes from the member's format. No two slots in a game project may have overlapping targets (DESIGN §20.1). | M4 |
-| EXP-3 | Selecting a candidate writes the selected original (member 0 for a single member; a sequence follows the slot's configured rule, which by default writes members to `<slot-slug>/NNNN.png`) to the target with a temp file and an atomic rename in the same directory. | M4 |
+| EXP-2 | Each slot has an optional export target, a relative path under the export root. A single file defaults to `<asset-slug>/<slot-slug>.<ext>`, with the extension from the member's format. No two slots in a game project may have overlapping targets (DESIGN §20.1). | M4 |
+| EXP-3 | Export writes the selected original using a temporary file and atomic rename per file. A single file uses member 0. PNG sequences default to `<asset-slug>/<slot-slug>/0000.png`, `0001.png`, and so on under the export root, in member order (DESIGN §20.2). | M4 |
 | EXP-4 | Export is recorded in an `exports` row: slot, candidate, artifact, member hashes, target path, time, and the audit event that triggered it. | M4 |
-| EXP-5 | Edited game files block replacement. `godot-export` reports `blocked-modified` and guards retries with consent. `decision-ui` offers Overwrite and Keep theirs. An agent uses `export_retry` with `overwriteModified` and a fresh reported instruction. The decision stays committed. | M4 |
+| EXP-5 | Edited game files block replacement (`blocked-modified`). A direct Select opens the dialog with "Keep the game file" focused. Otherwise "Overwrite…" opens it. Confirmation applies only to the previewed attempt and files. An agent uses `export_retry` with `overwriteModified: true` and a fresh reported instruction. The decision stays committed. | M4 |
 | EXP-6 | Clearing a selection keeps game files by default. The `godot-export` service can opt in to removing unmodified files per project; edited files always stay. The project policy control ships in M8 `ui-and-accessibility`. | M4/M8 |
 | EXP-7 | Locked files, permissions and disconnected folders never roll back a decision. `godot-export` reports the failure and `decision-ui` shows feedback and Retry. | M4 |
 | EXP-8 | Writing while the Godot editor is open is safe. Godot reimports on focus. `.import` sidecar files are never written or deleted. | M4 |
@@ -710,7 +713,7 @@ rows, apart from the open questions in Appendix D.
 
 | ID | Behaviour | M |
 |---|---|---|
-| ONB-1 | The wizard runs on first start and can be re-run from the menu. Cancelling leaves nothing half-created. | M2 |
+| ONB-1 | Setup runs on first start and can be reopened in Settings. Only the library is required. Quitting before library confirmation creates nothing. After confirmation, setup can resume and keeps completed writes. | M2 |
 | ONB-2 | The library location page shows the default, allows a custom folder, runs the PROF checks live, and explains any refusal in plain words. *changed (ADR-010):* the checks are the reduced location rules, plus a note that AssetWeave does not set permissions on a custom folder. | M2 |
 | ONB-3 | A bootstrap pointer (`%APPDATA%\AssetWeave\library.json`) records the chosen library. The library holds `settings.json`. | M2 |
 | ONB-4 | A game project is added by folder. `project.godot` means Godot, and the name comes from `config/name`. Anything else is generic. | M2 |
@@ -869,7 +872,7 @@ rows, apart from the open questions in Appendix D.
 | UI-75 | Review workspace: back button, slot label, the three state cells (viewed record, review for this slot, current slot selection), the IDs disclosure, an identity mismatch alert, the viewer, and the filmstrip. *changed:* compare (UI-77) and the game-size view (UI-78) open from here. | `ReviewWorkspace.svelte` | M4 |
 | UI-76 | Alternatives filmstrip: horizontal, items 112–160 px, viewed item marked, per-item state lines, load more. | `AlternativesFilmstrip.svelte` | M4 |
 | UI-77 | *new:* side-by-side compare of 2–4 candidates of one slot, each in the same viewer mode, with its review and selection state. | — | M4 |
-| UI-78 | *new:* a game-size view that shows a candidate at its size in the game. The scale is set per game project; Darksail's tiles are about 37–57 px at 1080p, and the default is 48 px per tile. | — | M4 |
+| UI-78 | *new:* Game size requires a saved game link. Each link stores the tile size (8–256 px, default 48) and optional reference slot. Each slot has a footprint (1–64 tiles per dimension, default 1 × 1). Darksail's tiles are about 37–57 px at 1080p. | — | M4 |
 | UI-80..98 | Media viewer and clip editor as in PB-14..16 and `05` §2.14–2.15, including Fit (max height clamp 220–420) and 1:1 (viewport 280–640) with pointer and keyboard pan, a pixelated canvas, frame and time readout, and the error texts. *changed:* the viewer (Fit, 1:1, pan, pixelated canvas, error texts) is in v1; the clip editor and readouts wait for clips. | — | M3; rest backlog (M5) |
 | UI-99 | Inspector tabs: facts, sources, placement, playback, decisions, requests, history. The active tab is part of the navigation state. | `ArtifactInspector.svelte` | M3 |
 | UI-100..109 | Sources tab: claims per standard field, claim form, inputs (correct or retract, with an intent checkbox), gaps, and lineage up and down with continuation. *changed:* v1 shows prompt, model, and producer and a read-only "made from" list; the rest is backlog. | — | M3; rest backlog (M6) |
@@ -965,12 +968,14 @@ dropped.
 ### Decided (2026-12-03)
 
 1. **Sequence export layout (M4).** A PNG sequence is written as
-   `<slot-slug>/0000.png...` under the export root. A `SpriteFrames` resource
+   `<asset-slug>/<slot-slug>/0000.png` and subsequent numbered frames
+   under the export root by default. A `SpriteFrames` resource
    comes later. Darksail has no sequences yet, and this layout is what
    Godot's `AnimatedSprite2D` import expects if they come.
 2. **MCP configs committed or ignored (M2).** Ignored by default: the wizard
    adds them to `.gitignore`, because they hold absolute paths to this
-   machine's exe and library. User-scope registration is the alternative.
+   machine's exe and library. The config writer supports user scope, but
+   the wizard offers only project-level registration.
 3. **Founder measures.** Re-baseline two measures only, time-to-find and state
    clarity, after about two weeks of real Darksail use following M4. Not at M9.
 4. **Accessibility.** Contrast from tokens, a focus ring, and keyboard

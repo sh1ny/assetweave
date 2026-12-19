@@ -2,9 +2,9 @@
 
 AssetWeave is a local Windows workbench for game artwork. Keep generated art with its prompt and source images, compare candidates, and send the selected file to a game project. AssetWeave keeps a record of what you select; it doesn't generate art.
 
-The first release targets Darksail and Godot. A Flutter app and a command-line MCP server will share one library on disk. Neither needs an HTTP server or a browser. The Dart version starts with a new library instead of importing data from the TypeScript prototype.
+The Darksail and Godot workflow is complete on `main` (milestones M1–M4). The Flutter app and the command-line MCP server share one library on disk. Neither needs an HTTP server or a browser. The Dart version starts with a new library instead of importing data from the TypeScript prototype.
 
-- [Roadmap](ROADMAP.md): what's planned for version 1 and what comes later.
+- [Roadmap](ROADMAP.md): what version 1 includes and what remains in the backlog, including publication of a tagged 1.0 release.
 - [Design](DESIGN.md): how the app, MCP server, and shared library fit together, including the architecture decisions in §7.
 
 ## Run a Windows build
@@ -14,6 +14,28 @@ Download `AssetWeave-<version>-windows-x64.zip` from a successful
 in `sh1ny/assetweave`. Do not use a pull request artifact as a release copy.
 Extract all files, then open `AssetWeave.exe`. The ZIP includes
 `README-FIRST.txt` with instructions for unsigned builds.
+
+## Compare artwork and check game size
+
+Only the library is required at first run. You can connect a game folder
+later in Settings. Setup writes project configs only for the agents you
+choose. Follow each client's approval or trust instructions on the Done page.
+
+In one slot, mark two to four candidates with the checkboxes or `X`, then
+choose **Compare**. In review, mark an alternative in the filmstrip and
+press `C` to include the artwork you're viewing. The images share a scale.
+Marking a candidate doesn't approve or select it.
+
+With a saved game link, press `G` for **Game size**. Open **Change…** to
+set the tile size and optionally choose a reference slot under **Show next to**.
+Choose **Save** to apply both settings. Set the slot's width and height in
+tiles in the view bar and press Enter to save them together.
+See the [Windows walkthrough](openspec/changes/archive/2026-12-11-compare-and-game-size/evidence/windows-screenshots.md)
+for examples in both themes.
+
+**Select** saves your choice before export. If the game file has changed,
+**Keep the game file** leaves your edit intact without undoing the selection.
+**Overwrite…** opens the confirmation dialog if you want to replace it later.
 
 ## Develop on Windows
 
