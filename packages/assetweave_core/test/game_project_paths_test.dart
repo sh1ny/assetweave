@@ -8,6 +8,7 @@ import 'package:assetweave_core/src/game_project_paths.dart';
 import 'package:assetweave_core/src/windows_library_probe.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:win32/win32.dart';
 
 import 'fixtures/cloud_sources.dart';
 
@@ -172,6 +173,16 @@ void main() {
       writer.closeSync();
     }
     expect(paths.inspect(game.path).engine, GameEngine.godot);
+  });
+
+  test('Open once more when Windows loses the reason for a failed open', () {
+    final reasons = [ERROR_SUCCESS, ERROR_SHARING_VIOLATION, ERROR_SUCCESS];
+    final opened = openWithReason(
+      () =>
+          Win32Result(value: INVALID_HANDLE_VALUE, error: reasons.removeAt(0)),
+    );
+    expect(opened.error, ERROR_SHARING_VIOLATION);
+    expect(reasons, hasLength(1));
   });
 
   test('Refuse cloud markers without reading their content', () {
