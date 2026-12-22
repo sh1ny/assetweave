@@ -8,6 +8,7 @@ import 'package:assetweave_core/src/game_project_paths.dart';
 import 'package:assetweave_core/src/windows_library_probe.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:win32/win32.dart';
 
 import 'fixtures/cloud_sources.dart';
 
@@ -172,6 +173,44 @@ void main() {
       writer.closeSync();
     }
     expect(paths.inspect(game.path).engine, GameEngine.godot);
+  });
+
+  test('Retry a marker open when Win32 loses its last error', () {
+    final game = dir('Game');
+    marker(game, 'config_version=5\n');
+    GameProjectPaths opening(List<WIN32_ERROR> errors) => GameProjectPaths(
+      library.resolveSymbolicLinksSync(),
+      openMarker: (_) => Win32Result(
+        value: INVALID_HANDLE_VALUE,
+        error: errors.isEmpty ? ERROR_SUCCESS : errors.removeAt(0),
+      ),
+    );
+    Matcher refuses(String reason) => throwsA(
+      _invalid.having(
+        (error) => error.issues!.single.message,
+        'reason',
+        reason,
+      ),
+    );
+    const unreadable =
+        'AssetWeave could not read project.godot as a regular file.';
+    expect(
+      () =>
+          opening([ERROR_SUCCESS, ERROR_SHARING_VIOLATION]).inspect(game.path),
+      refuses('project.godot is in use. Try again when the file is closed.'),
+    );
+    expect(
+      opening([ERROR_SUCCESS, ERROR_FILE_NOT_FOUND]).inspect(game.path).engine,
+      GameEngine.generic,
+    );
+    // A known error is final, and an error that stays lost is not guessed.
+    expect(
+      () =>
+          opening([ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION])
+              .inspect(game.path),
+      refuses(unreadable),
+    );
+    expect(() => opening([]).inspect(game.path), refuses(unreadable));
   });
 
   test('Refuse cloud markers without reading their content', () {

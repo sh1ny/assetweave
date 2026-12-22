@@ -61,13 +61,15 @@ final class GameProjectPaths {
   const GameProjectPaths(
     this._library, {
     this._probe = const Win32LocationProbe(),
+    this._openMarker = _openMarkerFile,
   });
 
   final String _library;
   final WindowsLocationProbe _probe;
+  final Win32Result<HANDLE> Function(PCWSTR) _openMarker;
 
   GameFolderPreview inspect(String path) =>
-      _inspect(_resolveFolder(path).canonical);
+      _inspect(_resolveFolder(path).canonical, _openMarker);
 
   GameExportRootPreview inspectExportRoot(String path, String exportRoot) =>
       _previewExport(_resolveFolder(path), exportRoot);
@@ -78,7 +80,7 @@ final class GameProjectPaths {
   ) {
     final resolved = _resolveFolder(path);
     return (
-      folder: _inspect(resolved.canonical),
+      folder: _inspect(resolved.canonical, _openMarker),
       exportRoot: _previewExport(resolved, exportRoot).relativePath,
     );
   }
@@ -233,9 +235,15 @@ String? _below(String root, String path) =>
     ? path.substring(root.length + (root.endsWith(r'\') ? 0 : 1))
     : null;
 
-GameFolderPreview _inspect(String folder) {
+GameFolderPreview _inspect(
+  String folder,
+  Win32Result<HANDLE> Function(PCWSTR) openMarker,
+) {
   final fallback = _folderName(folder);
-  final marker = _readMarker(p.windows.join(folder, 'project.godot'));
+  final marker = _readMarker(
+    p.windows.join(folder, 'project.godot'),
+    openMarker,
+  );
   if (marker == null) {
     return (path: folder, engine: GameEngine.generic, name: fallback);
   }
@@ -266,21 +274,36 @@ GameFolderPreview _inspect(String folder) {
   );
 }
 
-String? _readMarker(String path) => using((arena) {
+Win32Result<HANDLE> _openMarkerFile(PCWSTR path) => CreateFile(
+  path,
+  GENERIC_READ,
+  FILE_SHARE_READ,
+  null,
+  OPEN_EXISTING,
+  FILE_FLAG_OPEN_REPARSE_POINT,
+  null,
+);
+
+String? _readMarker(
+  String path,
+  Win32Result<HANDLE> Function(PCWSTR) openMarker,
+) => using((arena) {
   try {
     if (!regularFileExistsAtCheckedParent(path)) return null;
   } on FileSystemException {
     throw _unreadableMarker;
   }
-  final opened = CreateFile(
-    windowsNativePath(path, arena),
-    GENERIC_READ,
-    FILE_SHARE_READ,
-    null,
-    OPEN_EXISTING,
-    FILE_FLAG_OPEN_REPARSE_POINT,
-    null,
-  );
+  final native = windowsNativePath(path, arena);
+  var opened = openMarker(native);
+  // The Win32 binding can lose last-error at a Dart safepoint. An invalid
+  // handle with no error says nothing about the file, so ask again.
+  for (
+    var retries = 4;
+    retries > 0 && !opened.value.isValid && opened.error == ERROR_SUCCESS;
+    retries--
+  ) {
+    opened = openMarker(native);
+  }
   final handle = opened.value;
   if (!handle.isValid) {
     if (opened.error == ERROR_FILE_NOT_FOUND) return null;
