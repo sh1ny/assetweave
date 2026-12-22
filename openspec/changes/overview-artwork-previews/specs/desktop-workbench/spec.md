@@ -55,7 +55,7 @@ Each tile in the asset page's Artwork grid SHALL show its artwork's picture on t
 
 #### Scenario: Keep the grid in place when an agent captures artwork
 - **WHEN** an agent commits artwork to the asset while the user has scrolled into the grid
-- **THEN** the new tile appears first with its picture, tint and New tag, and the tiles in view stay where they were
+- **THEN** the new tile appears first with its picture, tint and New tag, the page stays at the rows in view, and their tiles move along by the number of arrivals
 
 ### Requirement: Open artwork from the asset page
 

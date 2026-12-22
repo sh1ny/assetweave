@@ -23,7 +23,7 @@ Scope and the owner's answers are in `proposal.md`.
 
 **The rows.** Both pages draw an `OverviewRow` with one plain `details` string and an `OverviewThumbnail` (`apps/assetweave_app/lib/src/project_panes.dart:393-597`).
 
-**The Artwork grid.** `_ArtworkTile` prints the artwork's kind and has no tap handler (`apps/assetweave_app/lib/src/capture_panels.dart:651-733`). `_ArtworkGrid` keeps the visible tiles in place when items are inserted, using a fixed 136 px stride (`capture_panels.dart:562-596`). `ArtworkPane` already owns one `ThumbnailQueue` for its slot rows (`capture_panels.dart:406`). A queue runs at most two reads and drops a cancelled ticket that has not started (`apps/assetweave_app/lib/src/media/media_thumbnails.dart:37-49`).
+**The Artwork grid.** `_ArtworkTile` prints the artwork's kind and has no tap handler (`apps/assetweave_app/lib/src/capture_panels.dart:651-733`). `_ArtworkGrid` keeps the page at the visible rows when items are inserted, using a fixed 136 px stride (`capture_panels.dart:562-596`). `ArtworkPane` already owns one `ThumbnailQueue` for its slot rows (`capture_panels.dart:406`). A queue runs at most two reads and drops a cancelled ticket that has not started (`apps/assetweave_app/lib/src/media/media_thumbnails.dart:37-49`).
 
 **The slot tile.** `_TileState` already handles everything an Artwork tile needs: the one-second Loading tag, one retry after a busy decode, the damaged note for the session, and the refusal words (`apps/assetweave_app/lib/src/media/media_pane.dart:673-752`).
 
