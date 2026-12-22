@@ -470,12 +470,68 @@ void main() {
     expect(f.media.viewer, isNull);
     Focus.of(tester.element(find.text('Capture artwork…'))).requestFocus();
     await f.settle(tester);
+    final start = FocusManager.instance.primaryFocus;
+    var stops = 0;
+    do {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await f.settle(tester);
+      expect(
+        FocusManager.instance.primaryFocus!.debugLabel,
+        isNot('Artwork grid'),
+      );
+      expect(++stops, lessThan(50));
+    } while (FocusManager.instance.primaryFocus != start);
+    expect(stops, greaterThan(1));
+  });
+
+  testWidgets(
+    'keeps the scroll position when the window becomes active again',
+    (tester) async {
+      final all = (await tester.runAsync(() => f.studies(28)))!;
+      await f.mount(tester);
+      await f.view(tester, all.last);
+      await f.escape(tester);
+      final grid = FocusManager.instance.primaryFocus!;
+      expect(grid.debugLabel, 'Artwork grid');
+      await f.scroll(tester, 900);
+      final offset = f.offset(tester);
+      expect(_tile(all.last), findsNothing);
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+        await f.settle(tester);
+        expect(grid.hasPrimaryFocus, state == AppLifecycleState.resumed);
+        expect(f.offset(tester), offset);
+      }
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets('moves the focus to Load more without scrolling back', (
+    tester,
+  ) async {
+    final all = (await tester.runAsync(() => f.studies(51)))!;
+    await f.mount(tester);
+    await f.view(tester, all.last);
+    await f.escape(tester);
+    final grid = FocusManager.instance.primaryFocus!;
+    await f.scroll(tester, 5000);
+    final offset = f.offset(tester);
+    expect(_tile(all.last), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await f.settle(tester);
-    expect(
-      FocusManager.instance.primaryFocus!.debugLabel,
-      isNot('Artwork grid'),
-    );
+    expect(grid.hasFocus, isTrue);
+    expect(grid.hasPrimaryFocus, isFalse);
+    expect(f.offset(tester), offset);
+    expect(find.text('Load more').hitTestable(), findsOneWidget);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await f.settle(tester);
+    expect(grid.hasPrimaryFocus, isTrue);
+    expect(_ring(all.last), findsOneWidget);
   });
 
   testWidgets('shows a save that finishes after the viewer has closed', (

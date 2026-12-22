@@ -637,6 +637,13 @@ final class _ArtworkGrid extends StatefulWidget {
 
 final class _ArtworkGridState extends State<_ArtworkGrid> {
   static const _stride = 176.0;
+  static final _focusKeys = {
+    LogicalKeyboardKey.tab,
+    LogicalKeyboardKey.arrowLeft,
+    LogicalKeyboardKey.arrowRight,
+    LogicalKeyboardKey.arrowUp,
+    LogicalKeyboardKey.arrowDown,
+  };
   late final _scroll = ScrollController(
     initialScrollOffset: _place.offset,
     keepScrollOffset: false,
@@ -736,13 +743,20 @@ final class _ArtworkGridState extends State<_ArtworkGrid> {
     return KeyEventResult.ignored;
   }
 
-  /// Tab reaches the grid as a whole, at the tile the user left. Moving the
-  /// focus also scrolls to the end of the grid, so this first scrolls back.
-  void _focused(bool value) => setState(() {
-    if (!value) return;
-    _scroll.jumpTo(_place.offset);
+  /// A key that moves the focus to the grid also scrolls to the grid's end, so
+  /// this scrolls back to the tile the user left. The focus also changes when it
+  /// moves on to "Load more" or returns with the window. The page then stays
+  /// where it is.
+  void _focused(bool _) => setState(() {
+    if (!_place.focus.hasPrimaryFocus) return;
+    final moved = HardwareKeyboard.instance.logicalKeysPressed.any(
+      _focusKeys.contains,
+    );
+    if (moved) _scroll.jumpTo(_place.offset);
     if (_indexOf(_place.tile) < 0) _place.tile = _firstInView;
-    if (_indexOf(_place.tile) case final index when index >= 0) _reveal(index);
+    if (_indexOf(_place.tile) case final index when moved && index >= 0) {
+      _reveal(index);
+    }
   });
 
   @override
