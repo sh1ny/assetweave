@@ -7,8 +7,8 @@
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
 | overview | Count records beyond the loaded page and resolve a hidden selection | `packages/assetweave_core/test/catalog_overview_test.dart` | counts beyond the loaded page and includes hidden selections | green |
-| overview | Return the newest eligible candidate where nothing is selected | `packages/assetweave_core/test/catalog_overview_test.dart` | returns the newest candidate not hidden or rejected when nothing is selected | red |
-| overview | Return no fallback when it does not apply | `packages/assetweave_core/test/catalog_overview_test.dart` | returns no unselected candidate beside a selection or without an eligible one | red |
+| overview | Return the newest eligible candidate where nothing is selected | `packages/assetweave_core/test/catalog_overview_test.dart` | returns the newest candidate not hidden or rejected when nothing is selected | green |
+| overview | Return no fallback when it does not apply | `packages/assetweave_core/test/catalog_overview_test.dart` | returns no unselected candidate beside a selection or without an eligible one | green |
 | overview | Reject an invalid overview window without returning partial counts | `packages/assetweave_core/test/catalog_overview_test.dart` | refuses out-of-scope and oversized overview windows | green |
 | rows | Open a populated project and an asset | `decision_export_workbench_test.dart` | opens project and asset overviews with current export and artwork | green |
 | rows | Show the newest candidate when nothing is selected | `overview_artwork_workbench_test.dart` | shows and marks the newest candidate on slot and asset rows | red |
@@ -36,8 +36,8 @@
 
 ## 1. Return the fallback from the core read
 
-- [ ] 1.1 Add the two red core tests from the map to `catalog_overview_test.dart`. Cover a hidden newest candidate, a rejected second newest, candidates placed at the same time, an asset whose newest eligible candidate is in a slot the caller did not request, a slot with a selection, an asset with one selected slot, and an empty slot. Assert that the watermark does not change. Verify that both fail because the new fields are missing: run `dart test test/catalog_overview_test.dart` in `packages/assetweave_core`.
-- [ ] 1.2 Add `newestUnselected` to `OverviewSlot` and `newestUnselectedArtworkId` to `ProjectAssetOverview`, and fill them in the two existing queries of `catalog_overview.dart` (D1). Settle C1: the selection fields stay null where nothing is selected, as the delta requirement says. Verify that all four `overview` rows of the map pass with the same command, and that `core_host_test.dart` passes in the app.
+- [x] 1.1 Add the two red core tests from the map to `catalog_overview_test.dart`. Cover a hidden newest candidate, a rejected second newest, candidates placed at the same time, an asset whose newest eligible candidate is in a slot the caller did not request, a slot with a selection, an asset with one selected slot, and an empty slot. Assert that the watermark does not change. Verify that both fail because the new fields are missing: run `dart test test/catalog_overview_test.dart` in `packages/assetweave_core`.
+- [x] 1.2 Add `newestUnselected` to `OverviewSlot` and `newestUnselectedArtworkId` to `ProjectAssetOverview`, and fill them in the two existing queries of `catalog_overview.dart` (D1). Settle C1: the selection fields stay null where nothing is selected, as the delta requirement says. Verify that all four `overview` rows of the map pass with the same command, and that `core_host_test.dart` passes in the app.
 
 ## 2. Show and mark the fallback on overview rows
 
