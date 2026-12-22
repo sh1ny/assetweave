@@ -1,15 +1,10 @@
 # desktop-workbench
 
-## MODIFIED Requirements
+## ADDED Requirements
 
-### Requirement: Browse project assets and asset slots
+### Requirement: Show the newest candidate where nothing is selected
 
-A project SHALL show its assets, notes, revision and export summary in place of the milestone placeholders. An asset SHALL show its stage, notes, revision and slots before its existing Artwork grid and Capture artwork control. Rows SHALL open their asset or slot and show selection and export information where available. A row with no selection SHALL show the newest candidate that is neither hidden nor rejected, if one exists, in a dashed frame with the words "Showing newest, not selected". A refresh SHALL use grouped overview reads for row counts, selection previews and export summaries, with no per-row host read.
-
-#### Scenario: Open a populated project and an asset
-- **WHEN** a project with assets opens and the user activates an asset row
-- **THEN** the project rows show stage, slot and selection counts, and export summary, and the asset page lists named slots with candidate counts, selection thumbnails or empty markers, and export status
-- **AND** the existing artwork grid and Capture artwork control remain below Slots, including artwork captured without a slot and live agent arrivals
+A slot row or asset row with no selection SHALL show the newest candidate that is neither hidden nor rejected, if one exists, in a dashed frame with the words "Showing newest, not selected".
 
 #### Scenario: Show the newest candidate when nothing is selected
 - **WHEN** a slot has eligible candidates and no selection, and no other slot of its asset has a selection
@@ -26,17 +21,6 @@ A project SHALL show its assets, notes, revision and export summary in place of 
 - **THEN** the slot row shows the empty box and "No selection", and never shows a hidden or rejected candidate
 - **AND** an asset with no selected slot whose slots are all like this shows the empty box
 - **AND** a slot whose selected candidate is hidden still shows that selection, without a dashed frame
-
-#### Scenario: Distinguish an empty overview from a failed read
-- **WHEN** a project or asset loads with no children, is still loading, or its child list cannot be read
-- **THEN** it shows the matching empty state with New asset or New slot, loading rows, or an alert with Try again, respectively
-- **AND** a failure never shows a false zero count or replaces loaded rows with the empty state
-
-#### Scenario: Keep overview rows when a summary fails
-- **WHEN** an overview read cannot supply the counts or export status for the displayed records
-- **THEN** the rows remain navigable and the unavailable summary is identified without showing zero slots, zero selections, or an up-to-date export count as a substitute
-
-## ADDED Requirements
 
 ### Requirement: Show artwork pictures on the asset page
 

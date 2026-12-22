@@ -97,8 +97,8 @@ None.
 
 ## Carried constraints
 
-- **C1:** An unselected candidate is never returned in a selection field. Kind: invariant. Destination: spec: `specs/asset-slot-catalog/spec.md` → Requirement: Read catalog overview metadata for a bounded window.
-- **C2:** The fallback skips hidden and rejected candidates, and a row that shows it always says so in words. Kind: invariant. Destination: spec: `specs/desktop-workbench/spec.md` → Requirement: Browse project assets and asset slots.
+- **C1:** An unselected candidate is never returned in a selection field. Kind: invariant. Destination: spec: `specs/asset-slot-catalog/spec.md` → Requirement: Return the newest eligible candidate where nothing is selected.
+- **C2:** The fallback skips hidden and rejected candidates, and a row that shows it always says so in words. Kind: invariant. Destination: spec: `specs/desktop-workbench/spec.md` → Requirement: Show the newest candidate where nothing is selected.
 - **C3:** Slot rows and Artwork tiles on the asset page share one thumbnail queue, so the page never runs more than two loads. Kind: invariant. Destination: spec: `specs/desktop-workbench/spec.md` → Requirement: Show artwork pictures on the asset page.
 - **C4:** A tile's grid can build its first tile while no part of the grid is in view, so building a tile must not start a load by itself. Kind: invariant. Destination: doc comment: `apps/assetweave_app/lib/src/media/media_tile_preview.dart` `TilePreview`.
 - **C5:** The viewer can be open without a slot, and then belongs to the asset. Kind: invariant. Destination: doc comment: `apps/assetweave_app/lib/src/media/media_session.dart` `MediaSession._sync`.
