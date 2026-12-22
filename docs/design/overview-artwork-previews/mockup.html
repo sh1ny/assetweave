@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AssetWeave overview artwork previews mockup</title>
+<!-- Approved look (option A, dashed frame). Open with ?view=asset|project|rows|tiles and &theme=dark|light.
+     Colours, type and sizes are the built app's (apps/assetweave_app/lib/src/theme.dart). All artwork is invented. -->
+<style>
+:root{--font:"Segoe UI Variable Text","Segoe UI",sans-serif;--display:"Segoe UI Variable Display","Segoe UI",sans-serif;--mono:"Cascadia Mono",Consolas,monospace}
+[data-theme=dark]{--canvas:#121315;--chrome:#17181b;--surface:#1c1d21;--raised:#26282d;--line:#2d2f35;--control:#787d87;--text:#e7e8eb;--muted:#a9adb5;--subtle:#989da7;--accent:#a3b8f2;--accent-ink:#ccd8fb;--focus:#b5c7ff;--sel-fill:#273046;--sel-ink:#dce4fb;--sel-edge:#7189c8;--arrival:#22324a;--ok:#a9ddb9;--warn-fill:#3b3221;--warn-ink:#edd69d;--ck1:#2a2a2a;--ck2:#353535;--hover:#26282d5c}
+[data-theme=light]{--canvas:#e6e7ea;--chrome:#f2f3f5;--surface:#fff;--raised:#eeeff2;--line:#d8dadf;--control:#6e737d;--text:#1a1b1f;--muted:#4d5159;--subtle:#545961;--accent:#3150a6;--accent-ink:#213a7e;--focus:#3150a6;--sel-fill:#e2e8f7;--sel-ink:#1e336d;--sel-edge:#5a74b7;--arrival:#dce6fb;--ok:#1c5832;--warn-fill:#f4eacf;--warn-ink:#694b10;--ck1:#d6d6d6;--ck2:#f0f0f0;--hover:#eeeff25c}
+*{box-sizing:border-box}
+body{margin:0;font:400 14px/20px var(--font);background:var(--surface);color:var(--text)}
+h1{font:600 24px/30px var(--display);letter-spacing:-.3px;margin:0}
+h2{font:600 16px/22px var(--font);margin:0}
+.cap{font-size:12px;line-height:16px;color:var(--muted)}
+.btn{height:34px;padding:0 12px;border:1px solid var(--control);border-radius:6px;font-weight:600;display:inline-flex;align-items:center;white-space:nowrap}
+/* window */
+.win{width:1440px;height:900px;display:grid;grid-template:44px 1fr 26px/256px 1fr 304px;overflow:hidden}
+.bar{grid-column:1/-1;background:var(--chrome);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 16px}
+.bar b{font-weight:600}.bar span{color:var(--muted)}
+.nav{background:var(--chrome);border-right:1px solid var(--line);padding:14px 8px}
+.nav h2{padding:0 8px 12px}
+.nav div.r{height:36px;display:flex;align-items:center;padding:0 12px 0 28px;border-radius:6px}
+.nav div.s{height:32px;padding-left:44px;color:var(--muted)}
+.nav .r i{margin-left:auto;font-style:normal;font-size:12px;color:var(--muted)}
+.nav .on{background:var(--sel-fill);color:var(--sel-ink)}
+.insp{background:var(--chrome);border-left:1px solid var(--line);padding:14px 16px}
+.insp h2{margin-bottom:24px}.insp hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.stat{grid-column:1/-1;background:var(--chrome);border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 12px;font:12px/16px var(--mono);color:var(--subtle)}
+.main{overflow:hidden}
+.head{padding:24px 24px 12px;display:flex;justify-content:space-between}
+.head .cap{margin-top:4px}
+.sec{padding:8px 24px;display:flex;justify-content:space-between;align-items:center}
+.rows{padding:0 24px}
+/* overview row */
+.row{border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;align-items:center;margin-bottom:8px;gap:12px;background:var(--surface)}
+.row .t{flex:1;min-width:0}
+.row .n{display:flex;gap:8px;align-items:center;margin-bottom:4px}
+.pill{border:1px solid var(--control);border-radius:12px;padding:2px 8px;font-size:12px;line-height:16px}
+.trail{display:flex;gap:6px}
+.th{position:relative;width:56px;height:56px;border-radius:6px;overflow:hidden;flex:none;display:grid;place-items:center}
+.th.sm{width:40px;height:40px}
+.stage{background:repeating-conic-gradient(var(--ck2) 0 25%,var(--ck1) 0 50%) 0 0/16px 16px}
+.th.empty{border:1px solid var(--control);color:var(--muted)}
+canvas{image-rendering:pixelated;display:block}
+.ns{color:var(--text);font-weight:600}
+/* not selected: dashed frame around a full-size picture */
+.a.th{border-radius:6px;overflow:visible;padding:3px}
+.a.th>.stage{width:50px;height:50px;border-radius:3px;display:grid;place-items:center;overflow:hidden}
+.a.th svg.d{position:absolute;inset:0}
+/* artwork grid */
+.grid{padding:4px 24px 24px;display:grid;gap:8px}
+.tile{position:relative;height:168px;border:1px solid var(--line);border-radius:6px;background:var(--chrome);padding:8px;display:flex;flex-direction:column}
+.tile .art{flex:1;border-radius:4px;position:relative;overflow:hidden;display:grid;place-items:center;text-align:center}
+.tile .art.txt{background:var(--raised);font:12px/16px var(--mono);color:var(--subtle)}
+.tile .art.un{background:var(--raised);color:var(--text)}
+.tile .art.dm{background:var(--warn-fill);color:var(--warn-ink)}
+.tile .art.dm .cap{color:var(--warn-ink)}.tile .art.un .cap+.cap{color:var(--muted)}.tile .art.un .cap{color:var(--text)}
+.tile .nm{display:flex;margin-top:5px}.tile .nm span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tile .nm em{font-style:normal;font-size:12px;color:var(--accent-ink)}
+.tile .cap{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag{position:absolute;background:#121315cc;color:#e7e8eb;font-size:12px;line-height:16px;padding:3px 6px;border-radius:4px}
+.tag.tr{top:6px;right:6px}.tag.bl{left:6px;bottom:6px}
+.tile.new{background:var(--arrival)}
+.tile.hover{border-color:var(--control);background:linear-gradient(var(--hover),var(--hover)),var(--chrome);cursor:pointer}
+.tile.focus::after{content:"";position:absolute;inset:-5px;border:2px solid var(--focus);border-radius:10px}
+/* boards */
+.board{padding:28px;width:1440px}
+.board .cols{display:grid;grid-template-columns:repeat(2,1fr);gap:32px;margin-top:20px}
+.board .cols>div>h2{margin-bottom:12px}
+.states{display:grid;grid-template-columns:repeat(4,202px);gap:28px 32px;margin-top:20px}
+.states .lb{font-weight:600;margin-bottom:8px}
+.states .ex{margin-top:8px}
+</style>
+</head>
+<body>
+<script>
+const q=new URLSearchParams(location.search),view=q.get('view')||'asset';
+document.documentElement.dataset.theme=q.get('theme')||'dark';
+/* 16 x 16 invented sprites */
+const P={k:'#2b1d1a',r:'#c8402f',R:'#e8705a',g:'#4f8f3a',G:'#7dbb57',b:'#7a4a2a',B:'#a9703f',y:'#f2c14e',Y:'#fbe39a',s:'#8794a6',S:'#b9c4d1',w:'#f4efe2',p:'#7b5aa6',P:'#a98bd0',t:'#2f7f86',T:'#58b3b5'};
+const S={
+apple:['','.......kk.......','.......kkGG.....','.......kgGg.....','....kkkkkkkk....','...krrrrrrrrk...','..krRRrrrrrrrk..','..krRRrrrrrrrk..','..krRrrrrrrrrk..','..krrrrrrrrrrk..','..krrrrrrrrrrk..','...krrrrrrrrk...','...krrrrrrrrk...','....krrkkrrk....','.....kk..kk.....',''],
+can:['','.....kkkkk......','....k.....k.....','....k.....kk....','..kkkkkkkkkSk...','..ktTTttttkkk.kk','..ktTTttttk..kSk','..ktTTttttk.kSk.','..kttttttttkSk..','..ktttttttttk...','..kttttttttk....','..kttttttttk....','..kttttttttk....','..kkkkkkkkkk....','',''],
+hive:['','......kkkk......','.....kyYYyk.....','....kyyyyyyk....','....kbbbbbbk....','...kyYYyyyyyk...','...kyyyyyyyyk...','...kbbbbbbbbk...','..kyYYyyyyyyyk..','..kyyyykkyyyyk..','..kbbbkkkkbbbk..','..kyyykkkkyyyk..','..kyyyyyyyyyyk..','...kkkkkkkkkk...','....bb....bb....',''],
+shroom:['','','.....kkkkkk.....','...kkrrrrrrkk...','..krrwwrrrrrrk..','..krrwwrrrwwrk..','.krrrrrrrrwwrrk.','.krwwrrwwrrrrrk.','.krrrrrwwrrrrrk.','..kkkkkkkkkkkk..','.....kwwwwk.....','.....kwwwwk.....','.....kwwwwk.....','.....kkwwkk.....','.......kk.......',''],
+crate:['','','.kkkkkkkkkkkkkk.','.kBBBBBBBBBBBBk.','.kbbbbbbbbbbbbk.','.kkkkkkkkkkkkkk.','.kBBkBBBBBBkBBk.','.kbbkbbbbbbkbbk.','.kkkkkkkkkkkkkk.','.kBBkBBBBBBkBBk.','.kbbkbbbbbbkbbk.','.kkkkkkkkkkkkkk.','.kBBBBBBBBBBBBk.','.kkkkkkkkkkkkkk.','','']};
+S.apple2=S.apple.map(l=>l.replace(/r/g,'g').replace(/R/g,'G'));S.can2=S.can.map(l=>l.replace(/t/g,'p').replace(/T/g,'P'));S.shroom2=S.shroom.map(l=>l.replace(/r/g,'b'));
+function sp(n,px){return `<canvas width=16 height=16 data-s="${n}" style="width:${px}px;height:${px}px"></canvas>`}
+const ic=`<svg width=14 height=14 viewBox="0 0 24 24" fill="currentColor"><path d="M19 5v14H5V5h14m0-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-4.86 8.86-3 3.87L9 13.14 6 17h12l-3.86-5.14z"/></svg>`;
+const empty=(c='')=>`<div class="th empty ${c}">${ic}</div>`;
+const sel=(s,c='')=>`<div class="th stage ${c}">${sp(s,c?32:48)}</div>`;
+const un=s=>`<div class="th a"><svg class=d width=56 height=56><rect x=".75" y=".75" width="54.5" height="54.5" rx="6" fill="none" stroke="var(--control)" stroke-width="1.5" stroke-dasharray="4 3"/></svg><div class=stage>${sp(s,48)}</div></div>`;
+const row=(th,name,det,exp,pill,trail)=>`<div class=row>${th}<div class=t><div class=n><h2>${name}</h2>${pill?`<span class=pill>${pill}</span>`:''}</div><div class=cap>${det}</div>${exp?`<div class=cap>${exp}</div>`:''}</div>${trail?`<div class=trail>${trail}</div>`:''}</div>`;
+const none='Nothing selected, nothing exported';
+const slotRows=all=>row(sel('can'),'Held 48','3 candidates · Selected: can_teal_v3.png','Exported to res://art/can/held_48.png · 15:21')
+ +row(un('can2'),'Icon 32','2 candidates · <span class=ns>Showing newest, not selected</span>: can_plum_v2.png',none)
+ +(all?row(empty(),'Shop 24','3 candidates · No selection',none):'')
+ +row(empty(),'World 64','0 candidates · No selection',none);
+const assetRows=(w,all)=>row(sel('can'),'Watering can','3 slots · 1 selected','1 exported','Picking',w&&sel('can','sm')+empty('sm')+empty('sm'))
+ +row(un('hive'),'Beehive','2 slots · 0 selected · <span class=ns>Showing newest, not selected</span>','0 exported','Generating',w&&empty('sm')+empty('sm'))
+ +(all?row(empty(),'Lantern','1 slot · 0 selected','0 exported','Picking'):'')
+ +row(empty(),'Fence','1 slot · 0 selected','0 exported','',w&&empty('sm'));
+const tile=(art,name,meta,c='',nw='')=>`<div class="tile ${c}">${art}<div class=nm><span>${name}</span>${nw?'<em>New</em>':''}</div><div class=cap>${meta}</div></div>`;
+const img=(s,tag='')=>`<div class="art stage">${s?sp(s,80):''}${tag}</div>`;
+const file=`<div class="art txt">FILE</div>`;
+const bad=(c,a,b)=>`<div class="art ${c}"><div><div class=cap>${a}</div><div class=cap>${b}</div></div></div>`;
+const win=(crumb,nav,main,insp)=>`<div class=win><div class=bar><span>Projects</span><span>›</span><b>${crumb}</b></div><div class=nav><h2>Projects</h2>${nav}</div><div class=main>${main}</div><div class=insp>${insp}</div><div class=stat><span>C:\\Art\\Library</span><span style="font-family:var(--font)">Up to date</span></div></div>`;
+const navs=a=>`<div class="r ${a?'':'on'}" style="padding-left:12px;height:48px"><b style="font-weight:600">Orchard</b></div>`+['Beehive','Fence','Watering can'].map(n=>`<div class="r ${a&&n=='Watering can'?'on':''}">${n}</div>`+(a&&n=='Watering can'?[['Held 48',3],['Icon 32',2],['World 64',0]].map(([s,c])=>`<div class="r s">${s}<i>${c}</i></div>`).join(''):'')).join('');
+let h='';
+if(view=='asset')h=win('Orchard › Watering can',navs(1),`<div class=head><div><h1>Watering can</h1><div class=cap>Stage: Picking · Revision 4</div></div><span class=btn>+ New slot</span></div><div class=sec><h2>Slots</h2></div><div class=rows>${slotRows()}</div><div class=sec><h2>Artwork</h2><span class=btn>Capture artwork…</span></div><div class=grid style="grid-template-columns:repeat(4,1fr)">${tile(img('can2'),'can_plum_v2.png','Agent · 16:02 · Icon 32','new',1)+tile(img('can'),'can_teal_v3.png','15:18 · Held 48')+tile(img('shroom'),'mood_mushroom.png','15:02')+tile(file,'can_layers.kra','14:47')+tile(img('can',`<span class="tag tr">Sequence</span>`),'can_pour','Agent · 14:31 · Held 48')+tile(bad('dm','Stored copy damaged','Kept in the record'),'can_teal_v2.png','14:20 · Held 48')+tile(img('can2'),'can_plum_v1.png','Agent · 14:05 · Icon 32')+tile(img('can'),'can_teal_v1.png','13:50 · Held 48')}</div>`,`<h2>Asset</h2><h2 style="margin:0">Watering can</h2><div class=cap style="color:var(--text)">Revision 4<br>3 slots</div><hr><span class=btn>New slot…</span><hr><h2 style="margin:0 0 6px">Notes</h2>No notes.`);
+if(view=='project')h=win('Orchard',navs(0),`<div class=head><div><h1>Orchard</h1><div class=cap>Created 3 Dec 2026 · Revision 2 · 3 assets</div></div><span class=btn>+ New asset</span></div><div class=sec><h2>Assets</h2></div><div class=rows>${assetRows(1)}</div>`,`<h2>Project</h2><h2 style="margin:0">Orchard</h2><div class=cap style="color:var(--text)">Revision 2<br>3 assets</div><hr><span class=btn>New asset…</span><hr><h2 style="margin:0 0 6px">Notes</h2>No notes.`);
+if(view=='rows')h=`<div class=board style="width:1000px"><h1>Overview rows</h1><div class=cols><div><h2>Asset page: slots</h2>${slotRows(1)}</div><div><h2>Project page: assets</h2>${assetRows(0,1)}</div></div><div class=cap>From top to bottom: selected; nothing selected, newest one shown; every candidate rejected; no candidates.</div></div>`;
+if(view=='tiles'){const s=(l,t,x)=>`<div><div class=lb>${l}</div>${t}<div class="cap ex">${x}</div></div>`;
+h=`<div class=board style="width:1000px"><h1>Artwork grid tile</h1><div class=states>${
+s('Image',tile(img('hive'),'hive_v4.png','15:18 · World 64'),'Whole-pixel scaling, on the chosen backdrop.')
++s('Opaque file',tile(file,'hive_layers.kra','14:47'),'Same text tile as today. No preview is read.')
++s('Loading',tile(img('','<span class="tag bl">Loading…</span>'),'hive_v3.png','15:02 · World 64'),'Empty backdrop first. The tag appears after one second.')
++s('Damaged',tile(bad('dm','Stored copy damaged','Kept in the record'),'hive_v2.png','14:20 · World 64'),'Warning colours and words.')
++s('Unsupported',tile(bad('un','No preview','Not a PNG or GIF'),'hive_scan.webp','14:12'),'Neutral colours and words.')
++s('Hover',tile(img('hive'),'hive_v4.png','15:18 · World 64','hover'),'Stronger edge, hand pointer. One click opens it.')
++s('Keyboard focus',tile(img('hive'),'hive_v4.png','15:18 · World 64','focus'),'The app’s focus ring. Enter or Space opens it.')
++s('New from an agent',tile(img('hive'),'hive_v5.png','Agent · 16:02','new',1),'Tint and New tag, as today.')}</div></div>`;}
+document.body.insertAdjacentHTML('beforeend',h);
+document.querySelectorAll('canvas').forEach(c=>{const x=c.getContext('2d');S[c.dataset.s].forEach((l,j)=>[...l].forEach((ch,i)=>{if(P[ch]){x.fillStyle=P[ch];x.fillRect(i,j,1,1)}}))});
+</script>
+</body>
+</html>

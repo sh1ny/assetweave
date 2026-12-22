@@ -13,6 +13,7 @@ typedef ProjectAssetOverview = ({
   int slotCount,
   int selectedCount,
   String? firstSelectedArtworkId,
+  String? newestUnselectedArtworkId,
   List<SlotSelectionPreview> previews,
 });
 typedef ProjectOverview = ({
@@ -27,10 +28,21 @@ typedef OverviewSelection = ({
 typedef OverviewSlot = ({
   SlotCandidateCounts counts,
   OverviewSelection? selected,
+  OverviewSelection? newestUnselected,
 });
 typedef AssetOverview = ({int slotCount, Map<String, OverviewSlot> slots});
 
+/// Picks the candidate that stands in for a missing selection: the first of
+/// the slot grid's order that is neither hidden nor rejected.
+const _newestEligible = '''
+  c.hidden = 0 AND c.review_state <> 'rejected'
+  ORDER BY c.placed_at DESC, c.id DESC LIMIT 1
+''';
+
 /// Reads metadata for the caller's catalog window without opening media.
+///
+/// An unselected candidate has its own field, filled only where nothing is
+/// selected. A selection field never holds one.
 final class CatalogOverview {
   const CatalogOverview(this._library, this._candidates);
 
@@ -67,7 +79,12 @@ final class CatalogOverview {
           (SELECT c.artifact_id
            FROM slots first_slot JOIN candidates c ON c.id = first_slot.selected_candidate_id
            WHERE first_slot.asset_id = a.id
-           ORDER BY first_slot.name, first_slot.id LIMIT 1) AS first_artwork
+           ORDER BY first_slot.name, first_slot.id LIMIT 1) AS first_artwork,
+          CASE WHEN count(s.selected_candidate_id) = 0 THEN
+            (SELECT c.artifact_id
+             FROM slots any_slot JOIN candidates c ON c.slot_id = any_slot.id
+             WHERE any_slot.asset_id = a.id AND $_newestEligible)
+          END AS newest_unselected
         FROM assets a LEFT JOIN slots s ON s.asset_id = a.id
         WHERE a.project_id = ? AND a.id IN (${_parameters(ids)})
         GROUP BY a.id
@@ -90,6 +107,7 @@ final class CatalogOverview {
               slotCount: row['slots'] as int,
               selectedCount: row['selected'] as int,
               firstSelectedArtworkId: row['first_artwork'] as String?,
+              newestUnselectedArtworkId: row['newest_unselected'] as String?,
               previews: preview == null
                   ? const []
                   : List.unmodifiable([
@@ -124,9 +142,13 @@ final class CatalogOverview {
         if (ids.isEmpty) return (slotCount: count, slots: const {});
         final rows = _db.select(
           '''
-        SELECT s.id, c.id AS candidate_id, c.artifact_id, a.name
-        FROM slots s LEFT JOIN candidates c ON c.id = s.selected_candidate_id
-        LEFT JOIN artifacts a ON a.id = c.artifact_id
+        SELECT s.id, s.selected_candidate_id, shown.id AS candidate_id,
+          shown.artifact_id, a.name
+        FROM slots s LEFT JOIN candidates shown ON shown.id = coalesce(
+          s.selected_candidate_id,
+          (SELECT c.id FROM candidates c
+           WHERE c.slot_id = s.id AND $_newestEligible))
+        LEFT JOIN artifacts a ON a.id = shown.artifact_id
         WHERE s.asset_id = ? AND s.id IN (${_parameters(ids)})
       ''',
           [assetId, ...ids],
@@ -137,22 +159,29 @@ final class CatalogOverview {
           slotCount: count,
           slots: UnmodifiableMapView({
             for (final row in rows)
-              row['id'] as String: (
-                counts: counts[row['id']]!,
-                selected: switch (row['candidate_id']) {
-                  final String candidate => (
-                    candidateId: candidate,
-                    artworkId: row['artifact_id'] as String,
-                    name: row['name'] as String,
-                  ),
-                  _ => null,
-                },
-              ),
+              row['id'] as String: _slot(row, counts[row['id']]!),
           }),
         );
       }),
     );
   }
+}
+
+OverviewSlot _slot(Row row, SlotCandidateCounts counts) {
+  final shown = switch (row['candidate_id']) {
+    final String candidate => (
+      candidateId: candidate,
+      artworkId: row['artifact_id'] as String,
+      name: row['name'] as String,
+    ),
+    _ => null,
+  };
+  final hasSelection = row['selected_candidate_id'] != null;
+  return (
+    counts: counts,
+    selected: hasSelection ? shown : null,
+    newestUnselected: hasSelection ? null : shown,
+  );
 }
 
 List<String> _windowIds(List<String> ids, String field) {

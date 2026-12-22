@@ -2220,6 +2220,18 @@ focus. A disconnected link remains in the catalog until the user relinks
 it. AssetWeave checks saved agent targets at startup. Repair is optional,
 checks the binding again, and changes only the executable path.
 
+**Project and asset pages.** Each asset row and slot row shows its selected
+artwork. When nothing is selected, the row shows the newest candidate that
+is neither hidden nor rejected, inside a dashed frame and with the words
+"Showing newest, not selected". It still counts as no selection. A row with
+no such candidate shows an empty box. The small pictures at the end of an
+asset row show selections only.
+
+The Artwork grid on an asset page shows a picture for each PNG, GIF and PNG
+sequence, and loads only the tiles in view. A click, Enter or Space opens
+the artwork in the viewer, with or without a slot. Escape returns to its
+tile. Opening and closing change nothing in the library.
+
 **Compare and Game size (UI-77, UI-78).** Mark two to four candidates
 in one slot. Compare shares zoom, pan and scale across the columns.
 Game size (`G`) works in review and Compare with a saved game link, even

@@ -85,6 +85,81 @@ void main() {
     },
   );
 
+  test('returns the newest candidate not hidden or rejected when nothing is selected', () async {
+    final timed = await _Timed.open(f);
+    final other = timed.slot('Alternate');
+    final empty = timed.slot('Empty');
+    final oldest = await timed.capture(1, f.slot, 'Oldest');
+    final older = await timed.capture(2, f.slot, 'Older');
+    final rejected = await timed.capture(3, f.slot, 'Rejected');
+    final hidden = await timed.capture(4, f.slot, 'Hidden');
+    await timed.reject(rejected);
+    timed.hide(hidden);
+    // Two placements share one time, so the greater candidate ID is newer.
+    final pair = [
+      await timed.capture(5, other, 'Twin one'),
+      await timed.capture(5, other, 'Twin two'),
+    ]..sort((a, b) => a.candidateId!.compareTo(b.candidateId!));
+    final watermark = timed.core.watermark;
+
+    final slots = timed.core.assetOverview(f.asset.id, [
+      f.slot.id,
+      other.id,
+      empty.id,
+    ]).slots;
+    expect(slots[f.slot.id]!.selected, isNull);
+    expect(slots[f.slot.id]!.counts, (shown: 3, hidden: 1));
+    expect(slots[f.slot.id]!.newestUnselected, _named(older, 'Older'));
+    expect(slots[other.id]!.newestUnselected, _named(pair.last));
+    expect(slots[empty.id]!.newestUnselected, isNull);
+
+    // The first preview is `Alternate`; `Icon` is outside the caller's window.
+    timed.core.setCandidateHidden(
+      pair.last.candidateId!,
+      expectedRevision: 1,
+      hidden: true,
+    );
+    await timed.reject(pair.first);
+    final card = timed.asset(previews: 1);
+    expect(card.previews, [(slotId: other.id, artworkId: null)]);
+    expect(card.selectedCount, 0);
+    expect(card.firstSelectedArtworkId, isNull);
+    expect(card.newestUnselectedArtworkId, older.id);
+    expect(older.id, isNot(oldest.id));
+    // Hiding one candidate and rejecting another are the only writes.
+    expect(timed.core.watermark, watermark + 2);
+  });
+
+  test('returns no unselected candidate beside a selection or without an eligible one', () async {
+    final timed = await _Timed.open(f);
+    final spare = timed.slot('Spare');
+    final empty = timed.slot('Zero');
+    final chosen = await timed.capture(1, f.slot, 'Chosen');
+    await timed.capture(2, f.slot, 'Newer');
+    final rejected = await timed.capture(3, spare, 'Rejected');
+    final hidden = await timed.capture(4, spare, 'Hidden');
+    await timed.reject(rejected);
+    timed.hide(hidden);
+    await timed.select(f.slot, chosen);
+    final watermark = timed.core.watermark;
+
+    final slots = timed.core.assetOverview(f.asset.id, [
+      f.slot.id,
+      spare.id,
+      empty.id,
+    ]).slots;
+    expect(slots[f.slot.id]!.selected!.artworkId, chosen.id);
+    for (final slot in slots.values) {
+      expect(slot.newestUnselected, isNull);
+    }
+
+    final card = timed.asset(previews: 3);
+    expect(card.firstSelectedArtworkId, chosen.id);
+    expect(card.newestUnselectedArtworkId, isNull);
+    expect(card.previews.map((row) => row.artworkId), [chosen.id, null, null]);
+    expect(timed.core.watermark, watermark);
+  });
+
   test('refuses out-of-scope and oversized overview windows', () {
     final core = f.core;
     final otherProject = core.createProject(
@@ -129,4 +204,72 @@ void main() {
     expect(core.assetOverview(otherAsset.id, []).slotCount, 1);
     expect(core.watermark, watermark);
   });
+}
+
+OverviewSelection _named(ArtifactRecord artwork, [String? name]) => (
+  candidateId: artwork.candidateId!,
+  artworkId: artwork.id,
+  name: name ?? artwork.name,
+);
+
+/// A second connection to the fixture library whose clock the test sets.
+final class _Timed {
+  _Timed._(this.f);
+
+  static Future<_Timed> open(CaptureFixture f) async {
+    final timed = _Timed._(f);
+    timed.core = await AssetWeave.open(
+      f.ref,
+      channel: Channel.app,
+      clock: () => timed._now,
+    );
+    addTearDown(timed.core.close);
+    return timed;
+  }
+
+  final CaptureFixture f;
+  late final AssetWeave core;
+  var _now = captureTime;
+  var _operation = 0;
+
+  SlotRecord slot(String name) =>
+      core.createSlot(f.asset.id, CreateCatalogInput(name: name));
+
+  Future<ArtifactRecord> capture(int hour, SlotRecord slot, String name) async {
+    _now = captureTime.add(Duration(hours: hour));
+    final receipt = await core.captureFiles(
+      f.input(operation: ++_operation, slotId: slot.id, name: name),
+    );
+    return receipt.artifact!;
+  }
+
+  Future<void> reject(ArtifactRecord artwork) => core.reviewCandidate(
+    artwork.candidateId!,
+    ReviewCandidateInput(
+      expectedCandidateRevision: 1,
+      nextState: CandidateReviewState.rejected,
+    ),
+  );
+
+  void hide(ArtifactRecord artwork) => core.setCandidateHidden(
+    artwork.candidateId!,
+    expectedRevision: 1,
+    hidden: true,
+  );
+
+  Future<void> select(SlotRecord slot, ArtifactRecord artwork) =>
+      core.selectCandidate(
+        slot.id,
+        SelectCandidateInput(
+          expectedSlotRevision: slot.revision,
+          nextCandidateId: artwork.candidateId,
+          expectedCandidateRevision: 1,
+        ),
+      );
+
+  ProjectAssetOverview asset({required int previews}) => core.projectOverview(
+    f.asset.projectId,
+    [f.asset.id],
+    previewLimit: previews,
+  ).assets[f.asset.id]!;
 }

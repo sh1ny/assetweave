@@ -9,6 +9,7 @@ import 'package:assetweave_core/assetweave_core.dart';
 import 'package:test/test.dart';
 
 import 'fixtures/capture_fixture.dart';
+import 'fixtures/dart_process.dart';
 
 typedef _Json = Map<String, Object?>;
 
@@ -110,15 +111,13 @@ final class _Writer {
     final script = cwd.uri
         .resolve('test/fixtures/decision_process.dart')
         .toFilePath();
-    final child = await Process.start(Platform.resolvedExecutable, [
-      'run',
-      '--verbosity=error',
+    final child = await startDart([
       script,
       ref.path,
       candidateId,
       channel.name,
       captureTime.toIso8601String(),
-    ], workingDirectory: cwd.path);
+    ]);
     final errors = child.stderr.transform(utf8.decoder).join();
     final out = StreamIterator(
       child.stdout.transform(utf8.decoder).transform(const LineSplitter()),

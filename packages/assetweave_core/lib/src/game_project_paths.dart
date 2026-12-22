@@ -266,20 +266,30 @@ GameFolderPreview _inspect(String folder) {
   );
 }
 
+/// Opens once more when a failed open has no reason. The Win32 binding can lose
+/// the thread's last error at a Dart safepoint.
+Win32Result<HANDLE> openWithReason(Win32Result<HANDLE> Function() open) {
+  final opened = open();
+  final lost = !opened.value.isValid && opened.error == ERROR_SUCCESS;
+  return lost ? open() : opened;
+}
+
 String? _readMarker(String path) => using((arena) {
   try {
     if (!regularFileExistsAtCheckedParent(path)) return null;
   } on FileSystemException {
     throw _unreadableMarker;
   }
-  final opened = CreateFile(
-    windowsNativePath(path, arena),
-    GENERIC_READ,
-    FILE_SHARE_READ,
-    null,
-    OPEN_EXISTING,
-    FILE_FLAG_OPEN_REPARSE_POINT,
-    null,
+  final opened = openWithReason(
+    () => CreateFile(
+      windowsNativePath(path, arena),
+      GENERIC_READ,
+      FILE_SHARE_READ,
+      null,
+      OPEN_EXISTING,
+      FILE_FLAG_OPEN_REPARSE_POINT,
+      null,
+    ),
   );
   final handle = opened.value;
   if (!handle.isValid) {

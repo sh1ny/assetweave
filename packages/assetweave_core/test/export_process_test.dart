@@ -17,6 +17,7 @@ import 'package:test/test.dart';
 import 'package:win32/win32.dart';
 
 import 'fixtures/capture_fixture.dart';
+import 'fixtures/dart_process.dart';
 import 'fixtures/export_fixture.dart';
 
 final class _Rename extends Struct {
@@ -81,9 +82,7 @@ final class _Writer {
     String? target,
     CandidateRecord? candidate,
   }) async {
-    final child = await Process.start(Platform.resolvedExecutable, [
-      'run',
-      '--verbosity=error',
+    final child = await startDart([
       'test/fixtures/export_process.dart',
       f.ref.path,
       mode,

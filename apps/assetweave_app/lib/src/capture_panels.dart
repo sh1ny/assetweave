@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show SemanticsRole;
 
 import 'package:assetweave_core/assetweave_core.dart';
@@ -13,6 +14,10 @@ import 'catalog_session.dart';
 import 'controls.dart';
 import 'core_host.dart';
 import 'media/export_widgets.dart' show exportLabel;
+import 'media/media_pane.dart';
+import 'media/media_session.dart';
+import 'media/media_thumbnails.dart';
+import 'media/media_tile_preview.dart';
 import 'preferences.dart';
 import 'project_panes.dart';
 import 'theme.dart';
@@ -385,6 +390,8 @@ final class ArtworkPane extends StatefulWidget {
   const ArtworkPane({
     super.key,
     required this.capture,
+    required this.media,
+    required this.active,
     required this.onPick,
     required this.pickFocus,
     required this.backdrop,
@@ -395,6 +402,8 @@ final class ArtworkPane extends StatefulWidget {
   final VoidCallback onPick;
   final FocusNode pickFocus;
   final StageBackdrop backdrop;
+  final MediaSession media;
+  final bool active;
   final VoidCallback newSlot;
   final ValueChanged<SlotRecord> openSlot;
 
@@ -404,16 +413,33 @@ final class ArtworkPane extends StatefulWidget {
 
 final class _ArtworkPaneState extends State<ArtworkPane> {
   late final _previews = overviewThumbnails(widget.capture);
+  final _busy = <String, (int, ArtworkFrame)>{};
+  final _place = _GridPlace();
 
   @override
   void dispose() {
     _previews.dispose();
+    _place.focus.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final capture = widget.capture;
+    final media = widget.media;
+    if (media.viewer case final view?) {
+      _place
+        ..returning = true
+        ..tile ??= view.artworkId;
+      return MediaPane(
+        media: media,
+        backdrop: widget.backdrop,
+        captureFocus: widget.pickFocus,
+        onCapture: widget.onPick,
+        onSave: media.saveOriginal,
+        active: widget.active,
+      );
+    }
     final asset = capture.destination!.asset;
     final slots = capture.slots;
     final overview = capture.assetOverview;
@@ -425,10 +451,15 @@ final class _ArtworkPaneState extends State<ArtworkPane> {
       onPressed: widget.newSlot,
       child: const Text('+ New slot'),
     );
-    return _ArtworkGrid(
+    final grid = _ArtworkGrid(
       key: ValueKey(asset.id),
       capture: capture,
+      media: media,
+      place: _place,
       items: capture.artworks,
+      backdrop: widget.backdrop,
+      previews: _previews,
+      busy: _busy,
       before: [
         SliverToBoxAdapter(
           child: OverviewHead(
@@ -466,6 +497,7 @@ final class _ArtworkPaneState extends State<ArtworkPane> {
                 final slot = slots[index];
                 final summary = overview?.slots[slot.id];
                 final selected = summary?.selected;
+                final newest = summary?.newestUnselected;
                 return OverviewRow(
                   key: ValueKey('overview-row-${slot.id}'),
                   name: slot.name,
@@ -475,12 +507,18 @@ final class _ArtworkPaneState extends State<ArtworkPane> {
                             : 'Loading summary…')
                       : '${summary.counts.shown} ${summary.counts.shown == 1 ? 'candidate' : 'candidates'}'
                             '${summary.counts.hidden == 0 ? '' : ' · ${summary.counts.hidden} hidden'}'
-                            ' · ${selected == null ? 'No selection' : 'Selected: ${selected.name}'}',
+                            '${selected != null
+                                ? ' · Selected: ${selected.name}'
+                                : newest == null
+                                ? ' · No selection'
+                                : ''}',
+                  newestName: newest?.name,
                   export: exportLabel(capture.exports, slot.id),
                   preview: OverviewThumbnail(
-                    selected?.artworkId,
+                    (selected ?? newest)?.artworkId,
                     _previews,
                     widget.backdrop,
+                    selected: newest == null,
                   ),
                   onOpen: () => widget.openSlot(slot),
                 );
@@ -541,18 +579,56 @@ final class _ArtworkPaneState extends State<ArtworkPane> {
           ),
       ],
     );
+    return Column(
+      children: [
+        if (media.saveNotice case final notice?)
+          MediaNotice(
+            message: notice,
+            warning: media.saveWarning,
+            undo: null,
+            reload: null,
+            dismiss: media.clearSaveNotice,
+          ),
+        Expanded(child: grid),
+      ],
+    );
   }
+}
+
+/// Where the user is in the Artwork grid. It outlives the grid, which leaves
+/// the page while the viewer is open.
+final class _GridPlace {
+  final focus = FocusNode(debugLabel: 'Artwork grid');
+
+  /// The scroll offset of the last frame drawn.
+  double offset = 0;
+
+  /// The artwork of the focused tile.
+  String? tile;
+
+  /// Whether the viewer was open since the grid was last on the page.
+  bool returning = false;
 }
 
 final class _ArtworkGrid extends StatefulWidget {
   const _ArtworkGrid({
     super.key,
     required this.capture,
+    required this.media,
+    required this.place,
     required this.items,
+    required this.backdrop,
+    required this.previews,
+    required this.busy,
     required this.before,
   });
   final CaptureWorkbench capture;
+  final MediaSession media;
+  final _GridPlace place;
   final List<ArtifactSummary> items;
+  final StageBackdrop backdrop;
+  final ThumbnailQueue previews;
+  final Map<String, (int, ArtworkFrame)> busy;
   final List<Widget> before;
 
   @override
@@ -560,10 +636,128 @@ final class _ArtworkGrid extends StatefulWidget {
 }
 
 final class _ArtworkGridState extends State<_ArtworkGrid> {
-  static const _stride = 136.0;
-  final _scroll = ScrollController();
+  static const _stride = 176.0;
+  static final _focusKeys = {
+    LogicalKeyboardKey.tab,
+    LogicalKeyboardKey.arrowLeft,
+    LogicalKeyboardKey.arrowRight,
+    LogicalKeyboardKey.arrowUp,
+    LogicalKeyboardKey.arrowDown,
+  };
+  late final _scroll = ScrollController(
+    initialScrollOffset: _place.offset,
+    keepScrollOffset: false,
+  );
   final _gridKey = GlobalKey();
   int _columns = 1;
+
+  _GridPlace get _place => widget.place;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(
+      () => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scroll.hasClients) _place.offset = _scroll.offset;
+      }),
+    );
+    if (!_place.returning) return;
+    _place.returning = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _place.focus.requestFocus();
+      if (_indexOf(_place.tile) case final index when index >= 0) {
+        _reveal(index);
+      } else {
+        setState(() => _place.tile = _firstInView);
+      }
+    });
+  }
+
+  int _indexOf(String? id) => widget.items.indexWhere((item) => item.id == id);
+
+  /// The scroll offset at which the first row of tiles starts.
+  double get _gridTop => switch (_gridKey.currentContext?.findRenderObject()) {
+    final RenderSliver grid => grid.constraints.precedingScrollExtent,
+    _ => 0,
+  };
+
+  String? get _firstInView {
+    if (widget.items.isEmpty) return null;
+    final row = math.max(0, ((_scroll.offset - _gridTop) / _stride).ceil());
+    return widget.items[math.min(row * _columns, widget.items.length - 1)].id;
+  }
+
+  /// Scrolls the least needed to show a tile and its focus ring.
+  void _reveal(int index) {
+    if (!_scroll.hasClients) return;
+    final top = _gridTop + index ~/ _columns * _stride;
+    final position = _scroll.position;
+    if (top >= position.pixels &&
+        top + _stride - 8 <= position.pixels + position.viewportDimension) {
+      return;
+    }
+    final offset = position.pixels.clamp(
+      math.min(top + _stride - position.viewportDimension, top - 8),
+      top - 8,
+    );
+    _scroll.jumpTo(offset.clamp(0, position.maxScrollExtent).toDouble());
+  }
+
+  void _moveTo(int index) {
+    if (widget.items.isEmpty) return;
+    final target = index.clamp(0, widget.items.length - 1);
+    setState(() => _place.tile = widget.items[target].id);
+    _reveal(target);
+  }
+
+  void _open(String id) {
+    _place.tile = id;
+    unawaited(widget.media.openArtwork(id));
+  }
+
+  KeyEventResult _key(FocusNode node, KeyEvent event) {
+    if (!node.hasPrimaryFocus) return KeyEventResult.ignored;
+    // The focused tile can leave the list while the grid has the focus.
+    if (_indexOf(_place.tile) < 0) _place.tile = _firstInView;
+    final index = _indexOf(_place.tile);
+    void open() {
+      if (index >= 0) _open(widget.items[index].id);
+    }
+
+    for (final (key, run) in [
+      (LogicalKeyboardKey.arrowLeft, () => _moveTo(index - 1)),
+      (LogicalKeyboardKey.arrowRight, () => _moveTo(index + 1)),
+      (LogicalKeyboardKey.arrowUp, () => _moveTo(index - _columns)),
+      (LogicalKeyboardKey.arrowDown, () => _moveTo(index + _columns)),
+      (LogicalKeyboardKey.home, () => _moveTo(0)),
+      (LogicalKeyboardKey.end, () => _moveTo(widget.items.length - 1)),
+      (LogicalKeyboardKey.enter, open),
+      (LogicalKeyboardKey.space, open),
+    ]) {
+      if (SingleActivator(key).accepts(event, HardwareKeyboard.instance)) {
+        run();
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// A key that moves the focus to the grid also scrolls to the grid's end, so
+  /// this scrolls back to the tile the user left. The focus also changes when it
+  /// moves on to "Load more" or returns with the window. The page then stays
+  /// where it is.
+  void _focused(bool _) => setState(() {
+    if (!_place.focus.hasPrimaryFocus) return;
+    final moved = HardwareKeyboard.instance.logicalKeysPressed.any(
+      _focusKeys.contains,
+    );
+    if (moved) _scroll.jumpTo(_place.offset);
+    if (_indexOf(_place.tile) < 0) _place.tile = _firstInView;
+    if (_indexOf(_place.tile) case final index when moved && index >= 0) {
+      _reveal(index);
+    }
+  });
 
   @override
   void didUpdateWidget(_ArtworkGrid oldWidget) {
@@ -605,7 +799,8 @@ final class _ArtworkGridState extends State<_ArtworkGrid> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       _columns = ((box.maxWidth - 24) / 188).floor().clamp(1, 5);
-      final capture = widget.capture;
+      final shown = _grid(box.maxWidth, inView: true);
+      final below = _grid(box.maxWidth, inView: false);
       return CustomScrollView(
         controller: _scroll,
         scrollCacheExtent: const ScrollCacheExtent.pixels(0),
@@ -613,57 +808,140 @@ final class _ArtworkGridState extends State<_ArtworkGrid> {
           ...widget.before,
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
-            sliver: SliverGrid.builder(
-              key: _gridKey,
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: _columns,
-                crossAxisSpacing: 8,
-                mainAxisSpacing: 8,
-                mainAxisExtent: _stride - 8,
+            // Each grid is one widget, so scrolling does not rebuild the tiles.
+            sliver: Focus(
+              focusNode: _place.focus,
+              includeSemantics: false,
+              skipTraversal: widget.items.isEmpty,
+              onFocusChange: _focused,
+              onKeyEvent: _key,
+              child: SliverLayoutBuilder(
+                builder: (context, constraints) =>
+                    constraints.remainingPaintExtent > 0 ? shown : below,
               ),
-              itemCount: widget.items.length + (capture.hasMoreArtwork ? 1 : 0),
-              itemBuilder: (context, index) {
-                if (index == widget.items.length) {
-                  return Center(
-                    child: AwButton(
-                      onPressed: () => unawaited(capture.loadMoreArtwork()),
-                      child: const Text('Load more'),
-                    ),
-                  );
-                }
-                final row = widget.items[index];
-                return _ArtworkTile(
-                  key: ValueKey(row.id),
-                  row: row,
-                  local: row.id == capture.locallySaved,
-                  isNew: capture.newArtwork.contains(row.id),
-                  tinted: capture.tintedArtwork.contains(row.id),
-                );
-              },
             ),
           ),
         ],
       );
     },
   );
+
+  Widget _grid(double width, {required bool inView}) {
+    final capture = widget.capture;
+    final tileWidth = (width - 48 - (_columns - 1) * 8) / _columns;
+    return SliverGrid.builder(
+      key: _gridKey,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: _columns,
+        crossAxisSpacing: 8,
+        mainAxisSpacing: 8,
+        mainAxisExtent: _stride - 8,
+      ),
+      itemCount: widget.items.length + (capture.hasMoreArtwork ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index == widget.items.length) {
+          return Center(
+            child: AwButton(
+              onPressed: () => unawaited(capture.loadMoreArtwork()),
+              child: const Text('Load more'),
+            ),
+          );
+        }
+        final row = widget.items[index];
+        return _ArtworkTile(
+          key: ValueKey(row.id),
+          row: row,
+          local: row.id == capture.locallySaved,
+          isNew: capture.newArtwork.contains(row.id),
+          tinted: capture.tintedArtwork.contains(row.id),
+          focused: _place.focus.hasPrimaryFocus && row.id == _place.tile,
+          onOpen: () => _open(row.id),
+          picture: row.kind == 'opaque'
+              ? null
+              : _picture(row, tileWidth, inView: inView),
+        );
+      },
+    );
+  }
+
+  Widget _picture(
+    ArtifactSummary row,
+    double tileWidth, {
+    required bool inView,
+  }) {
+    // Tile edge and padding, then the picture's own margin.
+    final limit = Size(math.max(1, tileWidth - 18 - 16), 109 - 16);
+    final pixels = limit * MediaQuery.devicePixelRatioOf(context);
+    return TilePreview(
+      artworkId: row.id,
+      width: pixels.width.floor(),
+      height: pixels.height.floor(),
+      queue: widget.previews,
+      busy: widget.busy,
+      schedule: widget.capture.catalog.schedule,
+      inView: inView,
+      onDamaged: widget.media.noteDamagedThumbnail,
+      builder: (context, content) => TilePicture(
+        content,
+        backdrop: widget.backdrop,
+        limit: limit,
+        filesTag: row.kind == 'png-sequence' ? 'Sequence' : null,
+      ),
+    );
+  }
 }
 
-final class _ArtworkTile extends StatelessWidget {
+final class _ArtworkTile extends StatefulWidget {
   const _ArtworkTile({
     super.key,
     required this.row,
     required this.local,
     required this.isNew,
     required this.tinted,
+    required this.focused,
+    required this.onOpen,
+    required this.picture,
   });
   final ArtifactSummary row;
+
+  /// Null for artwork the app cannot draw.
+  final Widget? picture;
   final bool local;
   final bool isNew;
   final bool tinted;
+  final bool focused;
+  final VoidCallback onOpen;
 
   @override
-  Widget build(BuildContext context) {
+  State<_ArtworkTile> createState() => _ArtworkTileState();
+}
+
+final class _ArtworkTileState extends State<_ArtworkTile> {
+  bool _hovering = false;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Semantics(
+      button: true,
+      focusable: true,
+      focused: widget.focused,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovering = true),
+        onExit: (_) => setState(() => _hovering = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onOpen,
+          child: FocusRing(visible: widget.focused, child: _tile(context)),
+        ),
+      ),
+    ),
+  );
+
+  Widget _tile(BuildContext context) {
+    final _ArtworkTile(:row, :local, :isNew, :tinted, :picture) = widget;
     final palette = AwPalette.of(context);
+    final fill = palette[tinted ? AwColor.arrivalFill : AwColor.chrome];
     final time = DateTime.tryParse(row.capturedAt)?.toLocal();
     final meta = [
       if (row.actor == Channel.agent) 'Agent',
@@ -673,9 +951,19 @@ final class _ArtworkTile extends StatelessWidget {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 220),
       decoration: BoxDecoration(
-        color: palette[tinted ? AwColor.arrivalFill : AwColor.chrome],
+        color: _hovering
+            ? Color.alphaBlend(
+                palette[AwColor.raised].withValues(alpha: .36),
+                fill,
+              )
+            : fill,
         border: Border.all(
-          color: palette[local ? AwColor.successEdge : AwColor.line],
+          color:
+              palette[local
+                  ? AwColor.successEdge
+                  : _hovering
+                  ? AwColor.controlLine
+                  : AwColor.line],
           width: local ? 2 : 1,
         ),
         borderRadius: BorderRadius.circular(6),
@@ -685,17 +973,19 @@ final class _ArtworkTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: palette[AwColor.raised],
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Center(
-                child: Text(
-                  row.kind == 'opaque' ? 'FILE' : row.kind.toUpperCase(),
-                  style: awMono.copyWith(color: palette[AwColor.subtle]),
-                ),
-              ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child:
+                  picture ??
+                  ColoredBox(
+                    color: palette[AwColor.raised],
+                    child: Center(
+                      child: Text(
+                        'FILE',
+                        style: awMono.copyWith(color: palette[AwColor.subtle]),
+                      ),
+                    ),
+                  ),
             ),
           ),
           const SizedBox(height: 5),

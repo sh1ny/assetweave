@@ -20,6 +20,7 @@ import 'package:test/test.dart';
 import 'package:win32/win32.dart';
 
 import 'fixtures/capture_fixture.dart';
+import 'fixtures/dart_process.dart';
 
 void main() {
   late CaptureFixture f;
@@ -60,9 +61,7 @@ void main() {
       final op = operationId(1);
       final before = f.core.watermark;
       expect((await f.core.captureOperation(op)).status, CaptureStatus.absent);
-      final child = await Process.start(Platform.resolvedExecutable, [
-        'run',
-        '--verbosity=error',
+      final child = await startDart([
         'test/fixtures/capture_process.dart',
         f.ref.path,
         f.asset.projectId,
@@ -70,7 +69,7 @@ void main() {
         op,
         f.source.path,
         captureTime.toIso8601String(),
-      ], workingDirectory: Directory.current.path);
+      ]);
       addTearDown(() async {
         child.kill(ProcessSignal.sigkill);
         await child.exitCode;
@@ -129,9 +128,7 @@ void main() {
   test('another process sees the committed receipt before the publisher releases its lock', () async {
     final op = operationId(1);
     final before = f.core.watermark;
-    final child = await Process.start(Platform.resolvedExecutable, [
-      'run',
-      '--verbosity=error',
+    final child = await startDart([
       'test/fixtures/capture_process.dart',
       f.ref.path,
       f.asset.projectId,
@@ -140,7 +137,7 @@ void main() {
       f.source.path,
       captureTime.toIso8601String(),
       '--after-commit',
-    ], workingDirectory: Directory.current.path);
+    ]);
     final errors = child.stderr.transform(utf8.decoder).join();
     final output = StreamIterator(
       child.stdout.transform(utf8.decoder).transform(const LineSplitter()),

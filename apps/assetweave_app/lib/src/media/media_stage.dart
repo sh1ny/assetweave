@@ -46,6 +46,33 @@ Offset clampMediaPan(Offset value, Size image, Size stage) {
   return Offset(value.dx.clamp(-x, x), value.dy.clamp(-y, y));
 }
 
+/// Centres a picture on whole pixels. Unfiltered art tears between two pixels.
+final class MediaCenter extends StatelessWidget {
+  const MediaCenter({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomSingleChildLayout(delegate: const _WholePixels(), child: child);
+}
+
+final class _WholePixels extends SingleChildLayoutDelegate {
+  const _WholePixels();
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen();
+
+  @override
+  Offset getPositionForChild(Size size, Size child) => Offset(
+    ((size.width - child.width) / 2).roundToDouble(),
+    ((size.height - child.height) / 2).roundToDouble(),
+  );
+
+  @override
+  bool shouldRelayout(_WholePixels oldDelegate) => false;
+}
+
 final class MediaImage extends StatefulWidget {
   const MediaImage(
     this.pixels, {

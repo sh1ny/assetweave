@@ -12,6 +12,8 @@ import 'package:assetweave_core/src/store/startup_wait.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
+import 'fixtures/dart_process.dart';
+
 const _hangGuard = Timeout(Duration(minutes: 5));
 final _unavailable = isA<AssetWeaveError>().having(
   (error) => error.code,
@@ -327,16 +329,14 @@ void main() {
 
 Future<_Child> _child(String mode, String catalog, [String? lock]) async {
   final child = _Child(
-    await Process.start(Platform.resolvedExecutable, [
-      'run',
-      '--verbosity=error',
+    await startDart([
       Directory.current.uri
           .resolve('test/fixtures/coordination_process.dart')
           .toFilePath(),
       mode,
       catalog,
       ?lock,
-    ], workingDirectory: Directory.current.path),
+    ]),
   );
   addTearDown(child.kill);
   return child;

@@ -237,6 +237,11 @@ final class MediaSession extends ChangeNotifier {
   Future<T> request<T>(MediaCommand<T> command) =>
       catalog.withHost((host) => host.media(command));
 
+  /// Follows the destination that the catalog shows.
+  ///
+  /// The viewer can be open without a slot, on artwork opened from an asset
+  /// page. It then belongs to the asset, so a new asset closes it as a new
+  /// slot does.
   void _sync() {
     if (_disposed) return;
     final library = catalog.available ? catalog.libraryPath : null;
@@ -246,7 +251,10 @@ final class MediaSession extends ChangeNotifier {
         ? null
         : _captures.destination;
     final libraryChanged = _library != library;
-    final changed = libraryChanged || slot?.id != target?.slot?.id;
+    final changed =
+        libraryChanged ||
+        asset?.id != target?.asset.id ||
+        slot?.id != target?.slot?.id;
     final versionChanged = catalog.contentVersion != _catalogVersion;
     _catalogVersion = catalog.contentVersion;
     _library = library;
@@ -319,7 +327,8 @@ final class MediaSession extends ChangeNotifier {
   }
 
   Future<void> refresh() {
-    if (_disposed || slot == null) return Future.value();
+    if (_disposed) return Future.value();
+    if (slot == null) return viewer == null ? Future.value() : readFacts();
     if (_refreshing case final current?) {
       _moreRefresh = true;
       return current;
@@ -899,6 +908,15 @@ final class MediaSession extends ChangeNotifier {
     String id,
     ChooseOriginal choose,
   ) async {
+    final page = slot == null ? asset?.id : null;
+    // The asset page also reports a save that its closed viewer started.
+    bool shown() =>
+        _library == library &&
+        (inspectedId == id ||
+            (page != null &&
+                viewer == null &&
+                slot == null &&
+                asset?.id == page));
     try {
       final count = await catalog.withHost((host) async {
         final art = await host.media(ReadArtwork(id));
@@ -910,7 +928,7 @@ final class MediaSession extends ChangeNotifier {
           read: (member) => host.media(ReadOriginalForSave(id, member)),
         );
       });
-      if (_library == library && inspectedId == id && count != null) {
+      if (shown() && count != null) {
         saveNotice = count == 1
             ? 'Saved the original.'
             : 'Saved $count original files.';
@@ -918,7 +936,7 @@ final class MediaSession extends ChangeNotifier {
     } on OriginalSaveError catch (error) {
       if (_library != library || _disposed) return;
       if (error.damaged) _damagedArtwork.add(id);
-      if (inspectedId == id) {
+      if (shown()) {
         saveWarning = true;
         saveNotice = error.completed == 0
             ? error.message
@@ -926,7 +944,7 @@ final class MediaSession extends ChangeNotifier {
         if (error.damaged && viewer?.artworkId == id) await tryAgain();
       }
     } on Exception {
-      if (_library == library && inspectedId == id) {
+      if (shown()) {
         saveWarning = true;
         saveNotice = 'Couldn’t read this artwork. No files were saved.';
       }
