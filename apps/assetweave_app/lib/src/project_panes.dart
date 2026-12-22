@@ -171,9 +171,11 @@ final class _ProjectDetailState extends State<ProjectDetail> {
                             : null,
                     },
                     preview: OverviewThumbnail(
-                      summary?.firstSelectedArtworkId,
+                      summary?.firstSelectedArtworkId ??
+                          summary?.newestUnselectedArtworkId,
                       _previews,
                       widget.backdrop,
+                      selected: summary?.newestUnselectedArtworkId == null,
                     ),
                     trailing: summary == null || previews == 0
                         ? null
@@ -390,6 +392,8 @@ final class OverviewEmpty extends StatelessWidget {
   );
 }
 
+/// One asset or slot of an overview. A [preview] of artwork nobody selected
+/// always comes with the words that say so.
 final class OverviewRow extends StatelessWidget {
   const OverviewRow({
     super.key,
@@ -400,14 +404,18 @@ final class OverviewRow extends StatelessWidget {
     this.stage,
     this.trailing,
     this.export,
+    this.newestName,
   });
   final String name;
   final String details;
-  final Widget preview;
+  final OverviewThumbnail preview;
   final VoidCallback onOpen;
   final String? stage;
   final Widget? trailing;
   final String? export;
+
+  /// Names the artwork in a [preview] that is not selected.
+  final String? newestName;
 
   @override
   Widget build(BuildContext context) {
@@ -461,8 +469,24 @@ final class OverviewRow extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 4),
-                      Text(
-                        details,
+                      Text.rich(
+                        TextSpan(
+                          text: details,
+                          children: [
+                            if (!preview.selected) ...[
+                              const TextSpan(text: ' · '),
+                              TextSpan(
+                                text: 'Showing newest, not selected',
+                                style: TextStyle(
+                                  color: palette[AwColor.text],
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              if (newestName case final value?)
+                                TextSpan(text: ': $value'),
+                            ],
+                          ],
+                        ),
                         style: awCaption.copyWith(
                           color: palette[AwColor.muted],
                         ),
@@ -499,11 +523,13 @@ final class OverviewThumbnail extends StatefulWidget {
     this.backdrop, {
     super.key,
     this.size = 56,
+    this.selected = true,
   });
   final String? artworkId;
   final ThumbnailQueue queue;
   final StageBackdrop backdrop;
   final double size;
+  final bool selected;
   @override
   State<OverviewThumbnail> createState() => _OverviewThumbnailState();
 }
@@ -556,43 +582,49 @@ final class _OverviewThumbnailState extends State<OverviewThumbnail> {
                 color: AwPalette.of(context)[AwColor.muted],
               ),
             )
-          : FutureBuilder<ArtworkFrame?>(
-              key: ValueKey(widget.artworkId),
-              future: _ticket?.result,
-              builder: (context, data) {
-                final pixels = data.data?.pixels;
-                if (pixels == null) {
-                  return data.connectionState == ConnectionState.done
-                      ? const Center(
-                          child: Icon(
-                            Icons.image_not_supported_outlined,
-                            size: 14,
-                          ),
-                        )
-                      : const SizedBox.shrink();
-                }
-                final image = Size(
-                  pixels.width.toDouble(),
-                  pixels.height.toDouble(),
-                );
-                final edge = widget.size - 8;
-                final scale = fitMedia(image, Size.square(edge));
-                return ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: StageSurface(
-                    backdrop: widget.backdrop,
-                    child: Center(
-                      child: MediaImage(
-                        pixels,
-                        size: image * scale,
-                        filter: mediaFilter(scale),
-                      ),
-                    ),
-                  ),
-                );
-              },
+          : widget.selected
+          ? _picture(6)
+          : DashedFrame(
+              radius: 6,
+              color: AwPalette.of(context)[AwColor.controlLine],
+              strokeWidth: 1.5,
+              dash: 4,
+              child: Padding(
+                padding: const EdgeInsets.all(3),
+                child: _picture(3),
+              ),
             ),
     ),
+  );
+
+  Widget _picture(double radius) => FutureBuilder<ArtworkFrame?>(
+    key: ValueKey(widget.artworkId),
+    future: _ticket?.result,
+    builder: (context, data) {
+      final pixels = data.data?.pixels;
+      if (pixels == null) {
+        return data.connectionState == ConnectionState.done
+            ? const Center(
+                child: Icon(Icons.image_not_supported_outlined, size: 14),
+              )
+            : const SizedBox.shrink();
+      }
+      final image = Size(pixels.width.toDouble(), pixels.height.toDouble());
+      final scale = fitMedia(image, Size.square(widget.size - 8));
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: StageSurface(
+          backdrop: widget.backdrop,
+          child: Center(
+            child: MediaImage(
+              pixels,
+              size: image * scale,
+              filter: mediaFilter(scale),
+            ),
+          ),
+        ),
+      );
+    },
   );
 }
 

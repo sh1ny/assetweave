@@ -11,9 +11,9 @@
 | overview | Return no fallback when it does not apply | `packages/assetweave_core/test/catalog_overview_test.dart` | returns no unselected candidate beside a selection or without an eligible one | green |
 | overview | Reject an invalid overview window without returning partial counts | `packages/assetweave_core/test/catalog_overview_test.dart` | refuses out-of-scope and oversized overview windows | green |
 | rows | Open a populated project and an asset | `decision_export_workbench_test.dart` | opens project and asset overviews with current export and artwork | green |
-| rows | Show the newest candidate when nothing is selected | `overview_artwork_workbench_test.dart` | shows and marks the newest candidate on slot and asset rows | red |
-| rows | Follow a selection or a rejection | `overview_artwork_workbench_test.dart` | updates the row picture after a selection, a clear and a rejection | red |
-| rows | Show the empty box when no candidate is eligible | `overview_artwork_workbench_test.dart` | shows an empty box without eligible candidates and keeps a hidden selection | red |
+| rows | Show the newest candidate when nothing is selected | `overview_artwork_workbench_test.dart` | shows and marks the newest candidate on slot and asset rows | green |
+| rows | Follow a selection or a rejection | `overview_artwork_workbench_test.dart` | updates the row picture after a selection, a clear and a rejection | green |
+| rows | Show the empty box when no candidate is eligible | `overview_artwork_workbench_test.dart` | shows an empty box without eligible candidates and keeps a hidden selection | green |
 | rows | Distinguish an empty overview from a failed read | `decision_catalog_workbench_test.dart` | distinguishes loading empty and failed overviews | green |
 | rows | Keep overview rows when a summary fails | `decision_export_workbench_test.dart` | preserves navigation when grouped catalog or export summary fails | green |
 | pictures | Show pictures for the visible tiles | `overview_artwork_workbench_test.dart` | loads pictures only for artwork tiles in view | red |
@@ -41,10 +41,10 @@
 
 ## 2. Show and mark the fallback on overview rows
 
-- [ ] 2.1 Create `overview_artwork_workbench_test.dart` with a fixture library and the three red `rows` tests. Assert the words, the dashed frame, the empty 40 px slot pictures and the unchanged selection counts. For the hidden selection assert that the row has no dashed frame. Count host calls and assert that a refresh makes one overview read per page and none per row. Verify that the tests fail on the missing picture or words.
-- [ ] 2.2 Give `DashedFrame` in `controls.dart` dash, gap and stroke values, and keep today's values for its present users. Give `OverviewThumbnail` a not-selected state with the frame and sizes from `design-note.md`, also around the icon of a picture that cannot be shown. Verify with the frame assertions of 2.1.
-- [ ] 2.3 Show the fallback in the slot rows and asset rows of `project_panes.dart`, with "Showing newest, not selected" semibold in the `text` colour. Settle C2: the row never shows the picture without the words. Verify that the three tests pass, then `decision_export_workbench_test.dart` and `decision_catalog_workbench_test.dart`.
-- [ ] 2.4 Describe the two overview pages in `DESIGN.md` §21.2 in a few sentences: what a row shows with no selection, how it is marked, and that the Artwork grid shows pictures and opens artwork. Verify by reading it against the delta specs.
+- [x] 2.1 Create `overview_artwork_workbench_test.dart` with a fixture library and the three red `rows` tests. Assert the words, the dashed frame, the empty 40 px slot pictures and the unchanged selection counts. For the hidden selection assert that the row has no dashed frame. Count host calls and assert that a refresh makes one overview read per page and none per row. Verify that the tests fail on the missing picture or words.
+- [x] 2.2 Give `DashedFrame` in `controls.dart` dash, gap and stroke values, and keep today's values for its present users. Give `OverviewThumbnail` a not-selected state with the frame and sizes from `design-note.md`, also around the icon of a picture that cannot be shown. Verify with the frame assertions of 2.1.
+- [x] 2.3 Show the fallback in the slot rows and asset rows of `project_panes.dart`, with "Showing newest, not selected" semibold in the `text` colour. Settle C2: the row never shows the picture without the words. Verify that the three tests pass, then `decision_export_workbench_test.dart` and `decision_catalog_workbench_test.dart`.
+- [x] 2.4 Describe the two overview pages in `DESIGN.md` §21.2 in a few sentences: what a row shows with no selection, how it is marked, and that the Artwork grid shows pictures and opens artwork. Verify by reading it against the delta specs.
 
 ## 3. Show pictures in the Artwork grid
 

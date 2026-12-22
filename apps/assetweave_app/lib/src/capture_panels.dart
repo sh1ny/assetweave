@@ -466,6 +466,7 @@ final class _ArtworkPaneState extends State<ArtworkPane> {
                 final slot = slots[index];
                 final summary = overview?.slots[slot.id];
                 final selected = summary?.selected;
+                final newest = summary?.newestUnselected;
                 return OverviewRow(
                   key: ValueKey('overview-row-${slot.id}'),
                   name: slot.name,
@@ -475,12 +476,18 @@ final class _ArtworkPaneState extends State<ArtworkPane> {
                             : 'Loading summary…')
                       : '${summary.counts.shown} ${summary.counts.shown == 1 ? 'candidate' : 'candidates'}'
                             '${summary.counts.hidden == 0 ? '' : ' · ${summary.counts.hidden} hidden'}'
-                            ' · ${selected == null ? 'No selection' : 'Selected: ${selected.name}'}',
+                            '${selected != null
+                                ? ' · Selected: ${selected.name}'
+                                : newest == null
+                                ? ' · No selection'
+                                : ''}',
+                  newestName: newest?.name,
                   export: exportLabel(capture.exports, slot.id),
                   preview: OverviewThumbnail(
-                    selected?.artworkId,
+                    (selected ?? newest)?.artworkId,
                     _previews,
                     widget.backdrop,
+                    selected: newest == null,
                   ),
                   onOpen: () => widget.openSlot(slot),
                 );
