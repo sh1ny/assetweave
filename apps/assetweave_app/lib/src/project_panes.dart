@@ -615,7 +615,7 @@ final class _OverviewThumbnailState extends State<OverviewThumbnail> {
         borderRadius: BorderRadius.circular(radius),
         child: StageSurface(
           backdrop: widget.backdrop,
-          child: Center(
+          child: MediaCenter(
             child: MediaImage(
               pixels,
               size: image * scale,

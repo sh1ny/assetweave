@@ -61,14 +61,14 @@
 
 ## 5. Check the built pages against the mockup
 
-- [ ] 5.1 Run the full checks once: `dart format --output=none --set-exit-if-changed packages apps tool`, `dart analyze --fatal-infos`, the core tests, the app tests and `openspec validate --all --strict`. Run parts that do not depend on each other at the same time if the computer has room. Verify that all pass and every map row is green.
-- [ ] 5.2 Build the app and fill a temporary library with invented pictures that match the mockup's rows, names and tile states. Check alignment and spacing against section B of the owner's interface principles (`ui-ux-principles.md`, named in the worker brief), and fix what is off. Verify that the asset page and the project page open in a 1440 × 900 window in both themes.
-- [ ] 5.3 [evidence] Put the planned asset page (left, from `docs/design/overview-artwork-previews/screenshots/`) beside the built one (right) at 1440 × 900, dark above light → evidence/asset-page.png
-- [ ] 5.4 [evidence] Do the same for the project page at 1440 × 900 → evidence/project-page.png
-- [ ] 5.5 [evidence] Do the same for the row states of the mockup's `rows` view → evidence/rows.png
-- [ ] 5.6 [evidence] Do the same for the tile states of the mockup's `tiles` view, including Loading, damaged, unsupported, focus and New → evidence/tiles.png
-- [ ] 5.7 [evidence] Compare each pair. Fix every visible difference, or list it with its reason for the owner to accept. Write "None" if there is none. Leave out font rendering between browser and app → evidence/differences.md
-- [ ] 5.8 Delete the temporary library, the generated pictures and other scratch files of this change. Verify that `git status` shows only files of this change.
+- [x] 5.1 Run the full checks once: `dart format --output=none --set-exit-if-changed packages apps tool`, `dart analyze --fatal-infos`, the core tests, the app tests and `openspec validate --all --strict`. Run parts that do not depend on each other at the same time if the computer has room. Verify that all pass and every map row is green.
+- [x] 5.2 Build the app and fill a temporary library with invented pictures that match the mockup's rows, names and tile states. Check alignment and spacing against section B of the owner's interface principles (`ui-ux-principles.md`, named in the worker brief), and fix what is off. Verify that the asset page and the project page open in a 1440 × 900 window in both themes.
+- [x] 5.3 [evidence] Put the planned asset page (left, from `docs/design/overview-artwork-previews/screenshots/`) beside the built one (right) at 1440 × 900, dark above light → evidence/asset-page.png
+- [x] 5.4 [evidence] Do the same for the project page at 1440 × 900 → evidence/project-page.png
+- [x] 5.5 [evidence] Do the same for the row states of the mockup's `rows` view → evidence/rows.png
+- [x] 5.6 [evidence] Do the same for the tile states of the mockup's `tiles` view, including Loading, damaged, unsupported, focus and New → evidence/tiles.png
+- [x] 5.7 [evidence] Compare each pair. Fix every visible difference, or list it with its reason for the owner to accept. Write "None" if there is none. Leave out font rendering between browser and app → evidence/differences.md
+- [x] 5.8 Delete the temporary library, the generated pictures and other scratch files of this change. Verify that `git status` shows only files of this change.
 
 ## Workflow follow-up
 

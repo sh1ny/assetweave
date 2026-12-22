@@ -181,7 +181,7 @@ final class TilePicture extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           if (pixels != null)
-            Center(
+            MediaCenter(
               child: MediaImage(
                 pixels,
                 size: size * factor,

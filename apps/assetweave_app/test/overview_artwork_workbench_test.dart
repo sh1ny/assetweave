@@ -173,10 +173,15 @@ void main() {
     hold.complete();
     await f.settle(tester);
     expect(f.host.mostActive, 2);
-    final picture = tester.widget<MediaImage>(
-      find.descendant(of: _tile(still), matching: find.byType(MediaImage)),
+    final image = find.descendant(
+      of: _tile(still),
+      matching: find.byType(MediaImage),
     );
+    final picture = tester.widget<MediaImage>(image);
     expect(picture.size, const Size(92, 92));
+    // Unfiltered art tears when it starts between two pixels.
+    final inset = tester.getTopLeft(image) - tester.getTopLeft(_tile(still));
+    expect(inset, Offset(inset.dx.roundToDouble(), inset.dy.roundToDouble()));
     expect(picture.filter, FilterQuality.none);
     expect(_on(gif, 'GIF · 3 frames'), findsOneWidget);
     expect(_on(sequence, 'Sequence'), findsOneWidget);
