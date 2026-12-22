@@ -16,9 +16,9 @@
 | rows | Show the empty box when no candidate is eligible | `overview_artwork_workbench_test.dart` | shows an empty box without eligible candidates and keeps a hidden selection | green |
 | rows | Distinguish an empty overview from a failed read | `decision_catalog_workbench_test.dart` | distinguishes loading empty and failed overviews | green |
 | rows | Keep overview rows when a summary fails | `decision_export_workbench_test.dart` | preserves navigation when grouped catalog or export summary fails | green |
-| pictures | Show pictures for the visible tiles | `overview_artwork_workbench_test.dart` | loads pictures only for artwork tiles in view | red |
-| pictures | Tell loading, damaged and unsupported artwork apart | `overview_artwork_workbench_test.dart` | gives loading, damaged, unsupported and busy tiles their own look | red |
-| pictures | Keep the grid in place when an agent captures artwork | `overview_artwork_workbench_test.dart` | keeps artwork tiles in place when an agent captures more | red |
+| pictures | Show pictures for the visible tiles | `overview_artwork_workbench_test.dart` | loads pictures only for artwork tiles in view | green |
+| pictures | Tell loading, damaged and unsupported artwork apart | `overview_artwork_workbench_test.dart` | gives loading, damaged, unsupported and busy tiles their own look | green |
+| pictures | Keep the grid in place when an agent captures artwork | `overview_artwork_workbench_test.dart` | keeps artwork tiles in place when an agent captures more | green |
 | open | Open artwork without a slot and return | `overview_artwork_workbench_test.dart` | opens artwork without a slot and returns to its tile without a write | red |
 | open | Open artwork by keyboard | `overview_artwork_workbench_test.dart` | moves through the artwork grid by keyboard and opens a tile | red |
 | open | Leave the asset while its viewer is open | `overview_artwork_workbench_test.dart` | closes the artwork viewer when another page opens | red |
@@ -48,9 +48,9 @@
 
 ## 3. Show pictures in the Artwork grid
 
-- [ ] 3.1 Move the slot tile's loading and drawing code from `_TileState` into `TilePreview` in `media/media_tile_preview.dart`, with separate width and height limits and the in-view flag (D4). Change no behaviour of the slot grid. Settle C4 in the doc comment of `TilePreview`. Verify that `media_workbench_test.dart` passes without a change to its tests.
-- [ ] 3.2 Add the three red `pictures` tests. Hold replies at a gate to assert that rows and tiles together never run more than two loads. Assert no preview read for an opaque file, for a tile that was never in view, and for the whole grid while slot rows push it below the view. Assert that a busy tile asks once more when it is shown again and not a third time. Verify that they fail because tiles show no picture.
-- [ ] 3.3 Draw the 168 px Artwork tiles with `TilePreview`, the page's existing thumbnail queue and the tile states in `design-note.md`. Change the grid stride to 176 px so that the scroll position holds when artwork arrives. Set the in-view flag from the grid's sliver constraints. Settle C3 with the two-load assertion of 3.2. Verify that the three tests pass, then `capture_workbench_test.dart` and `workbench_test.dart`.
+- [x] 3.1 Move the slot tile's loading and drawing code from `_TileState` into `TilePreview` in `media/media_tile_preview.dart`, with separate width and height limits and the in-view flag (D4). Change no behaviour of the slot grid. Settle C4 in the doc comment of `TilePreview`. Verify that `media_workbench_test.dart` passes without a change to its tests.
+- [x] 3.2 Add the three red `pictures` tests. Hold replies at a gate to assert that rows and tiles together never run more than two loads. Assert no preview read for an opaque file, for a tile that was never in view, and for the whole grid while slot rows push it below the view. Assert that a busy tile asks once more when it is shown again and not a third time. Verify that they fail because tiles show no picture.
+- [x] 3.3 Draw the 168 px Artwork tiles with `TilePreview`, the page's existing thumbnail queue and the tile states in `design-note.md`. Change the grid stride to 176 px so that the scroll position holds when artwork arrives. Set the in-view flag from the grid's sliver constraints. Settle C3 with the two-load assertion of 3.2. Verify that the three tests pass, then `capture_workbench_test.dart` and `workbench_test.dart`.
 
 ## 4. Open artwork from the asset page
 

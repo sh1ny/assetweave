@@ -8,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../controls.dart';
 import '../preferences.dart';
-import '../stage.dart';
 import '../theme.dart';
 import '../export_workbench.dart';
 import 'compare_view.dart';
@@ -18,6 +17,7 @@ import 'media_session.dart';
 import 'review_widgets.dart';
 import 'media_stage.dart';
 import 'media_thumbnails.dart';
+import 'media_tile_preview.dart';
 import 'media_viewer.dart';
 
 enum _TileSize {
@@ -671,92 +671,22 @@ final class _Tile extends StatefulWidget {
 }
 
 final class _TileState extends State<_Tile> {
-  ThumbnailTicket? _ticket;
-  VoidCallback? _timer;
-  ArtworkFrame? _frame;
-  bool _loading = false;
-  bool _error = false;
   bool _hovering = false;
 
   @override
-  void initState() {
-    super.initState();
-    _load();
-  }
+  Widget build(BuildContext context) => TilePreview(
+    artworkId: widget.row.candidate.artifactId,
+    width: widget.pixels,
+    height: widget.pixels,
+    queue: widget.queue,
+    busy: widget.busy,
+    schedule: widget.media.catalog.schedule,
+    inView: true,
+    onDamaged: widget.media.noteDamagedThumbnail,
+    builder: _tile,
+  );
 
-  @override
-  void didUpdateWidget(_Tile oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.pixels != widget.pixels ||
-        oldWidget.row.candidate.artifactId != widget.row.candidate.artifactId) {
-      _load();
-    }
-  }
-
-  void _load() {
-    _ticket?.cancel();
-    _ticket = null;
-    _timer?.call();
-    _frame = null;
-    _loading = _error = false;
-    final id = widget.row.candidate.artifactId;
-    final busy = widget.busy[id];
-    if (busy != null && busy.$1 >= 2) {
-      _frame = busy.$2;
-      return;
-    }
-    final ticket = _ticket = widget.queue.request(
-      id,
-      widget.pixels,
-      widget.pixels,
-    );
-    _timer = widget.media.catalog.schedule(
-      const Duration(seconds: 1),
-      () async {
-        if (mounted && identical(ticket, _ticket)) {
-          setState(() => _loading = true);
-        }
-      },
-    );
-    unawaited(
-      ticket.result.then<void>(
-        (value) {
-          if (!mounted || value == null || !identical(ticket, _ticket)) return;
-          _timer?.call();
-          if (value.member?.reason == MediaReason.missingOrCorrupt) {
-            widget.media.noteDamagedThumbnail(id);
-          }
-          if (value.member?.detail == MediaLimit.busy) {
-            widget.busy[id] = ((busy?.$1 ?? 0) + 1, value);
-          } else {
-            widget.busy.remove(id);
-          }
-          setState(() {
-            _loading = false;
-            _frame = value;
-          });
-        },
-        onError: (Object _) {
-          if (!mounted || !identical(ticket, _ticket)) return;
-          _timer?.call();
-          setState(() {
-            _loading = false;
-            _error = true;
-          });
-        },
-      ),
-    );
-  }
-
-  @override
-  void dispose() {
-    _ticket?.cancel();
-    _timer?.call();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _tile(BuildContext context, TileContent content) {
     final value = widget.row;
     final hidden = value.candidate.hidden;
     final slot = widget.media.slot;
@@ -764,23 +694,13 @@ final class _TileState extends State<_Tile> {
         ? exportLabel(widget.media.exports, slot.id)
         : null;
     final current = widget.media.current?.candidate.id == value.candidate.id;
-    final pixels = _frame?.pixels;
-    final member = _frame?.member;
+    final member = content.frame?.member;
     final frames = member?.frameCount ?? 0;
     final format = member?.format?.name.toUpperCase();
     final dims = member?.width == null
         ? null
         : '${member!.width} × ${member.height}';
     final palette = AwPalette.of(context);
-    final damaged = member?.reason == MediaReason.missingOrCorrupt;
-    final pad = widget.size.padding;
-    final artSize = member?.width == null
-        ? Size.zero
-        : Size(member!.width!.toDouble(), member.height!.toDouble());
-    final factor = fitMedia(
-      artSize,
-      Size.square(math.max(0, widget.width - 2 * pad)),
-    );
     final label = [
       value.name,
       '${widget.index + 1} of ${widget.total}',
@@ -826,95 +746,31 @@ final class _TileState extends State<_Tile> {
                             width: current ? 2 : 1,
                           ),
                         ),
-                        child: StageSurface(
+                        child: TilePicture(
+                          content,
                           backdrop: widget.backdrop,
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              if (pixels != null)
-                                Center(
-                                  child: MediaImage(
-                                    pixels,
-                                    size: artSize * factor,
-                                    filter: mediaFilter(factor),
-                                  ),
-                                ),
-                              if (member?.reason != null || _error)
-                                ColoredBox(
-                                  color: damaged
-                                      ? mediaWarningFill(context)
-                                      : palette[AwColor.raised],
-                                  child: Center(
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                      ),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            _error
-                                                ? 'Preview unavailable'
-                                                : previewLabel(member!),
-                                            maxLines: 2,
-                                            textAlign: TextAlign.center,
-                                            style: awCaption.copyWith(
-                                              color: damaged
-                                                  ? mediaWarningInk(context)
-                                                  : palette[AwColor.text],
-                                            ),
-                                          ),
-                                          if ((member == null
-                                                  ? null
-                                                  : previewDetail(member))
-                                              case final detail?)
-                                            Text(
-                                              detail,
-                                              maxLines: 2,
-                                              textAlign: TextAlign.center,
-                                              style: awCaption.copyWith(
-                                                color: damaged
-                                                    ? mediaWarningInk(context)
-                                                    : palette[AwColor.muted],
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              if (hidden)
-                                Positioned.fill(
-                                  child: ColoredBox(
-                                    color: palette[AwColor.surface].withValues(
-                                      alpha: .65,
-                                    ),
-                                  ),
-                                ),
-                              if (hidden)
-                                const Positioned(
-                                  top: 35,
-                                  left: 6,
-                                  child: MediaOverlayTag('Hidden'),
-                                ),
-                              if (value.fileCount > 1 || frames > 1)
-                                Positioned(
-                                  top: 6,
-                                  right: 6,
-                                  child: MediaOverlayTag(
-                                    value.fileCount > 1
-                                        ? '${value.fileCount} files'
-                                        : 'GIF · $frames frames',
-                                  ),
-                                ),
-                              if (_loading)
-                                const Positioned(
-                                  bottom: 6,
-                                  left: 6,
-                                  child: MediaOverlayTag('Loading…'),
-                                ),
-                            ],
+                          limit: Size.square(
+                            math.max(0, widget.width - 2 * widget.size.padding),
                           ),
+                          filesTag: value.fileCount > 1
+                              ? '${value.fileCount} files'
+                              : null,
+                          over: [
+                            if (hidden) ...[
+                              Positioned.fill(
+                                child: ColoredBox(
+                                  color: palette[AwColor.surface].withValues(
+                                    alpha: .65,
+                                  ),
+                                ),
+                              ),
+                              const Positioned(
+                                top: 35,
+                                left: 6,
+                                child: MediaOverlayTag('Hidden'),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ),

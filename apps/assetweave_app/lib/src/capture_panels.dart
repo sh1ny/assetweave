@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show SemanticsRole;
 
 import 'package:assetweave_core/assetweave_core.dart';
@@ -13,6 +14,8 @@ import 'catalog_session.dart';
 import 'controls.dart';
 import 'core_host.dart';
 import 'media/export_widgets.dart' show exportLabel;
+import 'media/media_thumbnails.dart';
+import 'media/media_tile_preview.dart';
 import 'preferences.dart';
 import 'project_panes.dart';
 import 'theme.dart';
@@ -404,6 +407,7 @@ final class ArtworkPane extends StatefulWidget {
 
 final class _ArtworkPaneState extends State<ArtworkPane> {
   late final _previews = overviewThumbnails(widget.capture);
+  final _busy = <String, (int, ArtworkFrame)>{};
 
   @override
   void dispose() {
@@ -429,6 +433,9 @@ final class _ArtworkPaneState extends State<ArtworkPane> {
       key: ValueKey(asset.id),
       capture: capture,
       items: capture.artworks,
+      backdrop: widget.backdrop,
+      previews: _previews,
+      busy: _busy,
       before: [
         SliverToBoxAdapter(
           child: OverviewHead(
@@ -556,10 +563,16 @@ final class _ArtworkGrid extends StatefulWidget {
     super.key,
     required this.capture,
     required this.items,
+    required this.backdrop,
+    required this.previews,
+    required this.busy,
     required this.before,
   });
   final CaptureWorkbench capture;
   final List<ArtifactSummary> items;
+  final StageBackdrop backdrop;
+  final ThumbnailQueue previews;
+  final Map<String, (int, ArtworkFrame)> busy;
   final List<Widget> before;
 
   @override
@@ -567,7 +580,7 @@ final class _ArtworkGrid extends StatefulWidget {
 }
 
 final class _ArtworkGridState extends State<_ArtworkGrid> {
-  static const _stride = 136.0;
+  static const _stride = 176.0;
   final _scroll = ScrollController();
   final _gridKey = GlobalKey();
   int _columns = 1;
@@ -612,7 +625,8 @@ final class _ArtworkGridState extends State<_ArtworkGrid> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       _columns = ((box.maxWidth - 24) / 188).floor().clamp(1, 5);
-      final capture = widget.capture;
+      final shown = _grid(box.maxWidth, inView: true);
+      final below = _grid(box.maxWidth, inView: false);
       return CustomScrollView(
         controller: _scroll,
         scrollCacheExtent: const ScrollCacheExtent.pixels(0),
@@ -620,39 +634,77 @@ final class _ArtworkGridState extends State<_ArtworkGrid> {
           ...widget.before,
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
-            sliver: SliverGrid.builder(
-              key: _gridKey,
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: _columns,
-                crossAxisSpacing: 8,
-                mainAxisSpacing: 8,
-                mainAxisExtent: _stride - 8,
-              ),
-              itemCount: widget.items.length + (capture.hasMoreArtwork ? 1 : 0),
-              itemBuilder: (context, index) {
-                if (index == widget.items.length) {
-                  return Center(
-                    child: AwButton(
-                      onPressed: () => unawaited(capture.loadMoreArtwork()),
-                      child: const Text('Load more'),
-                    ),
-                  );
-                }
-                final row = widget.items[index];
-                return _ArtworkTile(
-                  key: ValueKey(row.id),
-                  row: row,
-                  local: row.id == capture.locallySaved,
-                  isNew: capture.newArtwork.contains(row.id),
-                  tinted: capture.tintedArtwork.contains(row.id),
-                );
-              },
+            // Each grid is one widget, so scrolling does not rebuild the tiles.
+            sliver: SliverLayoutBuilder(
+              builder: (context, constraints) =>
+                  constraints.remainingPaintExtent > 0 ? shown : below,
             ),
           ),
         ],
       );
     },
   );
+
+  Widget _grid(double width, {required bool inView}) {
+    final capture = widget.capture;
+    final tileWidth = (width - 48 - (_columns - 1) * 8) / _columns;
+    return SliverGrid.builder(
+      key: _gridKey,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: _columns,
+        crossAxisSpacing: 8,
+        mainAxisSpacing: 8,
+        mainAxisExtent: _stride - 8,
+      ),
+      itemCount: widget.items.length + (capture.hasMoreArtwork ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index == widget.items.length) {
+          return Center(
+            child: AwButton(
+              onPressed: () => unawaited(capture.loadMoreArtwork()),
+              child: const Text('Load more'),
+            ),
+          );
+        }
+        final row = widget.items[index];
+        return _ArtworkTile(
+          key: ValueKey(row.id),
+          row: row,
+          local: row.id == capture.locallySaved,
+          isNew: capture.newArtwork.contains(row.id),
+          tinted: capture.tintedArtwork.contains(row.id),
+          picture: row.kind == 'opaque'
+              ? null
+              : _picture(row, tileWidth, inView: inView),
+        );
+      },
+    );
+  }
+
+  Widget _picture(
+    ArtifactSummary row,
+    double tileWidth, {
+    required bool inView,
+  }) {
+    // Tile edge and padding, then the picture's own margin.
+    final limit = Size(math.max(1, tileWidth - 18 - 16), 109 - 16);
+    final pixels = limit * MediaQuery.devicePixelRatioOf(context);
+    return TilePreview(
+      artworkId: row.id,
+      width: pixels.width.floor(),
+      height: pixels.height.floor(),
+      queue: widget.previews,
+      busy: widget.busy,
+      schedule: widget.capture.catalog.schedule,
+      inView: inView,
+      builder: (context, content) => TilePicture(
+        content,
+        backdrop: widget.backdrop,
+        limit: limit,
+        filesTag: row.kind == 'png-sequence' ? 'Sequence' : null,
+      ),
+    );
+  }
 }
 
 final class _ArtworkTile extends StatelessWidget {
@@ -662,8 +714,12 @@ final class _ArtworkTile extends StatelessWidget {
     required this.local,
     required this.isNew,
     required this.tinted,
+    required this.picture,
   });
   final ArtifactSummary row;
+
+  /// Null for artwork the app cannot draw.
+  final Widget? picture;
   final bool local;
   final bool isNew;
   final bool tinted;
@@ -692,17 +748,19 @@ final class _ArtworkTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: palette[AwColor.raised],
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Center(
-                child: Text(
-                  row.kind == 'opaque' ? 'FILE' : row.kind.toUpperCase(),
-                  style: awMono.copyWith(color: palette[AwColor.subtle]),
-                ),
-              ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child:
+                  picture ??
+                  ColoredBox(
+                    color: palette[AwColor.raised],
+                    child: Center(
+                      child: Text(
+                        'FILE',
+                        style: awMono.copyWith(color: palette[AwColor.subtle]),
+                      ),
+                    ),
+                  ),
             ),
           ),
           const SizedBox(height: 5),

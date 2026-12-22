@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:assetweave_app/src/catalog_session.dart';
 import 'package:assetweave_app/src/controls.dart';
@@ -134,7 +136,147 @@ void main() {
       expect(find.textContaining(_notSelected), findsNothing);
     },
   );
+
+  testWidgets('loads pictures only for artwork tiles in view', (tester) async {
+    final (loose, gif, sequence, file, still) = (await tester.runAsync(
+      () async {
+        final loose = await f.studies(20);
+        return (
+          loose,
+          await f.capture(
+            'spin.gif',
+            kind: 'gif',
+            files: ['variable-disposal.gif'],
+          ),
+          await f.capture(
+            'pour',
+            kind: 'png-sequence',
+            files: ['sequence-0.png', 'sequence-1.png'],
+          ),
+          await f.capture(
+            'notes.kra',
+            kind: 'opaque',
+            files: ['opaque-script.html'],
+          ),
+          await f.capture('plum.png', loose: true),
+        );
+      },
+    ))!;
+    final hold = f.host.hold = Completer();
+    await f.mount(tester);
+    expect(f.host.active, 2);
+    hold.complete();
+    await f.settle(tester);
+    expect(f.host.mostActive, 2);
+    final picture = tester.widget<MediaImage>(
+      find.descendant(of: _tile(still), matching: find.byType(MediaImage)),
+    );
+    expect(picture.size, const Size(92, 92));
+    expect(picture.filter, FilterQuality.none);
+    expect(_on(gif, 'GIF · 3 frames'), findsOneWidget);
+    expect(_on(sequence, 'Sequence'), findsOneWidget);
+    expect(_on(file, 'FILE'), findsOneWidget);
+    expect(f.host.tiles, containsAll([still.id, gif.id, sequence.id]));
+    expect(f.host.tiles, isNot(contains(file.id)));
+    expect(f.host.tiles, isNot(contains(loose.first.id)));
+
+    for (var i = 0; i < 12; i++) {
+      f.core.createSlot(f.asset.id, CreateCatalogInput(name: 'Slot $i'));
+    }
+    await f.openProject(tester);
+    f.host.tiles.clear();
+    await f.openAsset(tester);
+    expect(find.text('Artwork'), findsNothing);
+    expect(f.host.tiles, isEmpty);
+    await f.scroll(tester, 700);
+    expect(f.host.tiles, contains(still.id));
+    expect(f.host.tiles, isNot(contains(loose.first.id)));
+  });
+
+  testWidgets(
+    'gives loading, damaged, unsupported and busy tiles their own look',
+    (tester) async {
+      final all = (await tester.runAsync(() => f.studies(24)))!.reversed
+          .toList();
+      final [slow, damaged, foreign, busy, broken, ...] = all;
+      f.host
+        ..refuse(damaged, MediaReason.missingOrCorrupt)
+        ..refuse(foreign, MediaReason.unsupported)
+        ..refuse(busy, MediaReason.decodeLimit, MediaLimit.busy)
+        ..broken = broken.id;
+      final hold = f.host.holds[slow.id] = Completer();
+      await f.mount(tester);
+      expect(_on(slow, 'Loading…'), findsNothing);
+      await f.ticks.fire(const Duration(seconds: 1));
+      await tester.pump();
+      expect(_on(slow, 'Loading…'), findsOneWidget);
+      for (final (artwork, title, detail, warning) in [
+        (damaged, 'Stored copy damaged', 'Kept in the record', true),
+        (foreign, 'No preview', 'Not a PNG or GIF', false),
+        (busy, 'Preview timed out', 'Retries when shown again', false),
+      ]) {
+        final context = tester.element(_tile(artwork));
+        final ink = tester.widget<Text>(_on(artwork, title)).style!.color;
+        expect(_on(artwork, detail), findsOneWidget);
+        expect(
+          ink,
+          warning
+              ? mediaWarningInk(context)
+              : AwPalette.of(context)[AwColor.text],
+        );
+      }
+      expect(_on(broken, 'Preview unavailable'), findsOneWidget);
+      hold.complete();
+      await f.settle(tester);
+      expect(_on(slow, 'Loading…'), findsNothing);
+
+      for (final asked in [2, 2]) {
+        await f.scroll(tester, 900);
+        expect(_tile(busy), findsNothing);
+        await f.scroll(tester, -900);
+        expect(_on(busy, 'Preview timed out'), findsOneWidget);
+        expect(f.host.tiles.where((id) => id == busy.id), hasLength(asked));
+      }
+    },
+  );
+
+  testWidgets('keeps artwork tiles in place when an agent captures more', (
+    tester,
+  ) async {
+    final all = (await tester.runAsync(() => f.studies(28)))!;
+    await f.mount(tester);
+    await f.scroll(tester, 700);
+    final place = tester.getTopLeft(_tile(all[8]));
+    final newest = await tester.runAsync(() async {
+      for (var i = 0; i < 3; i++) {
+        await f.capture('agent_$i.png', loose: true, agent: true);
+      }
+      return f.capture('agent_3.png', loose: true, agent: true);
+    });
+    await f.refresh(tester);
+    expect(tester.getTopLeft(_tile(all[8])), place);
+    await f.scroll(tester, -2000);
+    final tile = _tile(newest!);
+    expect(
+      find.descendant(of: tile, matching: find.byType(MediaImage)),
+      findsOneWidget,
+    );
+    expect(_on(newest, 'New'), findsOneWidget);
+    final box = tester.widget<AnimatedContainer>(
+      find.descendant(of: tile, matching: find.byType(AnimatedContainer)),
+    );
+    expect(
+      (box.decoration! as BoxDecoration).color,
+      AwPalette.of(tester.element(tile))[AwColor.arrivalFill],
+    );
+    expect(tester.getSize(tile).height, 168);
+    expect(tester.getTopLeft(_tile(all[27])).dx, tester.getTopLeft(tile).dx);
+  });
 }
+
+Finder _tile(ArtifactRecord artwork) => find.byKey(ValueKey(artwork.id));
+Finder _on(ArtifactRecord artwork, String text) =>
+    find.descendant(of: _tile(artwork), matching: find.text(text));
 
 /// One overview row, read again on each use.
 final class _Row {
@@ -166,7 +308,14 @@ final class _Row {
 }
 
 final class _Fixture {
-  _Fixture(this.root, this.core, this.agent, this.session, this.host);
+  _Fixture(
+    this.root,
+    this.core,
+    this.agent,
+    this.session,
+    this.host,
+    this.ticks,
+  );
 
   static Future<_Fixture> open() async {
     final root = Directory.systemTemp.createTempSync('assetweave-overview-');
@@ -185,7 +334,7 @@ final class _Fixture {
       schedule: ticks.schedule,
       deferLibraryCheck: true,
     );
-    f = _Fixture(root, core, agent, session, host);
+    f = _Fixture(root, core, agent, session, host, ticks);
     addTearDown(() async {
       await session.close();
       session.dispose();
@@ -202,6 +351,7 @@ final class _Fixture {
   final AssetWeave agent;
   final CatalogSession session;
   final _Host host;
+  final ManualTicks ticks;
   DateTime _now = DateTime.utc(2026, 12, 22, 9);
 
   late final project = core.createProject(CreateProjectInput(name: 'Orchard'));
@@ -214,6 +364,7 @@ final class _Fixture {
   Future<ArtifactRecord> capture(
     String name, {
     SlotRecord? slot,
+    bool loose = false,
     bool agent = false,
     String kind = 'png',
     List<String> files = const ['sequence-0.png'],
@@ -224,7 +375,7 @@ final class _Fixture {
         operationId: CaptureInput.newOperationId(),
         projectId: project.id,
         assetId: asset.id,
-        slotId: (slot ?? this.slot).id,
+        slotId: loose ? null : (slot ?? this.slot).id,
         kind: kind,
         name: name,
         sources: [
@@ -241,6 +392,11 @@ final class _Fixture {
     await host.prepare(artwork.id);
     return artwork;
   }
+
+  /// Captures artwork without a slot, oldest first.
+  Future<List<ArtifactRecord>> studies(int count) async => [
+    for (var i = 0; i < count; i++) await capture('study_$i.png', loose: true),
+  ];
 
   Future<void> reject(ArtifactRecord artwork) => core.reviewCandidate(
     artwork.candidateId!,
@@ -292,6 +448,28 @@ final class _Fixture {
     await refresh(tester);
   }
 
+  Future<void> openProject(WidgetTester tester) async {
+    session.captureWorkbench.showProject();
+    await refresh(tester);
+  }
+
+  Future<void> scroll(WidgetTester tester, double by) async {
+    final view = find.ancestor(
+      of: find.byType(SliverGrid, skipOffstage: false),
+      matching: find.byType(CustomScrollView),
+    );
+    await tester.drag(view, Offset(0, -by), warnIfMissed: false);
+    await settle(tester);
+  }
+
+  /// Lets the loads that pumping started reply, two at a time.
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 12; i++) {
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+  }
+
   /// Polls for outside changes and waits for the reads they cause.
   Future<void> refresh(WidgetTester tester) async {
     await tester.runAsync(() async {
@@ -307,16 +485,34 @@ final class _Host extends Fake implements CoreHost {
   final LocalCoreHost inner;
   final _pictures = <String, ArtworkFrame>{};
   final thumbnails = <String>[];
+
+  /// The artwork of each preview that a tile asked for, and not a row.
+  final tiles = <String>[];
+  final holds = <String, Completer<void>>{};
+  Completer<void>? hold;
+  String? broken;
+  int active = 0;
+  int mostActive = 0;
   final workspaceReads = <WorkspaceCommand<Object?>>[];
 
   /// Decodes on the real clock, before the widget test asks for the picture.
   Future<void> prepare(String id) async =>
       _pictures[id] = await inner.media(ReadThumbnail(id, 96, 96));
 
+  void refuse(ArtifactRecord artwork, MediaReason reason, [MediaLimit? limit]) {
+    final member = _pictures[artwork.id]!.member!;
+    _pictures[artwork.id] = ArtworkFrame(member.refuse(reason, limit));
+  }
+
   @override
   Future<T> media<T>(MediaCommand<T> command) async {
-    if (command case ReadThumbnail(:final id)) {
+    if (command case ReadThumbnail(:final id, :final width)) {
       thumbnails.add(id);
+      if (width > 48) tiles.add(id);
+      mostActive = math.max(mostActive, ++active);
+      await (holds[id] ?? hold)?.future;
+      active--;
+      if (id == broken) throw const CoreBusy();
       return _pictures[id]! as T;
     }
     return inner.media(command);
