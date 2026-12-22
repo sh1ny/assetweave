@@ -20,7 +20,7 @@ A picture in a tile could start half a pixel down, and its stripes then broke in
 Differences 1 to 5 were in the app before this change, and this change does not touch them.
 
 1. **Top bar.** The app has the "Connect a game project" button and three icon buttons. The mockup leaves them out. The arrow in the breadcrumb is an icon, and the mockup draws a text character.
-2. **Left panel.** The app also shows the project count, a plus button, the project's date, icons, "New slot" and "New asset". It keeps the project highlighted while an asset is open. Slot entries are 36 px tall, and the mockup draws them 32 px tall.
+2. **Left panel.** The app also shows the project count, a plus button, the project's date, icons, "New slot" and "New asset". The highlighted project has a 1 px line at its left edge and keeps its highlight while an asset is open. Asset and slot names are heavier and start 13 to 16 px further right, after their icon. The open asset's name and the slot names use the normal text colour. The mockup draws the open asset in the highlight's text colour and the slots muted. Slot entries are 36 px tall, and the mockup draws them 32 px tall.
 3. **Right panel.** The app also shows the stage, "Change stage…", "Edit notes" and the stage history. Its headings and lines sit a few pixels away from the drawn ones.
 4. **Bottom bar.** The app adds a green dot, the time of the last change and "Exports up to date".
 5. **Row size and order.** Rows are 82 px tall, and the mockup draws 84 px. The row contents start 1 px further left, the stage label is 2 px shorter, and the tiles below three rows start 6 px higher. The project page lists assets by name, so Beehive comes first. The mockup puts Watering can first.

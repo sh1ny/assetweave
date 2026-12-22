@@ -19,6 +19,7 @@
 | pictures | Show pictures for the visible tiles | `overview_artwork_workbench_test.dart` | loads pictures only for artwork tiles in view | green |
 | pictures | Tell loading, damaged and unsupported artwork apart | `overview_artwork_workbench_test.dart` | gives loading, damaged, unsupported and busy tiles their own look | green |
 | pictures | Keep the grid in place when an agent captures artwork | `overview_artwork_workbench_test.dart` | keeps artwork tiles in place when an agent captures more | green |
+| pictures | Keep the grid in place when an agent captures artwork | `overview_artwork_workbench_test.dart` | keeps the rows in view when one artwork arrives | green |
 | open | Open artwork without a slot and return | `overview_artwork_workbench_test.dart` | opens artwork without a slot and returns to its tile without a write | green |
 | open | Open artwork by keyboard | `overview_artwork_workbench_test.dart` | moves through the artwork grid by keyboard and opens a tile | green |
 | open | Leave the asset while its viewer is open | `overview_artwork_workbench_test.dart` | closes the artwork viewer when another page opens | green |

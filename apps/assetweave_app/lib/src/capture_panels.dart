@@ -798,7 +798,7 @@ final class _ArtworkGridState extends State<_ArtworkGrid> {
             sliver: Focus(
               focusNode: _place.focus,
               includeSemantics: false,
-              canRequestFocus: widget.items.isNotEmpty,
+              skipTraversal: widget.items.isEmpty,
               onFocusChange: _focused,
               onKeyEvent: _key,
               child: SliverLayoutBuilder(

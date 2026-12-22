@@ -283,6 +283,22 @@ void main() {
     expect(tester.getTopLeft(_tile(all[27])).dx, tester.getTopLeft(tile).dx);
   });
 
+  testWidgets('keeps the rows in view when one artwork arrives', (
+    tester,
+  ) async {
+    final all = (await tester.runAsync(() => f.studies(28)))!;
+    await f.mount(tester);
+    await f.scroll(tester, 700);
+    final offset = f.offset(tester);
+    final next = tester.getTopLeft(_tile(all[10]));
+    await tester.runAsync(
+      () => f.capture('agent.png', loose: true, agent: true),
+    );
+    await f.refresh(tester);
+    expect(f.offset(tester), offset);
+    expect(tester.getTopLeft(_tile(all[11])), next);
+  });
+
   testWidgets(
     'opens artwork without a slot and returns to its tile without a write',
     (tester) async {
@@ -437,6 +453,30 @@ void main() {
       }
     },
   );
+
+  testWidgets('focuses the grid when the only artwork left while open', (
+    tester,
+  ) async {
+    final art = (await tester.runAsync(() => f.studies(1)))!.single;
+    await f.mount(tester);
+    await f.view(tester, art);
+    await tester.runAsync(() async => f.hideArtwork(art, true));
+    await f.refresh(tester);
+    await f.escape(tester);
+    expect(find.text('No artwork yet.'), findsOneWidget);
+    expect(FocusManager.instance.primaryFocus!.debugLabel, 'Artwork grid');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await f.settle(tester);
+    expect(f.media.viewer, isNull);
+    Focus.of(tester.element(find.text('Capture artwork…'))).requestFocus();
+    await f.settle(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await f.settle(tester);
+    expect(
+      FocusManager.instance.primaryFocus!.debugLabel,
+      isNot('Artwork grid'),
+    );
+  });
 
   testWidgets('shows a save that finishes after the viewer has closed', (
     tester,
