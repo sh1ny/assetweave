@@ -19,11 +19,11 @@
 | pictures | Show pictures for the visible tiles | `overview_artwork_workbench_test.dart` | loads pictures only for artwork tiles in view | green |
 | pictures | Tell loading, damaged and unsupported artwork apart | `overview_artwork_workbench_test.dart` | gives loading, damaged, unsupported and busy tiles their own look | green |
 | pictures | Keep the grid in place when an agent captures artwork | `overview_artwork_workbench_test.dart` | keeps artwork tiles in place when an agent captures more | green |
-| open | Open artwork without a slot and return | `overview_artwork_workbench_test.dart` | opens artwork without a slot and returns to its tile without a write | red |
-| open | Open artwork by keyboard | `overview_artwork_workbench_test.dart` | moves through the artwork grid by keyboard and opens a tile | red |
-| open | Leave the asset while its viewer is open | `overview_artwork_workbench_test.dart` | closes the artwork viewer when another page opens | red |
-| open | Refresh the open artwork after an outside change | `overview_artwork_workbench_test.dart` | refreshes the open artwork and returns to its moved tile | red |
-| open | Return when the opened tile is no longer loaded | `overview_artwork_workbench_test.dart` | keeps the scroll position when the opened tile is no longer loaded | red |
+| open | Open artwork without a slot and return | `overview_artwork_workbench_test.dart` | opens artwork without a slot and returns to its tile without a write | green |
+| open | Open artwork by keyboard | `overview_artwork_workbench_test.dart` | moves through the artwork grid by keyboard and opens a tile | green |
+| open | Leave the asset while its viewer is open | `overview_artwork_workbench_test.dart` | closes the artwork viewer when another page opens | green |
+| open | Refresh the open artwork after an outside change | `overview_artwork_workbench_test.dart` | refreshes the open artwork and returns to its moved tile | green |
+| open | Return when the opened tile is no longer loaded | `overview_artwork_workbench_test.dart` | keeps the scroll position when the opened tile is no longer loaded | green |
 
 ## Rules for every group
 
@@ -54,10 +54,10 @@
 
 ## 4. Open artwork from the asset page
 
-- [ ] 4.1 Add the five red `open` tests. Compare the catalog watermark, reviews and selections before and after viewing. Release a held preview reply after leaving the asset, and assert that the old artwork does not return. For the last test open the last tile of a full page of 50. Cover newer artwork pushing it out, and an agent hiding it, and assert that no further artwork page is read. Verify that the tests fail because a tile does not open.
-- [ ] 4.2 Make `MediaSession._sync` reset when the asset changes, and make `refresh` read the open artwork's facts when no slot is open (D3). Settle C5 in the doc comment of `_sync`. Verify that `media_workbench_test.dart` still passes.
-- [ ] 4.3 Pass the media session from `workbench.dart` to `ArtworkPane`, and show `MediaPane` there while a viewer is open (D2). Keep the scroll offset and the focused tile's ID, and restore them as S5 and Flow gaps 3 and 4 say. Show a save that finishes after Escape in the shared notice widget, and add a test for it. Verify that the open, leave, refresh and return tests pass.
-- [ ] 4.4 Give the Artwork grid one Tab stop with arrow keys, Home, End, Enter and Space, a visible focus ring and the hover look (D5). Verify that the keyboard test passes and that every `open` row of the map is green.
+- [x] 4.1 Add the five red `open` tests. Compare the catalog watermark, reviews and selections before and after viewing. Release a held preview reply after leaving the asset, and assert that the old artwork does not return. For the last test open the last tile of a full page of 50. Cover newer artwork pushing it out, and an agent hiding it, and assert that no further artwork page is read. Verify that the tests fail because a tile does not open.
+- [x] 4.2 Make `MediaSession._sync` reset when the asset changes, and make `refresh` read the open artwork's facts when no slot is open (D3). Settle C5 in the doc comment of `_sync`. Verify that `media_workbench_test.dart` still passes.
+- [x] 4.3 Pass the media session from `workbench.dart` to `ArtworkPane`, and show `MediaPane` there while a viewer is open (D2). Keep the scroll offset and the focused tile's ID, and restore them as S5 and Flow gaps 3 and 4 say. Show a save that finishes after Escape in the shared notice widget, and add a test for it. Verify that the open, leave, refresh and return tests pass.
+- [x] 4.4 Give the Artwork grid one Tab stop with arrow keys, Home, End, Enter and Space, a visible focus ring and the hover look (D5). Verify that the keyboard test passes and that every `open` row of the map is green.
 
 ## 5. Check the built pages against the mockup
 

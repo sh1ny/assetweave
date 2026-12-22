@@ -1823,6 +1823,8 @@ final class _WorkbenchState extends State<_Workbench> {
       (final destination?, _) => ArtworkPane(
         key: ValueKey(destination.asset.id),
         capture: _captures,
+        media: _media,
+        active: !_formVisible,
         onPick: () => unawaited(_pick()),
         pickFocus: _captureButton,
         backdrop: backdrop,

@@ -7,12 +7,17 @@ import 'package:assetweave_app/src/controls.dart';
 import 'package:assetweave_app/src/core_host.dart';
 import 'package:assetweave_app/src/decision_commands.dart';
 import 'package:assetweave_app/src/media/media_commands.dart';
+import 'package:assetweave_app/src/media/media_pane.dart';
+import 'package:assetweave_app/src/media/media_save.dart';
+import 'package:assetweave_app/src/media/media_session.dart';
 import 'package:assetweave_app/src/media/media_stage.dart';
+import 'package:assetweave_app/src/media/media_viewer.dart';
 import 'package:assetweave_app/src/project_panes.dart';
 import 'package:assetweave_app/src/theme.dart';
 import 'package:assetweave_app/src/workbench.dart';
 import 'package:assetweave_app/src/workspace_commands.dart';
 import 'package:assetweave_core/assetweave_core.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -272,8 +277,207 @@ void main() {
     expect(tester.getSize(tile).height, 168);
     expect(tester.getTopLeft(_tile(all[27])).dx, tester.getTopLeft(tile).dx);
   });
+
+  testWidgets(
+    'opens artwork without a slot and returns to its tile without a write',
+    (tester) async {
+      final all = await tester.runAsync(() async {
+        await f.select(await f.capture('chosen.png'));
+        return f.studies(28);
+      });
+      await f.mount(tester);
+      await f.scroll(tester, 700);
+      final art = all![8];
+      final place = tester.getTopLeft(_tile(art));
+      final before = f.records;
+      await f.view(tester, art);
+      expect(f.media.viewer!.zoom, isNull);
+      expect(f.media.facts!.artwork.name, art.name);
+      expect(find.text(art.name), findsWidgets);
+      expect(f.media.navigation.scope, MediaScope.artwork);
+      expect(find.byKey(const ValueKey('decision-filmstrip')), findsNothing);
+      await f.escape(tester);
+      expect(tester.getTopLeft(_tile(art)), place);
+      expect(_ring(art), findsOneWidget);
+      expect(f.records, before);
+    },
+  );
+
+  testWidgets('moves through the artwork grid by keyboard and opens a tile', (
+    tester,
+  ) async {
+    final all = (await tester.runAsync(() => f.studies(28)))!.reversed.toList();
+    await f.mount(tester);
+    Focus.of(tester.element(find.text('Capture artwork…'))).requestFocus();
+    Future<void> press(LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      await f.settle(tester);
+    }
+
+    await press(LogicalKeyboardKey.tab);
+    expect(FocusManager.instance.primaryFocus!.debugLabel, 'Capture artwork');
+    await press(LogicalKeyboardKey.tab);
+    final grid = FocusManager.instance.primaryFocus;
+    expect(_ring(all[0]), findsOneWidget);
+    await press(LogicalKeyboardKey.tab);
+    expect(FocusManager.instance.primaryFocus, isNot(grid));
+    expect(_ring(all[0]), findsNothing);
+    grid!.requestFocus();
+    await f.settle(tester);
+    for (final (key, index) in [
+      (LogicalKeyboardKey.arrowRight, 1),
+      (LogicalKeyboardKey.arrowDown, 5),
+      (LogicalKeyboardKey.arrowLeft, 4),
+      (LogicalKeyboardKey.arrowUp, 0),
+      (LogicalKeyboardKey.end, 27),
+      (LogicalKeyboardKey.home, 0),
+      (LogicalKeyboardKey.end, 27),
+    ]) {
+      await press(key);
+      expect(_ring(all[index]), findsOneWidget);
+      expect(_ring(null), findsOneWidget);
+      final box = tester.getRect(_tile(all[index]));
+      final page = tester.getRect(f.page);
+      expect(box.top >= page.top && box.bottom <= page.bottom, isTrue);
+    }
+    for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.space]) {
+      await f.view(tester, all[27], open: () => tester.sendKeyEvent(key));
+      await f.escape(tester);
+      expect(_ring(all[27]), findsOneWidget);
+    }
+  });
+
+  testWidgets('closes the artwork viewer when another page opens', (
+    tester,
+  ) async {
+    final art = (await tester.runAsync(() => f.studies(1)))!.single;
+    final other = f.core.createAsset(
+      f.project.id,
+      CreateCatalogInput(name: 'Beehive'),
+    );
+    await f.mount(tester);
+    final captures = f.session.captureWorkbench;
+    for (final leave in [
+      () => captures.select(other),
+      () => captures.select(f.asset, f.slot),
+      () async => captures.showProject(),
+    ]) {
+      final hold = f.host.holdStage = Completer();
+      await f.view(tester, art, loaded: false);
+      await tester.runAsync(leave);
+      hold.complete();
+      await f.refresh(tester);
+      expect(f.media.viewer, isNull);
+      expect(f.media.frame, isNull);
+      expect(find.byType(MediaViewer), findsNothing);
+      await tester.runAsync(() => captures.select(f.asset));
+      await f.refresh(tester);
+      expect(_tile(art), findsOneWidget);
+    }
+  });
+
+  testWidgets('refreshes the open artwork and returns to its moved tile', (
+    tester,
+  ) async {
+    final all = (await tester.runAsync(() => f.studies(28)))!;
+    await f.mount(tester);
+    final art = all[14];
+    await f.scroll(tester, 300);
+    await f.view(tester, art);
+    await tester.runAsync(() async {
+      for (var i = 0; i < 13; i++) {
+        await f.capture('agent_$i.png', loose: true, agent: true);
+      }
+    });
+    f
+      ..hideArtwork(art, true)
+      ..hideArtwork(art, false);
+    await f.refresh(tester);
+    expect(f.media.viewer!.artworkId, art.id);
+    expect(f.media.facts!.artwork.revision, art.revision + 2);
+    await f.escape(tester);
+    expect(_ring(art), findsOneWidget);
+    final box = tester.getRect(_tile(art));
+    expect(box.bottom, lessThanOrEqualTo(tester.getRect(f.page).bottom));
+  });
+
+  testWidgets(
+    'keeps the scroll position when the opened tile is no longer loaded',
+    (tester) async {
+      final all = (await tester.runAsync(() => f.studies(50)))!;
+      await f.mount(tester);
+      await f.scroll(tester, 5000);
+      for (final (art, leave) in [
+        (all[0], () => f.capture('agent.png', loose: true, agent: true)),
+        (all[1], () async => f.hideArtwork(all[1], true)),
+      ]) {
+        await f.scroll(tester, 5000);
+        final offset = f.offset(tester);
+        await f.view(tester, art);
+        await tester.runAsync(leave);
+        await f.refresh(tester);
+        f.host.artworkReads = 0;
+        await f.escape(tester);
+        expect(_tile(art), findsNothing);
+        expect(f.offset(tester), offset);
+        expect(f.host.artworkReads, 0);
+        final ring = tester.getRect(_ring(null));
+        final tiles = [
+          for (final row in f.session.captureWorkbench.artworks)
+            if (find.byKey(ValueKey(row.id)).evaluate().isNotEmpty)
+              tester.getRect(find.byKey(ValueKey(row.id))),
+        ];
+        final top = tester.getRect(f.page).top;
+        expect(ring, tiles.firstWhere((tile) => tile.top >= top));
+      }
+    },
+  );
+
+  testWidgets('shows a save that finishes after the viewer has closed', (
+    tester,
+  ) async {
+    final art = (await tester.runAsync(() => f.studies(1)))!.single;
+    await f.mount(tester);
+    for (final (reply, notice) in [
+      (
+        () => OriginalDestination('${f.root.path}/saved.png'),
+        'Saved the original.',
+      ),
+      (() => throw const OriginalSaveError('No room.'), 'No room.'),
+    ]) {
+      final chosen = Completer<void>();
+      await f.view(tester, art);
+      await tester.runAsync(
+        () async => f.media.saveOriginal(
+          art.id,
+          choose: (_, _) => chosen.future.then((_) => reply()),
+        ),
+      );
+      await f.escape(tester);
+      expect(find.byType(MediaNotice), findsNothing);
+      await tester.runAsync(() {
+        chosen.complete();
+        return f.media.saving!;
+      });
+      await tester.pump();
+      expect(find.text(notice), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MediaNotice),
+          matching: find.byType(AwButton),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(MediaNotice), findsNothing);
+    }
+  });
 }
 
+/// The focus ring on [artwork], or any ring in the Artwork grid.
+Finder _ring(ArtifactRecord? artwork) => find.descendant(
+  of: artwork == null ? find.byType(SliverGrid) : _tile(artwork),
+  matching: find.byWidgetPredicate((item) => item is FocusRing && item.visible),
+);
 Finder _tile(ArtifactRecord artwork) => find.byKey(ValueKey(artwork.id));
 Finder _on(ArtifactRecord artwork, String text) =>
     find.descendant(of: _tile(artwork), matching: find.text(text));
@@ -453,12 +657,62 @@ final class _Fixture {
     await refresh(tester);
   }
 
+  /// The scrolling part of the asset page.
+  Finder get page => find.ancestor(
+    of: find.byType(SliverGrid, skipOffstage: false),
+    matching: find.byType(CustomScrollView),
+  );
+  double offset(WidgetTester tester) =>
+      tester.widget<CustomScrollView>(page).controller!.offset;
+
+  MediaSession get media => session.mediaWorkbench;
+
+  /// What viewing must leave alone.
+  (int, String?, CandidateReviewState) get records {
+    final chosen = core.getSlot(slot.id).selectedCandidateId;
+    return (core.watermark, chosen, core.getCandidate(chosen!).reviewState);
+  }
+
+  void hideArtwork(ArtifactRecord artwork, bool hidden) =>
+      agent.setArtifactHidden(
+        artwork.id,
+        expectedRevision: agent.getArtifact(artwork.id).snapshot.revision,
+        hidden: hidden,
+      );
+
+  /// Opens [artwork] by a click, or by [open].
+  Future<void> view(
+    WidgetTester tester,
+    ArtifactRecord artwork, {
+    Future<void> Function()? open,
+    bool loaded = true,
+  }) async {
+    await tester.runAsync(() async {
+      await (open?.call() ?? tester.tap(_tile(artwork)));
+      expect(media.viewer?.artworkId, artwork.id);
+      final ready = Completer<void>();
+      void check() {
+        if (ready.isCompleted || media.facts == null) return;
+        if (!loaded || media.frame != null) ready.complete();
+      }
+
+      media.addListener(check);
+      check();
+      await ready.future;
+      media.removeListener(check);
+    });
+    await tester.pumpAndSettle();
+    expect(find.byType(MediaViewer), findsOneWidget);
+  }
+
+  Future<void> escape(WidgetTester tester) async {
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
+    expect(find.byType(MediaViewer), findsNothing);
+  }
+
   Future<void> scroll(WidgetTester tester, double by) async {
-    final view = find.ancestor(
-      of: find.byType(SliverGrid, skipOffstage: false),
-      matching: find.byType(CustomScrollView),
-    );
-    await tester.drag(view, Offset(0, -by), warnIfMissed: false);
+    await tester.drag(page, Offset(0, -by), warnIfMissed: false);
     await settle(tester);
   }
 
@@ -490,6 +744,8 @@ final class _Host extends Fake implements CoreHost {
   final tiles = <String>[];
   final holds = <String, Completer<void>>{};
   Completer<void>? hold;
+  Completer<void>? holdStage;
+  int artworkReads = 0;
   String? broken;
   int active = 0;
   int mostActive = 0;
@@ -515,6 +771,7 @@ final class _Host extends Fake implements CoreHost {
       if (id == broken) throw const CoreBusy();
       return _pictures[id]! as T;
     }
+    if (command is ReadArtworkFrame) await holdStage?.future;
     return inner.media(command);
   }
 
@@ -545,7 +802,11 @@ final class _Host extends Fake implements CoreHost {
     String assetId,
     PageInput input, {
     bool includeHidden = false,
-  }) => inner.artworks(assetId, input, includeHidden: includeHidden);
+  }) {
+    artworkReads++;
+    return inner.artworks(assetId, input, includeHidden: includeHidden);
+  }
+
   @override
   Future<Set<String>> agentArtworksCreatedAfter(
     int watermark,

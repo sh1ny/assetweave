@@ -209,7 +209,7 @@ final class _MediaPaneState extends State<MediaPane> {
     return Column(
       children: [
         if (media.visibilityNotice case final notice?)
-          _Notice(
+          MediaNotice(
             message: notice,
             warning: media.visibilityConflict,
             undo: media.canUndo
@@ -224,7 +224,7 @@ final class _MediaPaneState extends State<MediaPane> {
             dismiss: media.clearVisibilityNotice,
           ),
         if (media.saveNotice case final notice?)
-          _Notice(
+          MediaNotice(
             message: notice,
             warning: media.saveWarning,
             undo: null,
@@ -281,7 +281,7 @@ final class _MediaPaneState extends State<MediaPane> {
               },
       )
     else if (media.review.notice case final notice?)
-      _Notice(
+      MediaNotice(
         message: notice,
         warning: false,
         undo: media.review.canUndo
@@ -850,8 +850,8 @@ String _recorder(Channel channel) => channel == Channel.agent ? 'Agent' : 'You';
 String _time(String stamp) =>
     stamp.length >= 16 ? stamp.substring(11, 16) : stamp;
 
-final class _Notice extends StatelessWidget {
-  const _Notice({
+final class MediaNotice extends StatelessWidget {
+  const MediaNotice({
     required this.message,
     required this.warning,
     required this.undo,
