@@ -15,7 +15,9 @@ The built side is a release build of the app with a temporary library and the mo
 
 A picture in a tile could start half a pixel down, and its stripes then broke in the middle. Pictures in tiles and rows now start on a whole pixel. A test covers the tiles.
 
-## Differences to accept
+## Accepted differences
+
+The owner accepted all 11 on 2026-12-22 ("Yes, accept all 11 and open the PR").
 
 Differences 1 to 5 were in the app before this change, and this change does not touch them.
 
