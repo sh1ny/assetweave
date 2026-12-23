@@ -163,7 +163,7 @@ final class ExportPathScope {
         pinned = _open(child, FILE_READ_ATTRIBUTES, share, directory: true);
         if (pinned == null) {
           if (!create) return null;
-          _mkdir(child, exclusive: false);
+          createExportDirectory(child, exclusive: false);
           pinned = _open(child, FILE_READ_ATTRIBUTES, share, directory: true);
           if (pinned == null) throw _unsafe;
         }
@@ -233,7 +233,7 @@ final class ExportPathScope {
     final parent = _pinDirectory(p.windows.dirname(path), create: false);
     if (parent == null) throw _unsafe;
     final name = p.windows.join(parent, p.windows.basename(path));
-    _mkdir(name, exclusive: true);
+    createExportDirectory(name, exclusive: true);
     final canonical = _pinDirectory(name, create: false);
     if (canonical == null || !sameWindowsDirectory(name, canonical)) {
       throw _unsafe;
@@ -241,7 +241,11 @@ final class ExportPathScope {
     return directoryIdentity(gameRelative) ?? (throw _unsafe);
   }
 
-  void removeBackupDirectory(String gameRelative, String id) {
+  void removeBackupDirectory(
+    String gameRelative,
+    String id, {
+    SetFileInformationFunction setInformation = SetFileInformationByHandle,
+  }) {
     final path = absolute(gameRelative);
     final parent = _pinDirectory(p.windows.dirname(path), create: false);
     if (parent == null) return;
@@ -258,7 +262,7 @@ final class ExportPathScope {
       if (entry.identity != id || !sameWindowsDirectory(name, entry.path)) {
         throw _unsafe;
       }
-      entry.delete(ignoreNotEmpty: true);
+      entry.delete(ignoreNotEmpty: true, setInformation: setInformation);
     } finally {
       entry.close();
     }
@@ -383,14 +387,26 @@ final class _PinnedEntry {
   final int length;
   final int modifiedMicros;
 
-  void delete({bool ignoreNotEmpty = false}) => using((arena) {
+  /// With [ignoreNotEmpty], a folder that holds something stays. Only then is
+  /// a delete without a reason repeated, once. That is for the backup folder:
+  /// its handle is already checked and does not share delete access. Never
+  /// open the folder again by name, and never list it to guess the reason,
+  /// which would hide other failures.
+  void delete({
+    bool ignoreNotEmpty = false,
+    SetFileInformationFunction setInformation = SetFileInformationByHandle,
+  }) => using((arena) {
     final disposition = arena<Uint8>()..value = 1;
-    final result = SetFileInformationByHandle(
+    Win32Result<bool> mark() => setInformation(
       handle,
       FileDispositionInfo,
       disposition,
       sizeOf<Uint8>(),
     );
+    var result = mark();
+    if (ignoreNotEmpty && !result.value && result.error == ERROR_SUCCESS) {
+      result = mark();
+    }
     if (ignoreNotEmpty && result.error == ERROR_DIR_NOT_EMPTY) return;
     _require(result, 'Delete checked export entry');
   });
@@ -498,9 +514,23 @@ void _belowParent(String parent, String entry) {
   if (!sameWindowsDirectory(parent, p.windows.dirname(entry))) throw _unsafe;
 }
 
-void _mkdir(String name, {required bool exclusive}) => using((arena) {
-  final result = CreateDirectory(windowsNativePath(name, arena), null);
-  if (!exclusive && result.error == ERROR_ALREADY_EXISTS) return;
+/// An [exclusive] create fails on every failure. A shared one accepts an entry
+/// that is already there, but only when Windows says so or gives no reason. The
+/// caller must open and check that entry before using it.
+void createExportDirectory(
+  String name, {
+  required bool exclusive,
+  Win32Result<bool> Function(PCWSTR, Pointer<SECURITY_ATTRIBUTES>?)
+      createDirectory =
+      CreateDirectory,
+}) => using((arena) {
+  final result = createDirectory(windowsNativePath(name, arena), null);
+  if (!exclusive && !result.value) {
+    if (result.error == ERROR_ALREADY_EXISTS) return;
+    if (result.error == ERROR_SUCCESS && windowsEntryAttributes(name) != null) {
+      return;
+    }
+  }
   _require(result, 'Create export folder');
 });
 

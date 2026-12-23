@@ -404,6 +404,14 @@ typedef CreateFileFunction = Win32Result<HANDLE> Function(
   HANDLE?,
 );
 
+/// The signature of [SetFileInformationByHandle], for the same use.
+typedef SetFileInformationFunction = Win32Result<bool> Function(
+  HANDLE,
+  FILE_INFO_BY_HANDLE_CLASS,
+  Pointer,
+  int,
+);
+
 /// Opens once more when a failed open has no reason. The Win32 binding can lose
 /// the thread's last error at a Dart safepoint.
 ///
