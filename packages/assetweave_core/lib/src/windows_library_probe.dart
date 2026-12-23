@@ -393,6 +393,27 @@ Future<void> replaceRegularLocalFile(
   }
 }
 
+/// The signature of [CreateFile], so a test can pass in a failed open.
+typedef CreateFileFunction = Win32Result<HANDLE> Function(
+  PCWSTR,
+  int,
+  FILE_SHARE_MODE,
+  Pointer<SECURITY_ATTRIBUTES>?,
+  FILE_CREATION_DISPOSITION,
+  FILE_FLAGS_AND_ATTRIBUTES,
+  HANDLE?,
+);
+
+/// Opens once more when a failed open has no reason. The Win32 binding can lose
+/// the thread's last error at a Dart safepoint.
+///
+/// Only for opens that change nothing on disk, because [open] can run twice.
+Win32Result<HANDLE> openWithReason(Win32Result<HANDLE> Function() open) {
+  final opened = open();
+  final lost = !opened.value.isValid && opened.error == ERROR_SUCCESS;
+  return lost ? open() : opened;
+}
+
 /// Attributes of the final entry itself, not the target of a reparse point.
 FILE_FLAGS_AND_ATTRIBUTES? windowsEntryAttributes(
   String path, {

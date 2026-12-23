@@ -142,7 +142,11 @@ export 'src/projects.dart'
         compareProjects,
         isProjectId;
 export 'src/windows_library_probe.dart'
-    show regularLocalFileExists, replaceRegularLocalFile;
+    show
+        CreateFileFunction,
+        openWithReason,
+        regularLocalFileExists,
+        replaceRegularLocalFile;
 
 /// Product name shared by the desktop and console applications.
 const assetWeaveName = 'AssetWeave';

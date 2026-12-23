@@ -4,6 +4,22 @@ import 'dart:typed_data';
 import 'package:assetweave_app/src/media/media_save.dart';
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:win32/win32.dart';
+
+/// Fails once for each of [reasons], then opens for real.
+CreateFileFunction _failedOpens(List<WIN32_ERROR> reasons) =>
+    (path, access, share, security, disposition, flags, template) =>
+        reasons.isEmpty
+        ? CreateFile(
+            path,
+            access,
+            share,
+            security,
+            disposition,
+            flags,
+            template,
+          )
+        : Win32Result(value: INVALID_HANDLE_VALUE, error: reasons.removeAt(0));
 
 void main() {
   late Directory root;
@@ -161,6 +177,42 @@ void main() {
     },
     skip: !Platform.isWindows,
   );
+
+  test('looks up a destination again when the reason is lost', () {
+    final missing = [ERROR_SUCCESS, ERROR_FILE_NOT_FOUND];
+    expect(
+      originalFileIdentity(
+        out('new.bin').path,
+        createFile: _failedOpens(missing),
+      ),
+      isNull,
+    );
+    expect(missing, isEmpty);
+    final existing = out('existing.bin')..writeAsStringSync('keep');
+    expect(
+      originalFileIdentity(
+        existing.path,
+        createFile: _failedOpens([ERROR_SUCCESS]),
+      ),
+      allOf(isNotNull, originalFileIdentity(existing.path)),
+    );
+  }, skip: !Platform.isWindows);
+
+  test('refuses a destination when the reason is lost twice', () {
+    final existing = out('existing.bin')..writeAsStringSync('keep');
+    for (final reasons in [
+      [ERROR_SUCCESS, ERROR_SUCCESS],
+      [ERROR_ACCESS_DENIED],
+    ]) {
+      expect(
+        () => originalFileIdentity(
+          existing.path,
+          createFile: _failedOpens(reasons),
+        ),
+        throwsA(isA<OriginalSaveError>()),
+      );
+    }
+  }, skip: !Platform.isWindows);
 
   test('refuses a destination inside the library including an alias', () async {
     final art = await capture(['source.bin']);

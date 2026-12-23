@@ -6,9 +6,9 @@ The change has no delta specs (`skip_specs: true`), so there is no scenario to m
 
 | Place | Case | Test file | Test name | State |
 |---|---|---|---|---|
-| Save original | First reason lost, new name and existing file | `media_save_test.dart` (app) | looks up a destination again when the reason is lost | red |
+| Save original | First reason lost, new name and existing file | `media_save_test.dart` (app) | looks up a destination again when the reason is lost | green |
 | Save original | Reason lost twice | `media_save_test.dart` (app) | refuses a destination when the reason is lost twice | green |
-| Capture lookup | First reason lost for a missing manifest | `content_store_test.dart` | keeps the not-found reason of a missing manifest | red |
+| Capture lookup | First reason lost for a missing manifest | `content_store_test.dart` | keeps the not-found reason of a missing manifest | green |
 | Backup folder | First reason lost, folder holds a file | `export_test.dart` | keeps a backup folder that holds a file when the reason is lost | red |
 | Backup folder | First reason lost, folder is empty | `export_test.dart` | removes an empty backup folder on the second try | red |
 | Backup folder | Reason lost twice, or another reason | `export_test.dart` | reports a backup folder that cannot be removed | green |
@@ -27,9 +27,9 @@ The change has no delta specs (`skip_specs: true`), so there is no scenario to m
 
 ## 1. Open again after a lost reason
 
-- [ ] 1.1 Move `openWithReason` from `game_project_paths.dart` to `windows_library_probe.dart`, add a type name for the signature of `CreateFile`, and export both from `assetweave_core.dart` (D1). Settle C1 in the doc comment of `openWithReason`. Verify that `dart test test/game_project_paths_test.dart` passes in `packages/assetweave_core`.
-- [ ] 1.2 Add the optional open function to `originalFileIdentity` and `readContentFile`, and add the three tests of these two places (D5). Verify that the two red ones fail on their assertions: run `flutter test test/media_save_test.dart` in the app and `dart test test/content_store_test.dart` in core.
-- [ ] 1.3 Use `openWithReason` in `_lookup` and `_readContent`. Verify that both test files pass.
+- [x] 1.1 Move `openWithReason` from `game_project_paths.dart` to `windows_library_probe.dart`, add a type name for the signature of `CreateFile`, and export both from `assetweave_core.dart` (D1). Settle C1 in the doc comment of `openWithReason`. Verify that `dart test test/game_project_paths_test.dart` passes in `packages/assetweave_core`.
+- [x] 1.2 Add the optional open function to `originalFileIdentity` and `readContentFile`, and add the three tests of these two places (D5). Verify that the two red ones fail on their assertions: run `flutter test test/media_save_test.dart` in the app and `dart test test/content_store_test.dart` in core.
+- [x] 1.3 Use `openWithReason` in `_lookup` and `_readContent`. Verify that both test files pass.
 
 ## 2. Export folders
 

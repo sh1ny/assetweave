@@ -70,8 +70,10 @@ void flushContentDirectory(String path) => using((arena) {
 
 T readContentFile<T>(
   String path,
-  T Function(int length, void Function(void Function(Uint8List, int)) read) use,
-) => _readContent(path, use);
+  T Function(int length, void Function(void Function(Uint8List, int)) read)
+  use, {
+  CreateFileFunction createFile = CreateFile,
+}) => _readContent(path, use, createFile: createFile);
 
 Uint8List readContentPrefix(String path, int expectedLength, int count) =>
     _readContent(path, (length, read) {
@@ -92,16 +94,19 @@ T _readContent<T>(
   T Function(int length, void Function(void Function(Uint8List, int)) read)
   use, {
   int? prefixLength,
+  CreateFileFunction createFile = CreateFile,
 }) => using((arena) {
   final handle = _handle(
-    CreateFile(
-      windowsNativePath(path, arena),
-      GENERIC_READ,
-      FILE_SHARE_READ,
-      null,
-      OPEN_EXISTING,
-      FILE_FLAG_OPEN_REPARSE_POINT,
-      null,
+    openWithReason(
+      () => createFile(
+        windowsNativePath(path, arena),
+        GENERIC_READ,
+        FILE_SHARE_READ,
+        null,
+        OPEN_EXISTING,
+        FILE_FLAG_OPEN_REPARSE_POINT,
+        null,
+      ),
     ),
     path,
   );

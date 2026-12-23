@@ -277,17 +277,25 @@ bool _approved(
   OriginalFileIdentity? expected,
 ) => expected == null ? !entry.$1 : entry.$2 == expected;
 
-OriginalFileIdentity? originalFileIdentity(String target) => _lookup(target).$2;
+OriginalFileIdentity? originalFileIdentity(
+  String target, {
+  CreateFileFunction createFile = CreateFile,
+}) => _lookup(target, createFile: createFile).$2;
 
-(bool, OriginalFileIdentity?) _lookup(String target) => using((arena) {
-  final found = CreateFile(
-    _native(target, arena),
-    FILE_READ_ATTRIBUTES,
-    _shares,
-    null,
-    OPEN_EXISTING,
-    FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
-    null,
+(bool, OriginalFileIdentity?) _lookup(
+  String target, {
+  CreateFileFunction createFile = CreateFile,
+}) => using((arena) {
+  final found = openWithReason(
+    () => createFile(
+      _native(target, arena),
+      FILE_READ_ATTRIBUTES,
+      _shares,
+      null,
+      OPEN_EXISTING,
+      FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+      null,
+    ),
   );
   final handle = found.value;
   if (handle == INVALID_HANDLE_VALUE) {
