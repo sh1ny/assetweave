@@ -61,7 +61,7 @@ void main() {
     late List<HANDLE> handles;
 
     setUp(() {
-      scope = ExportPathScope(f.game.path);
+      scope = ExportPathScope(f.game.resolveSymbolicLinksSync());
       addTearDown(scope.close);
       id = scope.createBackupDirectory('backup');
       backup = Directory(f.file('backup').path);
@@ -110,7 +110,7 @@ void main() {
 
   test('deletes a file with one call even when the reason is lost', () {
     final file = f.file('icon.png')..writeAsStringSync('kept');
-    final scope = ExportPathScope(f.game.path);
+    final scope = ExportPathScope(f.game.resolveSymbolicLinksSync());
     addTearDown(scope.close);
     final pinned = scope.openFile('icon.png')!;
     addTearDown(pinned.close);
@@ -150,7 +150,7 @@ void main() {
     test('accepts a shared folder when the reason is lost', () {
       void refuses() {
         create(ERROR_SUCCESS);
-        final scope = ExportPathScope(f.game.path);
+        final scope = ExportPathScope(f.game.resolveSymbolicLinksSync());
         try {
           expect(
             () => scope.stage('art/icon.png', (_) {}),
