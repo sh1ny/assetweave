@@ -14,7 +14,7 @@ The change has no delta specs (`skip_specs: true`), so there is no scenario to m
 | Backup folder | Reason lost twice, or another reason | `export_test.dart` | reports a backup folder that cannot be removed | green |
 | New folder | Reason lost, an entry is there | `export_test.dart` | accepts a shared folder when the reason is lost | green |
 | New folder | No entry, known reason, or exclusive | `export_test.dart` | reports a folder that cannot be created | green |
-| Agent config | Reason lost, the target appeared | `agent_config_test.dart` | reports a changed file when the reason is lost | red |
+| Agent config | Reason lost, the target appeared | `agent_config_test.dart` | reports a changed file when the reason is lost | green |
 | Agent config | Reason lost, no target, or replace | `agent_config_test.dart` | reports a failed publication when the reason is lost | green |
 
 ## Rules for every group
@@ -41,8 +41,8 @@ The change has no delta specs (`skip_specs: true`), so there is no scenario to m
 
 ## 3. Agent config rename
 
-- [ ] 3.1 Add the optional rename function to `ConfigFile.publish` and `_publish`, and add the two agent config tests. Create the other program's file in the `afterRecheck` hook. Assert the exact message, one rename call, the other file's bytes, and that no staged file is left. Verify that the red one fails on the message: `dart test test/agent_config_test.dart` in core.
-- [ ] 3.2 Check whether the target exists after a lost reason when the rename must not replace (D4). Settle C4 in the doc comment of `_publish`. Verify that `dart test test/agent_config_test.dart` passes.
+- [x] 3.1 Add the optional rename function to `ConfigFile.publish` and `_publish`, and add the two agent config tests. Create the other program's file in the `afterRecheck` hook. Assert the exact message, one rename call, the other file's bytes, and that no staged file is left. Verify that the red one fails on the message: `dart test test/agent_config_test.dart` in core.
+- [x] 3.2 Check whether the target exists after a lost reason when the rename must not replace (D4). Settle C4 in the doc comment of `_publish`. Verify that `dart test test/agent_config_test.dart` passes.
 
 ## 4. Check the whole change
 

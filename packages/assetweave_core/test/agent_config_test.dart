@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:assetweave_core/src/agent_config/agent_config.dart'
     show ConfigPublishPhase, withAgentConfigPublishHook;
+import 'package:assetweave_core/src/agent_config/config_file.dart'
+    show ConfigFailure, ConfigFile;
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -684,6 +686,60 @@ if ((Get-Acl -LiteralPath $path).GetOwner([Security.Principal.SecurityIdentifier
     expect(await game.list().map((entry) => p.basename(entry.path)).toList(), [
       '.mcp.json',
     ]);
+  });
+
+  /// Publishes with a rename that fails for [reason]. Before the rename,
+  /// another program writes the target when [appears] is true.
+  Future<void> failedRename(
+    WIN32_ERROR reason,
+    String message, {
+    bool appears = false,
+  }) async {
+    final target = ConfigFile.project(game.path, '.mcp.json');
+    var renames = 0;
+    await expectLater(
+      target.publish(
+        await target.read(),
+        utf8.encode('{"ours":true}'),
+        (path, phase) async {
+          if (appears && phase == ConfigPublishPhase.afterRecheck) {
+            await File(path).writeAsString('{}');
+          }
+        },
+        setInformation: (_, _, _, _) {
+          renames++;
+          return Win32Result(value: false, error: reason);
+        },
+      ),
+      throwsA(isA<ConfigFailure>().having((e) => e.reason, 'reason', message)),
+    );
+    expect(renames, 1);
+  }
+
+  List<String> gameFiles() => [
+    for (final entry in game.listSync()) p.basename(entry.path),
+  ];
+
+  test('reports a changed file when the reason is lost', () async {
+    await failedRename(
+      ERROR_SUCCESS,
+      'The file changed during the edit. Try again.',
+      appears: true,
+    );
+    expect(projectFile('.mcp.json').readAsStringSync(), '{}');
+    expect(gameFiles(), ['.mcp.json']);
+  });
+
+  test('reports a failed publication when the reason is lost', () async {
+    const message =
+        'The file could not be published. Check that it is writable and not in use.';
+    await failedRename(ERROR_SUCCESS, message);
+    expect(gameFiles(), isEmpty);
+    await failedRename(ERROR_ACCESS_DENIED, message, appears: true);
+    // The file is there now, so this publication replaces it.
+    await failedRename(ERROR_SUCCESS, message);
+    expect(projectFile('.mcp.json').readAsStringSync(), '{}');
+    expect(gameFiles(), ['.mcp.json']);
   });
 
   test('bounds input and output file sizes', () async {
