@@ -215,9 +215,14 @@ void _discardStage(HANDLE handle) => using((arena) {
   }
 });
 
-void _publish(HANDLE stage, String target, {required bool replace}) => using((
-  arena,
-) {
+/// Never repeat the rename: the folder can change after the last checks. The
+/// look at the target after a lost reason only chooses the message.
+void _publish(
+  HANDLE stage,
+  String target, {
+  required bool replace,
+  required SetFileInformationFunction setInformation,
+}) => using((arena) {
   // FILE_RENAME_INFO holds an aligned HANDLE after its flags, then a DWORD
   // byte length and the variable-length UTF-16 filename. Rename by handle
   // so publication cannot pick up a different entry at the stage path.
@@ -232,11 +237,13 @@ void _publish(HANDLE stage, String target, {required bool replace}) => using((
       .cast<Uint16>()
       .asTypedList(path.length)
       .setAll(0, path.codeUnits);
-  final result = SetFileInformationByHandle(stage, FileRenameInfo, info, size);
+  final result = setInformation(stage, FileRenameInfo, info, size);
   if (result.value) return;
   if (!replace &&
       (result.error == ERROR_FILE_EXISTS ||
-          result.error == ERROR_ALREADY_EXISTS)) {
+          result.error == ERROR_ALREADY_EXISTS ||
+          (result.error == ERROR_SUCCESS &&
+              windowsEntryAttributes(target) != null))) {
     throw _changed;
   }
   throw const ConfigFailure(

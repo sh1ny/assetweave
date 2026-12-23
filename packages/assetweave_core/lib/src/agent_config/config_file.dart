@@ -180,8 +180,9 @@ final class ConfigFile {
   Future<void> publish(
     ConfigSnapshot before,
     Uint8List output,
-    ConfigPublishHook? hook,
-  ) async {
+    ConfigPublishHook? hook, {
+    SetFileInformationFunction setInformation = SetFileInformationByHandle,
+  }) async {
     await _checkParents(create: true);
     final security = before._security;
     if (security != null && security.links != 1) throw _hardLinked;
@@ -205,7 +206,12 @@ final class ConfigFile {
               ))) {
         throw _changed;
       }
-      _publish(handle, path, replace: before.bytes != null);
+      _publish(
+        handle,
+        path,
+        replace: before.bytes != null,
+        setInformation: setInformation,
+      );
       published = true;
     } finally {
       try {

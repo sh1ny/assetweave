@@ -51,6 +51,150 @@ void main() {
   );
   Matcher error(AssetWeaveErrorCode code) => throwsA(captureError(code));
 
+  Win32Result<bool> failed(WIN32_ERROR reason) =>
+      Win32Result(value: false, error: reason);
+
+  group('backup folder', () {
+    late ExportPathScope scope;
+    late Directory backup;
+    late String id;
+    late List<HANDLE> handles;
+
+    setUp(() {
+      scope = ExportPathScope(f.game.resolveSymbolicLinksSync());
+      addTearDown(scope.close);
+      id = scope.createBackupDirectory('backup');
+      backup = Directory(f.file('backup').path);
+      handles = [];
+    });
+
+    /// Fails once for each of [reasons], then asks Windows.
+    void remove(List<WIN32_ERROR> reasons) => scope.removeBackupDirectory(
+      'backup',
+      id,
+      setInformation: (handle, kind, data, size) {
+        handles.add(handle);
+        return reasons.isEmpty
+            ? SetFileInformationByHandle(handle, kind, data, size)
+            : failed(reasons.removeAt(0));
+      },
+    );
+
+    test('keeps a backup folder that holds a file when the reason is lost', () {
+      final kept = f.file('backup/kept.png')..writeAsStringSync('kept');
+      remove([ERROR_SUCCESS, ERROR_DIR_NOT_EMPTY]);
+      expect(handles, hasLength(2));
+      expect(handles.first, handles.last);
+      expect(kept.readAsStringSync(), 'kept');
+    });
+
+    test('removes an empty backup folder on the second try', () {
+      remove([ERROR_SUCCESS]);
+      expect(handles, hasLength(2));
+      expect(handles.first, handles.last);
+      expect(backup.existsSync(), isFalse);
+    });
+
+    test('reports a backup folder that cannot be removed', () {
+      for (final (reasons, calls) in [
+        ([ERROR_SUCCESS, ERROR_SUCCESS], 2),
+        ([ERROR_ACCESS_DENIED], 1),
+      ]) {
+        handles.clear();
+        expect(() => remove(reasons), throwsA(isA<FileSystemException>()));
+        expect(handles, hasLength(calls));
+        expect(backup.existsSync(), isTrue);
+      }
+    });
+  });
+
+  test('deletes a file with one call even when the reason is lost', () {
+    final file = f.file('icon.png')..writeAsStringSync('kept');
+    final scope = ExportPathScope(f.game.resolveSymbolicLinksSync());
+    addTearDown(scope.close);
+    final pinned = scope.openFile('icon.png')!;
+    addTearDown(pinned.close);
+    var calls = 0;
+    expect(
+      () => pinned.delete(
+        setInformation: (_, _, _, _) {
+          calls++;
+          return failed(ERROR_SUCCESS);
+        },
+      ),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(calls, 1);
+    expect(file.existsSync(), isTrue);
+  });
+
+  group('new folder', () {
+    late Directory folder;
+    late int calls;
+
+    setUp(() {
+      folder = Directory(f.file('art').path);
+      calls = 0;
+    });
+
+    void create(WIN32_ERROR reason, {bool exclusive = false}) =>
+        createExportDirectory(
+          folder.path,
+          exclusive: exclusive,
+          createDirectory: (_, _) {
+            calls++;
+            return failed(reason);
+          },
+        );
+
+    test('accepts a shared folder when the reason is lost', () {
+      void refuses() {
+        create(ERROR_SUCCESS);
+        final scope = ExportPathScope(f.game.resolveSymbolicLinksSync());
+        try {
+          expect(
+            () => scope.stage('art/icon.png', (_) {}),
+            throwsA(isA<UnsafeExportEntry>()),
+          );
+        } finally {
+          scope.close();
+        }
+      }
+
+      folder.createSync();
+      create(ERROR_SUCCESS);
+      expect(calls, 1);
+      folder.deleteSync();
+      final file = File(folder.path)..writeAsStringSync('not a folder');
+      refuses();
+      expect(file.readAsStringSync(), 'not a folder');
+      file.deleteSync();
+      final made = Process.runSync('cmd.exe', [
+        '/d',
+        '/c',
+        'mklink',
+        '/J',
+        folder.path,
+        f.folder('Elsewhere').path,
+      ]);
+      expect(made.exitCode, 0, reason: '${made.stderr}');
+      addTearDown(folder.deleteSync);
+      refuses();
+    });
+
+    test('reports a folder that cannot be created', () {
+      final reported = throwsA(isA<FileSystemException>());
+      expect(() => create(ERROR_SUCCESS), reported);
+      expect(calls, 1);
+      expect(folder.existsSync(), isFalse);
+      folder.createSync();
+      expect(() => create(ERROR_ACCESS_DENIED), reported);
+      expect(() => create(ERROR_SUCCESS, exclusive: true), reported);
+      expect(() => create(ERROR_ALREADY_EXISTS, exclusive: true), reported);
+      expect(calls, 4);
+    });
+  });
+
   test('returns a failed export with the durable selection audit', () async {
     final candidate = await f.artwork([png]);
     f.game.deleteSync();

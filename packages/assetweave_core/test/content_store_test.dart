@@ -7,6 +7,8 @@ import 'dart:io';
 
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:assetweave_core/src/content/content_store.dart';
+import 'package:assetweave_core/src/content/windows_content_fs.dart'
+    show readContentFile;
 import 'package:crypto/crypto.dart';
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
@@ -405,6 +407,28 @@ void main() {
       file.writeAsStringSync(tampered);
       expect(() => store.readManifest(_a), _unavailable);
     }
+  });
+
+  test('keeps the not-found reason of a missing manifest', () {
+    final reasons = [ERROR_SUCCESS, ERROR_FILE_NOT_FOUND];
+    expect(
+      () => readContentFile(
+        published(_a, 'manifest.json').path,
+        (length, _) => length,
+        createFile: (_, _, _, _, _, _, _) => Win32Result(
+          value: INVALID_HANDLE_VALUE,
+          error: reasons.removeAt(0),
+        ),
+      ),
+      throwsA(
+        isA<FileSystemException>().having(
+          (error) => error.osError?.errorCode,
+          'reason',
+          ERROR_FILE_NOT_FOUND,
+        ),
+      ),
+    );
+    expect(reasons, isEmpty);
   });
 
   test('refuses linked, absent and corrupted originals', () async {
