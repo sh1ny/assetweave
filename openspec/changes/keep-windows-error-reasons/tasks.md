@@ -11,6 +11,7 @@ The change has no delta specs (`skip_specs: true`), so there is no scenario to m
 | Capture lookup | First reason lost for a missing manifest | `content_store_test.dart` | keeps the not-found reason of a missing manifest | green |
 | Backup folder | First reason lost, folder holds a file | `export_test.dart` | keeps a backup folder that holds a file when the reason is lost | green |
 | Backup folder | First reason lost, folder is empty | `export_test.dart` | removes an empty backup folder on the second try | green |
+| Exported file | Reason lost while deleting a file | `export_test.dart` | deletes a file with one call even when the reason is lost | green |
 | Backup folder | Reason lost twice, or another reason | `export_test.dart` | reports a backup folder that cannot be removed | green |
 | New folder | Reason lost, an entry is there | `export_test.dart` | accepts a shared folder when the reason is lost | green |
 | New folder | No entry, known reason, or exclusive | `export_test.dart` | reports a folder that cannot be created | green |

@@ -367,7 +367,9 @@ final class PinnedExportFile {
     }
   });
 
-  void delete() => _entry.delete();
+  void delete({
+    SetFileInformationFunction setInformation = SetFileInformationByHandle,
+  }) => _entry.delete(setInformation: setInformation);
   void close() => _entry.close();
 }
 

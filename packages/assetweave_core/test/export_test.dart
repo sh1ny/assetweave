@@ -108,6 +108,26 @@ void main() {
     });
   });
 
+  test('deletes a file with one call even when the reason is lost', () {
+    final file = f.file('icon.png')..writeAsStringSync('kept');
+    final scope = ExportPathScope(f.game.path);
+    addTearDown(scope.close);
+    final pinned = scope.openFile('icon.png')!;
+    addTearDown(pinned.close);
+    var calls = 0;
+    expect(
+      () => pinned.delete(
+        setInformation: (_, _, _, _) {
+          calls++;
+          return failed(ERROR_SUCCESS);
+        },
+      ),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(calls, 1);
+    expect(file.existsSync(), isTrue);
+  });
+
   group('new folder', () {
     late Directory folder;
     late int calls;
