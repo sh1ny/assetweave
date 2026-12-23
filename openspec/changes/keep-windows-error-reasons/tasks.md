@@ -47,5 +47,5 @@ The change has no delta specs (`skip_specs: true`), so there is no scenario to m
 
 ## 4. Check the whole change
 
-- [ ] 4.1 After the machine check, run the full core and app test suites, `dart analyze` and `openspec validate --all --strict`. Verify that all pass, and that `git diff` against main shows no change to message texts, dependencies or files outside the proposal's Impact list and the tests.
-- [ ] 4.2 Needs a real window, so run it only in one batch at a time the owner picks: build the release with `dart run tool/release.dart`, then check it with `dart run tool/release.dart --verify`, which starts the real app. Verify that both exit with code 0. Windows CI runs the same two commands on the pull request.
+- [x] 4.1 After the machine check, run the full core and app test suites, `dart analyze` and `openspec validate --all --strict`. Verify that all pass, and that `git diff` against main shows no change to message texts, dependencies or files outside the proposal's Impact list and the tests.
+- [x] 4.2 Needs a real window, so run it only in one batch at a time the owner picks: build the release with `dart run tool/release.dart`, then check it with `dart run tool/release.dart --verify`, which starts the real app. Verify that both exit with code 0. Windows CI runs the same two commands on the pull request.
