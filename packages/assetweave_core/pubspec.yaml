@@ -7,13 +7,13 @@ environment:
   sdk: '3.14.3'
 
 dependencies:
-  archive: 4.7.1
+  archive: 4.8.3
   crypto: 3.0.8
   ffi: 2.2.0
-  image: 4.13.1
+  image: 4.15.1
   path: 1.9.1
-  petitparser: 7.3.0
-  sqlite3: 3.9.3
+  petitparser: 7.4.0
+  sqlite3: 3.9.4
   toml: 0.18.0
   unorm_dart: 0.3.4
   uuid: 4.7.0
