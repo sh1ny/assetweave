@@ -9,14 +9,14 @@ A rows run in `packages/assetweave_core/test/`, M rows in `apps/assetweave_mcp/t
 | A1 Inspect preserved models without previewing them | Describe an old opaque capture | `glb_facts_test.dart` | GLB: Describe an old opaque capture | green |
 | A2 Inspect preserved models without previewing them | Keep existing image and non-model behaviour | `glb_facts_test.dart` | GLB: Keep existing image and non-model behaviour | green |
 | A3 Inspect preserved models without previewing them | Distinguish invalid data from lost content | `glb_facts_test.dart` | GLB: Distinguish invalid data from lost content | green |
-| A4 Bound model work in either process | Read a fully animated character | `glb_facts_test.dart` | GLB: Read a fully animated character | red |
+| A4 Bound model work in either process | Read a fully animated character | `glb_facts_test.dart` | GLB: Read a fully animated character | green |
 | A5 Bound model work in either process | Accept the boundary and explain excess | `glb_facts_test.dart` | GLB: Accept the boundary and explain excess | green |
 | A6 Bound model work in either process | Stop repeated work | `glb_facts_test.dart` | GLB: Stop repeated work | green |
-| A7 Count the selected scene and inspect file resources | Count instances, not index entries or unused meshes | `glb_facts_test.dart` | GLB: Count instances, not index entries or unused meshes | red |
-| A8 Count the selected scene and inspect file resources | Check rest pose and weights | `glb_facts_test.dart` | GLB: Check rest pose and weights | red |
-| A9 Count the selected scene and inspect file resources | Size WebP textures without decoding them | `glb_facts_test.dart` | GLB: Size WebP textures without decoding them | red |
-| A10 Count the selected scene and inspect file resources | Measure quantized positions | `glb_facts_test.dart` | GLB: Measure quantized positions | red |
-| A11 Count the selected scene and inspect file resources | Never substitute a guess for missing data | `glb_facts_test.dart` | GLB: Never substitute a guess for missing data | red |
+| A7 Count the selected scene and inspect file resources | Count instances, not index entries or unused meshes | `glb_facts_test.dart` | GLB: Count instances, not index entries or unused meshes | green |
+| A8 Count the selected scene and inspect file resources | Check rest pose and weights | `glb_facts_test.dart` | GLB: Check rest pose and weights | green |
+| A9 Count the selected scene and inspect file resources | Size WebP textures without decoding them | `glb_facts_test.dart` | GLB: Size WebP textures without decoding them | green |
+| A10 Count the selected scene and inspect file resources | Measure quantized positions | `glb_facts_test.dart` | GLB: Measure quantized positions | green |
+| A11 Count the selected scene and inspect file resources | Never substitute a guess for missing data | `glb_facts_test.dart` | GLB: Never substitute a guess for missing data | green |
 | A12 Explain likely Unreal import problems by kind | Group names without changing totals | `glb_facts_test.dart` | GLB: Group names without changing totals | red |
 | A13 Explain likely Unreal import problems by kind | Follow the artwork owner | `glb_facts_test.dart` | GLB: Follow the artwork owner | red |
 | M1 Return model facts with media descriptions | Describe a model owned by a Godot project | `stdio_test.dart` | GLB: Describe a model owned by a Godot project | red |
@@ -60,10 +60,10 @@ Run all tests, analysis, builds and screen captures in GitHub CI only. No local 
 
 ## 2. Measure the scene
 
-- [ ] 2.1 Write A7 to A11 first. Add transformed instances, strip and fan counts, nonuniform parents, offset and interleaved views, invalid indices, normalized weights, repeated joints, zero weights, sparse zero morphs, quantized positions, WebP-only sources, clips and inaccessible streams. Confirm the expected red assertions in CI.
-- [ ] 2.2 Carry C3 into the scene requirement. Validate ranges and graph ownership before use. Implement ordered placement and primitive counts, exclusion roles and bounded attribute reads. Verify A7 and malformed variants in CI.
-- [ ] 2.3 Use the reviewed maths package and retain its notices. Implement world bounds, skin and morph rules and influence checks. Verify A8, A10 and the unchecked cases of A11 in CI.
-- [ ] 2.4 Add material slots, header-only dimensions, clip times, names and declarations. Verify A1 to A11 in CI including A4, with fixed work counts rather than speed gates. Confirm no referenced file or network address is opened.
+- [x] 2.1 Write A7 to A11 first. Add transformed instances, strip and fan counts, nonuniform parents, offset and interleaved views, invalid indices, normalized weights, repeated joints, zero weights, sparse zero morphs, quantized positions, WebP-only sources, clips and inaccessible streams. Confirm the expected red assertions in CI.
+- [x] 2.2 Carry C3 into the scene requirement. Validate ranges and graph ownership before use. Implement ordered placement and primitive counts, exclusion roles and bounded attribute reads. Verify A7 and malformed variants in CI.
+- [x] 2.3 Use the reviewed maths package and retain its notices. Implement world bounds, skin and morph rules and influence checks. Verify A8, A10 and the unchecked cases of A11 in CI.
+- [x] 2.4 Add material slots, header-only dimensions, clip times, names and declarations. Verify A1 to A11 in CI including A4, with fixed work counts rather than speed gates. Confirm no referenced file or network address is opened.
 
 ## 3. Warn and describe
 
