@@ -20,13 +20,16 @@ const _heading = TextStyle(
   height: 22 / 16,
 );
 
-final _identifier = RegExp(r'[\w.-]+_\w+(?:[.-]\w+)*');
+// Consume a whole token before checking for an underscore. A required
+// suffix would make long, unmatched names rescan every remaining prefix.
+final _warningToken = RegExp(r'\w+(?:[.-]\w+)*');
 final _nameStyle = awMono.copyWith(fontWeight: FontWeight.w700);
 
 Widget _warningText(String text, {TextStyle? style}) {
   final spans = <InlineSpan>[];
   var end = 0;
-  for (final match in _identifier.allMatches(text)) {
+  for (final match in _warningToken.allMatches(text)) {
+    if (!match[0]!.contains('_')) continue;
     spans.add(TextSpan(text: text.substring(end, match.start)));
     spans.add(TextSpan(text: match[0], style: _nameStyle));
     end = match.end;
@@ -201,24 +204,33 @@ class _ModelSheetState extends State<ModelSheet> {
                       child: _failure(),
                     ),
                   )
-                : SingleChildScrollView(
+                : CustomScrollView(
                     controller: scroll,
                     primary: false,
-                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _Glance(m),
-                        const SizedBox(height: 16),
-                        if (m.status == null)
-                          Text(
-                            m.title,
-                            style: TextStyle(color: p[AwColor.muted]),
-                          )
-                        else
-                          ..._sections(),
-                      ],
-                    ),
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+                        sliver: SliverMainAxisGroup(
+                          slivers: [
+                            SliverToBoxAdapter(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _Glance(m),
+                                  const SizedBox(height: 16),
+                                  if (m.status == null)
+                                    Text(
+                                      m.title,
+                                      style: TextStyle(color: p[AwColor.muted]),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            if (m.facts != null) ..._sections(),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
           ),
         ),
@@ -301,9 +313,21 @@ class _ModelSheetState extends State<ModelSheet> {
         if ((row['morphTargets']! as int) > 0) row['name'],
     ];
     return [
-      if (m.warnings.isNotEmpty) ModelWarnings(m),
-      _section('Meshes', [
-        ..._list(
+      if (m.warnings.isNotEmpty) SliverToBoxAdapter(child: ModelWarnings(m)),
+      _section(
+        'Meshes',
+        [
+          if (!m.godot &&
+              (names['collision']! as List).isNotEmpty &&
+              (names['lods']! as List).isNotEmpty)
+            _note('The total counts LOD 0 and leaves out collision.'),
+          if (!m.godot && missed.isNotEmpty)
+            _note(
+              "The total includes ${missed.join(' and ')} because their names don't match the LOD or collision patterns.",
+            ),
+        ],
+        '${meshes.length}',
+        _list(
           'meshes',
           (row) => Row(
             children: [
@@ -314,15 +338,7 @@ class _ModelSheetState extends State<ModelSheet> {
             ],
           ),
         ),
-        if (!m.godot &&
-            (names['collision']! as List).isNotEmpty &&
-            (names['lods']! as List).isNotEmpty)
-          _note('The total counts LOD 0 and leaves out collision.'),
-        if (!m.godot && missed.isNotEmpty)
-          _note(
-            "The total includes ${missed.join(' and ')} because their names don't match the LOD or collision patterns.",
-          ),
-      ], '${meshes.length}'),
+      ),
       if (m.count('bones') > 0 || m.count('morphTargets') > 0)
         _section('Rig', [
           _pairs([
@@ -347,6 +363,8 @@ class _ModelSheetState extends State<ModelSheet> {
       if (m.count('clips') > 0)
         _section(
           'Clips',
+          const [],
+          '${m.count('clips')}',
           _list(
             'clips',
             (row) => Row(
@@ -361,10 +379,11 @@ class _ModelSheetState extends State<ModelSheet> {
               ],
             ),
           ),
-          '${m.count('clips')}',
         ),
       _section(
         'Textures',
+        const [],
+        '${m.count('textures')}, largest first',
         _list(
           'textures',
           (row) => Row(
@@ -382,7 +401,6 @@ class _ModelSheetState extends State<ModelSheet> {
             ],
           ),
         ),
-        '${m.count('textures')}, largest first',
       ),
       _section('Materials', [
         Text(
@@ -483,72 +501,112 @@ class _ModelSheetState extends State<ModelSheet> {
     },
   );
 
-  Widget _section(String name, List<Widget> children, [String count = '']) =>
-      Container(
-        width: double.infinity,
-        padding: const EdgeInsets.only(top: 12, bottom: 16),
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: AwPalette.of(context)[AwColor.line]),
+  Widget _section(
+    String name,
+    List<Widget> children, [
+    String count = '',
+    List<Widget> rows = const [],
+  ]) => SliverMainAxisGroup(
+    slivers: [
+      SliverToBoxAdapter(
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.only(top: 12),
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(color: AwPalette.of(context)[AwColor.line]),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(name, style: _heading),
+                  const SizedBox(width: 8),
+                  Text(
+                    count,
+                    style: awCaption.copyWith(
+                      color: AwPalette.of(context)[AwColor.muted],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+            ],
           ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text(name, style: _heading),
-                const SizedBox(width: 8),
-                Text(
-                  count,
-                  style: awCaption.copyWith(
-                    color: AwPalette.of(context)[AwColor.muted],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            ...children,
-          ],
+      ),
+      ...rows,
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: children,
+          ),
         ),
-      );
+      ),
+    ],
+  );
   List<Widget> _list(String key, Widget Function(ModelData) row) {
     final items = m.rows(key);
-    if (items.isEmpty) return [const Text('None')];
+    if (items.isEmpty) {
+      return [const SliverToBoxAdapter(child: Text('None'))];
+    }
     final open = expanded.contains(key);
-    final visible = open ? items : items.take(8);
+    final visible = open || items.length <= 8 ? items.length : 8;
     return [
-      LayoutBuilder(
-        builder: (context, box) {
+      SliverLayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.crossAxisExtent;
           final columns = key == 'meshes'
               ? 1
-              : ((box.maxWidth + 32) / 392).floor().clamp(1, 3);
-          final width = key == 'meshes'
-              ? box.maxWidth.clamp(0, 636).toDouble()
-              : (box.maxWidth + 32) / columns - 32;
-          return Wrap(
-            spacing: 32,
-            children: [
-              for (final item in visible)
-                SizedBox(width: width, height: 24, child: row(item)),
-            ],
+              : ((width + 32) / 392).floor().clamp(1, 3);
+          final cellWidth = key == 'meshes'
+              ? width.clamp(0, 636).toDouble()
+              : (width + 32) / columns - 32;
+          return SliverFixedExtentList.builder(
+            itemExtent: 24,
+            itemCount: (visible + columns - 1) ~/ columns,
+            itemBuilder: (context, index) => Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (
+                  var col = 0;
+                  col < columns && index * columns + col < visible;
+                  col++
+                ) ...[
+                  if (col != 0) const SizedBox(width: 32),
+                  SizedBox(
+                    width: cellWidth,
+                    child: row(items[index * columns + col]),
+                  ),
+                ],
+              ],
+            ),
           );
         },
       ),
       if (items.length > 8)
-        AwButton(
-          quiet: true,
-          horizontalPadding: 0,
-          onPressed: () => setState(() {
-            if (open) {
-              expanded.remove(key);
-            } else {
-              expanded.add(key);
-            }
-          }),
-          child: Text(
-            open ? 'Show fewer' : 'Show all ${items.length} $key',
-            style: awCaption,
+        SliverToBoxAdapter(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: AwButton(
+              quiet: true,
+              horizontalPadding: 0,
+              onPressed: () => setState(() {
+                if (open) {
+                  expanded.remove(key);
+                } else {
+                  expanded.add(key);
+                }
+              }),
+              child: Text(
+                open ? 'Show fewer' : 'Show all ${items.length} $key',
+                style: awCaption,
+              ),
+            ),
           ),
         ),
     ];

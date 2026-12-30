@@ -10,15 +10,18 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'media_workbench_test.dart' show MediaFixture;
 
-// Ten placements of one triangle, with one optional extension.
-Uint8List _model({String extension = 'EXT_example', bool required = false}) {
+Uint8List _model({
+  String extension = 'EXT_example',
+  bool required = false,
+  int placements = 10,
+}) {
   final json = utf8.encode(
     jsonEncode({
       'asset': {'version': '2.0'},
       'extensionsUsed': [extension],
       if (required) 'extensionsRequired': [extension],
       'nodes': [
-        for (var i = 1; i <= 10; i++) {'name': 'Part $i', 'mesh': 0},
+        for (var i = 1; i <= placements; i++) {'name': 'Part $i', 'mesh': 0},
       ],
       'meshes': [
         {
@@ -206,6 +209,41 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('renders a long warning with no underscore', (tester) async {
+    final name = 'a' * 20000;
+    await tester.runAsync(
+      () => f.capture(
+        files: ['long.glb'],
+        model: _model(extension: name),
+      ),
+    );
+    await f.mount(tester);
+    await tester.runAsync(f.media.openCandidate);
+    await tester.pumpAndSettle();
+    expect(find.text('Uses $name'), findsOneWidget);
+    expect(find.text('1 warning for Unreal'), findsOneWidget);
+  });
+
+  testWidgets('builds expanded mesh rows on demand', (tester) async {
+    await tester.runAsync(
+      () => f.capture(files: ['parts.glb'], model: _model(placements: 1500)),
+    );
+    await f.mount(tester);
+    await tester.runAsync(f.media.openCandidate);
+    await tester.pumpAndSettle();
+    final more = find.text('Show all 1500 meshes');
+    await tester.ensureVisible(more);
+    await tester.pumpAndSettle();
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(find.text('Part 9'), findsOneWidget);
+    expect(find.text('Part 1500', skipOffstage: false), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.pumpAndSettle();
+    expect(find.text('Part 1500'), findsOneWidget);
+    expect(find.text('Part 9', skipOffstage: false), findsNothing);
+    expect(find.text('Show fewer'), findsOneWidget);
+  });
   testWidgets('GLB: Read and expand the sheet', (tester) async {
     await prepare(tester);
     await tapAndWait(tester, 'See all facts');
