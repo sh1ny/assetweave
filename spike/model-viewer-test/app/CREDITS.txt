@@ -1,0 +1,15 @@
+The light is Blender's studio.exr by Greg Zaal, Poly Haven (CC0). This copy uses half-float channels and ZIP compression.
+https://polyhaven.com/
+
+Fox: PixelMannen (CC0), rig by tomkranis and conversion by AsoboStudio and scurest (CC BY 4.0).
+https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox
+https://creativecommons.org/licenses/by/4.0/
+
+RobotExpressive: Tomás Laulhé (CC0). Don McCurdy added morphs and converted the model.
+https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf/RobotExpressive
+
+Acropora palmerae: Smithsonian NMNH (CC0), converted by CodePawl.
+https://3d.si.edu/object/3d/acropora-palmerae:164d7942-f18f-42bb-b762-a1b0aa7937a2
+https://creativecommons.org/publicdomain/zero/1.0/
+
+No models are included. Flutter's license notices are in data/flutter_assets/NOTICES.Z. See the accompanying license files for three.js, esbuild and WebView2.

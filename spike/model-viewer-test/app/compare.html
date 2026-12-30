@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><title>Viewer comparison</title>
+<style>
+body{font:16px system-ui;margin:2%;background:#222;color:white}section{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}img{background:#555;width:100%}label{display:block;margin-bottom:6px}select,button{padding:5px;margin-right:8px}article{border-top:1px solid #888;padding-bottom:24px}textarea{width:100%}
+</style>
+<h1>Compare each viewer with Blender</h1>
+<p>Ignore exposure differences alone. Click a picture for full size. Leave missing evidence unanswered. Every applicable answer must be yes. The extra AI model does not count toward the five-file test.</p>
+<main></main><button>Prepare answers</button>Copy this line into the waiting PowerShell window. Do not refresh before copying.
+<textarea rows="4" readonly></textarea>
+<script>
+const groups=/*GROUPS*/[];
+const answers={};
+for(const [title,questions] of groups){
+  const article=document.createElement('article');
+  article.innerHTML=`<h2>${title}</h2><section></section>`;
+  document.querySelector('main').append(article);
+  for(const name of ['Blender','flutter_scene','three.js']){
+    const col=document.createElement('div');
+    col.innerHTML=`<h3>${name}</h3><a target="_blank" href="${name}/${title}.png"><img src="${name}/${title}.png" alt="No picture"></a>`;
+    article.querySelector('section').append(col);
+    if(name==='Blender')continue;
+    for(const question of questions){
+      const label=document.createElement('label'),key=`${name} ${title} ${question}`;
+      label.innerHTML=`<select><option value="">Missing</option><option>Yes</option><option>No</option></select>${question}`;
+      answers[key]='';label.firstChild.onchange=e=>answers[key]=e.target.value;col.append(label);
+    }
+  }
+}
+document.querySelector('button').onclick=()=>{
+  const text=document.querySelector('textarea');text.value=JSON.stringify(answers);text.select();
+};
+</script>

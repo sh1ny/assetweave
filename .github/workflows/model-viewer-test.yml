@@ -1,0 +1,94 @@
+name: Viewer spike
+on:
+  push:
+    branches: [spike/model-viewer-test]
+permissions:
+  contents: read
+jobs:
+  viewer:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      FLUTTER_SUPPRESS_ANALYTICS: 'true'
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: spike/model-viewer-test/app
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01
+        with:
+          version: '2026.11.8'
+          install_args: flutter
+      - name: Verify the SDK versions and locks
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $flutterPin = mise current flutter
+          $sdk = mise exec -- flutter --version --machine | ConvertFrom-Json
+          if ($sdk.flutterVersion -ne $flutterPin -or $sdk.dartSdkVersion -ne '3.14.3') { throw 'Wrong SDK' }
+          mise exec -- flutter pub get --enforce-lockfile
+          npm ci
+          npm audit
+          $body=@{package=@{name='Microsoft.Web.WebView2';ecosystem='NuGet'};version='1.0.4443.33'} | ConvertTo-Json
+          $result=Invoke-RestMethod https://api.osv.dev/v1/query -Method Post -Body $body -ContentType application/json
+          if($result.vulns){throw "WebView2 advisory: $($result.vulns.id)"}
+          node bundle.mjs
+      - name: Analyze and test without a GPU
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          mise exec -- dart analyze --fatal-infos lib test
+          mise exec -- flutter test --no-pub --timeout 5m
+          ./test/measure.ps1
+          python -m py_compile reference.py
+      - name: Build and pack the release
+        id: pack
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          mise exec -- flutter build windows --release --no-pub
+          git diff --exit-code HEAD -- ../../../pubspec.lock pubspec.lock package-lock.json
+          $dir='build/windows/x64/runner/Release'
+          Copy-Item viewer.html,reference.py,compare.html,session.ps1,measure.ps1,CREDITS.txt,build/legal.txt $dir
+          Copy-Item node_modules/three/LICENSE "$dir/three-LICENSE.txt"
+          Copy-Item node_modules/esbuild/LICENSE.md "$dir/esbuild-LICENSE.txt"
+          foreach($f in 'viewer_test.exe','WebView2Loader.dll','WebView2-LICENSE.txt','WebView2-NOTICE.txt','msvcp140.dll','vcruntime140.dll','data/flutter_assets/studio.exr'){
+            if(!(Test-Path "$dir/$f")){throw "Missing $f"}
+          }
+          $zip="$PWD/AssetWeave-viewer-test-$env:GITHUB_SHA.zip"
+          [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path $dir).Path,$zip)
+          "zip=$zip" >> $env:GITHUB_OUTPUT
+      - name: Upload the release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: ${{ steps.pack.outputs.zip }}
+          archive: false
+          if-no-files-found: error
+      - name: Exercise the extracted ZIP with two public models
+        continue-on-error: true
+        timeout-minutes: 12
+        run: |
+          Start-Transcript -Path dry.log
+          try {
+            Expand-Archive '${{ steps.pack.outputs.zip }}' -DestinationPath packed
+            mkdir public | Out-Null
+            function Download($name,$url,$sha){
+              $file="public/$name.glb"
+              Invoke-WebRequest "https://raw.githubusercontent.com/$url" -OutFile $file
+              if((Get-FileHash $file).Hash -ne $sha){throw "Unexpected SHA-256 for $name"}
+            }
+            Download Fox KhronosGroup/glTF-Sample-Assets/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/Fox/glTF-Binary/Fox.glb d97044e701822bac5a62696459b27d7b375aada5de8574ed4362edbba94771f7
+            Download RobotExpressive mrdoob/three.js/33f7dedd58bd75e16e468e7c84cd7fa6a70ee888/examples/models/gltf/RobotExpressive/RobotExpressive.glb 047f5e5fb3bb6d378bd1df16ca6137f2a596c99b3a1b5690b4020c05aaf6f319
+            ./packed/session.ps1 -Models public -Out evidence -DryRun
+          } finally { Stop-Transcript }
+      - name: Upload dry run logs only
+        if: ${{ always() && steps.pack.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dry-run
+          path: |
+            spike/model-viewer-test/app/dry.log
+            spike/model-viewer-test/app/evidence/session.log
+            spike/model-viewer-test/app/evidence/*/stderr.log
+            spike/model-viewer-test/app/evidence/*/stdout.log
