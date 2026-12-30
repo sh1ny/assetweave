@@ -37,6 +37,15 @@ for examples in both themes.
 **Keep the game file** leaves your edit intact without undoing the selection.
 **Overwrite…** opens the confirmation dialog if you want to replace it later.
 
+Default exports keep `.glb`, `.gltf`, `.fbx`, `.blend`, `.obj`, `.dae`,
+`.stl` and `.ply` in lowercase. AssetWeave trusts the file name and doesn't
+check the model. It exports a `.gltf` alone. Put any separate buffers and
+textures where the `.gltf` expects them.
+
+If a game still refers to an earlier `.bin`, set that exact custom path
+before retrying or selecting again. Otherwise export moves the unchanged
+file to the new name.
+
 ## Develop on Windows
 
 Install Visual Studio with Desktop development with C++ and Windows SDK support. Install LLVM and make `llvm-objdump.exe` available on PATH. From the repository root, install the pinned tools with `mise install`. Flutter 3.50.3 includes Dart 3.14.3.
