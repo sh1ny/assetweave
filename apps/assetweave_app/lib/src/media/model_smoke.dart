@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary, RenderImage;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_scene/gpu.dart' as gpu;
 
 import 'media_stage.dart';
 import 'model_renderer.dart';
@@ -183,6 +184,20 @@ Future<void> runModelSmoke(WidgetsBinding binding, File report) async {
       fault,
     );
     await ModelRenderer.initialize();
+    final entries = (jsonDecode(
+      await File('variants.json').readAsString(),
+    ) as List<Object?>).cast<String>();
+    if (entries.isNotEmpty) {
+      final library = await gpu.loadShaderLibraryAsync(
+        await gpu.resolveShaderBundleKey('variants'),
+      );
+      for (final entry in entries) {
+        if (library?[entry] == null) {
+          throw StateError('Linked shader entry not available: $entry');
+        }
+      }
+    }
+    result['variants'] = entries;
     for (final name in ['prop', 'skin', 'coin']) {
       final renderer = await ModelRenderer.open(
         base64Decode(inputs[name] as String),
