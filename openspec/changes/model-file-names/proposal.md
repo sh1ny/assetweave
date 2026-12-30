@@ -7,7 +7,7 @@ A selected GLB reaches the game folder as `.bin`, so the game editor cannot tell
 ## What Changes
 
 - Use known model extensions for new default exports to Godot and plain folders. Keep custom paths exact.
-- Keep existing `.bin` exports on retry. A fresh selection can change the extension under the usual rules for replacing files.
+- A completed default `.bin` moves on the next explicit retry or selection. Startup recovery handles pending writes. The usual checks protect edited files.
 - Export only the captured file. A `.gltf` that needs separate buffers or textures will still need those files in the right places.
 
 ## Capabilities
@@ -37,4 +37,4 @@ DECISION_MAKING: important
 - **Important:** yes, users see the file name.
 - **Chosen by:** user
 
-The coordinator delegated the exact extensions, precedence and treatment of old exports as recommendations for the owner. None of those choices is approved for implementation yet.
+The owner approved D1, D2 and D3 on 2026-12-30 in item 762, event e21051.
