@@ -87,16 +87,22 @@ The Kind row in the inspector says "3D model (GLB)", "3D model (FBX)" or "Blende
 
 ## Warnings
 
-The heading counts kinds, not single problems. Each kind is one row with a title, what Unreal does, and the likely fix. A row names up to three items, then "and 5 more". An extension that makes Unreal refuse the file comes first.
+### Owner-approved amendment, 2026-12-30
+
+These warnings replace the wording in the mockup and screenshots. They predict what Unreal 5.9 may do. The heading counts kinds, not single problems. Each row names up to three items, then says how many more there are. Required extensions come first.
 
 | Kind | Title | Text |
 |---|---|---|
-| Required extension | Requires EXT_texture_webp | Unreal doesn't support this extension and refuses the whole file. Export the textures as PNG or JPEG. |
-| Used extension | Uses KHR_materials_dispersion | Unreal ignores this extension, so the material can look different there. |
-| Bone influences | 312 vertices use more than 4 bones | Up to 6 bones move one vertex in `Guard_Body` and `Guard_Gloves`. Unreal's GLB import reads the first 4 and ignores the rest. |
-| Collision | Collision name looks misspelt | `UXC_Crate_01` will import as a visible mesh. Did you mean `UCX_Crate_01`? |
-| Socket | Socket name looks misspelt | `SOCKT_WeaponR` won't become a socket. Did you mean `SOCKET_WeaponR`? |
-| LOD | LOD name looks misspelt | `Crate_LOD1` will import as a separate mesh. Unreal expects `LOD1_Crate`. |
+| Required extension | Requires EXT_texture_webp | Unreal 5.9 may refuse this file because it requires EXT_texture_webp. Export the textures as PNG or JPEG. |
+| Used extension | Uses KHR_materials_dispersion | Unreal 5.9 may ignore this extension, so the material can look different there. |
+| Bone influences | 312 vertices use more than 4 bones | Up to 6 bones move one vertex in `Guard_Body` and `Guard_Gloves`. Unreal 5.9 may read only the first 4 influences. |
+| Collision | Collision name looks misspelt | `UXC_Crate_01` may import as a visible mesh. Did you mean `UCX_Crate_01`? |
+| Socket | Socket name looks misspelt | `SOCKT_WeaponR` may not become a socket. Did you mean `SOCKET_WeaponR`? |
+| LOD | LOD name looks misspelt | `Crate_LOD1` may import as a separate mesh. Try `LOD1_Crate` with another level under the same parent. |
+
+For other unsupported requirements, say "Unreal 5.9 may refuse this file. Export without the required extension." For optional extensions unrelated to materials, say "Unreal 5.9 may ignore this extension. Check the result after import." Count each required extension once, never again as used.
+
+The Extensions list says "Listed by Unreal 5.9", "Unreal 5.9 may refuse it" or "Unreal 5.9 may ignore it". The note under Meshes says "The total includes Crate_LOD1 and UXC_Crate_01 because their names don't match the LOD or collision patterns."
 
 These rules come from reading the Unreal 5.9 GLB importer's source. No file was imported to test them.
 
@@ -153,3 +159,4 @@ It breaks one. The view bar is mostly empty for models. Moving the facts up woul
 3. The full facts go in the viewer, where the picture would be.
 4. A tile shows triangles, size and warnings, as drawn.
 5. Long lists show the first eight rows, then "Show all".
+6. The owner approved the bounded reader in core and the warning amendment above. Only files captured with a `.glb` suffix get facts. Use the approved limit messages, "Not checked" for unavailable measurements and numbered names for unnamed parts. In Godot projects, show plain names and extension declarations without Unreal advice.

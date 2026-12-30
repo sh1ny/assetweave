@@ -1,0 +1,277 @@
+@TestOn('windows')
+library;
+
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:assetweave_core/assetweave_core.dart';
+import 'package:assetweave_core/src/media/media_runtime.dart';
+import 'package:test/test.dart';
+
+import 'fixtures/capture_fixture.dart';
+import 'fixtures/glb.dart';
+import 'media_test.dart' show mediaFixture;
+
+int _items(Object? value) => switch (value) {
+  Json map => 1 + map.length + map.values.fold<int>(0, (n, v) => n + _items(v)),
+  List<Object?> list => 1 + list.fold<int>(0, (n, v) => n + _items(v)),
+  _ => 1,
+};
+
+void main() {
+  final character = animatedCharacter();
+  test('GLB fixture fits the character budgets', () {
+    final length = ByteData.sublistView(character).getUint32(12, Endian.little);
+    final document = jsonDecode(
+      utf8.decode(Uint8List.sublistView(character, 20, 20 + length)),
+    ) as Json;
+    final clips = document['animations']! as List<Object?>;
+    expect(clips, hasLength(42));
+    final outputs = <Object?>{};
+    for (final clip in clips.cast<Json>()) {
+      expect(clip['channels'], hasLength(192));
+      for (final sampler in (clip['samplers']! as List<Object?>).cast<Json>()) {
+        expect(sampler['input'], 3);
+        outputs.add(sampler['output']);
+      }
+    }
+    expect(outputs, hasLength(8064));
+    expect(document['accessors'], hasLength(8068));
+    expect(document['bufferViews'], hasLength(8068));
+    expect(document['nodes'], hasLength(65));
+    expect(character.length, lessThanOrEqualTo(32 << 20));
+    expect(length, lessThanOrEqualTo(4 << 20));
+    final count = _items(document);
+    expect(count, lessThanOrEqualTo(524288));
+    printOnFailure(
+      'JSON: $length bytes, $count keys and values, ${character.length} bytes captured',
+    );
+  });
+
+  late CaptureFixture f;
+  var operation = 0;
+  var expire = false;
+  var starts = 0;
+  setUp(() async {
+    starts = 0;
+    expire = false;
+    f = await CaptureFixture.open(
+      mediaRuntime: MediaRuntime(
+        scheduleDecodeDeadline: (fire) {
+          if (expire) Future.microtask(fire);
+          return () {};
+        },
+        startDecode: (request) {
+          starts++;
+          return MediaRuntime.decodeInIsolate(request);
+        },
+      ),
+    );
+  });
+  Future<String> capture(
+    Uint8List bytes, {
+    String name = 'body.GLB',
+    String? type,
+    bool sequence = false,
+  }) async {
+    final source = f.file('source')..writeAsBytesSync(bytes);
+    final result = await f.core.captureFiles(
+      f.input(
+        operation: ++operation,
+        kind: sequence ? 'png-sequence' : 'opaque',
+        sources: [
+          FileSource(source.path, sourceName: name, mediaType: type),
+          if (sequence)
+            FileSource(
+              (f.file('second')..writeAsBytesSync(bytes)).path,
+              sourceName: 'second.png',
+            ),
+        ],
+      ),
+    );
+    return result.artifact!.id;
+  }
+
+  Future<Json> inspect(Uint8List bytes, {String name = 'body.glb'}) async {
+    final id = await capture(bytes, name: name);
+    final member = (await f.core.describeMedia(id)).members.single;
+    expect(member.reason, MediaReason.unsupported);
+    final data = member.toJson();
+    expect(data, contains('model'), reason: name);
+    return data['model']! as Json;
+  }
+
+  test('GLB: Describe an old opaque capture', () async {
+    final bytes = glb({});
+    final id = await capture(bytes);
+    final original = await f.core.readMediaOriginal(id, 0);
+    expect((await f.core.readMediaPreview(id, 0)).bytes, isNull);
+    expect(starts, 0);
+    final result = await f.core.describeMedia(id);
+    expect(result.integrity, MediaIntegrity.verified);
+    expect(result.members.single.member.sha256, original.member.sha256);
+    expect(result.members.single.reason, MediaReason.unsupported);
+    expect(
+      result.members.single.toJson()['model'],
+      containsPair('status', 'ready'),
+    );
+    expect((await f.core.readMediaOriginal(id, 0)).bytes, bytes);
+    expect(starts, 1);
+  });
+  test('GLB: Keep existing image and non-model behaviour', () async {
+    final png = mediaFixture('eight-cell-grid.png');
+    for (final sequence in [false, true]) {
+      final id = await capture(png, sequence: sequence);
+      final description = await f.core.describeMedia(id);
+      for (final m in description.members) {
+        expect(m.format, MediaFormat.png);
+        expect(m.toJson(), isNot(contains('model')));
+      }
+    }
+    final hinted = await capture(glb({}), type: 'image/png');
+    final member = (await f.core.describeMedia(hinted)).members.single;
+    expect(member.reason, MediaReason.invalidImage);
+    expect(member.toJson(), isNot(contains('model')));
+    for (final name in ['body.bin', '.glb', 'body.glb.bak']) {
+      final id = await capture(glb({}), name: name);
+      expect(
+        (await f.core.describeMedia(id)).members.single.toJson(),
+        isNot(contains('model')),
+      );
+    }
+    for (final format in ['fbx', 'blend', 'gltf']) {
+      expect(await inspect(glb({}), name: 'body.$format'), {
+        'format': format,
+        'status': 'unsupported',
+      });
+    }
+  });
+  test('GLB: Distinguish invalid data from lost content', () async {
+    for (final bytes in [
+      glb({})..[12] = 255,
+      glb({}, raw: r'{"asset":{"version":"2.0","versi\u006fn":"2.0"}}'),
+      glb({
+        'nodes': [
+          {
+            'children': [1],
+          },
+          {
+            'children': [0],
+          },
+        ],
+      }),
+      glb({
+        'nodes': [
+          {'mesh': 1},
+        ],
+      }),
+      glb({
+        'buffers': [
+          {'byteLength': 4},
+        ],
+        'bufferViews': [
+          {'buffer': 0, 'byteLength': 8},
+        ],
+      }, bin: Uint8List(4)),
+    ]) {
+      final id = await capture(bytes);
+      final result = await f.core.describeMedia(id);
+      expect(result.members.single.toJson()['model'], {
+        'format': 'glb',
+        'status': 'unreadable',
+      });
+      expect((await f.core.readMediaOriginal(id, 0)).bytes, bytes);
+    }
+    final id = await capture(glb({}));
+    expect(
+      (await f.core.describeMedia(id)).members.single.toJson()['model'],
+      containsPair('status', 'ready'),
+    );
+    f.published(id).writeAsBytesSync([0]);
+    final damaged = (await f.core.describeMedia(id)).members.single;
+    expect(damaged.reason, MediaReason.missingOrCorrupt);
+    expect(damaged.toJson(), isNot(contains('model')));
+  });
+  test('GLB: Read a fully animated character', () async {
+    final model = await inspect(character);
+    expect(model['status'], 'ready');
+    final facts = model['facts']! as Json;
+    expect(facts['bones'], 64);
+    expect(facts['clips'], hasLength(42));
+  }, timeout: captureHangGuard);
+  test('GLB: Accept the boundary and explain excess', () async {
+    for (final (key, max, entry) in <(String, int, Json)>[
+      ('nodes', 16384, {}),
+      ('materials', 4096, {}),
+      ('bufferViews', 32768, {'buffer': 0, 'byteLength': 4}),
+      (
+        'accessors',
+        32768,
+        {'componentType': 5126, 'count': 1, 'type': 'SCALAR'},
+      ),
+    ]) {
+      Uint8List fixture(int n) => glb({
+        key: List.filled(n, entry),
+        if (key == 'bufferViews')
+          'buffers': [
+            {'byteLength': 4},
+          ],
+      }, bin: key == 'bufferViews' ? Uint8List(4) : null);
+      if (key != 'materials')
+        expect((await inspect(fixture(max)))['status'], 'ready');
+      final result = await inspect(fixture(max + 1));
+      expect(result['status'], 'limit');
+      expect(result['limit'], {
+        'metric': key,
+        'observed': max + 1,
+        'maximum': max,
+      });
+      expect(result, isNot(contains('facts')));
+    }
+    for (final (fields, max) in <(Json, int)>[
+      ({'extras': 'x' * (4 << 20)}, 4 << 20),
+      ({'extras': List.filled(524288, 0)}, 524288),
+      ({'extras': jsonDecode('${'[' * 64}0${']' * 64}')}, 64),
+      (
+        {
+          'materials': [
+            {'name': 'x' * (256 << 10)},
+          ],
+        },
+        256 << 10,
+      ),
+    ]) {
+      expect(
+        (await inspect(glb(fields)))['limit'],
+        containsPair('maximum', max),
+      );
+    }
+  }, timeout: captureHangGuard);
+  test('GLB: Stop repeated work', () async {
+    final fixture = ModelFixture();
+    final position = fixture.accessor(Float32List(3 * 3000), 'VEC3', 3000);
+    fixture.fields['meshes'] = [
+      {
+        'primitives': [
+          {
+            'attributes': {'POSITION': position},
+          },
+        ],
+      },
+    ];
+    fixture.fields['nodes'] = List.filled(4096, {'mesh': 0});
+    expect(
+      (await inspect(fixture.build()))['limit'],
+      containsPair('maximum', 8388608),
+    );
+    fixture.fields['nodes'] = List.filled(4097, {'mesh': 0});
+    expect(
+      (await inspect(fixture.build()))['limit'],
+      containsPair('maximum', 4096),
+    );
+    expire = true;
+    expect(await inspect(glb({})), {'format': 'glb', 'status': 'timeout'});
+    expire = false;
+    expect((await inspect(glb({})))['status'], 'ready');
+  });
+}
