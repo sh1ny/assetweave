@@ -9,10 +9,10 @@ A rows cover `artwork-media` in `packages/assetweave_core/test/`. U rows cover `
 | A1 Inspect preserved models without previewing them | Describe an old opaque capture | glb_facts_test.dart | GLB: Describe an old opaque capture | green |
 | A2 Inspect preserved models without previewing them | Keep existing image and non-model behaviour | glb_facts_test.dart | GLB: Keep existing image and non-model behaviour | green |
 | A3 Inspect preserved models without previewing them | Distinguish invalid data from lost content | glb_facts_test.dart | GLB: Distinguish invalid data from lost content | green |
-| A4 Open only checked GLB bytes in 3D | Display a captured model offline | glb_display_test.dart | sends the checked buffer without changing description | red |
-| A5 Open only checked GLB bytes in 3D | Change the member after inspection | glb_display_test.dart | refuses replacement before read and never reopens a path | red |
-| A6 Open only checked GLB bytes in 3D | Reject harmful work before it starts | glb_display_test.dart | rejects bad chunks and expanded work before import | red |
-| A7 Open only checked GLB bytes in 3D | Admit the approved character | glb_display_test.dart | accepts shared textures and overlapping clip samples | red |
+| A4 Open only checked GLB bytes in 3D | Display a captured model offline | glb_display_test.dart | sends the checked buffer without changing description | green |
+| A5 Open only checked GLB bytes in 3D | Change the member after inspection | glb_display_test.dart | refuses replacement before read and never reopens a path | green |
+| A6 Open only checked GLB bytes in 3D | Reject harmful work before it starts | glb_display_test.dart | rejects bad chunks and expanded work before import | green |
+| A7 Open only checked GLB bytes in 3D | Admit the approved character | glb_display_test.dart | accepts shared textures and overlapping clip samples | green |
 | U1 Open and navigate scoped artwork without changing decisions | Open a candidate and return to it | media_workbench_test.dart | restores grid candidate focus and scroll after viewer navigation | green |
 | U2 Open and navigate scoped artwork without changing decisions | Inspect a hidden input from another project | media_workbench_test.dart | follows a hidden cross-project input and restores its origin | green |
 | U3 Open and navigate scoped artwork without changing decisions | Validate the serialized navigation state | media_workbench_test.dart | round-trips valid media navigation and discards invalid keys | green |
@@ -51,9 +51,9 @@ Use test-written GLBs or small credited fixtures with a clear free licence. Neve
 
 ## 2. Admit only checked bytes
 
-- [ ] 2.1 Write A4–A7 first. Cover same-size substitution, invalid late chunks, timeouts, URI and data references, unused resources, extension source precedence, compressed sizes, graph depth, output accessors and exact caps plus one. Require red CI at the read boundary.
-- [ ] 2.2 Implement D2 through admitted core verification, the decode worker and app transport. Carry C1 at its spec destination. Assert identical validated bytes, no external access, no renderer on refusal and bounded exits. Pass A1–A7, media pool tests and MCP stdio tests with metre values.
-- [ ] 2.3 Return ordered placement decisions and rest bounds without enlarging MCP output. Verify duplicate names, instancing refusals, hidden parents with visible children, shared meshes, unknown totals, strips, fans, secondary weights and mismatched order using generated fixtures.
+- [x] 2.1 Write A4–A7 first. Cover same-size substitution, invalid late chunks, timeouts, URI and data references, unused resources, extension source precedence, compressed sizes, graph depth, output accessors and exact caps plus one. Require red CI at the read boundary.
+- [x] 2.2 Implement D2 through admitted core verification, the decode worker and app transport. Carry C1 at its spec destination. Assert identical validated bytes, no external access, no renderer on refusal and bounded exits. Pass A1–A7, media pool tests and MCP stdio tests with metre values.
+- [x] 2.3 Return ordered placement decisions and rest bounds without enlarging MCP output. Verify duplicate names, instancing refusals, hidden parents with visible children, shared meshes, unknown totals, strips, fans, secondary weights and mismatched order using generated fixtures.
 
 ## 3. Own one model and its lifetime
 
