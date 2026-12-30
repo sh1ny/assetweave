@@ -12,7 +12,12 @@ import 'media_thumbnails.dart';
 import 'model_picture.dart';
 
 /// What a tile knows about its preview so far.
-typedef TileContent = ({ArtworkFrame? frame, bool loading, bool failed});
+typedef TileContent = ({
+  ArtworkFrame? frame,
+  bool loading,
+  bool failed,
+  String retryHint,
+});
 
 /// Loads one tile's preview and passes the result to [builder].
 ///
@@ -53,6 +58,7 @@ final class TilePreview extends StatefulWidget {
 }
 
 final class _TilePreviewState extends State<TilePreview> {
+  static const _attemptLimit = 2;
   ThumbnailTicket? _ticket;
   VoidCallback? _timer;
   ArtworkFrame? _frame;
@@ -89,7 +95,7 @@ final class _TilePreviewState extends State<TilePreview> {
     if (!widget.inView) return;
     final id = widget.artworkId;
     final busy = widget.busy[id];
-    if (busy != null && busy.$1 >= 2) {
+    if (busy != null && busy.$1 >= _attemptLimit) {
       _frame = busy.$2;
       return;
     }
@@ -148,6 +154,9 @@ final class _TilePreviewState extends State<TilePreview> {
     frame: _frame,
     loading: _loading,
     failed: _error,
+    retryHint: (widget.busy[widget.artworkId]?.$1 ?? 0) >= _attemptLimit
+        ? 'Open to try again'
+        : 'Retries when shown again',
   ));
 }
 
@@ -195,6 +204,7 @@ final class TilePicture extends StatelessWidget {
             small: small,
             artwork: artwork,
             loading: content.loading,
+            retryHint: content.retryHint,
           ),
           ...over,
         ],
@@ -253,7 +263,7 @@ final class TilePicture extends StatelessWidget {
                         ),
                       ),
                       if ((!small && member != null
-                              ? previewDetail(member)
+                              ? previewDetail(member, content.retryHint)
                               : null)
                           case final detail?)
                         Text(

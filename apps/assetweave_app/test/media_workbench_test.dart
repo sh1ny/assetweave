@@ -353,74 +353,123 @@ void main() {
     );
   });
 
-  testWidgets('retries a busy tile exactly once after scrolling it away', (
-    tester,
-  ) async {
-    final (damaged, busy, model) = (await tester.runAsync(() async {
-      await f.seed(14);
-      return (
-        await f.capture(),
-        await f.capture(),
-        await f.capture(
-          files: ['slow.glb'],
-          model: const [0x67, 0x6c, 0x54, 0x46],
+  for (final recovers in [false, true]) {
+    testWidgets('busy picture and model tiles retry once, success: $recovers', (
+      tester,
+    ) async {
+      final (damaged, busy, model) = (await tester.runAsync(() async {
+        await f.seed(14);
+        return (
+          await f.capture(),
+          await f.capture(),
+          await f.capture(
+            files: ['slow.glb'],
+            model: const [0x67, 0x6c, 0x54, 0x46],
+          ),
+        );
+      }))!;
+      final busyFrame = ArtworkFrame(
+        MemberMedia(
+          member: busy.members.single,
+          reason: MediaReason.decodeLimit,
+          detail: MediaLimit.busy,
         ),
       );
-    }))!;
-    final busyFrame = ArtworkFrame(
-      MemberMedia(
-        member: busy.members.single,
-        reason: MediaReason.decodeLimit,
-        detail: MediaLimit.busy,
-      ),
-    );
-    final damagedFrame = ArtworkFrame(
-      MemberMedia(
-        member: damaged.members.single,
-        reason: MediaReason.missingOrCorrupt,
-      ),
-    );
-    final timedOut = ArtworkFrame(
-      MemberMedia(
-        member: model.members.single,
-        reason: MediaReason.unsupported,
-        model: const {'format': 'glb', 'status': 'timeout'},
-      ),
-    );
-    f.probe.thumbnail = (command) => command.id == model.id
-        ? timedOut
-        : command.id == busy.id
-        ? busyFrame
-        : command.id == damaged.id
-        ? damagedFrame
-        : const ArtworkFrame(null);
-    await f.mount(tester, viewport: const Size(1024, 700));
-    await tester.pump();
+      final damagedFrame = ArtworkFrame(
+        MemberMedia(
+          member: damaged.members.single,
+          reason: MediaReason.missingOrCorrupt,
+        ),
+      );
+      final timedOut = ArtworkFrame(
+        MemberMedia(
+          member: model.members.single,
+          reason: MediaReason.unsupported,
+          model: const {'format': 'glb', 'status': 'timeout'},
+        ),
+      );
+      f.probe.thumbnail = (command) => command.id == model.id
+          ? timedOut
+          : command.id == busy.id
+          ? busyFrame
+          : command.id == damaged.id
+          ? damagedFrame
+          : const ArtworkFrame(null);
+      await f.mount(tester, viewport: const Size(1024, 700));
+      await tester.pump();
 
-    final requests = f.probe.thumbnails.where(
-      (request) => request.id == busy.id,
-    );
-    expect(find.text('Preview timed out'), findsOneWidget);
-    expect(find.text('Stored copy damaged'), findsOneWidget);
-    expect(requests, hasLength(1));
-    final scans = f.probe.thumbnails.where((request) => request.id == model.id);
-    expect(scans, hasLength(1));
-    expect(find.text('Reading timed out'), findsOneWidget);
-    final tile = find.byKey(ValueKey(busy.candidateId!));
-    final scroll = _slotScroll(tester);
-    for (var visit = 0; visit < 2; visit++) {
-      scroll.jumpTo(scroll.position.maxScrollExtent);
-      await tester.pumpAndSettle();
-      expect(tile, findsNothing);
-      scroll.jumpTo(0);
-      await tester.pumpAndSettle();
-      expect(tile, findsOneWidget);
+      final requests = f.probe.thumbnails.where(
+        (request) => request.id == busy.id,
+      );
       expect(find.text('Preview timed out'), findsOneWidget);
-      expect(requests, hasLength(2), reason: 'Return to the tile ${visit + 1}');
-      expect(scans, hasLength(2), reason: 'Return to model ${visit + 1}');
+      expect(find.text('Stored copy damaged'), findsOneWidget);
+      expect(requests, hasLength(1));
+      final scans = f.probe.thumbnails.where(
+        (request) => request.id == model.id,
+      );
+      expect(scans, hasLength(1));
       expect(find.text('Reading timed out'), findsOneWidget);
-    }
-  });
+      expect(find.text('Retries when shown again'), findsNWidgets(2));
+      expect(find.text('Open to try again'), findsNothing);
+      if (recovers) {
+        final picture = (await tester.runAsync(
+          () => requests.single.run(f.core),
+        ))!;
+        final measured = ArtworkFrame(
+          MemberMedia(
+            member: model.members.single,
+            model: const {
+              'format': 'glb',
+              'status': 'ready',
+              'facts': {'triangles': 12, 'vertices': 0, 'clips': 0},
+            },
+          ),
+        );
+        f.probe.thumbnail = (command) => command.id == busy.id
+            ? picture
+            : command.id == model.id
+            ? measured
+            : const ArtworkFrame(null);
+      }
+      final tile = find.byKey(ValueKey(busy.candidateId!));
+      final scroll = _slotScroll(tester);
+      for (var visit = 0; visit < 2; visit++) {
+        scroll.jumpTo(scroll.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        expect(tile, findsNothing);
+        scroll.jumpTo(0);
+        await tester.pumpAndSettle();
+        expect(tile, findsOneWidget);
+        expect(find.text('Retries when shown again'), findsNothing);
+        if (recovers) {
+          expect(
+            find.descendant(of: tile, matching: find.byType(MediaImage)),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: find.byKey(ValueKey(model.candidateId!)),
+              matching: find.text('12 triangles'),
+            ),
+            findsOneWidget,
+          );
+          expect(find.text('Open to try again'), findsNothing);
+          expect(find.text('Preview timed out'), findsNothing);
+          expect(find.text('Reading timed out'), findsNothing);
+          break;
+        }
+        expect(find.text('Open to try again'), findsNWidgets(2));
+        expect(find.text('Preview timed out'), findsOneWidget);
+        expect(
+          requests,
+          hasLength(2),
+          reason: 'Return to the tile ${visit + 1}',
+        );
+        expect(scans, hasLength(2), reason: 'Return to model ${visit + 1}');
+        expect(find.text('Reading timed out'), findsOneWidget);
+      }
+    });
+  }
 
   test(
     'keeps original access when busy but refuses a damaged stored copy',

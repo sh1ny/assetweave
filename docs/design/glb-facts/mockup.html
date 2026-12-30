@@ -193,20 +193,21 @@ const X={
 'guard_v3.glb':{t:["Can't read",'Model data is damaged'],tag:'GLB',mib:'11.8 MiB',title:"This model can't be read",body:"Part of its data is damaged or doesn't follow the GLB format. The original is kept exactly as captured."},
 'guard_scan.glb':{t:['Too large to read'],tag:'GLB',mib:'31.6 MiB',title:'This model is too large to read',body:"It lists 412,000 nodes. AssetWeave reads facts from models with up to 65,536. The original is kept."},
 'guard_v2.glb':{t:[],wait:1,tag:'GLB',mib:'27.9 MiB'},
+// Owner decision, 2026-12-30: the second timeout ends automatic retries.
 'guard_v1.glb':{t:['Reading timed out','Retries when shown again'],tag:'GLB',mib:'30.1 MiB',retry:1,title:'Reading took too long',body:'Too many files were waiting, or reading stopped after eight seconds. Try again.'},
 'guard_v0.glb':{t:['Stored copy damaged','Kept in the record'],dm:1,tag:'GLB',mib:'8.2 MiB'},
 };
 const S={guard:{asset:'Guard',slot:'Body',c:[['guard_v5.glb','Agent','16:02'],['guard_v5.fbx','Agent','16:02'],['guard_v4.glb','Agent','15:20'],['guard_v3.glb','Agent','14:41'],['guard_scan.glb','You','14:05'],['guard_v2.glb','Agent','13:37'],['guard_v1.glb','Agent','12:58'],['guard_v0.glb','You','12:10'],['guard.blend','You','11:44'],['guard_concept.png','You','10:30','ok']]},
 crate:{asset:'Supply crate',slot:'World prop',c:[['crate_v4.glb','Agent','15:48'],['crate_v3.glb','Agent','15:12','ok',1],['crate_v2.glb','Agent','14:30','rej'],['crate_v1.glb','You','11:02'],['crate_concept.png','You','10:20']]}};
 const V={'viewer-prop':['crate','crate_v3.glb'],'viewer-prop-warnings':['crate','crate_v4.glb'],'viewer-character':['guard','guard_v5.glb'],'viewer-warnings':['guard','guard_v4.glb'],'viewer-unreadable':['guard','guard_v3.glb'],'viewer-too-large':['guard','guard_scan.glb'],'viewer-reading':['guard','guard_v2.glb'],'viewer-timeout':['guard','guard_v1.glb'],'viewer-fbx':['guard','guard_v5.fbx'],'viewer-blend':['guard','guard.blend'],'artwork-character':['guard','guard_v5.glb']};
-const states=['grid','grid-states','asset','project',...Object.keys(V)];
+const states=['grid','grid-states','grid-retry-spent','asset','project',...Object.keys(V)];
 /* ---- the stand-in ---- */
 const png=f=>`<div class="stage"><svg width="70%" height="70%" viewBox="0 0 80 80">${f.startsWith('crate')?'<path fill="#875732" d="M12 21h56v48H12z"/><path fill="#ad7648" d="M12 21h56v10H12z"/><path fill="#694023" d="M17 34h46v4H17zM17 50h46v4H17zM35 21h10v48H35z"/>':'<circle cx="40" cy="20" r="11" fill="#d9ad86"/><path fill="#4f6b7a" d="M24 34h32v26H24z"/><path fill="#33434d" d="M28 60h9v16h-9zM43 60h9v16h-9z"/>'}</svg></div>`;
 function pict(f,box){ /* box: 4 square tile, 3 asset-page tile, 2 filmstrip, 1 icon only */
  if(f.endsWith('.png'))return png(f);
  const m=M[f],x=X[f];
  if(box===1)return `<div class="ph tiny">${cube(20)}</div>`;
- if(x)return `<div class="ph${x.dm?' dm':''}">${x.dm?'':cube(box>2?24:20)}${x.t.slice(0,box>2?2:1).map(t=>`<span class="cap">${t}</span>`).join('')}${box>2?`<span class="tag tr">${x.tag}</span>`:''}${x.wait?'<span class="tag bl">Reading…</span>':''}</div>`;
+ if(x)return `<div class="ph${x.dm?' dm':''}">${x.dm?'':cube(box>2?24:20)}${(x.retry && state==='grid-retry-spent'?[x.t[0],'Open to try again']:x.t).slice(0,box>2?2:1).map(t=>`<span class="cap">${t}</span>`).join('')}${box>2?`<span class="tag tr">${x.tag}</span>`:''}${x.wait?'<span class="tag bl">Reading…</span>':''}</div>`;
  if(box===2)return `<div class="ph">${cube(20)}<span class="n num">${n(m.tri)}</span><span class="cap">triangles</span></div>`;
  const w=c=>`<span class="tag w ${c}">${tri(12)}${m.warn.length} warnings</span>`,sq=box===4;
  return `<div class="ph">${cube()}<span class="n num">${n(m.tri)} triangles</span>${m.warn&&!sq?w('in'):`<span class="cap num">${m.size}</span>`}<span class="tag tr">${sq&&m.clips?`GLB · ${m.clips.length} clips`:'GLB'}</span>${m.warn&&sq?w('bl'):''}</div>`;
@@ -269,7 +270,7 @@ function project(){
 function draw(keep){
  const w=innerWidth;document.documentElement.dataset.theme=theme;
  const y=keep&&document.querySelector('.sheet')?.scrollTop;
- const html=state==='grid'?grid('crate','crate_v4.glb'):state==='grid-states'?grid('guard','guard_v5.glb'):state==='asset'?asset():state==='project'?project():viewer(state);
+ const html=state==='grid'?grid('crate','crate_v4.glb'):(state==='grid-states'||state==='grid-retry-spent')?grid('guard','guard_v5.glb'):state==='asset'?asset():state==='project'?project():viewer(state);
  document.body.innerHTML=(shot?'':`<div id="pick">Mockup state <select id="st">${states.map(s=>`<option${s===state?' selected':''}>${s}</option>`).join('')}</select><button class="btn s" id="th">${theme==='dark'?'Light':'Dark'} theme</button></div>`)+`<div class="win ${w<1280?'compact':w>=1680?'wide':''}">${html}</div>`;
  const sh=document.querySelector('.sheet');if(sh)sh.scrollTop=keep?y:scrollTo_;
  if(!shot){st.onchange=e=>{state=e.target.value;open.clear();draw()};th.onclick=()=>{theme=theme==='dark'?'light':'dark';draw(1)}}

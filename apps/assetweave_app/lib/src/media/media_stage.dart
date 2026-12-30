@@ -151,14 +151,15 @@ String previewLabel(MemberMedia member) => switch (member.reason) {
   null => 'Available',
 };
 
-String? previewDetail(MemberMedia member) => switch (member.reason) {
-  MediaReason.unsupported => 'Not a PNG or GIF',
-  MediaReason.invalidImage => 'Image data is damaged',
-  MediaReason.missingOrCorrupt => 'Kept in the record',
-  MediaReason.decodeLimit when member.detail == MediaLimit.busy =>
-    'Retries when shown again',
-  _ => null,
-};
+String? previewDetail(MemberMedia member, String retryHint) =>
+    switch (member.reason) {
+      MediaReason.unsupported => 'Not a PNG or GIF',
+      MediaReason.invalidImage => 'Image data is damaged',
+      MediaReason.missingOrCorrupt => 'Kept in the record',
+      MediaReason.decodeLimit when member.detail == MediaLimit.busy =>
+        retryHint,
+      _ => null,
+    };
 
 Color mediaWarningFill(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark

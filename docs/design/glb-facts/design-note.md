@@ -69,7 +69,7 @@ The dashed frame for "Showing newest, not selected" is unchanged. The mockup doe
 | Not read yet | Cube, then a `Reading…` tag after one second | The six labels with "–" and "Reading the model…" |
 | Can't be read | "Can't read", "Model data is damaged" | "This model can't be read. Part of its data is damaged or doesn't follow the GLB format. The original is kept exactly as captured." |
 | Over a limit | "Too large to read" | "This model is too large to read. It lists 412,000 nodes. AssetWeave reads facts from models with up to 65,536. The original is kept." |
-| Timed out | "Reading timed out", "Retries when shown again" | "Reading took too long", with Try again |
+| Timed out | "Reading timed out", "Retries when shown again" after the first timeout, "Open to try again" after the second (owner decision, 2026-12-30) | "Reading took too long", with Try again |
 | FBX | "No facts for FBX" | "No facts for FBX files. AssetWeave reads facts from GLB files only. The original is kept byte for byte. Save it to open it in another program." |
 | .blend | "No facts for .blend" | "No facts for Blender files", then the same text |
 | Stored copy damaged | Today's warning tile | Today's message |

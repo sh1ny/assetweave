@@ -105,12 +105,15 @@ class ModelPicture extends StatelessWidget {
     this.small = false,
     this.artwork = false,
     this.loading = false,
+    required this.retryHint,
   });
   const ModelPicture.row({super.key})
     : model = null,
       small = true,
       artwork = false,
-      loading = false;
+      loading = false,
+      retryHint = null;
+  final String? retryHint;
   final ModelView? model;
   final bool small, artwork, loading;
   @override
@@ -122,7 +125,7 @@ class ModelPicture extends StatelessWidget {
     final warn = m != null && m.warnings.isNotEmpty;
     final detail = switch (m?.status) {
       'unreadable' => 'Model data is damaged',
-      'timeout' => 'Retries when shown again',
+      'timeout' => retryHint,
       'ready' => m!.size,
       _ => null,
     };
