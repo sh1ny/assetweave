@@ -1,6 +1,6 @@
 # 3D model viewer design note
 
-This note covers how the viewer page shows one captured GLB as a model you can turn, with its facts beside it. It is a proposal. The owner has not approved it yet. After approval the look is binding and the build must match it.
+This note covers how the viewer page shows one captured GLB as a model you can turn, with its facts beside it. The owner approved it on 2026-12-30 (item 772). The look is now binding, and the build must match it. How to draw Wireframe alone is still open.
 
 | File | What it is |
 |---|---|
@@ -11,6 +11,20 @@ This note covers how the viewer page shows one captured GLB as a model you can t
 Every shape was drawn in code for this mockup. Every name and number is invented. A small renderer inside the mockup draws the models, so light and line weight only approximate the app's. Nobody has compared the app's colours with Blender or Unreal, and the page doesn't claim they match.
 
 Not included: bundles, higher file limits, thumbnails, Unreal export, model compare and clip playback. Grid cards and the filmstrip keep their cube.
+
+## Owner decisions, 2026-12-30
+
+| Question | Decision |
+|---|---|
+| Where the facts go | In a column on the right that can be hidden |
+| Arrow keys on a model | Turn it. Shift+arrows pan. |
+| 1.8 m figure | On when the page opens a model |
+| Backdrop | One setting for pictures and models |
+| Files with LODs and collision | Only LOD 0 is drawn |
+| Textures that can't be shown | The model is drawn, with a notice |
+| Size of small models | In centimetres when the longest side is under 1 m. See "Size of a model". |
+| Clip playback | The next change, not this one. The place for its bar is kept, see "A character with clips". |
+| Wireframe alone | Not settled. The planner checks first whether flutter_scene can draw it. If it can't, the owner decides what happens. |
 
 ## Layout
 
@@ -24,7 +38,7 @@ The model takes the left of the stage and the approved facts take a column on th
 
 "Model facts" in the bar hides the column and gives the model the full width. While the column is hidden, the button also shows the warning count, so warnings stay visible. "See all facts" in the inspector always opens the viewer with the column shown.
 
-The facts keep their order, words and type colours. The narrow column changes three things:
+Apart from the changes listed in this note, the facts keep their order, words and type colours. The narrow column changes three things:
 
 - The six facts sit in two columns (1 : 1.35, 16 px gap, 12 px between rows), with values at 15/20 instead of 16/22.
 - Lists use one column. A mesh's role and vertices, a texture's use and an extension's result move to a second line at 12/16.
@@ -94,7 +108,7 @@ A, U, R, S, H and C keep their review meanings, so none of them is a model key. 
 
 The model stands in the rest pose. A tag at the bottom left says "Rest pose · 42 clips in the file", and the facts list the clips. Nothing on the page looks like a play button.
 
-A later playback bar can take a 40 px strip under the model and to the left of the facts, where that tag is now. The strip is not drawn and no space is kept for it.
+Clip playback is the next change. Its bar takes a 40 px strip under the model and to the left of the facts, where that tag is now. The mockup doesn't draw the strip. The model uses that space until the bar exists.
 
 ## States and their words
 
@@ -147,7 +161,22 @@ A picture between two models changes nothing in the first column. It brings back
 
 Grid cards and the filmstrip keep their words. "The size above describes the rest pose. A clip can move the model outside it." stays true and stays.
 
-One approved fact reads badly for small models. The size has two decimals in metres, so the coin reads "0.05 × 0.00 × 0.05 m". The mockup shows it that way. Changing it needs the owner's yes.
+The size also changes for small models, as described next.
+
+## Size of a model
+
+| Longest side | Unit | Example |
+|---|---|---|
+| Under 1 m | Centimetres, one decimal | 5.0 × 0.3 × 5.0 cm |
+| 1 m and up | Metres, two decimals | 1.20 × 0.80 × 0.95 m |
+
+- The longest side picks one unit for all three sides. AssetWeave compares it before rounding.
+- At exactly 1 m the size is in metres: "1.00 × 0.50 × 0.50 m". A longest side of 0.9996 m is under 1 m and reads "100.0 cm".
+- A side above zero that would round to 0.0 cm, so under 0.05 cm, reads "<0.1": "5.0 × <0.1 × 5.0 cm". A side that is exactly zero, as on a flat plane, reads "0.0".
+- In metres nothing changes, so a thin side of a large model can still read "0.00".
+- A model without geometry still says "None", and an unknown size still says "Not checked".
+
+The rule applies wherever the app shows a size: the facts column, the inspector's "3D model" section, slot grid tiles and artwork tiles. Filmstrip tiles show no size. This replaces the two-decimal metre size in the approved facts design. The mockup has only the facts column for small models, because it doesn't draw the grid or the inspector's "3D model" section.
 
 ## Screen readers and contrast
 
@@ -196,7 +225,7 @@ Checked by reading the source of `flutter_scene` 0.25.1 and `scene3d` 0.25.0. No
 
 Check these first when planning:
 
-1. **Wireframe alone.** No single switch was found. The likely way is to give the model a flat material in the backdrop colour and draw the overlay on top. The mockup shows that look, with hidden lines hidden.
+1. **Wireframe alone.** Not settled. Check this before anything else, and ask the owner if it can't work. No single switch was found. The likely way is to give the model a flat material in the backdrop colour and draw the overlay on top. The mockup shows that look, with hidden lines hidden.
 2. **Wireframe on a character with many bones.** A source comment says that when a skin is split into parts, the lines follow only the first part's bones.
 3. **Wireframe on tiny models.** The lines move 4 mm toward the camera. A coin is 3 mm thick, so lines from the back may show through.
 4. **Smooth edges with wireframe on.** The renderer skips smoothing and other finishing steps while a debug view is active. The figure and grid may look rougher.
