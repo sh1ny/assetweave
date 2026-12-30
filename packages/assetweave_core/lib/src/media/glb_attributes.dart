@@ -11,8 +11,9 @@ extension _Streams on _Document {
     if (index != 0 || _object(buffers[index]).containsKey('uri')) return null;
     final extensions = _extensions(view);
     if (extensions.containsKey('EXT_meshopt_compression') ||
-        extensions.containsKey('KHR_meshopt_compression'))
+        extensions.containsKey('KHR_meshopt_compression')) {
       return null;
+    }
     final start = _offset(view);
     return ByteData.sublistView(bin!, start, start + _uint(view['byteLength']));
   }

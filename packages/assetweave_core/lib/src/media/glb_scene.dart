@@ -12,8 +12,9 @@ Matrix4 _local(_Json node) {
   }
 
   if (node.containsKey('matrix')) {
-    if (['rotation', 'scale', 'translation'].any(node.containsKey))
+    if (['rotation', 'scale', 'translation'].any(node.containsKey)) {
       throw _invalid;
+    }
     final m = _array(node, 'matrix');
     if (m.length != 16 || m[3] != 0 || m[7] != 0 || m[11] != 0 || m[15] != 1) {
       throw _invalid;
@@ -57,8 +58,9 @@ final class _Scene {
       if (parent >= 0) local.leftMultiply(world[parent]!);
       if (local.storage.any((v) => !v.isFinite)) throw _invalid;
       world[id] = local;
-      if (_extensions(node).containsKey('KHR_node_visibility'))
+      if (_extensions(node).containsKey('KHR_node_visibility')) {
         knownGeometry = false;
+      }
     }
     for (final value in doc.nodes) {
       final name = _name(_object(value), '');
@@ -100,8 +102,9 @@ final class _Scene {
     if (level != null) lods.add(doc.text(name));
     final included =
         !isCollision && (level == null || !level.contains(RegExp('[1-9]')));
-    if (included && _extensions(node).containsKey('EXT_mesh_gpu_instancing'))
+    if (included && _extensions(node).containsKey('EXT_mesh_gpu_instancing')) {
       knownGeometry = false;
+    }
     final primitives = _array(mesh, 'primitives');
     if (primitives.isEmpty) throw _invalid;
     doc.charge(primitives.length);
@@ -181,8 +184,9 @@ final class _Scene {
               (weights.component != 5126 && !weights.normalized)) {
             throw _invalid;
           }
-          if (joints.bytes == null || weights.bytes == null)
+          if (joints.bytes == null || weights.bytes == null) {
             knownInfluences = false;
+          }
           sets.add((joints, weights));
           next++;
         }
@@ -200,8 +204,10 @@ final class _Scene {
         }
         if (!knownInfluences) knownSize = false;
       }
-      if (positions.bytes == null || (indices != null && indices.bytes == null))
+      if (positions.bytes == null ||
+          (indices != null && indices.bytes == null)) {
         knownSize = false;
+      }
       _scan(positions, indices, world[nodeId]!, deltas, skin, sets);
     }
     if (included) {
