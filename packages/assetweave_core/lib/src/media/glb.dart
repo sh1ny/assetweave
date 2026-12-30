@@ -12,6 +12,7 @@ import '../content/content_manifest.dart';
 part 'glb_attributes.dart';
 part 'glb_scene.dart';
 part 'glb_resources.dart';
+part 'glb_warnings.dart';
 
 typedef _Json = Map<String, Object?>;
 const _invalid = FormatException('Invalid model');
@@ -28,11 +29,12 @@ String? modelFormat(String sourceName) =>
 Map<String, Object?> inspectGlb(Uint8List bytes) {
   try {
     final doc = _Document.read(bytes);
+    final facts = doc.facts();
     final result = <String, Object?>{
       'format': 'glb',
       'status': 'ready',
-      'facts': doc.facts(),
-      'warnings': const <_Json>[],
+      'facts': facts,
+      'warnings': doc.warnings.finish(facts),
     };
     _check('output bytes', utf8.encode(jsonEncode(result)).length, 256 << 10);
     return result;
@@ -144,6 +146,7 @@ final class _Document {
   late final parents = List.filled(nodes.length, -1);
   final order = <int>[];
   final placements = <(int, int)>[];
+  final warnings = _Warnings();
   var visits = 0;
   var textBytes = 0;
 

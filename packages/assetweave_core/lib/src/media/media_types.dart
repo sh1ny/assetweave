@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import '../capture/artifact_catalog.dart';
 import '../content/content_manifest.dart';
+import '../game_project_paths.dart' show GameEngine;
 import '../pagination.dart';
 
 const mediaAxisLimit = 8192;
@@ -92,6 +93,23 @@ final class MediaDescription implements JsonRecord {
   final MediaIntegrity integrity;
   final MediaPlayback playback;
   final List<MemberMedia> members;
+
+  MediaDescription forEngine(GameEngine? engine) {
+    final member = members.firstOrNull;
+    final model = member?.model;
+    if (engine != GameEngine.godot ||
+        model == null ||
+        model['status'] != 'ready') {
+      return this;
+    }
+    return MediaDescription(artwork, integrity, playback, [
+      MemberMedia(
+        member: member!.member,
+        reason: member.reason,
+        model: {...model, 'warnings': const <Map<String, Object?>>[]},
+      ),
+    ]);
+  }
 
   @override
   Map<String, Object?> toJson() => {

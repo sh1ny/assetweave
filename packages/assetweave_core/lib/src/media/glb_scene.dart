@@ -63,8 +63,11 @@ final class _Scene {
       }
     }
     for (final value in doc.nodes) {
-      final name = _name(_object(value), '');
+      final node = _object(value);
+      if (node.containsKey('mesh')) continue;
+      final name = _name(node, '');
       if (name.startsWith('SOCKET_')) sockets.add(doc.text(name));
+      doc.warnings.checkName(name);
     }
     for (final (mesh, node) in doc.placements) {
       doc.charge(1);
@@ -95,6 +98,9 @@ final class _Scene {
     final node = _object(doc.nodes[nodeId]);
     final mesh = _object(doc.meshes[meshId]);
     final name = doc.text(_name(node, _name(mesh, 'Mesh ${meshId + 1}')));
+    doc.warnings.checkName(name);
+    if (name.startsWith('SOCKET_')) sockets.add(doc.text(name));
+    final priorOverFour = overFour;
     final match = _lod.firstMatch(name);
     final level = match?[1];
     final isCollision = _collision.any(name.startsWith);
@@ -211,6 +217,7 @@ final class _Scene {
       _scan(positions, indices, world[nodeId]!, deltas, skin, sets);
     }
     if (included) {
+      if (overFour > priorOverFour) doc.warnings.add('influences', name);
       vertices += v;
       triangles += t;
     }
