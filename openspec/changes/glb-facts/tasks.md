@@ -17,11 +17,11 @@ A rows run in `packages/assetweave_core/test/`, M rows in `apps/assetweave_mcp/t
 | A9 Count the selected scene and inspect file resources | Size WebP textures without decoding them | `glb_facts_test.dart` | GLB: Size WebP textures without decoding them | green |
 | A10 Count the selected scene and inspect file resources | Measure quantized positions | `glb_facts_test.dart` | GLB: Measure quantized positions | green |
 | A11 Count the selected scene and inspect file resources | Never substitute a guess for missing data | `glb_facts_test.dart` | GLB: Never substitute a guess for missing data | green |
-| A12 Explain likely Unreal import problems by kind | Group names without changing totals | `glb_facts_test.dart` | GLB: Group names without changing totals | red |
-| A13 Explain likely Unreal import problems by kind | Follow the artwork owner | `glb_facts_test.dart` | GLB: Follow the artwork owner | red |
-| M1 Return model facts with media descriptions | Describe a model owned by a Godot project | `stdio_test.dart` | GLB: Describe a model owned by a Godot project | red |
-| M2 Return model facts with media descriptions | Report refusal without changing the tool error contract | `stdio_test.dart` | GLB: Report refusal without changing the tool error contract | red |
-| M3 Return model facts with media descriptions | Do not certify unchecked bytes | `stdio_test.dart` | GLB: Do not certify unchecked bytes | red |
+| A12 Explain likely Unreal import problems by kind | Group names without changing totals | `glb_facts_test.dart` | GLB: Group names without changing totals | green |
+| A13 Explain likely Unreal import problems by kind | Follow the artwork owner | `glb_facts_test.dart` | GLB: Follow the artwork owner | green |
+| M1 Return model facts with media descriptions | Describe a model owned by a Godot project | `stdio_test.dart` | GLB: Describe a model owned by a Godot project | green |
+| M2 Return model facts with media descriptions | Report refusal without changing the tool error contract | `stdio_test.dart` | GLB: Report refusal without changing the tool error contract | green |
+| M3 Return model facts with media descriptions | Do not certify unchecked bytes | `stdio_test.dart` | GLB: Do not certify unchecked bytes | green |
 | U1 Load images only when visible and show why previews fail | Display a sprite crisply in a larger tile | `media_workbench_test.dart` | loads visible tiles with resized pixels and member counts | green |
 | U2 Load images only when visible and show why previews fail | Distinguish a busy preview from a damaged stored copy | `media_workbench_test.dart` | keeps original access when busy but refuses a damaged stored copy | green |
 | U3 Load images only when visible and show why previews fail | Scrolling away does not start offscreen work | `media_workbench_test.dart` | fences offscreen thumbnail work and late results | green |
@@ -67,10 +67,10 @@ Run all tests, analysis, builds and screen captures in GitHub CI only. No local 
 
 ## 3. Warn and describe
 
-- [ ] 3.1 Verify A1 in the design before implementing D5. Compare the six predictions, extension identifiers and name patterns with the approved 5.9 source notes. Stop on missing evidence rather than claiming an import test.
-- [ ] 3.2 Add A12 and A13 and the compiled-console M1 to M3 cases in `stdio_test.dart`. Exercise each warning kind, grouping, ambiguous names, same digest in two projects, generic links, Godot, output escaping, limits and integrity failures. Capture the intended CI failures for core and console on separate pushes if an earlier step blocks the console.
-- [ ] 3.3 Carry C4 into the Unreal requirement. Implement grouped warnings and project filtering without changing measurements. Check A12 and A13 in CI, including a link change without another scan.
-- [ ] 3.4 Carry C5 into the MCP requirement. Add the optional model object to both description result forms and their schema. Keep image playback, errors and URIs intact. Verify M1 to M3 and the existing stdio cases in Windows CI.
+- [x] 3.1 Verify A1 in the design before implementing D5. Compare the six predictions, extension identifiers and name patterns with the approved 5.9 source notes. Stop on missing evidence rather than claiming an import test.
+- [x] 3.2 Add A12 and A13 and the compiled-console M1 to M3 cases in `stdio_test.dart`. Exercise each warning kind, grouping, ambiguous names, same digest in two projects, generic links, Godot, output escaping, limits and integrity failures. Capture the intended CI failures for core and console on separate pushes if an earlier step blocks the console.
+- [x] 3.3 Carry C4 into the Unreal requirement. Implement grouped warnings and project filtering without changing measurements. Check A12 and A13 in CI, including a link change without another scan.
+- [x] 3.4 Carry C5 into the MCP requirement. Add the optional model object to both description result forms and their schema. Keep image playback, errors and URIs intact. Verify M1 to M3 and the existing stdio cases in Windows CI.
 
 ## 4. Show the facts
 
