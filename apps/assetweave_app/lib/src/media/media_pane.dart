@@ -763,7 +763,8 @@ final class _TileState extends State<_Tile> {
                           ),
                           modelHint: value.modelFormat,
                           godot: value.godot,
-                          small: widget.size == _TileSize.small,
+                          small:
+                              model != null && widget.size == _TileSize.small,
                           filesTag: value.fileCount > 1
                               ? '${value.fileCount} files'
                               : null,

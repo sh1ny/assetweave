@@ -136,7 +136,14 @@ class ModelInspector extends StatelessWidget {
 }
 
 class ModelSheet extends StatefulWidget {
-  const ModelSheet(this.model, this.focus, this.retry, {super.key});
+  const ModelSheet(
+    this.model,
+    this.focus,
+    this.retry, {
+    super.key,
+    required this.failed,
+  });
+  final bool failed;
   final ModelView model;
   final FocusNode focus;
   final Future<void> Function() retry;
@@ -186,7 +193,7 @@ class _ModelSheetState extends State<ModelSheet> {
           ),
           child: DefaultTextStyle.merge(
             style: _body,
-            child: m.status != null && m.facts == null
+            child: widget.failed || (m.status != null && m.facts == null)
                 ? Center(
                     child: SingleChildScrollView(
                       controller: scroll,
@@ -222,6 +229,10 @@ class _ModelSheetState extends State<ModelSheet> {
   Widget _failure() {
     final cap = m.data?['limit'] as ModelData?;
     final (title, detail) = switch (m.status) {
+      _ when widget.failed => (
+        'Could not read the model',
+        'Try again to read the model from the library.',
+      ),
       'timeout' => (
         'Reading took too long',
         'Too many files were waiting, or reading stopped after eight seconds. Try again.',
@@ -260,7 +271,7 @@ class _ModelSheetState extends State<ModelSheet> {
             Text(title, style: _bold),
             const SizedBox(height: 4),
             Text(detail),
-            if (m.status == 'timeout') ...[
+            if (widget.failed || m.status == 'timeout') ...[
               const SizedBox(height: 12),
               AwButton(
                 onPressed: () => unawaited(widget.retry()),

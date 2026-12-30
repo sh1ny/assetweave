@@ -262,6 +262,27 @@ void main() {
     loader.dispose();
   });
 
+  testWidgets('small grid retains pending and GIF tags', (tester) async {
+    final gif = (await tester.runAsync(
+      () => f.capture(files: ['variable-disposal.gif']),
+    ))!;
+    final pending = Completer<ArtworkFrame>();
+    f.probe.thumbnail = (_) => pending.future;
+    await f.mount(tester);
+    await tester.tap(find.text('S'));
+    await tester.pumpAndSettle();
+    await f.probe.ticks.firePending(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text('Loading…'), findsOneWidget);
+    final description = (await tester.runAsync(
+      () => f.core.describeMedia(gif.id),
+    ))!;
+    pending.complete(ArtworkFrame(description.members.single));
+    await tester.pumpAndSettle();
+    expect(find.text('GIF · 3 frames'), findsOneWidget);
+    expect(find.text('Loading…'), findsNothing);
+  });
+
   testWidgets('loads visible tiles with resized pixels and member counts', (
     tester,
   ) async {

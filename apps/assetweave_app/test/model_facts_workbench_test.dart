@@ -238,6 +238,35 @@ void main() {
       expect(find.text('Meshes'), findsOneWidget);
     },
   );
+  testWidgets('Page Down still navigates after a pending model read fails', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await capture('other.fbx');
+      await capture();
+    });
+    await f.mount(tester);
+    late Completer<MediaDescription> pending;
+    late Future<void> opening;
+    await tester.runAsync(() async {
+      pending = Completer<MediaDescription>();
+      f.probe.description = (_) => pending.future;
+      opening = f.media.openCandidate();
+    });
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      pending.completeError(const FileSystemException());
+      await opening;
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Try again'), findsOneWidget);
+    f.probe.description = null;
+    await tester.runAsync(
+      () => tester.sendKeyEvent(LogicalKeyboardKey.pageDown),
+    );
+    await tester.pumpAndSettle();
+    expect(f.media.viewerIndex, 1);
+  });
   testWidgets('GLB: Distinguish slow, unsupported and damaged files', (
     tester,
   ) async {
