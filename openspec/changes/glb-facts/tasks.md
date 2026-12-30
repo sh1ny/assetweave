@@ -39,11 +39,11 @@ A rows run in `packages/assetweave_core/test/`, M rows in `apps/assetweave_mcp/t
 | U15 Open artwork from the asset page | Leave the asset while its viewer is open | `overview_artwork_workbench_test.dart` | closes the artwork viewer when another page opens | green |
 | U16 Open artwork from the asset page | Refresh the open artwork after an outside change | `overview_artwork_workbench_test.dart` | refreshes the open artwork and returns to its moved tile | green |
 | U17 Open artwork from the asset page | Return when the opened tile is no longer loaded | `overview_artwork_workbench_test.dart` | keeps the scroll position when the opened tile is no longer loaded | green |
-| U18 Show a model instead of an image placeholder | Show the same model at different sizes | `model_facts_workbench_test.dart` | GLB: Show the same model at different sizes | red |
-| U19 Show a model instead of an image placeholder | Do not start a hidden read | `model_facts_workbench_test.dart` | GLB: Do not start a hidden read | red |
-| U20 Inspect a model in place | Read and expand the sheet | `model_facts_workbench_test.dart` | GLB: Read and expand the sheet | red |
-| U21 Inspect a model in place | Navigate without image controls | `model_facts_workbench_test.dart` | GLB: Navigate without image controls | red |
-| U22 Inspect a model in place | Distinguish slow, unsupported and damaged files | `model_facts_workbench_test.dart` | GLB: Distinguish slow, unsupported and damaged files | red |
+| U18 Show a model instead of an image placeholder | Show the same model at different sizes | `model_facts_workbench_test.dart` | GLB: Show the same model at different sizes | green |
+| U19 Show a model instead of an image placeholder | Do not start a hidden read | `model_facts_workbench_test.dart` | GLB: Do not start a hidden read | green |
+| U20 Inspect a model in place | Read and expand the sheet | `model_facts_workbench_test.dart` | GLB: Read and expand the sheet | green |
+| U21 Inspect a model in place | Navigate without image controls | `model_facts_workbench_test.dart` | GLB: Navigate without image controls | green |
+| U22 Inspect a model in place | Distinguish slow, unsupported and damaged files | `model_facts_workbench_test.dart` | GLB: Distinguish slow, unsupported and damaged files | green |
 
 ## Build conditions
 
@@ -74,10 +74,10 @@ Run all tests, analysis, builds and screen captures in GitHub CI only. No local 
 
 ## 4. Show the facts
 
-- [ ] 4.1 Add U18 to U22 and model variants of U4, U10 and U13. Check focus, semantics, visibility, stale replies, link changes, paging, mixed images and retry states. Confirm the draft run fails on missing model views.
-- [ ] 4.2 Carry C6 into the model stand-in requirement. Add member hints to the app projections, shared visible scheduling, cube sizes, tags, state messages and seven inspector rows. Verify U18 and U19 in CI including rows, small tiles and dashed frames.
-- [ ] 4.3 Build the sheet and both viewer scopes. Match the approved bar, spacing, text, lists, expansion, scroll, keyboard behaviour and announcements. Check U20 to U22 and the model variants in CI. Re-run U1 to U17 there for image and navigation regressions.
-- [ ] 4.4 In Windows CI render the real Flutter screens with synthetic records, Windows fonts and fixed logical windows at device scale one. Capture each approved state and theme at its original size, including compact and wide. In a separate CI step use PowerShell and System.Drawing to join the approved PNG on the left and the built PNG on the right at natural size. Upload the 40 pairs with the pinned artifact action. Check for missing states and mismatched dimensions. Tests never read the design files.
+- [x] 4.1 Add U18 to U22 and model variants of U4, U10 and U13. Check focus, semantics, visibility, stale replies, link changes, paging, mixed images and retry states. Confirm the draft run fails on missing model views.
+- [x] 4.2 Carry C6 into the model stand-in requirement. Add member hints to the app projections, shared visible scheduling, cube sizes, tags, state messages and seven inspector rows. Verify U18 and U19 in CI including rows, small tiles and dashed frames.
+- [x] 4.3 Build the sheet and both viewer scopes. Match the approved bar, spacing, text, lists, expansion, scroll, keyboard behaviour and announcements. Check U20 to U22 and the model variants in CI. Re-run U1 to U17 there for image and navigation regressions.
+- [x] 4.4 In Windows CI render the real Flutter screens with synthetic records, Windows fonts and fixed logical windows at device scale one. Capture each approved state and theme at its original size, including compact and wide. In a separate CI step use PowerShell and System.Drawing to join the approved PNG on the left and the built PNG on the right at natural size. Upload the 40 pairs with the pinned artifact action. Check for missing states and mismatched dimensions. Tests never read the design files.
 
 ## 5. Check the draft
 
