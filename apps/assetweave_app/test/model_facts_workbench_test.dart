@@ -86,6 +86,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> reveal(WidgetTester tester, String label) async {
+    await Scrollable.ensureVisible(
+      tester.element(find.text(label, skipOffstage: false)),
+      alignment: 0.75,
+    );
+    await tester.pumpAndSettle();
+  }
+
   for (final required in [false, true]) {
     testWidgets('anisotropy in tiles and Extensions, required: $required', (
       tester,
@@ -108,6 +116,7 @@ void main() {
         find.text('1 warning for Unreal'),
         required ? findsOneWidget : findsNothing,
       );
+      await reveal(tester, 'Extensions');
       expect(
         find.text('Read by Unreal 5.9'),
         required ? findsNothing : findsOneWidget,
@@ -125,6 +134,7 @@ void main() {
         await f.media.refresh();
       });
       await tester.pumpAndSettle();
+      await reveal(tester, 'Extensions');
       expect(find.text(extension), findsOneWidget);
       expect(find.textContaining('Unreal'), findsNothing);
     });
@@ -231,15 +241,12 @@ void main() {
     await f.mount(tester);
     await tester.runAsync(f.media.openCandidate);
     await tester.pumpAndSettle();
-    final more = find.text('Show all 1500 meshes');
-    await tester.ensureVisible(more);
-    await tester.pumpAndSettle();
-    await tester.tap(more);
+    await reveal(tester, 'Show all 1500 meshes');
+    await tester.tap(find.text('Show all 1500 meshes'));
     await tester.pumpAndSettle();
     expect(find.text('Part 9'), findsOneWidget);
     expect(find.text('Part 1500', skipOffstage: false), findsNothing);
-    await tester.sendKeyEvent(LogicalKeyboardKey.end);
-    await tester.pumpAndSettle();
+    await reveal(tester, 'Show fewer');
     expect(find.text('Part 1500'), findsOneWidget);
     expect(find.text('Part 9', skipOffstage: false), findsNothing);
     expect(find.text('Show fewer'), findsOneWidget);
@@ -248,18 +255,14 @@ void main() {
     await prepare(tester);
     await tapAndWait(tester, 'See all facts');
     expect(find.text('1 warning for Unreal'), findsOneWidget);
+    await reveal(tester, 'Show all 10 meshes');
     expect(find.text('Part 8'), findsOneWidget);
     expect(find.text('Part 9'), findsNothing);
-    final more = find.text('Show all 10 meshes');
-    await tester.ensureVisible(more);
+    await tester.tap(find.text('Show all 10 meshes'));
     await tester.pumpAndSettle();
-    await tester.tap(more);
-    await tester.pumpAndSettle();
+    await reveal(tester, 'Show fewer');
     expect(find.text('Part 10'), findsOneWidget);
-    final fewer = find.text('Show fewer');
-    await tester.ensureVisible(fewer);
-    await tester.pumpAndSettle();
-    await tester.tap(fewer);
+    await tester.tap(find.text('Show fewer'));
     await tester.pumpAndSettle();
     expect(find.text('Part 10'), findsNothing);
     final reads = f.probe.describes.length;
@@ -273,6 +276,7 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(find.textContaining('for Unreal'), findsNothing);
+    await reveal(tester, 'Extensions');
     expect(find.text('EXT_example'), findsOneWidget);
     expect(f.probe.describes, hasLength(reads));
   });
@@ -289,14 +293,15 @@ void main() {
     expect(find.text('Fit'), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.minus);
     expect(f.media.viewer!.zoom, isNull);
-    final meshes = find.text('Meshes');
-    final y = tester.getTopLeft(meshes).dy;
+    final bottom = find.text('EXT_example').hitTestable();
+    expect(bottom, findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.end);
     await tester.pumpAndSettle();
-    expect(tester.getTopLeft(meshes).dy, lessThan(y));
+    expect(bottom, findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.home);
     await tester.pumpAndSettle();
-    expect(tester.getTopLeft(meshes).dy, y);
+    expect(bottom, findsNothing);
+    expect(find.text('1 warning for Unreal').hitTestable(), findsOneWidget);
     await tester.runAsync(
       () => tester.sendKeyEvent(LogicalKeyboardKey.pageDown),
     );

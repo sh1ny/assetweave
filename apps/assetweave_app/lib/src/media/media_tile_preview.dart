@@ -111,7 +111,8 @@ final class _TilePreviewState extends State<TilePreview> {
           if (value.member?.reason == MediaReason.missingOrCorrupt) {
             widget.onDamaged?.call(id);
           }
-          if (value.member?.detail == MediaLimit.busy) {
+          if (value.member?.detail == MediaLimit.busy ||
+              value.member?.model?['status'] == 'timeout') {
             widget.busy[id] = ((busy?.$1 ?? 0) + 1, value);
           } else {
             widget.busy.remove(id);

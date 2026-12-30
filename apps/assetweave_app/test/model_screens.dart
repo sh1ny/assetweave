@@ -516,7 +516,7 @@ void main() {
         await f.probe.ticks.firePending(const Duration(seconds: 1));
         await tester.pumpAndSettle();
         if (theme == ThemeChoice.dark && state.endsWith('all-clips')) {
-          final more = find.text('Show all 42 clips');
+          final more = find.text('Show all 42 clips', skipOffstage: false);
           await tester.ensureVisible(more);
           await tester.pumpAndSettle();
           await tester.tap(more);
@@ -525,7 +525,8 @@ void main() {
             find
                 .descendant(
                   of: find.byType(ModelSheet),
-                  matching: find.text('Clips'),
+                  matching: find.text('Clips', skipOffstage: false),
+                  skipOffstage: false,
                 )
                 .last,
           );

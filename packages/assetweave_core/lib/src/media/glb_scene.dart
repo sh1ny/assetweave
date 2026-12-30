@@ -42,6 +42,7 @@ final class _Scene {
   ).contains('KHR_mesh_quantization');
   final bones = <int>{};
   final usedSkins = <int>{};
+  final unknownVisibility = <int>{};
   final meshes = <int>{};
   final rows = <_Json>[];
   final collision = <String>[], sockets = <String>[], lods = <String>[];
@@ -59,8 +60,9 @@ final class _Scene {
       if (parent >= 0) local.leftMultiply(world[parent]!);
       if (local.storage.any((v) => !v.isFinite)) throw _invalid;
       world[id] = local;
-      if (_extensions(node).containsKey('KHR_node_visibility')) {
-        knownGeometry = false;
+      if (_extensions(node).containsKey('KHR_node_visibility') ||
+          unknownVisibility.contains(parent)) {
+        unknownVisibility.add(id);
       }
     }
     for (final value in doc.nodes) {
@@ -122,7 +124,9 @@ final class _Scene {
     }
     final included =
         !isCollision && (level == null || !level.contains(RegExp('[1-9]')));
-    if (included && _extensions(node).containsKey('EXT_mesh_gpu_instancing')) {
+    if (included &&
+        (unknownVisibility.contains(nodeId) ||
+            _extensions(node).containsKey('EXT_mesh_gpu_instancing'))) {
       knownGeometry = false;
     }
     final primitives = _array(mesh, 'primitives');

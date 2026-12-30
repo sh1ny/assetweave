@@ -356,9 +356,16 @@ void main() {
   testWidgets('retries a busy tile exactly once after scrolling it away', (
     tester,
   ) async {
-    final (damaged, busy) = (await tester.runAsync(() async {
+    final (damaged, busy, model) = (await tester.runAsync(() async {
       await f.seed(14);
-      return (await f.capture(), await f.capture());
+      return (
+        await f.capture(),
+        await f.capture(),
+        await f.capture(
+          files: ['slow.glb'],
+          model: const [0x67, 0x6c, 0x54, 0x46],
+        ),
+      );
     }))!;
     final busyFrame = ArtworkFrame(
       MemberMedia(
@@ -373,7 +380,16 @@ void main() {
         reason: MediaReason.missingOrCorrupt,
       ),
     );
-    f.probe.thumbnail = (command) => command.id == busy.id
+    final timedOut = ArtworkFrame(
+      MemberMedia(
+        member: model.members.single,
+        reason: MediaReason.unsupported,
+        model: const {'format': 'glb', 'status': 'timeout'},
+      ),
+    );
+    f.probe.thumbnail = (command) => command.id == model.id
+        ? timedOut
+        : command.id == busy.id
         ? busyFrame
         : command.id == damaged.id
         ? damagedFrame
@@ -387,6 +403,9 @@ void main() {
     expect(find.text('Preview timed out'), findsOneWidget);
     expect(find.text('Stored copy damaged'), findsOneWidget);
     expect(requests, hasLength(1));
+    final scans = f.probe.thumbnails.where((request) => request.id == model.id);
+    expect(scans, hasLength(1));
+    expect(find.text('Reading timed out'), findsOneWidget);
     final tile = find.byKey(ValueKey(busy.candidateId!));
     final scroll = _slotScroll(tester);
     for (var visit = 0; visit < 2; visit++) {
@@ -398,6 +417,8 @@ void main() {
       expect(tile, findsOneWidget);
       expect(find.text('Preview timed out'), findsOneWidget);
       expect(requests, hasLength(2), reason: 'Return to the tile ${visit + 1}');
+      expect(scans, hasLength(2), reason: 'Return to model ${visit + 1}');
+      expect(find.text('Reading timed out'), findsOneWidget);
     }
   });
 

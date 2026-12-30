@@ -147,6 +147,7 @@ void main() {
       'indices': index,
     };
     m.fields.addAll({
+      'extensionsUsed': ['KHR_node_visibility'],
       'scene': 1,
       'scenes': [
         {
@@ -173,7 +174,12 @@ void main() {
           'translation': [100, 0, 0],
         },
         {'mesh': 0, 'name': 'LOD1_Box'},
-        {'mesh': 1},
+        {
+          'mesh': 1,
+          'extensions': {
+            'KHR_node_visibility': {'visible': false},
+          },
+        },
       ],
       'meshes': [
         {
@@ -191,6 +197,12 @@ void main() {
     expect(result['meshes'], hasLength(5));
     final nodes = m.fields['nodes']! as List<Json>;
     expect(result['names'], containsPair('lodGroups', isEmpty));
+    nodes[0]['extensions'] = nodes[6]['extensions'];
+    final hidden = await facts(m.build());
+    expect(hidden['triangles'], isNull);
+    expect(hidden['vertices'], isNull);
+    expect(hidden['sizeMetres'], isNull);
+    nodes[0].remove('extensions');
     nodes[3] = {'mesh': 0, 'name': 'LOD0_Box'};
     expect(
       (await facts(m.build()))['names'],
