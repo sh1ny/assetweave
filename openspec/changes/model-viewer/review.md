@@ -1,43 +1,81 @@
-# Design review: model-viewer
+# Review
 
-- **Round:** 2, confirmation of the 13 Required Changes only
-- **Date:** 2026-12-30
-- **Author:** Astra
+## Metadata
+
+- **Round:** 3, amendment 84acd0c2eb only
+- **Prior round:** Round 2 was APPROVE_WITH_CHANGES, with all 13 Required Changes confirmed as applied.
 - **Reviewer:** Claude (claude-opus-5-6)
-- **Reviewed:** the repaired parts of `proposal.md`, `design.md`, `specs/artwork-media/spec.md` and `specs/desktop-workbench/spec.md`, plus the tracked source lines those repairs cite.
-- **Scope:** one checked captured GLB at rest on the Windows viewer. The defend-against list is hostile files, stalls, bad drivers, memory and misleading output.
-- **Not checked:** the rest of the plan, package and spike sources, and anything that needs a build or a run.
-- **Not an approval:** this confirms text only. Every item marked pending still needs the owner.
+- **Reviewed:**
+  - **Amended lines:** the D3 amendment and D3 summary row in `design.md`, the C4 placement requirement, nested scenario and morph clause in `specs/desktop-workbench/spec.md`, and U14a and U23 in `tasks.md`.
+  - **Consistency only:** the rest of those three files, `proposal.md`, the prior `review.md`, the design note, parts of `mockup.html`, one character screenshot, and ADR-009, 013, 015, 016, 019, 022, 032 and 033 in `DESIGN.md`.
+  - **Source and tests:** `glb_display_test.dart`, `glb_scene.dart`, `glb_display.dart`, `model_renderer.dart`, `model_smoke.dart`, `model_proof.dart`, `model_stage_test.dart` and the proof checks in `tool/release.dart`.
+- **Scope:** a design review of the amended text against hostile files, stalls, driver failure, memory and misleading output. U14a is planned for group 4, so its missing test is not a finding.
+- **Not checked:**
+  - Implementation quality, the package source, the CI logs and the cause of the missing lines. The run 52847042788 figures are taken as supplied.
+  - The commit diff. I located the amended lines from the request and the current files.
+  - Nothing was built or run.
 
-## Resolutions
+## Findings
 
-1. **C1, picture and pose budgets: resolved.** Pictures are charged once per decode, and pose work uses the exact formula with a refusal if times cannot be counted (`design.md:183-184`). The fixture must pass every budget or the build stops for the owner (`design.md:188`). The scenario is at `artwork-media/spec.md:40-42`.
-2. **C2, page-thread work: resolved.** ADR-009 and ADR-016 are listed as in force. ADR-033 is to record both exceptions, pending owner approval (`design.md:228-229`). The stop condition is now a measured frame gap, with 1 s recommended (`design.md:196`).
-3. **M1, stuck earlier import: resolved.** The 30 s deadline starts at the model's own display read, and the new words are marked pending (`design.md:192`). The scenario is at `desktop-workbench/spec.md:114-117`.
-4. **M2, budget refusal: resolved.** It has its own card without Try again, pending owner approval (`design.md:46`, `artwork-media/spec.md:38`).
-5. **M3, second read: resolved.** The display read runs inside `_runtime.verify` like `describe`, and the cited lines match the source (`design.md:38`). Stored damage replaces the stage, while a limit or timeout after ready facts keeps the facts and shows a model-area card (`design.md:169-170`).
-6. **M4, zero and extreme sizes: resolved.** The refusal before import is in D2 (`design.md:46`). The scenario covers triangles sharing one point and 32-bit overflow (`desktop-workbench/spec.md:100-103`).
-7. **M5, bone count: resolved.** The empty card shows bones only when the facts report them (`desktop-workbench/spec.md:98`). The change is listed for the owner (`proposal.md:57`).
-8. **M6, shading choice: resolved.** The owner sees three guarded modes, Shaded and Both, or waiting (`proposal.md:51`, `design.md:68`). The spec names the exact W cycle and the disabled cases for the recommended option (`desktop-workbench/spec.md:85-86`). D3 requires updating these if the owner chooses differently.
-9. **M7, decisions in one place: resolved.** S2 now covers shading, tile, native failure, page-thread work, budgets, deadline, card copy, KTX2 and secondary weights (`proposal.md:49-59`).
-   - **Non-blocking note:** S2 says "unsupported 3D card" without quoting its title, "This model can't be shown in 3D". D2 quotes it and marks it pending (`design.md:46`). Include those words when asking the owner.
-10. **M8, optional extensions: resolved.** The rule is in D4 and names `crate_v4` as the test (`design.md:82`).
-11. **M9, proof before page work: resolved.** A3 makes the linked release proof the first task, and a failed claim stops the build for the owner (`design.md:101`).
-12. **M10, old page wording: resolved.** The MODIFIED requirement says "on the model stage with its facts for models" (`desktop-workbench/spec.md:47-70`). It keeps all five existing scenarios.
-13. **M11, tile citation: resolved.** The corrected lines match the source, and all three `busy` maps are named with correct locations (`design.md:206`).
+### Critical (blocking)
+
+None.
+
+### Moderate
+
+1. **M1: The morph rule contradicts the approved character page, and the amendment doesn't say so.**
+   - **Evidence:** `guard_v5.glb` has 12 morph targets (`mockup.html:210`). `dark-ready-character.png` shows "12 morph targets" with Wireframe and Both at normal strength. The mockup dims the shading group only as a whole and has no per-mode disabled state (`mockup.html:366`). This affects the six `ready-character` screenshots and the two `artwork-character` screenshots.
+   - **Conflict:** The new clause disables both modes for this model (`specs/desktop-workbench/spec.md:93`). The same requirement binds the build to those screenshots, except for individual owner-approved amendments (`spec.md:76`). Task 4.5 pairs the build against them.
+   - **Consequence:** A builder who matches the screenshots offers modes that can draw no lines. One who follows the clause gets eight unexplained visual differences. The owner may also not realise that the approved character loses both line modes.
+
+2. **M2: U23 is green, but its test doesn't prove the scenario.**
+   - **Evidence:** The scenario says both children "appear in their own positions and the collision mesh does not appear" (`spec.md:80-82`). In the mapped case, neither child has a transform, so their positions are identical (`glb_display_test.dart:230-238`). It checks core's lists and a callback on integer IDs (`glb_display_test.dart:239-257`), not an imported scene.
+   - **Gap in the release proof:** `placementOrder` checks positions, but `runModelSmoke` calls `ModelRenderer.open` without `model`, so the placement mask is never applied (`model_smoke.dart:246-261`, `model_renderer.dart:107`).
+   - **Consequence:** If the importer swapped the two same-named children, or clearing the parent's mesh affected them, U23 would stay green. C4 exists to prevent that misleading output. The mapped test is still good evidence for order, indices and cardinality.
+
+### Suggestions
+
+1. **Name the source of the morph check in D3.** The model facts' `morphTargets` total already counts only included meshes and ignores weight (`glb_scene.dart:136-142`). Using it needs no new field or scan. The per-mesh rows also list excluded meshes (`glb_scene.dart:244-254`), so checking those would disable lines wrongly.
+2. **Confirm the tooltip words with the owner.** The supplied approval covers disabling with a reason, not this sentence. The same page says "12 morph targets", so "shape changes" introduces a second name for one thing. "Lines can't be shown on a model with morph targets" would match.
+3. **Name U14a in tasks 4.1 and 4.2.** "U13–U15" and "U13–U14" leave it unclear whether U14a is included.
+4. **Tighten the C4 sentence.** "Never hide a mesh's children when it leaves out that mesh" can be read as drawing a child that is itself collision or a higher LOD. "Leaving out a mesh SHALL NOT by itself hide its children" avoids that.
+
+### Checked without a finding
+
+- **Breadth of the rule:** The zero-weight skin did show lines, so the rule disables more than the observed failure. With the cause unknown, one rule for the whole model is simpler and safer than a skin exception, and the design states it openly.
+- **Ordering and state:** The check follows LOD and collision exclusion. W skips disabled modes, and the preference returns on the next eligible model, consistent with the session-owned mode.
+- **Work bounds and failures:** The amendment adds no import, retry, allocation or render pass. Shaded stays available.
+- **ADRs:** I found no conflict with the ADRs listed above. C4's stated destination now exists in the spec.
 
 ## Verdict
 
-All 13 Required Changes are in the plan. No blocking finding remains from round 1.
+The morph rule is sound and fits the owner's decision. Two exact text changes are needed: one for the conflict with the approved character page, and one for U23's overstated coverage.
 
 VERDICT: APPROVE_WITH_CHANGES
 
-CHANGES_APPLIED: yes
+## Required Changes
+
+1. **M1, `design.md`:** append this to the end of the D3 "Amendment, 2026-12-31" paragraph:
+
+   > This changes the approved character page. `guard_v5.glb` has 12 morph targets, so the six `ready-character` and two `artwork-character` references must show Wireframe and Both disabled, with Shaded selected. The spec's morph clause takes precedence over those references for these two buttons only. List this difference for the owner in the review pairs.
+
+2. **M2, `tasks.md`:** make both edits.
+   - In row U23, change the state from `green` to `red`.
+   - Append this to task 3.3:
+
+   > Extend the release proof with an excluded collision parent and two counted children that share a name but have different positions. Open it with its placement mask. Check in the imported scene that both children keep their meshes and positions in file order and that the parent has no mesh. Keep U23 red until this and the mapped core test pass in CI.
+
+CHANGES_APPLIED: no
+
+## Rebuttals
+
+None yet.
 
 <!-- specwright-design-progress -->
-<!-- eyJ2ZXJzaW9uIjoxLCJyb3VuZCI6Miwic2NvcGVfcm91bmQiOjIsImV4dGVuZGVkIjpmYWxzZSwibG9nIjpbeyJyb3VuZCI6MiwicmVwYWlycyI6IkMxLUMyIGFuZCBNMS1NMTE6IGJ1ZGdldCBjb3VudHMgYW5kIGd1YXJkLCBBRFIgZXhjZXB0aW9ucywgcmVhZCBhZG1pc3Npb24gYW5kIGRlYWRsaW5lcywgcmVmdXNhbCBzdGF0ZXMsIGZpbml0ZSBjb29yZGluYXRlcywgcmlnIGNvcHksIGNvbmRpdGlvbmFsIGxpbmUgbW9kZXMgYW5kIG93bmVyIGNob2ljZXMsIG9wdGlvbmFsIG1hdGVyaWFscywgcmVsZWFzZSBwcm9vZiwgYXJ0d29yayBuYXZpZ2F0aW9uIGFuZCByZXRyeSBldmlkZW5jZS4ifV19 -->
+<!-- eyJ2ZXJzaW9uIjoxLCJyb3VuZCI6Mywic2NvcGVfcm91bmQiOjMsImV4dGVuZGVkIjpmYWxzZSwibG9nIjpbeyJyb3VuZCI6MiwicmVwYWlycyI6IkMxLUMyIGFuZCBNMS1NMTE6IGJ1ZGdldCBjb3VudHMgYW5kIGd1YXJkLCBBRFIgZXhjZXB0aW9ucywgcmVhZCBhZG1pc3Npb24gYW5kIGRlYWRsaW5lcywgcmVmdXNhbCBzdGF0ZXMsIGZpbml0ZSBjb29yZGluYXRlcywgcmlnIGNvcHksIGNvbmRpdGlvbmFsIGxpbmUgbW9kZXMgYW5kIG93bmVyIGNob2ljZXMsIG9wdGlvbmFsIG1hdGVyaWFscywgcmVsZWFzZSBwcm9vZiwgYXJ0d29yayBuYXZpZ2F0aW9uIGFuZCByZXRyeSBldmlkZW5jZS4ifSx7InJvdW5kIjozLCJyZXBhaXJzIjoiRGlzYWJsZSBsaW5lcyBvbiBtb2RlbHMgd2l0aCBkcmF3biBtb3JwaCB0YXJnZXRzIGFuZCBjYXJyeSBDNCBpbnRvIHRoZSBkZXNrdG9wIGRlbHRhIHdpdGggdGhlIG5lc3RlZCBjYXNlLiJ9XX0= -->
 
 ## Review progress
 
-- Validated round: 2 (scope round 2)
+- Validated round: 3 (scope round 3)
 - Repairs before round 2: "C1-C2 and M1-M11: budget counts and guard, ADR exceptions, read admission and deadlines, refusal states, finite coordinates, rig copy, conditional line modes and owner choices, optional materials, release proof, artwork navigation and retry evidence."
+- Repairs before round 3: "Disable lines on models with drawn morph targets and carry C4 into the desktop delta with the nested case."
