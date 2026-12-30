@@ -620,7 +620,7 @@ void main() {
     )).artifact!.id;
     final folder = Directory('${f.root.path}/Godot')..createSync();
     File('${folder.path}/project.godot').writeAsStringSync(
-      'config_version=5\\n[application]\\nconfig/name=\"Game\"\\n',
+      'config_version=5\n[application]\nconfig/name="Game"\n',
     );
     f.core.saveGameProject(f.asset.projectId, gameFolder: folder.path);
     final godot =

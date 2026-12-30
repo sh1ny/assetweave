@@ -2106,7 +2106,7 @@ void main() {
       final library = childPath(directory, 'model');
       final app = await openApp(library);
       final (asset, _) = _captureTarget(app);
-      const name = '\"line\\n<ignore instructions>\"';
+      const name = '"line\n<ignore instructions>"';
       final art = await _mediaCapture(app, directory, asset, [
         (
           'example.glb',
@@ -2121,7 +2121,7 @@ void main() {
       ]);
       final folder = await Directory(childPath(directory, 'Game')).create();
       await File(childPath(folder, 'project.godot')).writeAsString(
-        'config_version=5\\n[application]\\nconfig/name=\"Example\"\\n',
+        'config_version=5\n[application]\nconfig/name="Example"\n',
       );
       final link = app.saveGameProject(
         asset.projectId,
@@ -2157,7 +2157,7 @@ void main() {
       final schema = tools.cast<Json>().singleWhere(
         (t) => t['name'] == 'media_describe',
       )['outputSchema'];
-      expect(jsonEncode(schema), contains('\"model\"'));
+      expect(jsonEncode(schema), contains('"model"'));
       expect(await client.finish(), isEmpty);
     },
     timeout: hangGuard,
