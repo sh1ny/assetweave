@@ -36,8 +36,9 @@ final class ModelRenderer {
       checked,
       onWarning: (warning) {
         final match = imageWarning.firstMatch(warning.message);
-        if (match == null)
+        if (match == null) {
           throw const FormatException('Unsupported model feature');
+        }
         failed.add(int.parse(match[1]!));
       },
     );

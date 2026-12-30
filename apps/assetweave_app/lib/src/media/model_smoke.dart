@@ -133,8 +133,9 @@ Future<bool> _lines(
       white++;
       quadrants.add((x < 128 ? 0 : 1) + (y < 128 ? 0 : 2));
       // Only the rear fan has a vertical diameter through the centre.
-      if (name == 'coin' && x >= 127 && x <= 128 && y >= 70 && y < 186)
+      if (name == 'coin' && x >= 127 && x <= 128 && y >= 70 && y < 186) {
         backEdges++;
+      }
     }
   }
   result['${name}Pixels'] = {
@@ -166,8 +167,9 @@ Future<void> runModelSmoke(WidgetsBinding binding, File report) async {
   } finally {
     await source.close();
   }
-  if (sha256.convert(bytes).toString() != expected)
+  if (sha256.convert(bytes).toString() != expected) {
     throw StateError('Unexpected proof inputs.');
+  }
   final inputs = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
   final result = <String, Object?>{};
   await report.create(exclusive: true);
