@@ -46,7 +46,7 @@ final class ModelView {
 
   List<ModelData> rows(String key) => (facts![key]! as List).cast<ModelData>();
   int count(String key) => switch (facts![key]) {
-    final List list => list.length,
+    final List<Object?> list => list.length,
     final int n => n,
     _ => 0,
   };
@@ -77,8 +77,9 @@ final class ModelView {
     required bool godot,
   }) {
     if (member?.format != null ||
-        member?.reason == MediaReason.missingOrCorrupt)
+        member?.reason == MediaReason.missingOrCorrupt) {
       return null;
+    }
     final model = member?.model;
     final format = model?['format'] as String? ?? hint;
     if (format == null) return null;

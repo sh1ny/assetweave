@@ -13,7 +13,6 @@ import '../theme.dart';
 import 'game_size_view.dart';
 import 'media_session.dart';
 import 'media_stage.dart';
-import 'model_picture.dart';
 import 'model_sheet.dart';
 import 'review_widgets.dart';
 

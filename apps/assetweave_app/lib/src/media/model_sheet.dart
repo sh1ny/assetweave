@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show FontFeature;
 
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:flutter/services.dart';

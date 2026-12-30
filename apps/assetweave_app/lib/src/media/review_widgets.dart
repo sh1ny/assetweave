@@ -8,7 +8,6 @@ import '../capture_draft.dart';
 import '../capture_panels.dart';
 import '../controls.dart';
 import '../preferences.dart';
-import '../stage.dart';
 import '../theme.dart';
 import 'compare_view.dart' show CompareMark;
 import 'decision_history_widgets.dart';

@@ -192,8 +192,9 @@ final class ReadThumbnail extends MediaCommand<ArtworkFrame> {
     );
     final member = frame.member;
     final model = member?.model;
-    if (member == null || model == null || model['status'] != 'ready')
+    if (member == null || model == null || model['status'] != 'ready') {
       return frame;
+    }
     final facts = model['facts']! as Map<String, Object?>;
     final dimensions = [
       for (final row in facts['textures']! as List)
