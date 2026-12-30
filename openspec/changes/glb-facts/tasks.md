@@ -81,9 +81,9 @@ Run all tests, analysis, builds and screen captures in GitHub CI only. No local 
 
 ## 5. Check the draft
 
-- [ ] 5.1 Check CI analysis, core, Flutter, compiled console and release verification on the same head. Run `openspec validate --all --strict`. Record results and red-run links in the draft.
-- [ ] 5.2 Inspect every pair before the owner sees the build. Fix each visible difference or list it separately for owner acceptance. Ask for a revised approved mockup before changing the design. Link the CI artifact and difference list in the draft before review or readiness.
-- [ ] 5.3 Run Specwright pre-ship review with Claude Opus 5.6 at medium, route `claude`, never `omp`. Set `models: {claude: claude-opus-5-6}` and `thinking: {claude: medium}` under `review` only for review. Check receipts, remove exactly those lines and confirm no settings diff. Require the reviewer to inspect the pairs and difference list. Stop after three rounds at most, fixes only after round one. Escalate unresolved blockers, never waive them.
+- [x] 5.1 Check CI analysis, core, Flutter, compiled console and release verification on the same head. Run `openspec validate --all --strict`. Record results and red-run links in the draft.
+- [x] 5.2 Inspect every pair before the owner sees the build. Fix each visible difference or list it separately for owner acceptance. Ask for a revised approved mockup before changing the design. Link the CI artifact and difference list in the draft before review or readiness.
+- [x] 5.3 Run Specwright pre-ship review with Claude Opus 5.6 at medium, route `claude`, never `omp`. Set `models: {claude: claude-opus-5-6}` and `thinking: {claude: medium}` under `review` only for review. Check receipts, remove exactly those lines and confirm no settings diff. Require the reviewer to inspect the pairs and difference list. Stop after three rounds at most, fixes only after round one. Escalate unresolved blockers, never waive them.
 
 ## Workflow follow-up
 
