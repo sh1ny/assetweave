@@ -94,7 +94,7 @@ function Run($program,$argv,$dir,[scriptblock]$body){
     }finally{
         if($job){$job.Dispose()}
         if($proc.Id){
-            if(!$proc.HasExited){$proc.Kill($true)}
+            if(!$job -and !$proc.HasExited){$proc.Kill($true)}
             $proc.WaitForExit()
             if($stdout){[IO.File]::WriteAllText("$dir/stdout.log",$stdout.GetAwaiter().GetResult())}
             if($stderr){[IO.File]::WriteAllText("$dir/stderr.log",$stderr.GetAwaiter().GetResult())}
@@ -123,7 +123,7 @@ function Request($q,[switch]$Bad,[string]$Shot){
     }
     if($a.frames){
         $a.frames | ForEach-Object {[pscustomobject]@{microseconds=$_}} | Export-Csv "$dir/orbit.csv"
-        $a=Measure-Orbit $a.frames
+        $a=if($DryRun){@{timingsRecorded=$a.frames.Count}}else{Measure-Orbit $a.frames}
     }
     Note "$($q.op) $Shot $(ConvertTo-Json -Compress -InputObject $a)"
     if(!$Bad -and $a.error){throw $a.error}
@@ -189,14 +189,17 @@ function Exercise {
     $state.started=$true
     foreach($name in $good.Keys){
         $model=Open-Model $name
-        $null=Request @{op='shot';angle=0} -Shot "$name-front"
+        # The stride and both pause captures must use the same front camera.
         $null=Request @{op='shot';angle=[math]::PI/4} -Shot "$name-side"
-        if($name -eq 'Acropora'){
-            Note 'The scan will turn for ten seconds. Leave the window visible.'
+        $null=Request @{op='shot';angle=0} -Shot "$name-front"
+        if($name -eq 'Acropora' -or ($DryRun -and $name -eq 'RobotExpressive')){
+            Note 'The model will turn for ten seconds. Leave the window visible.'
             Start-Sleep -Seconds 2
             $null=Request @{op='orbit'}
-            $null=Request @{op='manual'}
-            Ask-Owner 'Drag the scan. Does it follow smoothly? R resets the view.'
+            if(!$DryRun){
+                $null=Request @{op='manual'}
+                Ask-Owner 'Drag the scan. Does it follow smoothly? R resets the view.'
+            }
         }
         if($name -eq 'Fox' -and !$DryRun){
             $null=Request @{op='manual'}
