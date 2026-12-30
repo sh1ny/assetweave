@@ -272,6 +272,58 @@ Future<void> _fonts() async {
 Future<void> _seed(MediaFixture f, String state, int index) async {
   final crate = state == 'grid' || state.contains('prop');
   final names = crate ? _crate : _guard;
+  Future<void> choose(SlotRecord slot, ArtifactRecord art) async {
+    final candidate = art.candidateId!;
+    await f.core.reviewCandidate(
+      candidate,
+      ReviewCandidateInput(
+        expectedCandidateRevision: f.core.getCandidate(candidate).revision,
+        nextState: CandidateReviewState.approved,
+      ),
+    );
+    await f.core.selectCandidate(
+      slot.id,
+      SelectCandidateInput(
+        expectedSlotRevision: f.core.getSlot(slot.id).revision,
+        nextCandidateId: candidate,
+        expectedCandidateRevision: f.core.getCandidate(candidate).revision,
+      ),
+    );
+  }
+
+  final early = DateTime.utc(2026, 12, 30, 9);
+  if (!crate) {
+    for (final assetName in ['Supply crate', 'Lantern', 'Brazier']) {
+      final extra = f.core.createAsset(
+        f.asset.projectId,
+        CreateCatalogInput(name: assetName),
+      );
+      final target = f.core.createSlot(
+        extra.id,
+        CreateCatalogInput(name: 'World prop'),
+      );
+      if (assetName == 'Brazier') continue;
+      for (var n = 1; n <= (assetName == 'Lantern' ? 1 : 5); n++) {
+        final art = await f.capture(
+          files: ['prop_$n.glb'],
+          model: [n],
+          target: target,
+          timestamp: early.add(Duration(minutes: n)),
+        );
+        if (assetName == 'Supply crate' && n == 3) await choose(target, art);
+      }
+    }
+    for (var n = 1; n <= 2; n++) {
+      final art = await f.capture(
+        files: ['guard_pistol_v$n.glb'],
+        model: [n],
+        target: f.other,
+        timestamp: early.add(Duration(minutes: n)),
+      );
+      if (n == 2) await choose(f.other, art);
+    }
+  }
+
   final data = <String, MediaDescription>{};
   final ids = <String>[];
   final waiting = Completer<ArtworkFrame>();
@@ -289,6 +341,16 @@ Future<void> _seed(MediaFixture f, String state, int index) async {
       timestamp: DateTime.utc(2026, 12, 30, time ~/ 100, time % 100),
     );
     ids.add(art.id);
+    if (crate && i == 1) await choose(f.slot, art);
+    if (crate && i == 2) {
+      await f.core.reviewCandidate(
+        art.candidateId!,
+        ReviewCandidateInput(
+          expectedCandidateRevision: 1,
+          nextState: CandidateReviewState.rejected,
+        ),
+      );
+    }
     final bytes = crate
         ? [6.6, 6.4, 6.1, 5.9, 1.0][i]
         : [28.7, 31.0, 19.2, 11.8, 31.6, 27.9, 30.1, 8.2, 30.4, 1.0][i];
@@ -345,6 +407,45 @@ Future<void> _seed(MediaFixture f, String state, int index) async {
     final item = data[request.id]?.members.single;
     if (item?.member.sourceName == 'guard_v2.glb') {
       return waiting.future;
+    }
+    if (item?.member.sourceName.endsWith('.png') == true) {
+      final rgba = Uint8List(80 * 80 * 4);
+      for (var y = 0; y < 80; y++) {
+        for (var x = 0; x < 80; x++) {
+          final color = crate
+              ? (x < 12 || x >= 68 || y < 21 || y >= 69
+                    ? 0
+                    : y < 31
+                    ? 0xad7648
+                    : x >= 35 && x < 45
+                    ? 0x694023
+                    : 0x875732)
+              : ((x - 40) * (x - 40) + (y - 20) * (y - 20) < 121
+                    ? 0xd9ad86
+                    : x >= 24 && x < 56 && y >= 34 && y < 60
+                    ? 0x4f6b7a
+                    : y >= 60 &&
+                          y < 76 &&
+                          (x >= 28 && x < 37 || x >= 43 && x < 52)
+                    ? 0x33434d
+                    : 0);
+          if (color == 0) continue;
+          final p = 4 * (80 * y + x);
+          rgba[p] = color >> 16;
+          rgba[p + 1] = color >> 8;
+          rgba[p + 2] = color;
+          rgba[p + 3] = 255;
+        }
+      }
+      return ArtworkFrame(
+        MemberMedia(
+          member: item!.member,
+          format: MediaFormat.png,
+          width: 80,
+          height: 80,
+        ),
+        MediaPixels(80, 80, rgba),
+      );
     }
     return ArtworkFrame(item);
   };
@@ -408,6 +509,8 @@ void main() {
             child: AssetWeaveApp(session: f.session, setTitle: (_) {}),
           ),
         );
+        await tester.pumpAndSettle();
+        await f.probe.ticks.firePending(const Duration(seconds: 1));
         await tester.pumpAndSettle();
         if (theme == ThemeChoice.dark && state.endsWith('all-clips')) {
           final more = find.text('Show all 42 clips');

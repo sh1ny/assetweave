@@ -685,7 +685,7 @@ final class _TileState extends State<_Tile> {
     schedule: widget.media.catalog.schedule,
     inView: true,
     onDamaged: widget.media.noteDamagedThumbnail,
-    onSummary: widget.media.tileSummary,
+    onSummary: widget.row.modelFormat == null ? null : widget.media.tileSummary,
     builder: _tile,
   );
 

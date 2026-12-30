@@ -196,11 +196,13 @@ final class ReadThumbnail extends MediaCommand<ArtworkFrame> {
       return frame;
     }
     final facts = model['facts']! as Map<String, Object?>;
-    final dimensions = [
-      for (final row in facts['textures']! as List)
-        for (final key in ['width', 'height'])
-          if (row[key] case final int px) px,
-    ];
+    final textures = facts['textures']! as List;
+    int? largest;
+    if (textures.isNotEmpty && textures.last['width'] != null) {
+      final w = textures.first['width'] as int;
+      final h = textures.first['height'] as int;
+      largest = w > h ? w : h;
+    }
     return ArtworkFrame(
       MemberMedia(
         member: member.member,
@@ -223,9 +225,7 @@ final class ReadThumbnail extends MediaCommand<ArtworkFrame> {
               key: facts[key],
             for (final key in ['textures', 'materials', 'clips'])
               key: (facts[key]! as List).length,
-            'largest': dimensions.isEmpty
-                ? null
-                : dimensions.reduce((a, b) => a > b ? a : b),
+            'largest': largest,
           },
         },
       ),

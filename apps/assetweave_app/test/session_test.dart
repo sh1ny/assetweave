@@ -186,6 +186,14 @@ final class ManualTicks {
   }
 
   Future<void> fire(Duration delay) => _pending[delay]!.removeAt(0)();
+
+  Future<void> firePending(Duration delay) async {
+    final pending = _pending.remove(delay);
+    if (pending == null) return;
+    for (final callback in pending) {
+      await callback();
+    }
+  }
 }
 
 final class _Host extends Fake implements CoreHost {

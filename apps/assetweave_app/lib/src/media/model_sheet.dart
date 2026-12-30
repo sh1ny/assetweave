@@ -156,29 +156,36 @@ class _ModelSheetState extends State<ModelSheet> {
       child: Focus(
         focusNode: widget.focus,
         child: ColoredBox(
-          color: p[AwColor.canvas],
+          color: p[AwColor.surface],
           child: DefaultTextStyle.merge(
             style: _body,
-            child: SingleChildScrollView(
-              controller: scroll,
-              primary: false,
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (m.status == null || m.facts != null) ...[
-                    _Glance(m),
-                    const SizedBox(height: 16),
-                  ],
-                  if (m.status == null)
-                    Text(m.title, style: TextStyle(color: p[AwColor.muted]))
-                  else if (m.facts == null)
-                    _failure()
-                  else
-                    ..._sections(),
-                ],
-              ),
-            ),
+            child: m.status != null && m.facts == null
+                ? Center(
+                    child: SingleChildScrollView(
+                      controller: scroll,
+                      padding: const EdgeInsets.all(24),
+                      child: _failure(),
+                    ),
+                  )
+                : SingleChildScrollView(
+                    controller: scroll,
+                    primary: false,
+                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _Glance(m),
+                        const SizedBox(height: 16),
+                        if (m.status == null)
+                          Text(
+                            m.title,
+                            style: TextStyle(color: p[AwColor.muted]),
+                          )
+                        else
+                          ..._sections(),
+                      ],
+                    ),
+                  ),
           ),
         ),
       ),
@@ -190,11 +197,18 @@ class _ModelSheetState extends State<ModelSheet> {
     final (title, detail) = switch (m.status) {
       'timeout' => (
         'Reading took too long',
-        'The original is kept exactly as captured.',
+        'Too many files were waiting, or reading stopped after eight seconds. Try again.',
       ),
       'limit' => (
         'This model is too large to read',
-        'It lists ${number(cap!["observed"])} ${cap["metric"]}. AssetWeave reads facts from models with up to ${number(cap["maximum"])}. The original is kept.',
+        const {
+              'element visits',
+              'output bytes',
+              'depth',
+              'values and keys',
+            }.contains(cap!['metric'])
+            ? 'Reading would exceed the limit of ${number(cap['maximum'])} ${cap['metric']}. The original is kept.'
+            : 'It lists ${number(cap["observed"])} ${cap["metric"]}. AssetWeave reads facts from models with up to ${number(cap["maximum"])}. The original is kept.',
       ),
       'unsupported' => (
         'No facts for ${m.format == 'blend' ? 'Blender' : m.label} files',
@@ -207,13 +221,18 @@ class _ModelSheetState extends State<ModelSheet> {
     };
     return Center(
       child: Container(
-        constraints: const BoxConstraints(maxWidth: 420),
-        padding: const EdgeInsets.only(top: 60),
+        constraints: const BoxConstraints(maxWidth: 430),
+        decoration: BoxDecoration(
+          color: AwPalette.of(context)[AwColor.raised],
+          borderRadius: BorderRadius.circular(7),
+        ),
+        padding: const EdgeInsets.all(16),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: _heading),
-            const SizedBox(height: 8),
-            Text(detail, textAlign: TextAlign.center),
+            Text(title, style: _bold),
+            const SizedBox(height: 4),
+            Text(detail),
             if (m.status == 'timeout') ...[
               const SizedBox(height: 12),
               AwButton(
@@ -231,12 +250,14 @@ class _ModelSheetState extends State<ModelSheet> {
     final f = m.facts!;
     final names = f['names']! as ModelData;
     final extensions = m.rows('extensions');
+    final groups = (names['lodGroups'] as List?) ?? const [];
     final meshes = m.rows('meshes');
-    final missed = [
+    final typos = {
       for (final row in m.warnings)
         if (row['kind'] == 'collision' || row['kind'] == 'lod')
           ...(row['examples']! as List),
-    ];
+    };
+    final missed = meshes.map((r) => r['name']).where(typos.contains).toSet();
     final morphs = [
       for (final row in meshes)
         if ((row['morphTargets']! as int) > 0) row['name'],
@@ -255,6 +276,10 @@ class _ModelSheetState extends State<ModelSheet> {
             ],
           ),
         ),
+        if (!m.godot &&
+            (names['collision']! as List).isNotEmpty &&
+            (names['lods']! as List).isNotEmpty)
+          _note('The total counts LOD 0 and leaves out collision.'),
         if (!m.godot && missed.isNotEmpty)
           _note(
             "The total includes ${missed.join(' and ')} because their names don't match the LOD or collision patterns.",
@@ -262,18 +287,20 @@ class _ModelSheetState extends State<ModelSheet> {
       ], '${meshes.length}'),
       if (m.count('bones') > 0 || m.count('morphTargets') > 0)
         _section('Rig', [
-          _Pair('Bones', m.total('bones')),
-          _Pair(
-            'Bone influences',
-            f['maxInfluences'] == null
-                ? 'Not checked'
-                : 'Up to ${f['maxInfluences']} per vertex',
-          ),
-          _Pair('Skins', m.total('skins')),
-          _Pair(
-            'Morph targets',
-            '${m.total('morphTargets')}${morphs.isEmpty ? '' : ', on ${morphs.join(', ')}'}',
-          ),
+          _pairs([
+            _Pair('Bones', m.total('bones')),
+            _Pair(
+              'Bone influences',
+              f['maxInfluences'] == null
+                  ? 'Not checked'
+                  : 'Up to ${f['maxInfluences']} per vertex${f['verticesOverFour'] == 0 ? '' : ', ${number(f['verticesOverFour'])} vertices over 4'}',
+            ),
+            _Pair('Skins', m.total('skins')),
+            _Pair(
+              'Morph targets',
+              '${m.total('morphTargets')}${morphs.isEmpty ? '' : ', on ${morphs.join(', ')}'}',
+            ),
+          ]),
           if (f['restPose'] == true)
             _note(
               'The size above describes the rest pose. A clip can move the model outside it.',
@@ -327,17 +354,23 @@ class _ModelSheetState extends State<ModelSheet> {
         ),
       ], '${m.count('materials')}'),
       _section(m.godot ? 'Names' : 'Names Unreal reads', [
-        for (final (key, label) in [
-          ('collision', 'Collision'),
-          ('sockets', 'Sockets'),
-          ('lods', 'LODs'),
-        ])
-          _Pair(
-            label,
-            (names[key]! as List).isEmpty
-                ? 'None'
-                : (names[key]! as List).join(', '),
-          ),
+        _pairs([
+          for (final (key, label) in [
+            ('collision', 'Collision'),
+            ('sockets', 'Sockets'),
+            ('lods', 'LODs'),
+          ])
+            _Pair(
+              label,
+              key == 'lods' && !m.godot && groups.isNotEmpty
+                  ? groups
+                        .map((g) => '${g['base']}: ${g['levels']} levels')
+                        .join(', ')
+                  : (names[key]! as List).isEmpty
+                  ? 'None'
+                  : (names[key]! as List).join(', '),
+            ),
+        ]),
       ]),
       _section('Extensions', [
         if (extensions.isEmpty) _note('None used, none required'),
@@ -396,6 +429,19 @@ class _ModelSheetState extends State<ModelSheet> {
       style: awCaption.copyWith(color: AwPalette.of(context)[AwColor.muted]),
     ),
   );
+  Widget _pairs(List<Widget> pairs) => LayoutBuilder(
+    builder: (context, box) {
+      final n = ((box.maxWidth + 32) / 392).floor().clamp(1, 3);
+      return Wrap(
+        spacing: 32,
+        children: [
+          for (final pair in pairs)
+            SizedBox(width: (box.maxWidth + 32) / n - 32, child: pair),
+        ],
+      );
+    },
+  );
+
   Widget _section(String name, List<Widget> children, [String count = '']) =>
       Container(
         width: double.infinity,
@@ -436,7 +482,9 @@ class _ModelSheetState extends State<ModelSheet> {
           final columns = key == 'meshes'
               ? 1
               : ((box.maxWidth + 32) / 392).floor().clamp(1, 3);
-          final width = (box.maxWidth + 32) / columns - 32;
+          final width = key == 'meshes'
+              ? box.maxWidth.clamp(0, 636).toDouble()
+              : (box.maxWidth + 32) / columns - 32;
           return Wrap(
             spacing: 32,
             children: [
@@ -463,7 +511,7 @@ class _ModelSheetState extends State<ModelSheet> {
 }
 
 class _Pair extends StatelessWidget {
-  const _Pair(this.label, this.value, {this.width = 152});
+  const _Pair(this.label, this.value, {this.width = 132});
   final String label, value;
   final double width;
   @override
@@ -495,7 +543,7 @@ class _Glance extends StatelessWidget {
     final durations = f == null
         ? const <num>[]
         : m.rows('clips').map((r) => r['seconds']).whereType<num>();
-    final longest = durations.isEmpty
+    final longest = durations.isEmpty || durations.length != m.count('clips')
         ? null
         : durations.reduce((a, b) => a > b ? a : b);
     final caption = awCaption.copyWith(color: p[AwColor.muted]);

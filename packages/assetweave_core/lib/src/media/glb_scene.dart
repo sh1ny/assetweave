@@ -45,6 +45,7 @@ final class _Scene {
   final meshes = <int>{};
   final rows = <_Json>[];
   final collision = <String>[], sockets = <String>[], lods = <String>[];
+  final levels = <(int, String), Set<String>>{};
   final low = Vector3.all(double.infinity),
       high = Vector3.all(double.negativeInfinity);
   var vertices = 0, triangles = 0, morphTargets = 0, maximum = 0, overFour = 0;
@@ -90,7 +91,16 @@ final class _Scene {
       'maxInfluences': knownInfluences ? maximum : null,
       'verticesOverFour': knownInfluences ? overFour : null,
       'meshes': rows,
-      'names': {'collision': collision, 'sockets': sockets, 'lods': lods},
+      'names': {
+        'collision': collision,
+        'sockets': sockets,
+        'lods': lods,
+        'lodGroups': [
+          for (final group in levels.entries)
+            if (group.value.length > 1)
+              {'base': doc.text(group.key.$2), 'levels': group.value.length},
+        ],
+      },
     };
   }
 
@@ -105,7 +115,11 @@ final class _Scene {
     final level = match?[1];
     final isCollision = _collision.any(name.startsWith);
     if (isCollision) collision.add(doc.text(name));
-    if (level != null) lods.add(doc.text(name));
+    if (level != null) {
+      lods.add(doc.text(name));
+      final group = (doc.parents[nodeId], match![2]!);
+      (levels[group] ??= {}).add(level.replaceFirst(RegExp('^0+'), ''));
+    }
     final included =
         !isCollision && (level == null || !level.contains(RegExp('[1-9]')));
     if (included && _extensions(node).containsKey('EXT_mesh_gpu_instancing')) {

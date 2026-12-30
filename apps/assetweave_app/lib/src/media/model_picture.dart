@@ -41,7 +41,7 @@ final class ModelView {
   String get triangles => quantity(facts?['triangles'], 'triangles');
   String get size {
     final box = facts?['sizeMetres'] as ModelData?;
-    if (box == null) return 'Not checked';
+    if (box == null) return facts?['vertices'] == 0 ? 'None' : 'Not checked';
     return '${[
       for (final key in ['width', 'depth', 'height']) (box[key]! as num).toStringAsFixed(2),
     ].join(' × ')} m';
@@ -57,6 +57,10 @@ final class ModelView {
   String get largest {
     int? px = facts?['largest'] as int?;
     if (facts?['textures'] is List) {
+      if (rows('textures').isNotEmpty &&
+          rows('textures').last['width'] == null) {
+        return 'Not checked';
+      }
       for (final row in rows('textures')) {
         for (final key in ['width', 'height']) {
           if (row[key] case final int value) px = math.max(px ?? 0, value);
@@ -169,7 +173,13 @@ class ModelPicture extends StatelessWidget {
                     painter: _Cube(palette[AwColor.subtle]),
                   ),
                   if (m != null && m.status != null) ...[
-                    const SizedBox(height: 4),
+                    SizedBox(
+                      height: artwork
+                          ? 4
+                          : small
+                          ? 2
+                          : 8,
+                    ),
                     Text(
                       small && ready ? number(m.facts!['triangles']) : m.title,
                       style: awCaption.copyWith(
@@ -201,7 +211,9 @@ class ModelPicture extends StatelessWidget {
               right: 6,
               child: MediaOverlayTag(
                 artwork || clips == 0
-                    ? m.label
+                    ? m.format == 'blend'
+                          ? 'BLEND'
+                          : m.label
                     : '${m.label} · $clips clip${clips == 1 ? '' : 's'}',
               ),
             ),

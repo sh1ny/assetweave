@@ -68,6 +68,9 @@ final class _TilePreviewState extends State<TilePreview> {
   @override
   void didUpdateWidget(TilePreview oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.artworkId != widget.artworkId) {
+      oldWidget.onSummary?.call(oldWidget.artworkId, null);
+    }
     if (oldWidget.artworkId != widget.artworkId ||
         oldWidget.width != widget.width ||
         oldWidget.height != widget.height ||

@@ -203,7 +203,11 @@ final class MediaSession extends ChangeNotifier {
       _visibleModels.remove(id);
       return;
     }
-    if (member.model == null) return;
+    if (member.model == null &&
+        member.format == null &&
+        member.reason != MediaReason.missingOrCorrupt) {
+      return;
+    }
     _visibleModels[id] = member;
     if (inspectedId == id && viewer == null) _signal();
   }

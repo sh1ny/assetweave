@@ -100,7 +100,10 @@ final class ReviewCells extends StatelessWidget {
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
             : const Duration(milliseconds: 180),
-        height: export == null ? 66 : 82,
+        height:
+            export == null || media.modelView != null && selectionEntry == null
+            ? 66
+            : 82,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
           color: review.decisionTints.contains(entry?.auditEventId)

@@ -1178,6 +1178,7 @@ final class MediaFixture {
     List<String> files = const ['sequence-0.png'],
     List<int>? model,
     DateTime? timestamp,
+    SlotRecord? target,
     AssetRecord? owner,
     List<ArtifactInput> inputs = const [],
     List<ProvenanceClaim> claims = const [],
@@ -1202,7 +1203,7 @@ final class MediaFixture {
         operationId: 'aa5ac953-16b4-40f3-be53-${'$n'.padLeft(12, '0')}',
         projectId: (owner ?? asset).projectId,
         assetId: (owner ?? asset).id,
-        slotId: owner == null ? slot.id : null,
+        slotId: owner == null ? (target ?? slot).id : null,
         inputs: inputs,
         claims: claims,
         kind: model != null

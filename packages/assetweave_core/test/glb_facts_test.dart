@@ -189,6 +189,19 @@ void main() {
     expect(result['vertices'], 12);
     expect(result['sizeMetres'], {'width': 6, 'depth': 4, 'height': 3});
     expect(result['meshes'], hasLength(5));
+    final nodes = m.fields['nodes']! as List;
+    nodes[1]['name'] = 'LOD0_Box';
+    expect(
+      (await facts(m.build()))['names'],
+      containsPair('lodGroups', isEmpty),
+    );
+    nodes[3]['name'] = 'LOD0_Box';
+    expect(
+      (await facts(m.build()))['names'],
+      containsPair('lodGroups', [
+        {'base': 'Box', 'levels': 2},
+      ]),
+    );
     indices[2] = 4;
     expect((await inspect(m.build()))['status'], 'unreadable');
     indices[2] = 2;
