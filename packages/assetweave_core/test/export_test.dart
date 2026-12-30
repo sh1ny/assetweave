@@ -258,6 +258,199 @@ void main() {
     },
   );
 
+  const model = [1, 2, 3, 4];
+  const bin = 'art/gear/icon.bin';
+  const glb = 'art/gear/icon.glb';
+
+  void expectOriginal(String path, List<int> bytes) {
+    final row = attempts().last;
+    expect(jsonDecode(row['files_json'] as String), [
+      {
+        'path': path,
+        'byteCount': bytes.length,
+        'sha256': sha256.convert(bytes).toString(),
+      },
+    ]);
+    expect(f.file(path).readAsBytesSync(), bytes);
+  }
+
+  Future<void> exportAs(
+    String name,
+    String extension, {
+    List<int> bytes = model,
+    String? type,
+  }) async {
+    final candidate = await f.artwork([name], raw: bytes, typeHint: type);
+    final result = (await f.select(candidate)).export!;
+    final path = 'art/gear/icon.$extension';
+    expect(result.path, path, reason: name);
+    expectOriginal(path, bytes);
+  }
+
+  test('exports known model suffixes to both folder types', () async {
+    for (final engine in [GameEngine.generic, GameEngine.godot]) {
+      if (engine == GameEngine.godot) {
+        f.file('project.godot').writeAsStringSync('config_version=5\n');
+      }
+      expect(f.link().engine, engine);
+      for (final ext in [
+        'glb',
+        'gltf',
+        'fbx',
+        'blend',
+        'obj',
+        'dae',
+        'stl',
+        'ply',
+      ]) {
+        await exportAs('crate.v2.${ext.toUpperCase()}', ext, type: 'image/png');
+      }
+    }
+  }, timeout: captureHangGuard);
+
+  test('image signatures beat model names', () async {
+    await exportAs('crate.fbx', 'png', bytes: original(png));
+    await exportAs('crate.fbx', 'gif', bytes: original(gif));
+  });
+
+  test('only the final allowed suffix reaches the target', () async {
+    for (final name in [
+      'crate',
+      '.glb',
+      'crate.glb.exe',
+      'crate.aw-tmp',
+      'crate.import',
+      'crate.usdz',
+    ]) {
+      await exportAs(name, 'bin', type: 'model/gltf-binary');
+    }
+    for (final ext in ['bmp', 'jpeg', 'jpg', 'tga', 'webp']) {
+      await exportAs('crate.glb.$ext', ext);
+    }
+    await exportAs('crate.exe.GlB', 'glb');
+  }, timeout: captureHangGuard);
+
+  test('writes only the original glTF', () async {
+    final bytes = utf8.encode(
+      '{"asset":{"version":"2.0"},"buffers":[{"uri":"mesh.bin","byteLength":4}],'
+      '"images":[{"uri":"texture.png"}]}',
+    );
+    await exportAs('crate.gltf', 'gltf', bytes: bytes);
+    expect(
+      f.game
+          .listSync(recursive: true)
+          .whereType<File>()
+          .map((file) => file.path),
+      [f.file('art/gear/icon.gltf').path],
+    );
+  });
+
+  test('keeps an exact custom .bin target on selection and retry', () async {
+    f.core.setSlotExportTarget(
+      f.slot,
+      relativePath: 'Models/Body.bin',
+      expectedRevision: 0,
+    );
+    await f.select(await f.artwork(['crate.glb'], raw: model));
+    expectOriginal('art/Models/Body.bin', model);
+    expect((await f.core.retryExport(f.slot)).path, 'art/Models/Body.bin');
+    expectOriginal('art/Models/Body.bin', model);
+  });
+
+  group('earlier model exports', () {
+    Future<void> seedBin({bool pending = false}) async {
+      final result = (await f.select(
+        await f.artwork(['crate.glb'], raw: model),
+      )).export!;
+      final path = result.path!;
+      if (path != bin) f.file(path).renameSync(f.file(bin).path);
+
+      // Recreate the old plan and claims in this test's private catalog.
+      // An interrupted export published the file but not its final audit row.
+      final db = f.openCatalog();
+      final triggers = db.select(
+        "SELECT sql FROM sqlite_schema WHERE name IN ('exports_no_update', 'exports_no_delete')",
+      );
+      db.execute(
+        'DROP TRIGGER exports_no_update; DROP TRIGGER exports_no_delete;',
+      );
+      if (pending) db.execute("DELETE FROM exports WHERE status = 'written'");
+      db.execute(
+        r'''
+        UPDATE exports SET plan_key = json_set(plan_key, '$[0]', ?, '$[1]', 'bin'),
+          planned_json = replace(planned_json, ?, ?), files_json = replace(files_json, ?, ?)
+        WHERE slot_id = ?
+      ''',
+        [bin, path, bin, path, bin, f.slot],
+      );
+      db.execute(
+        "UPDATE export_claims SET path = substr(path, 1, length(path) - 3) || 'bin' WHERE slot_id = ?",
+        [f.slot],
+      );
+      for (final row in triggers) {
+        db.execute(row['sql'] as String);
+      }
+    }
+
+    Future<void> startup() =>
+        f.core.reconcilePendingExports(stopped: () => false);
+
+    void expectMoved() {
+      expectOriginal(glb, model);
+      expect(f.file(bin).existsSync(), isFalse);
+      expect(f.core.getSlotExportStatus(f.slot).state.wireName, 'in-sync');
+    }
+
+    test('startup skips a completed .bin until explicit retry', () async {
+      await seedBin();
+      final before = f.core.watermark;
+      await startup();
+      expect(f.core.watermark, before);
+      expectOriginal(bin, model);
+      expect(f.file(glb).existsSync(), isFalse);
+      await f.core.retryExport(f.slot);
+      expectMoved();
+    });
+
+    test('startup moves an unfinished .bin write', () async {
+      await seedBin(pending: true);
+      expect(f.core.getSlotExportStatus(f.slot).state.wireName, 'pending');
+      await startup();
+      expectMoved();
+    });
+
+    for (final edited in [bin, glb]) {
+      test(
+        'blocks a move without changing ownership when $edited differs',
+        () async {
+          await seedBin();
+          final db = f.openCatalog();
+          String claim() =>
+              db.select('SELECT path FROM export_claims WHERE slot_id = ?', [
+                    f.slot,
+                  ]).single['path']
+                  as String;
+          final before = claim();
+          f.file(edited).writeAsStringSync('edited');
+          final result = await f.core.retryExport(f.slot);
+          expect(result.status.wireName, 'blocked-modified');
+          expect(result.modifiedPaths, [edited]);
+          expect(claim(), before);
+          expect(f.file(edited).readAsStringSync(), 'edited');
+          if (edited == bin) {
+            expect(f.file(glb).existsSync(), isFalse);
+            f.file(bin).writeAsBytesSync(model);
+          } else {
+            expect(f.file(bin).readAsBytesSync(), model);
+            f.file(glb).deleteSync();
+          }
+          await f.core.retryExport(f.slot);
+          expectMoved();
+        },
+      );
+    }
+  });
+
   test('shrinks the sequence without touching sidecars', () async {
     await f.select(await f.artwork(frames));
     final import = f.file('art/gear/icon/0005.png.import')
