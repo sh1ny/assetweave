@@ -180,8 +180,9 @@ final class ModelStage extends ChangeNotifier {
 
   Future<void> _diagnose(int token) async {
     try {
-      if (await _checkDevice(token) && _current(token))
+      if (await _checkDevice(token) && _current(token)) {
         _finish(ModelPhase.failed);
+      }
     } finally {
       _running = false;
       _resume();
