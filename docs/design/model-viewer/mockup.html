@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AssetWeave model viewer mockup</title>
+<!-- Open in a browser. ?state=<name>&theme=dark|light, add &shot=1 to hide the picker, &scroll=<px> to scroll the facts, &open=clips,textures to expand long lists, &bg=neutral|black|grey|white for the backdrop.
+     Drag, wheel and the keys work on the model. A small software renderer in this file draws it, so light and lines only approximate the app's.
+     Every shape is drawn by the code below. Every model, name and number is invented. -->
+<style>
+:root{--font:"Segoe UI Variable Text","Segoe UI",sans-serif;--display:"Segoe UI Variable Display","Segoe UI",sans-serif;--mono:"Cascadia Mono",Consolas,monospace}
+[data-theme=dark]{color-scheme:dark;--canvas:#121315;--chrome:#17181b;--surface:#1c1d21;--raised:#26282d;--line:#2d2f35;--control:#787d87;--ph:#3a3d44;--text:#e7e8eb;--muted:#a9adb5;--subtle:#989da7;--accent:#a3b8f2;--accent-fill:#242d42;--accent-ink:#ccd8fb;--on-accent:#121827;--focus:#b5c7ff;--sel-fill:#273046;--sel-ink:#dce4fb;--sel-edge:#7189c8;--dis-fill:#212226;--dis-ink:#6c7079;--unr-fill:#2b2d32;--unr-ink:#c6c9cf;--ok-fill:#1f3628;--ok-ink:#a9ddb9;--rej-fill:#3e2427;--rej-ink:#f1b7b3;--warn-fill:#3b3221;--warn-ink:#edd69d;--warn-edge:#a88a47;--ck1:#2a2a2a;--ck2:#353535}
+[data-theme=light]{color-scheme:light;--canvas:#e6e7ea;--chrome:#f2f3f5;--surface:#fff;--raised:#eeeff2;--line:#d8dadf;--control:#6e737d;--ph:#c4c7ce;--text:#1a1b1f;--muted:#4d5159;--subtle:#545961;--accent:#3150a6;--accent-fill:#e3e9f8;--accent-ink:#213a7e;--on-accent:#fff;--focus:#3150a6;--sel-fill:#e2e8f7;--sel-ink:#1e336d;--sel-edge:#5a74b7;--dis-fill:#ecedf0;--dis-ink:#9a9ea6;--unr-fill:#e5e7eb;--unr-ink:#3d424a;--ok-fill:#dbefe1;--ok-ink:#1c5832;--rej-fill:#f8e0dd;--rej-ink:#892b24;--warn-fill:#f4eacf;--warn-ink:#694b10;--warn-edge:#9a7623;--ck1:#d6d6d6;--ck2:#f0f0f0}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font:400 14px/20px var(--font);background:var(--canvas);color:var(--text);display:flex;flex-direction:column;overflow:hidden}
+h1,h2,h3,p,ul{margin:0;padding:0}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+::selection{background:var(--sel-fill);color:var(--sel-ink)}
+.cap{font-size:12px;line-height:16px}
+.mu{color:var(--muted)}
+.el{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.num{font-variant-numeric:tabular-nums}
+.btn{height:34px;padding:0 12px;border:1px solid var(--control);border-radius:6px;font-weight:600;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:none}
+.btn.q{border-color:transparent}
+.btn.s{font-size:12px;line-height:16px}
+.btn:hover{background:color-mix(in srgb,var(--raised) 60%,transparent)}
+.btn.on{background:var(--accent-fill);color:var(--accent-ink)}
+.btn.p{background:var(--accent);border-color:var(--accent);color:var(--on-accent);height:40px}
+.btn.off{color:var(--dis-ink)}
+.bd{border-radius:99px;padding:2px 7px;font-size:12px;line-height:14px;background:var(--unr-fill);color:var(--unr-ink);white-space:nowrap;flex:none}
+.bd.sel{background:var(--accent);color:var(--on-accent)}.bd.ok{background:var(--ok-fill);color:var(--ok-ink)}.bd.rej{background:var(--rej-fill);color:var(--rej-ink)}
+svg{display:block;flex:none}
+/* mockup picker, not part of the design */
+#pick{flex:none;display:flex;gap:12px;padding:6px 12px;font-size:12px;align-items:center;background:var(--canvas)}
+#pick select{font:inherit}
+/* window */
+.win{flex:1;min-height:0;width:100%;display:grid;grid-template:44px minmax(0,1fr) 26px/256px minmax(0,1fr) 304px;background:var(--surface)}
+.win.wide{grid-template-columns:272px minmax(0,1fr) 360px}
+.win.compact{grid-template-columns:240px minmax(0,1fr)}
+.win.compact .insp{display:none}
+.top{grid-column:1/-1;background:var(--chrome);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 16px}
+.top b{font-weight:600}.top .ic{margin-left:auto;display:flex;gap:4px}
+.top .ic span{width:32px;height:32px;border-radius:6px;display:grid;place-items:center;color:var(--muted)}
+.top .ic .on{background:var(--accent-fill);color:var(--accent-ink)}
+.nav{background:var(--chrome);border-right:1px solid var(--line);padding:14px 8px}
+.nav h2{font:600 16px/22px var(--font);padding:0 8px 12px}
+.nav .r{height:36px;display:flex;align-items:center;padding:0 12px 0 28px;border-radius:6px;font-weight:600}
+.nav .r.pr{padding-left:12px}.nav .r.s{padding-left:44px}
+.nav .r i{margin-left:auto;font-style:normal;font-weight:400;font-size:12px;color:var(--muted)}
+.nav .on{background:var(--sel-fill);color:var(--sel-ink)}
+.stat{grid-column:1/-1;background:var(--chrome);border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 12px;font-size:12px;color:var(--subtle)}
+.stat span:first-child{font-family:var(--mono)}
+.main{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.insp{background:var(--chrome);border-left:1px solid var(--line);min-height:0;overflow:hidden}
+.insp .t{height:52px;padding:0 14px;display:flex;align-items:center;justify-content:space-between;font:600 15px/20px var(--font);gap:8px}
+.insp .b{padding:0 14px 8px;display:flex;gap:4px}
+.insp .tabs{padding:0 14px 6px;border-bottom:1px solid var(--line);display:flex}
+.insp .body{padding:0 14px 16px}
+.insp h3,.sheet h3{font-weight:600}
+.insp h3{font-size:12px;line-height:16px;color:var(--muted);margin:10px 0 4px}
+.kv{display:grid;grid-template-columns:88px minmax(0,1fr);font-size:12px;line-height:16px;row-gap:8px;padding:4px 0}
+.kv span:nth-child(odd){color:var(--muted)}
+.fd{padding:5px 0}.fd b{display:block;font-weight:600}
+hr{border:0;border-top:1px solid var(--line);margin:12px 0}
+/* the stand-in for a picture */
+.ph{background:var(--raised);border:1px solid var(--line);border-radius:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;position:relative;width:100%;height:100%;padding:0 6px;color:var(--text)}
+.ph svg.cube{color:var(--subtle);margin-bottom:8px}
+.ph .n{font-size:12px;line-height:16px;font-weight:600}
+.ph .cap+.cap,.ph .n+.cap{color:var(--muted)}
+.ph.dm{background:var(--warn-fill);color:var(--warn-ink)}.ph.dm .cap{color:var(--warn-ink)!important}
+.ph.tiny svg.cube{margin:0}
+.tag{position:absolute;background:#121315cc;color:#e7e8eb;font-size:12px;line-height:16px;padding:3px 6px;border-radius:4px;white-space:nowrap}
+.tag.tr{top:6px;right:6px}.tag.bl{left:6px;bottom:6px}
+.ph>.tag.w.in{position:static;margin-top:2px}
+.tag.w{background:var(--warn-fill);color:var(--warn-ink);display:flex;gap:4px;align-items:center}
+.stage{background:repeating-conic-gradient(var(--ck2) 0 25%,var(--ck1) 0 50%) 0 0/16px 16px;display:grid;place-items:center;width:100%;height:100%}
+/* viewer */
+.vh{height:56px;flex:none;background:var(--chrome);display:flex;align-items:center;gap:8px;padding:0 12px}
+.vh .nm{font-weight:600;flex:1;min-width:0}
+.cells{height:66px;flex:none;background:var(--chrome);display:flex}
+.cells>div{flex:1;min-width:0;border-right:1px solid var(--line);padding:6px 12px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+.cells>div>*{max-width:100%}
+.cells .ids{flex:none;border:0;padding:0 8px}
+.bar{height:44px;flex:none;background:var(--chrome);display:flex;align-items:center;gap:10px;padding:0 12px 0 24px;border-bottom:1px solid var(--line)}
+.bar .cap:first-child{flex:1;min-width:0}
+.ft{height:36px;flex:none;background:var(--chrome);border-top:1px solid var(--line);display:flex;align-items:center;justify-content:flex-end;padding:0 12px;white-space:pre}
+.rb{height:56px;flex:none;background:var(--chrome);display:flex;align-items:center;justify-content:space-between;padding:0 12px;gap:8px}
+.rb>div{display:flex;align-items:center;gap:4px}.rb .cap:first-child{margin-right:8px}
+.film{height:178px;flex:none;background:var(--chrome);padding:6px 12px 3px}
+.film .l{display:flex;margin-top:5px;overflow:hidden}
+.film .f{width:136px;flex:none;border-top:2px solid transparent}
+.film .f>div{margin:5px 4px 2px;padding:0 4px;border:1px solid transparent;border-radius:4px}
+.film .f.cur{border-top-color:var(--accent)}.film .f.cur>div{border-color:var(--sel-edge)}
+.film .im{width:96px;height:96px;margin:0 auto}
+.compact .film{height:152px}.compact .film .f{width:96px}.compact .film .im{width:72px;height:72px}
+.compact .film .ph svg.cube{margin-bottom:2px}
+/* model facts */
+.sheet{flex:1;min-height:0;overflow:auto;padding:16px 24px 24px;background:var(--surface);scrollbar-width:thin;scrollbar-color:var(--ph) transparent}
+.glance{display:grid;grid-template-columns:1fr 1.7fr repeat(4,1fr);gap:0 16px;padding-bottom:16px}
+.glance .v{font:600 16px/22px var(--font);font-variant-numeric:tabular-nums;white-space:nowrap}
+.glance .v.no{color:var(--subtle);font-weight:400}
+.warn{background:var(--warn-fill);color:var(--warn-ink);border:1px solid var(--warn-edge);border-radius:6px;padding:8px 12px;display:flex;gap:8px;font-size:13px;line-height:18px;margin-bottom:16px}
+.warn b{font-weight:600}
+.warn ul{list-style:none;margin-top:4px}.warn li{padding:4px 0}
+.warn li b{display:block}
+code{font:400 12px/16px var(--mono);overflow-wrap:anywhere}
+.sheet section{border-top:1px solid var(--line);padding:12px 0 16px}
+.sheet h3{display:flex;gap:8px;align-items:baseline;margin-bottom:4px}
+.sheet h3 span{font-weight:400;font-size:12px;color:var(--muted)}
+.li{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));column-gap:32px;font-size:13px;line-height:18px}
+.li>div{display:grid;gap:12px;padding:3px 0;align-items:baseline}
+.li>div>:last-child{text-align:right}
+.li.m>div{grid-template-columns:minmax(0,320px) 72px 104px 104px}
+.li.m,.li.e{grid-template-columns:minmax(0,1fr)}
+.li.c>div{grid-template-columns:minmax(0,1fr) 64px}
+.li.t>div{grid-template-columns:minmax(0,1fr) 104px 92px}
+.li.e>div{grid-template-columns:minmax(0,320px) 72px 220px}.li.e>div>:last-child{text-align:left}
+.li .k{color:var(--muted)}
+.facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));column-gap:32px;font-size:13px;line-height:18px}
+.facts>div{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;padding:3px 0}
+.facts .k{color:var(--muted)}
+.more{margin:4px 0 0 -12px}
+.note{font-size:12px;line-height:16px;color:var(--muted);margin-top:4px}
+.mid{flex:1;min-height:0;display:grid;place-items:center;padding:24px;background:var(--surface);overflow:auto}
+.fail{max-width:430px;background:var(--raised);border-radius:7px;padding:16px}
+.fail b{display:block;font-weight:600;margin-bottom:6px}.fail .btn{margin-top:8px}
+.glance .bone{color:var(--dis-ink);font-weight:400}
+/* live model */
+.pair{flex:1;min-height:0;display:flex}
+.view3{flex:1;min-width:0;position:relative;overflow:hidden;background:var(--bg3)}
+.view3 canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;display:block;touch-action:none}
+.view3 canvas:focus-visible{outline:none}
+.view3:has(canvas:focus-visible)::after{content:"";position:absolute;inset:0;border:2px solid var(--focus);box-shadow:inset 0 0 0 1px var(--ink3);pointer-events:none}
+.view3 .tag{pointer-events:none}
+.tag.br{right:8px;bottom:8px}.view3 .tag.bl{left:8px;bottom:8px}.view3 .tag.tr3{right:8px;top:8px}
+.view3 .tag.man{transform:translate(-50%,-100%);margin-top:-8px}
+.view3 .over{position:absolute;inset:0;display:grid;place-items:center;padding:16px}
+.view3 .over.flat{background:var(--surface)}
+.open3{background:#121315cc;color:#e7e8eb;border-radius:7px;padding:12px 16px;text-align:center;max-width:300px}
+.open3 b{display:block;font-weight:600}
+.open3 span{font-size:12px;line-height:16px;color:#c6c9cf}
+.side3{width:336px;flex:none;border-left:1px solid var(--line);display:flex;min-height:0}
+.wide .side3{width:400px}
+.compact .side3{width:304px}
+.side3 .sheet{padding:16px 16px 24px}
+.side3 .glance{grid-template-columns:1fr 1.35fr;gap:12px 16px}
+.side3 .glance .v{font-size:15px;line-height:20px}
+.side3 .li,.side3 .facts{grid-template-columns:minmax(0,1fr)}
+.side3 .li.m>div{grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:4px 0}
+.side3 .li.m .k:empty{display:none}
+.side3 .li.m>div>:nth-child(2){order:3;font-size:12px;line-height:16px}
+.side3 .li.m>div>:nth-child(4){order:4;grid-column:2;font-size:12px;line-height:16px;color:var(--muted)}
+.side3 .li.t>div{grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:4px 0}
+.side3 .li.t>div>:nth-child(2){order:3;font-size:12px;line-height:16px}
+.side3 .li.e>div{grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:4px 0}
+.side3 .li.e>div>:last-child{grid-column:1/-1;font-size:12px;line-height:16px}
+.bar.v3{padding:0 12px;gap:8px;overflow:hidden}
+.bar.v3 .cap:first-child{flex:none}
+.bar .sp{flex:1}
+.bar .btn{height:32px}
+.sq{width:32px;height:32px;border-radius:6px;display:grid;place-items:center;color:var(--muted);flex:none}
+.sq:hover{background:color-mix(in srgb,var(--raised) 60%,transparent)}
+.sq.off,.btn.off{color:var(--dis-ink);pointer-events:none}
+.seg{display:flex;border:1px solid var(--control);border-radius:6px;height:32px;flex:none;overflow:hidden}
+.seg button{padding:0 10px;font-size:12px;font-weight:600;line-height:16px}
+.seg button+button{border-left:1px solid var(--control)}
+.seg .on{background:var(--accent-fill);color:var(--accent-ink)}
+.seg.off{border-color:var(--line);color:var(--dis-ink);pointer-events:none}.seg.off .on{background:var(--dis-fill);color:var(--dis-ink)}.seg.off button+button{border-color:var(--line)}
+.wc{display:inline-flex;gap:4px;align-items:center;background:var(--warn-fill);color:var(--warn-ink);border-radius:4px;padding:1px 5px;font-weight:400}
+.menu{position:absolute;z-index:5;top:44px;width:264px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 16px #0006;padding:8px;margin-top:4px}
+.menu .cap{padding:4px 8px}
+.menu .bgs{display:flex;gap:2px;padding:0 4px 8px}
+.menu .bgs button{flex:1;border-radius:6px;padding:6px 0 4px;display:grid;justify-items:center;gap:4px;font-size:12px;line-height:16px}
+.menu .bgs i{width:16px;height:16px;border-radius:3px;border:1px solid var(--control)}
+.menu .bgs .on{background:var(--accent-fill);color:var(--accent-ink)}
+.menu .mi{display:flex;width:100%;align-items:center;gap:8px;height:32px;padding:0 8px;border-radius:6px}
+.menu .mi:hover{background:var(--raised)}
+.menu .mi .ch{width:16px;height:16px;flex:none}
+.menu .mi kbd{margin-left:auto;font:400 12px/16px var(--font);color:var(--muted)}
+.menu .mi.off{color:var(--dis-ink);pointer-events:none}.menu .mi.off kbd{color:var(--dis-ink)}
+.menu hr{margin:6px 0}
+.barw{position:relative;flex:none}
+</style>
+</head>
+<body>
+<script>
+const q=new URLSearchParams(location.search);
+let state=q.get('state')||'ready-prop',theme=q.get('theme')||'dark',open=new Set((q.get('open')||'').split(',').filter(Boolean));
+const shot=q.get('shot')==='1',scrollTo_=+(q.get('scroll')||0);
+const cube=(s=24)=>`<svg class="cube" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${s<20?2:1.5}" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>`;
+const tri=(s=17)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 3.5 22 20.5H2zM12 10v5M12 17.7v.1"/></svg>`;
+const ico=(d,s=16)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const back=ico('M20 12H4M11 5l-7 7 7 7',15),left=ico('M15 5l-7 7 7 7'),right=ico('M9 5l7 7-7 7'),pic=ico('M4 4h16v16H4zM7 16l4-4 3 3 2-2 2 3',14);
+const sun=ico('M12 4a8 8 0 1 0 0 16zM12 4a8 8 0 0 1 0 16'),pane=ico('M4 5h16v14H4zM15 5v14');
+const n=x=>x.toLocaleString('en-GB');
+/* ---- invented models ---- */
+const clipNames='Idle 4.00|Idle_LookAround 6.17|Idle_Tired 5.33|Walk_Fwd 1.07|Walk_Back 1.13|Walk_Left 1.07|Walk_Right 1.07|Jog_Fwd 0.80|Jog_Back 0.83|Jog_Left 0.80|Jog_Right 0.80|Sprint 0.60|Turn_90_L 0.93|Turn_90_R 0.93|Turn_180 1.20|Crouch_Idle 3.33|Crouch_Walk 1.27|Crouch_Enter 0.50|Crouch_Exit 0.53|Jump_Start 0.40|Jump_Loop 0.67|Jump_Land 0.57|Attack_Light_1 0.90|Attack_Light_2 0.97|Attack_Heavy 1.43|Attack_Shove 1.10|Block_Enter 0.33|Block_Loop 2.00|Block_Hit 0.50|Hit_Front 0.60|Hit_Back 0.63|Stagger 1.37|Death_Front 2.10|Death_Back 2.23|Draw_Weapon 0.83|Sheathe_Weapon 0.90|Salute 1.80|Talk_1 3.67|Talk_2 4.13|Sit_Down 1.50|Sit_Loop 4.00|Stand_Up 1.40'.split('|').map(s=>s.split(' '));
+const tx=(m,s)=>[[`${m}_basecolor`,'Base colour',s],[`${m}_normal`,'Normal',s],[`${m}_orm`,'Metal, rough, AO',s/2],[`${m}_emissive`,'Emissive',s/4]];
+const guardTex=[...tx('guard_body',4096),...tx('guard_head',2048),...tx('guard_gear',2048),...tx('guard_gloves',1024),...tx('guard_eyes',512)].sort((a,b)=>b[2]-a[2]);
+const M={
+'crate_v3.glb':{tri:2148,vert:1396,size:'1.20 × 0.80 × 0.95 m',mib:'6.4 MiB',mats:['crate_wood','crate_metal'],tex:[['crate_wood_basecolor','Base colour',2048],['crate_wood_normal','Normal',2048],['crate_wood_orm','Metal, rough, AO',2048],['crate_metal_basecolor','Base colour',1024],['crate_metal_normal','Normal',1024],['crate_metal_orm','Metal, rough, AO',1024]],
+ mesh:[['LOD0_Crate','LOD 0',2148,1396],['LOD1_Crate','LOD 1',1032,688],['LOD2_Crate','LOD 2',418,301],['UCX_Crate_01','Collision',12,8],['UCX_Crate_02','Collision',12,8]],note:'The total and the 3D view use LOD 0 and leave out collision.',
+ names:[['Collision','<code>UCX_Crate_01</code>, <code>UCX_Crate_02</code>'],['Sockets','<code>SOCKET_Lid</code>'],['LODs','3 levels']],ext:[]},
+'crate_v4.glb':{tri:3276,vert:2142,size:'1.20 × 0.80 × 0.95 m',mib:'6.6 MiB',mats:['crate_wood','crate_glass'],tex:[['crate_wood_basecolor','Base colour',2048],['crate_wood_normal','Normal',2048],['crate_wood_orm','Metal, rough, AO',2048],['crate_glass_basecolor','Base colour',512]],
+ mesh:[['LOD0_Crate','LOD 0',2204,1430],['Crate_LOD1','',1060,704],['UXC_Crate_01','',12,8]],note:"Unreal won't recognise the names Crate_LOD1 and UXC_Crate_01, so the total counts them too.",names:[['Collision','None'],['Sockets','<code>SOCKET_Lid</code>'],['LODs','1 level']],ext:[['KHR_materials_dispersion',0,0],['KHR_materials_transmission',0,1]],
+ warn:[['Collision name looks misspelt','<code>UXC_Crate_01</code> may import as a visible mesh. Did you mean <code>UCX_Crate_01</code>?'],['LOD name looks misspelt','<code>Crate_LOD1</code> may import as a separate mesh. Try <code>LOD1_Crate</code> with another level under the same parent.'],['Uses KHR_materials_dispersion','Unreal 5.9 may ignore this extension, so the material can look different there.']]},
+'guard_v5.glb':{tri:38214,vert:24906,size:'0.92 × 0.41 × 1.86 m',rest:1,mib:'28.7 MiB',bones:64,skins:1,morph:12,infl:'Up to 4 per vertex',mats:['guard_body','guard_head','guard_gear','guard_gloves','guard_eyes'],tex:guardTex,clips:clipNames,
+ mesh:[['Guard_Body','',21840,13902],['Guard_Head','',9612,6204],['Guard_Gloves','',3918,2710],['Guard_Gear','',2844,2090]],names:[['Collision','None'],['Sockets','<code>SOCKET_WeaponR</code>, <code>SOCKET_Back</code>'],['LODs','None']],ext:[['KHR_materials_ior',0,1],['KHR_materials_specular',0,1]]},
+'guard_v4.glb':{tri:41870,vert:27318,size:'0.92 × 0.41 × 1.86 m',rest:1,mib:'19.2 MiB',bones:64,skins:1,morph:12,infl:'Up to 6 per vertex, 312 vertices over 4',mats:['guard_body','guard_head','guard_gear'],tex:[...tx('guard_body',4096),...tx('guard_head',2048),...tx('guard_gear',2048)].sort((a,b)=>b[2]-a[2]),clips:clipNames.slice(0,6),
+ mesh:[['Guard_Body','',23104,14870],['Guard_Head','',9612,6204],['Guard_Gloves','',5080,3436],['Guard_Gear','',2844,2090],['Guard_Gear_LOD1','',1230,718]],names:[['Collision','None'],['Sockets','None'],['LODs','None']],ext:[['EXT_texture_webp',1,0],['KHR_materials_specular',0,1]],
+ warn:[['Requires EXT_texture_webp',"Unreal 5.9 may refuse this file because it requires EXT_texture_webp. Export the textures as PNG or JPEG."],['312 vertices use more than 4 bones',"Up to 6 bones move one vertex in <code>Guard_Body</code> and <code>Guard_Gloves</code>. Unreal 5.9 may read only the first 4 influences."],['Socket name looks misspelt',"<code>SOCKT_WeaponR</code> may not become a socket. Did you mean <code>SOCKET_WeaponR</code>?"],['LOD name looks misspelt','<code>Guard_Gear_LOD1</code> may import as a separate mesh. Try <code>LOD1_Guard_Gear</code> with another level under the same parent.']]},
+'coin_v2.glb':{tri:1354,vert:812,size:'0.05 × 0.00 × 0.05 m',mib:'2.1 MiB',mats:['coin_gold'],tex:tx('coin_gold',1024),mesh:[['Coin','',1354,812]],names:[['Collision','None'],['Sockets','None'],['LODs','None']],ext:[]},
+'wall_v1.glb':{tri:2688,vert:5376,size:'40.00 × 2.20 × 5.00 m',mib:'14.2 MiB',mats:['wall_stone','wall_cap'],tex:tx('wall_stone',4096),mesh:[['Wall_Blocks','',2280,4560],['Wall_Towers','',408,816]],names:[['Collision','None'],['Sockets','None'],['LODs','None']],ext:[]},
+'guard_clips.glb':{tri:0,vert:0,size:'None',mib:'1.9 MiB',bones:64,skins:0,morph:'No',infl:'None',mats:[],tex:[],clips:clipNames,mesh:[],names:[['Collision','None'],['Sockets','<code>SOCKET_WeaponR</code>'],['LODs','None']],ext:[]},
+'crate_v2.glb':{tri:1964,vert:1288,size:'1.20 × 0.80 × 0.90 m'},'crate_v1.glb':{tri:18420,vert:9800,size:'1.24 × 0.83 × 0.97 m'},
+};
+const X={
+'guard_v5.fbx':{t:['No facts for FBX'],tag:'FBX',mib:'31.0 MiB',bar:'This file has no 3D view.',title:'No 3D view or facts for FBX files',body:'AssetWeave opens GLB models only. The original is kept byte for byte. Save it to open it in another program.'},
+'guard.blend':{t:['No facts for .blend'],tag:'BLEND',mib:'30.4 MiB',bar:'This file has no 3D view.',title:'No 3D view or facts for Blender files',body:'AssetWeave opens GLB models only. The original is kept byte for byte. Save it to open it in another program.'},
+'guard_v3.glb':{t:["Can't read",'Model data is damaged'],tag:'GLB',mib:'11.8 MiB',bar:'This file has no 3D view.',title:"This model can't be read",body:"Part of its data is damaged or doesn't follow the GLB format, so AssetWeave doesn't open it in 3D. The original is kept exactly as captured."},
+'guard_scan.glb':{t:['Too large to read'],tag:'GLB',mib:'31.6 MiB',bar:'This file has no 3D view.',title:'This model is too large to open',body:"It lists 412,000 nodes. AssetWeave opens models with up to 16,384. The original is kept."},
+'guard_v2.glb':{t:[],wait:1,tag:'GLB',mib:'27.9 MiB'},
+// Owner decision, 2026-12-30: the second timeout ends automatic retries.
+'guard_v1.glb':{t:['Reading timed out','Retries when shown again'],tag:'GLB',mib:'30.1 MiB',retry:1,bar:'The 3D view opens after the facts are read.',title:'Reading took too long',body:'Too many files were waiting, or reading stopped after eight seconds. Try again.'},
+'guard_v0.glb':{t:['Stored copy damaged','Kept in the record'],dm:1,tag:'GLB',mib:'8.2 MiB'},
+};
+const S={guard:{asset:'Guard',slot:'Body',c:[['guard_v5.glb','Agent','16:02'],['guard_v5.fbx','Agent','16:02'],['guard_v4.glb','Agent','15:20'],['guard_v3.glb','Agent','14:41'],['guard_scan.glb','You','14:05'],['guard_v2.glb','Agent','13:37'],['guard_v1.glb','Agent','12:58'],['guard_v0.glb','You','12:10'],['guard_clips.glb','Agent','11:58'],['guard.blend','You','11:44'],['guard_concept.png','You','10:30','ok']]},
+crate:{asset:'Supply crate',slot:'World prop',c:[['crate_v4.glb','Agent','15:48'],['crate_v3.glb','Agent','15:12','ok',1],['crate_v2.glb','Agent','14:30','rej'],['crate_v1.glb','You','11:02'],['crate_concept.png','You','10:20']]},
+coin:{asset:'Coin',slot:'Loot prop',c:[['coin_v2.glb','Agent','16:20']]},wall:{asset:'Outer wall',slot:'World prop',c:[['wall_v1.glb','Agent','16:31']]}};
+/* ---- the stand-in ---- */
+const png=f=>`<div class="stage"><svg width="70%" height="70%" viewBox="0 0 80 80">${f.startsWith('crate')?'<path fill="#875732" d="M12 21h56v48H12z"/><path fill="#ad7648" d="M12 21h56v10H12z"/><path fill="#694023" d="M17 34h46v4H17zM17 50h46v4H17zM35 21h10v48H35z"/>':'<circle cx="40" cy="20" r="11" fill="#d9ad86"/><path fill="#4f6b7a" d="M24 34h32v26H24z"/><path fill="#33434d" d="M28 60h9v16h-9zM43 60h9v16h-9z"/>'}</svg></div>`;
+function pict(f,box){ /* box: 4 square tile, 3 asset-page tile, 2 filmstrip, 1 icon only */
+ if(f.endsWith('.png'))return png(f);
+ const m=M[f],x=X[f];
+ if(box===1)return `<div class="ph tiny">${cube(20)}</div>`;
+ if(x)return `<div class="ph${x.dm?' dm':''}">${x.dm?'':cube(box>2?24:20)}${(x.retry && false?[x.t[0],'Open to try again']:x.t).slice(0,box>2?2:1).map(t=>`<span class="cap">${t}</span>`).join('')}${box>2?`<span class="tag tr">${x.tag}</span>`:''}${x.wait?'<span class="tag bl">Reading…</span>':''}</div>`;
+ if(box===2)return `<div class="ph">${cube(20)}<span class="n num">${n(m.tri)}</span><span class="cap">triangles</span></div>`;
+ const w=c=>`<span class="tag w ${c}">${tri(12)}${m.warn.length} warnings</span>`,sq=box===4;
+ return `<div class="ph">${cube()}<span class="n num">${n(m.tri)} triangles</span>${m.warn&&!sq?w('in'):`<span class="cap num">${m.size}</span>`}<span class="tag tr">${sq&&m.clips?`GLB · ${m.clips.length} clips`:'GLB'}</span>${m.warn&&sq?w('bl'):''}</div>`;
+}
+const badge=(r,sel,unr)=>`${sel?'<span class="bd sel">✓ Selected</span>':''}${r==='ok'?'<span class="bd ok">Approved</span>':r==='rej'?'<span class="bd rej">Rejected</span>':unr?'<span class="bd">Unreviewed</span>':''}`;
+const head='<h2>Projects</h2>';
+const nav=cur=>`<nav class="nav">${head}<div class="r pr ${cur==='Quarry'?'on':''}">Quarry</div>${[['Guard','Body',11],['','Sidearm',2],['Supply crate','World prop',5],['Coin','Loot prop',1],['Outer wall','World prop',1]].map(([a,s,c])=>`${a?`<div class="r ${cur===a?'on':''}">${a}</div>`:''}<div class="r s ${cur===a+s?'on':''}">${s}<i>${c}</i></div>`).join('')}</nav>`;
+const top_=(...b)=>`<header class="top"><span class="mu">Projects</span><span class="mu">›</span><b class="el">${b.join(' › ')}</b><div class="ic"><span>${sun}</span><span class="${innerWidth<1280?'':'on'}">${pane}</span></div></header>`;
+const stat='<footer class="stat"><span>D:\\Art\\Library</span><span>Up to date</span></footer>';
+const kv=r=>`<div class="kv num">${r.map(([a,b])=>`<span>${a}</span><span>${b}</span>`).join('')}</div>`;
+const provenance=(f,by,at)=>`<h3>Provenance</h3><div class="fd"><b>Prompt</b>Not recorded<div class="cap mu">Nothing was recorded at capture.</div></div><div class="fd"><b>Model</b>Not recorded<div class="cap mu">Nothing was recorded at capture.</div></div><div class="fd"><b>Producer</b>Blender 5.3.1<div class="cap mu">From ${by==='You'?'you':'an agent'} · recorded ${at} · revision 1</div></div>`;
+function inspector(f,row,model){
+ const m=M[f],cap=[...S.guard.c,...S.crate.c,...S.coin.c,...S.wall.c].find(r=>r[0]===f),kinds={glb:'3D model (GLB)',fbx:'3D model (FBX)',blend:'Blender file',png:'png'};
+ const sec=model&&m&&m.mesh?`<h3>3D model</h3>${kv([['Triangles',n(m.tri)],['Vertices',n(m.vert)],['Size',m.size+(m.rest?'<br><span class="mu">In the rest pose</span>':'')],['Materials',m.mats.length],['Textures',`${m.tex.length}, largest ${m.tex[0][2]} px`],['Bones',m.bones||'None'],['Clips',m.clips?m.clips.length:'None']])}${m.warn?`<div class="warn" style="margin:8px 0 4px">${tri()}<div><b>${m.warn.length} warnings for Unreal</b><ul>${m.warn.map(w=>`<li style="padding:2px 0">${w[0]}</li>`).join('')}</ul></div></div>`:''}<button class="btn q s" style="margin-left:-12px" data-go="${Object.keys(V).find(k=>V[k][1]===f)}">See all facts</button>`:'';
+ return `<aside class="insp"><div class="t"><span class="el">${f}</span>${model?'<span class="btn q s" style="margin-right:-12px">Slot details</span>':''}</div>${row?`<div class="b">${badge(row[3],row[4],1)}</div>`:''}<div class="tabs"><span class="btn q s on">Facts</span>${row?'<span class="btn q s">Placement</span>':''}${row&&!model?'<span class="btn q s">Decisions</span>':''}</div><div class="body">${sec}${provenance(f,cap[1],cap[2])}<h3>Made from</h3><div class="fd"><b>Not recorded</b>No made-from artwork was recorded at capture.</div><h3>Artwork</h3><div class="fd"><b>Captured by</b>${cap[1]==='You'?'You':'An agent'}</div><div class="fd"><b>Kind</b>${kinds[f.split('.').pop()]}</div></div></aside>`;
+}
+const more=(list,max,word)=>list.length>max?`<button class="btn q s more" data-more="${word}">${open.has(word)?'Show fewer':`Show all ${list.length} ${word}`}</button>`:'';
+const cut=(l,max,word)=>open.has(word)?l:l.slice(0,max);
+function sheet(m){
+ const g=(k,v,c,no)=>`<div><div class="cap mu">${k}</div><div class="v${no?' no':''}">${v}</div><div class="cap mu num">${c||''}</div></div>`;
+ return `<div class="sheet" tabindex="0"><div class="glance">${g('Triangles',n(m.tri),n(m.vert)+' vertices')}${g(m.rest?'Size in the rest pose':'Size',m.size,m.mesh.length?'width × depth × height':'',!m.mesh.length)}${g('Materials',m.mats.length||'None','',!m.mats.length)}${g('Textures',m.tex.length||'None',m.tex.length?`largest ${m.tex[0][2]} px`:'',!m.tex.length)}${m.bones?g('Bones',m.bones,m.morph+' morph targets'):g('Bones','None','',1)}${m.clips?g('Clips',m.clips.length,`longest ${Math.max(...m.clips.map(c=>+c[1])).toFixed(2)} s`):g('Clips','None','',1)}</div>
+${m.warn?`<div class="warn">${tri()}<div><b>${m.warn.length} warnings for Unreal</b><ul>${m.warn.map(w=>`<li><b>${w[0]}</b>${w[1]}</li>`).join('')}</ul></div></div>`:''}
+<section${m.mesh.length?'':' hidden'}><h3>Meshes <span>${m.mesh.length}</span></h3><div class="li m num">${cut(m.mesh,8,'meshes').map(x=>`<div><span class="el">${x[0]}</span><span class="k">${x[1]}</span><span style="text-align:right">${n(x[2])} triangles</span><span>${n(x[3])} vertices</span></div>`).join('')}</div>${more(m.mesh,8,'meshes')}${m.note?`<div class="note">${m.note}</div>`:''}</section>
+${m.bones?`<section><h3>Rig</h3><div class="facts"><div><span class="k">Bones</span><span>${m.bones}</span></div><div><span class="k">Bone influences</span><span>${m.infl}</span></div><div><span class="k">Skins</span><span>${m.skins}</span></div><div><span class="k">Morph targets</span><span>${m.morph==='No'?'None':m.morph+', on Guard_Head'}</span></div></div><div class="note"${m.mesh.length?"":" hidden"}>The size above describes the rest pose. A clip can move the model outside it.</div></section>`:''}
+${m.clips?`<section><h3>Clips <span>${m.clips.length}</span></h3><div class="li c num">${cut(m.clips,8,'clips').map(c=>`<div><span class="el">${c[0]}</span><span>${c[1]} s</span></div>`).join('')}</div>${more(m.clips,8,'clips')}</section>`:''}
+<section${m.tex.length?'':' hidden'}><h3>Textures <span>${m.tex.length}, largest first</span></h3><div class="li t num">${cut(m.tex,8,'textures').map(t=>`<div><span class="el">${t[0]}</span><span class="k el">${t[1]}</span><span>${t[2]} × ${t[2]}</span></div>`).join('')}</div>${more(m.tex,8,'textures')}</section>
+<section${m.mats.length?'':' hidden'}><h3>Materials <span>${m.mats.length}</span></h3><div style="font-size:13px;line-height:18px">${m.mats.join(', ')}</div></section>
+<section><h3>Names Unreal reads</h3><div class="facts">${m.names.map(([a,b])=>`<div><span class="k">${a}</span><span>${b}</span></div>`).join('')}</div></section>
+<section><h3>Extensions <span>${m.ext.length||''}</span></h3>${m.ext.length?`<div class="li e">${m.ext.map(e=>`<div><code>${e[0]}</code><span class="k">${e[1]?'Required':'Used'}</span><span${e[2]?' class="k"':' style="color:var(--warn-ink)"'}>${e[2]?'Read by Unreal 5.9':e[1]?'Unreal 5.9 may refuse it':'Unreal 5.9 may ignore it'}</span></div>`).join('')}</div>`:'<div class="mu" style="font-size:13px;line-height:18px">None used, none required</div>'}</section></div>`;
+}
+/* ---- a small software renderer, so the stand-in models can be turned. Not the app's renderer. ---- */
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],crs=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],nrm=a=>{const l=Math.hypot(...a)||1;return a.map(v=>v/l)};
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+class Mesh{constructor(){this.t=[]}
+ quad(a,b,c,d,col,ns){const n=nrm(crs(sub(b,a),sub(c,a)));ns=ns||[n,n,n,n];this.t.push({p:[a,b,c],n:[ns[0],ns[1],ns[2]],c:col},{p:[a,c,d],n:[ns[0],ns[2],ns[3]],c:col})}
+ box(x,y,z,w,h,d,c,ry=0){const col=hex(c),s=Math.sin(ry),k=Math.cos(ry),P=(i,j,l)=>{const a=i*w/2,b=l*d/2;return[x+a*k+b*s,y+j*h/2,z-a*s+b*k]};
+  for(const f of[[[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]],[[1,-1,-1],[-1,-1,-1],[-1,1,-1],[1,1,-1]],[[1,-1,1],[1,-1,-1],[1,1,-1],[1,1,1]],[[-1,-1,-1],[-1,-1,1],[-1,1,1],[-1,1,-1]],[[-1,1,1],[1,1,1],[1,1,-1],[-1,1,-1]],[[-1,-1,-1],[1,-1,-1],[1,-1,1],[-1,-1,1]]])this.quad(...f.map(v=>P(...v)),col)}
+ /* a rounded limb from a to b, or a ball when a equals b */
+ limb(a,b,r0,r1,c,seg=12,flat=1){const col=hex(c),ax=sub(b,a),L=Math.hypot(...ax),u=L?nrm(ax):[0,1,0],s=nrm(crs(u,Math.abs(u[2])<.9?[0,0,1]:[1,0,0])),w=crs(s,u),R=[];
+  for(let i=0;i<=4;i++){const q=-Math.PI/2+i*Math.PI/8;R.push([Math.sin(q)*r0,Math.cos(q)*r0,Math.sin(q)])}
+  for(let i=0;i<=4;i++){const q=i*Math.PI/8;R.push([L+Math.sin(q)*r1,Math.cos(q)*r1,Math.sin(q)])}
+  const V=(i,j)=>{const g=j/seg*2*Math.PI,x=Math.cos(g),y=Math.sin(g)*flat,[h,r,sn]=R[i],c2=Math.sqrt(Math.max(0,1-sn*sn));return[[0,1,2].map(k=>a[k]+u[k]*h+(s[k]*x+w[k]*y)*r),nrm([0,1,2].map(k=>u[k]*sn+(s[k]*x+w[k]*y/flat/flat)*c2))]};
+  for(let i=0;i<9;i++)for(let j=0;j<seg;j++){const q=[V(i,j),V(i,j+1),V(i+1,j+1),V(i+1,j)];this.quad(...q.map(v=>v[0]),col,q.map(v=>v[1]))}}
+ /* turned shape round the z axis: rings of [z, radius] */
+ lathe(cx,cy,rings,c,seg=40){const col=hex(c),P=(r,j)=>{const g=j/seg*2*Math.PI;return[cx+Math.cos(g)*r[1],cy+Math.sin(g)*r[1],r[0]]};for(let i=0;i<rings.length-1;i++)for(let j=0;j<seg;j++)this.quad(P(rings[i],j),P(rings[i],j+1),P(rings[i+1],j+1),P(rings[i+1],j),col)}
+ bounds(){const lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(const t of this.t)for(const p of t.p)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],p[k]);hi[k]=Math.max(hi[k],p[k])}return{lo,hi}}
+}
+const SHAPE={
+ crate(){const m=new Mesh(),W=1.2,H=.95,D=.8,w='#a8713f',v='#8f5e33',i='#6d7680';m.box(0,H/2,0,W-.06,H-.06,D-.06,'#5b3b20');
+  for(let k=0;k<5;k++){const y=.095+k*.19,c=k%2?w:v;for(const s of[-1,1]){m.box(0,y,s*(D/2-.02),W-.16,.17,.025,c);m.box(s*(W/2-.02),y,0,.025,.17,D-.16,c)}}
+  for(let k=0;k<6;k++)m.box(-W/2+.1+k*.2,H-.02,0,.18,.025,D-.04,k%2?w:v);
+  for(const x of[-1,1])for(const z of[-1,1])m.box(x*(W/2-.045),H/2,z*(D/2-.045),.09,H,.09,i);
+  for(const z of[-1,1])for(const y of[.04,H-.04])m.box(0,y,z*(D/2-.03),W,.08,.06,i);
+  for(const x of[-1,1])for(const y of[.04,H-.04])m.box(x*(W/2-.03),y,0,.06,.08,D,i);
+  m.box(0,.62,D/2-.005,.16,.12,.01,'#c9a24a');return m},
+ guard(){const m=new Mesh(),B='#48606f',S='#d1a07b',L='#5a4433',M='#8c949d',K='#2d3a44';
+  m.limb([0,1.02,0],[0,1.4,0],.17,.2,B,20,.72);m.limb([0,.93,0],[0,1,0],.165,.165,K,20,.75);m.box(0,.99,0,.36,.06,.27,L);
+  m.limb([0,1.52,0],[0,1.6,0],.055,.055,S);m.limb([0,1.68,.01],[0,1.735,.01],.095,.102,S,18,1.08);m.limb([0,1.74,0],[0,1.748,0],.112,.112,M,18,1.1);m.box(0,1.70,.115,.035,.1,.02,M);
+  for(const s of[-1,1]){m.limb([s*.1,.88,0],[s*.115,.5,0],.095,.07,K,14);m.limb([s*.115,.5,0],[s*.12,.12,-.01],.068,.05,L,14);m.box(s*.12,.045,.05,.1,.09,.27,L);m.box(s*.115,.5,.06,.1,.12,.04,M);
+   m.limb([s*.21,1.42,0],[s*.225,1.44,0],.1,.095,M,14);m.limb([s*.23,1.39,0],[s*.32,1.16,0],.058,.05,B,12);m.limb([s*.32,1.16,0],[s*.395,.94,.03],.05,.04,L,12);m.limb([s*.405,.9,.035],[s*.415,.86,.04],.043,.036,L,12)}
+  m.limb([0,1.3,.02],[0,1.42,.02],.155,.17,M,20,.8);return m},
+ coin(){const m=new Mesh(),g='#c79a3c',h='#e0b95c',r=.025,t=.0015;m.lathe(0,r,[[t,.0215],[t,r-.0006],[t-.0006,r],[-t+.0006,r],[-t,r-.0006],[-t,.0215]],g,56);m.lathe(0,r,[[t-.0006,0],[t-.0006,.0215],[t,.0215]],'#b4862d',56);m.lathe(0,r,[[-t,.0215],[-t+.0006,.0215],[-t+.0006,0]],'#b4862d',56);
+  const P=(k,z)=>{const a=Math.PI/2+k*Math.PI/5,q=k%2?.0062:.0145;return[Math.cos(a)*q,r+Math.sin(a)*q,z]};for(let k=0;k<10;k++){const a=P(k,t-.0005),b=P(k+1,t-.0005),o=[0,r,t+.0012],n=nrm(crs(sub(a,o),sub(b,o)));m.t.push({p:[o,a,b],n:[n,n,n],c:hex(h)})}return m},
+ wall(){const m=new Mesh(),c=['#8c867b','#989184','#7f796f','#a19a8c'];for(let r=0;r<8;r++)for(let k=0;k<20;k++){const x=-19+k*2+(r%2?.5:-.5);if(Math.abs(x)<18.6)m.box(x,.25+r*.5,0,1.96,.47,1.1+(k*7+r*3)%3*.05,c[(k*5+r*3)%4])}
+  for(let k=0;k<19;k++)m.box(-18+k*2,4.35,.4,1.1,.7,.4,c[k%4]);m.box(0,2,0,38,4,1,'#6d685f');for(const s of[-1,1]){m.box(s*18.9,2.5,0,2.2,5,2.2,'#8c867b');m.box(s*18.9,4.8,0,2.2,.4,2.2,'#a19a8c')}return m},
+ figure(){const m=new Mesh(),c='#a6acb6';m.limb([0,1.0,0],[0,1.36,0],.135,.17,c,18,.62);m.limb([0,1.48,0],[0,1.55,0],.05,.05,c);m.limb([0,1.66,0],[0,1.705,0],.082,.092,c,16);
+  for(const s of[-1,1]){m.limb([s*.085,.92,0],[s*.095,.09,0],.085,.05,c,12);m.box(s*.095,.035,.05,.085,.07,.25,c);m.limb([s*.2,1.38,0],[s*.245,.82,.03],.05,.036,c,12)}return m}
+};
+const cacheM={},shape=k=>cacheM[k]||(cacheM[k]=SHAPE[k]());
+const BG={neutral:'#4a4d52',black:'#000000',grey:'#808080',white:'#ffffff'};
+/* grid ink, thin and every tenth line, and the wireframe ink, for each backdrop */
+const INK={neutral:['#ffffff',.13,.28,'#e7e8eb'],black:['#ffffff',.17,.34,'#e7e8eb'],grey:['#000000',.16,.34,'#121315'],white:['#000000',.13,.30,'#121315']};
+const WIRE='#6f9bff',GAP=.25,FOV=35*Math.PI/180;
+function place(kind,fig){const m=shape(kind),b=m.bounds();return{m,b,fx:b.lo[0]-GAP-.29,fz:b.lo[2]-.3,big:Math.max(...sub(b.hi,b.lo))}}
+/* the start view: model and figure together, or the model alone when it is under 0.6 m */
+function frame(kind,fig,yaw,pitch,asp,force){const s=place(kind),lo=[...s.b.lo],hi=[...s.b.hi];
+ if(fig&&(force||s.big>=.6)){lo[0]=Math.min(lo[0],s.fx-.29);hi[1]=Math.max(hi[1],1.8);lo[2]=Math.min(lo[2],s.fz-.12);hi[2]=Math.max(hi[2],s.fz+.18)}
+ const at=lo.map((v,k)=>(v+hi[k])/2),cam={yaw,pitch,at,d:1},{r,u,f}=axes(cam),ty=Math.tan(FOV/2)*.86,tx=ty*asp,C=[...Array(8)].map((_,i)=>[i&1?hi[0]:lo[0],i&2?hi[1]:lo[1],i&4?hi[2]:lo[2]]);
+ for(let n=0;n<8;n++){let d=0,b=[9,-9,9,-9];for(const c of C){const p=sub(c,cam.at),z=dot(p,f);d=Math.max(d,Math.abs(dot(p,r))/tx-z,Math.abs(dot(p,u))/ty-z)}cam.d=d;
+  for(const c of C){const p=sub(c,cam.at),z=dot(p,f)+d,x=dot(p,r)/z,y=dot(p,u)/z;b=[Math.min(b[0],x),Math.max(b[1],x),Math.min(b[2],y),Math.max(b[3],y)]}
+  if(n<7)cam.at=cam.at.map((v,i)=>v+r[i]*(b[0]+b[1])/2*d+u[i]*(b[2]+b[3])/2*d)}
+ return cam}
+function axes(c){const f=nrm([-Math.sin(c.yaw)*Math.cos(c.pitch),-Math.sin(c.pitch),-Math.cos(c.yaw)*Math.cos(c.pitch)]),r=nrm(crs(f,[0,1,0]));return{f,r,u:crs(r,f)}}
+const stepOf=c=>10**Math.floor(Math.log10(2*c.d*Math.tan(FOV/2)/6));
+const stepText=s=>s>=1?`${Math.round(s)} m`:s>=.01?`${Math.round(s*100)} cm`:`${Math.round(s*1000)} mm`;
+function render(cv,kind,c,o){const S=2,W=cv.clientWidth*S,H=cv.clientHeight*S;cv.width=W;cv.height=H;const g=cv.getContext('2d'),im=g.createImageData(W,H),px=im.data,zb=new Float32Array(W*H).fill(1e9),bg=hex(BG[o.bg]);
+ for(let i=0;i<W*H;i++){px[i*4]=bg[0];px[i*4+1]=bg[1];px[i*4+2]=bg[2];px[i*4+3]=255}
+ const{f,r,u}=axes(c),eye=c.at.map((v,k)=>v-f[k]*c.d),k=H/2/Math.tan(FOV/2),near=c.d*.02,V=p=>{const q=sub(p,eye);return[dot(q,r),dot(q,u),dot(q,f)]},P=v=>[W/2+v[0]/v[2]*k,H/2-v[1]/v[2]*k,v[2]];
+ const key=nrm([-.45,.8,.55]),fill=nrm([.8,.25,.3]);
+ const sc=place(kind);const lit=n=>{if(dot(n,f)>.25)n=n.map(v=>-v);return .30+.20*(n[1]*.5+.5)+.62*Math.max(0,dot(n,key))+.14*Math.max(0,dot(n,fill))};
+ function tris(m,dx,dz,mode){for(const t of m.t){const v=t.p.map(p=>V([p[0]+dx,p[1]+(dx?sc.b.lo[1]:0),p[2]+dz]));if(v.some(q=>q[2]<near))continue;const s=v.map(P),L=t.n.map(lit),A=(s[1][0]-s[0][0])*(s[2][1]-s[0][1])-(s[1][1]-s[0][1])*(s[2][0]-s[0][0]);if(!A)continue;
+   const x0=Math.max(0,Math.floor(Math.min(s[0][0],s[1][0],s[2][0]))),x1=Math.min(W-1,Math.ceil(Math.max(s[0][0],s[1][0],s[2][0]))),y0=Math.max(0,Math.floor(Math.min(s[0][1],s[1][1],s[2][1]))),y1=Math.min(H-1,Math.ceil(Math.max(s[0][1],s[1][1],s[2][1])));
+   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const X=x+.5,Y=y+.5,a=((s[1][0]-X)*(s[2][1]-Y)-(s[1][1]-Y)*(s[2][0]-X))/A,b=((s[2][0]-X)*(s[0][1]-Y)-(s[2][1]-Y)*(s[0][0]-X))/A,e=1-a-b;if(a<0||b<0||e<0)continue;
+    const z=1/(a/s[0][2]+b/s[1][2]+e/s[2][2]),i=y*W+x;if(z>=zb[i])continue;zb[i]=z;const l=a*L[0]+b*L[1]+e*L[2];for(let q=0;q<3;q++)px[i*4+q]=mode==='hide'?bg[q]:Math.min(255,(o.plain&&!dx?205:t.c[q])*l)}}}
+ function line(a,b,col,al,bias,th){let p=V(a),q=V(b);if(p[2]<near&&q[2]<near)return;if(p[2]<near||q[2]<near){const t=(near-p[2])/(q[2]-p[2]),m=p.map((v,i)=>v+(q[i]-v)*t);p[2]<near?p=m:q=m}p=P(p);q=P(q);
+  let t0=0,t1=1;const dx=q[0]-p[0],dy=q[1]-p[1];for(const[d,w]of[[-dx,p[0]],[dx,W-1-p[0]],[-dy,p[1]],[dy,H-1-p[1]]]){if(!d){if(w<0)return;continue}const t=w/d;d<0?t0=Math.max(t0,t):t1=Math.min(t1,t)}if(t0>=t1)return;
+  const n=Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))*(t1-t0)),st=Math.abs(dx)>Math.abs(dy);for(let i=0;i<n;i++){const t=t0+(t1-t0)*i/n,z=1/((1-t)/p[2]+t/q[2])*(1-bias);for(let w=0;w<th;w++){const x=Math.floor(p[0]+dx*t)+(st?0:w),y=Math.floor(p[1]+dy*t)+(st?w:0),j=y*W+x;if(x>=W||y>=H||z>zb[j])continue;for(let e=0;e<3;e++)px[j*4+e]+=(col[e]-px[j*4+e])*al}}}
+ if(!o.empty)tris(sc.m,0,0,o.mode==='wire'?'hide':'');if(o.fig)tris(shape('figure'),sc.fx,sc.fz,'');
+ if(o.grid){const st=stepOf(c),ink=INK[o.bg],col=hex(ink[0]),N=Math.min(90,Math.ceil(c.d*1.5/st)),cx=Math.round(c.at[0]/st),cz=Math.round(c.at[2]/st),R=N*st,y=sc.b.lo[1];
+  for(let i=-N;i<=N;i++)for(let j=-N;j<N;j+=2)for(const ax of[0,1]){const off=((ax?cz:cx)+i),A=ax?[(cx+j)*st,y,off*st]:[off*st,y,(cz+j)*st],B=ax?[(cx+j+2)*st,y,off*st]:[off*st,y,(cz+j+2)*st],q=Math.hypot(i,j+1)/N;if(q<1)line(A,B,col,(off%10?ink[1]:ink[2])*(1-q)**.8,-.0005,off%10?1:2)}}
+ if(o.mode!=='shaded'&&!o.empty){const col=hex(o.mode==='wire'?INK[o.bg][3]:WIRE);for(const t of sc.m.t)for(let e=0;e<3;e++)line(t.p[e],t.p[(e+1)%3],col,.8,.004,2)}
+ g.putImageData(im,0,0);const h=V([sc.fx,sc.b.lo[1]+1.8,sc.fz]);if(h[2]<near)return null;const q=P(h);return[q[0]/S,q[1]/S]}
+/* ---- states ---- */
+const V={
+'ready-prop':['crate','crate_v3.glb'],'ready-prop-wireframe':['crate','crate_v3.glb',{mode:'wire'}],'ready-prop-both':['crate','crate_v3.glb',{mode:'both'}],'view-menu':['crate','crate_v3.glb',{menu:1}],
+'facts-hidden':['crate','crate_v4.glb',{facts:0}],'ready-prop-warnings':['crate','crate_v4.glb'],'ready-character':['guard','guard_v5.glb'],
+'small-coin':['coin','coin_v2.glb'],'small-coin-with-figure':['coin','coin_v2.glb',{both:1}],'large-wall':['wall','wall_v1.glb'],
+'loading':['guard','guard_v5.glb',{load:1}],'facts-reading':['guard','guard_v2.glb',{load:1}],
+'no-3d-on-this-pc':['guard','guard_v5.glb',{err:'gpu'}],'viewer-failed':['guard','guard_v4.glb',{err:'open'}],'textures-missing':['crate','crate_v3.glb',{plain:1}],'no-geometry':['guard','guard_clips.glb',{err:'empty'}],
+'unreadable':['guard','guard_v3.glb'],'too-large':['guard','guard_scan.glb'],'timeout':['guard','guard_v1.glb'],'fbx':['guard','guard_v5.fbx'],'blend':['guard','guard.blend'],
+'picture':['crate','crate_concept.png'],'artwork-character':['guard','guard_v5.glb',{slotless:1}]};
+const states=Object.keys(V);
+const KIND={crate:'crate',guard:'guard',coin:'coin',wall:'wall'};
+const START=[-30*Math.PI/180,18*Math.PI/180];
+/* backdrop, display mode, grid, figure and facts stay while you page; the camera does not */
+const keepv={bg:q.get('bg')||'neutral',mode:'shaded',grid:1,fig:1,facts:1};let cam=null,camFor='',menu=0;
+const CARD={gpu:["3D view can't start on this PC","AssetWeave couldn't start 3D drawing. The facts still work. Updating the graphics driver may help.",'Try again'],
+open:["The 3D view couldn't open this model","The file passed AssetWeave's checks, but the 3D view stopped on it. The original is kept. Save it to check it in another program.",'Try again'],
+empty:['Nothing to show in 3D','This file has no visible triangles. It holds 64 bones and 42 clips.']};
+const chk=on=>`<svg class="ch" viewBox="0 0 16 16" aria-hidden="true"><rect x=".75" y=".75" width="14.5" height="14.5" rx="3" fill="${on?'var(--accent)':'none'}" stroke="${on?'var(--accent)':'var(--control)'}" stroke-width="1.5"/>${on?'<path d="M4 8.2l2.6 2.6L12 5.4" fill="none" stroke="var(--on-accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>':''}</svg>`;
+const minus=ico('M5 12h14'),plus=ico('M5 12h14M12 5v14'),down=ico('M6 9l6 6 6-6',14);
+const waiting=`<div class="sheet" tabindex="0"><div class="glance">${['Triangles','Size','Materials','Textures','Bones','Clips'].map(k=>`<div><div class="cap mu">${k}</div><div class="v bone">–</div><div class="cap">&nbsp;</div></div>`).join('')}</div><div class="mu" style="font-size:13px;line-height:18px">Reading the model…</div></div>`;
+const card=(t,b,a)=>`<div class="fail"><b>${t}</b>${b}${a?`<br><button class="btn">${a}</button>`:''}</div>`;
+function bar3(f,o,live,x){
+ const m=M[f],off=live?'':' off',fo=keepv.facts,slotless=o.slotless,mib=(m||x).mib,kind=f.split('.').pop().toUpperCase();
+ return `<div class="barw"><div class="bar v3"><button class="btn q s${off}" data-act="frame" title="Frame the model (F)">Frame</button><button class="sq${off}" data-act="out" aria-label="Zoom out">${minus}</button><button class="sq${off}" data-act="in" aria-label="Zoom in">${plus}</button>
+<div class="seg${off}" role="group" aria-label="Shading">${[['shaded','Shaded'],['wire','Wireframe'],['both','Both']].map(([k,t])=>`<button data-mode="${k}" class="${keepv.mode===k?'on':''}"${k==='both'?' title="Wireframe over shaded"':''}>${t}</button>`).join('')}</div>
+<button class="btn q s${off}${menu?' on':''}" data-act="menu" aria-expanded="${!!menu}">View ${down}</button><span class="sp"></span>${slotless?'':'<span class="btn q s">Compare…</span>'}<button class="btn q s${fo?' on':''}" data-act="facts" aria-pressed="${!!fo}">Model facts${!fo&&m&&m.warn?` <span class="wc">${tri(12)}${m.warn.length} warnings</span>`:''}</button><span class="cap num mib">${kind} · ${mib}</span></div>
+${menu?`<div class="menu" role="menu"><div class="cap mu">Backdrop</div><div class="bgs">${[['neutral','Neutral'],['black','Black'],['grey','Grey'],['white','White']].map(([k,t])=>`<button data-bg="${k}" class="${keepv.bg===k?'on':''}"><i style="background:${BG[k]}"></i>${t}</button>`).join('')}</div><button class="mi" data-act="grid">${chk(keepv.grid)}Ground grid</button><button class="mi" data-act="fig">${chk(keepv.fig)}1.8 m figure</button><hr><button class="mi${keepv.fig?'':' off'}" data-act="both">Frame with the figure<kbd>Shift F</kbd></button><button class="mi" data-act="reset">Reset the camera<kbd>Home</kbd></button></div>`:''}</div>`;
+}
+function stage3(f,o,x){
+ const m=M[f],kind=f.split('.').pop();
+ if(x&&!x.wait)return `<div class="mid">${card(x.title,x.body,x.retry&&'Try again')}</div>`;
+ const e=CARD[o.err],clips=m&&m.clips&&!o.err&&!o.load;
+ const inner=e?`<div class="over flat">${card(...e)}</div>`:`<canvas tabindex="0" role="img" aria-label="3D view of ${f}. Arrow keys turn it."></canvas>${o.load?`<div class="over"><div class="open3"><b>Opening the model…</b><span>You can leave this page while it opens.</span></div></div>`:`<span class="tag man" hidden>1.8 m</span>${o.plain?`<span class="tag tr3 w">${tri(12)}2 textures couldn't be shown</span>`:''}${clips?`<span class="tag bl">Rest pose · ${m.clips.length} clips in the file</span>`:''}<span class="tag br num" hidden></span>`}`;
+ return `<div class="pair"><div class="view3" style="--bg3:${BG[keepv.bg]};--ink3:${INK[keepv.bg][3]}">${inner}</div>${keepv.facts?`<div class="side3">${m?sheet(m):waiting}</div>`:''}</div>`;
+}
+const picbar=mib=>`<div class="bar v3"><span class="btn q s on">Fit</span><span class="btn q s">1:1</span><span class="btn q s">Game size</span><span class="sq">${minus}</span><span class="cap num">Fit · 34%</span><span class="sq">${plus}</span><span class="btn q s">Compare…</span><span class="sq on" style="background:var(--accent-fill);color:var(--accent-ink)">${ico('M4 4h16v16H4zM4 12h16M12 4v16',14)}</span>${['#000','#808080','#fff'].map(c=>`<span class="sq"><i style="width:13px;height:13px;border:1px solid var(--control);background:${c}"></i></span>`).join('')}<span class="sp"></span><span class="cap num">1024 × 1024 · PNG</span></div>`;
+function viewer(st){
+ const [key,f,o={}]=V[st],s=S[key],m=M[f],x=X[f],slotless=o.slotless,i=s.c.findIndex(r=>r[0]===f),row=s.c[i],sel=s.c.find(r=>r[4]),png_=f.endsWith('.png'),live=!png_&&!x&&!o.err&&!o.load;
+ const kind=f.split('.').pop().toUpperCase(),file3=!png_&&!(x&&!x.wait);
+ const bar=png_?picbar():file3?bar3(f,o,live,x):`<div class="bar"><span class="cap mu el">${x.bar}</span>${slotless?'':'<span class="btn q s">Compare…</span>'}<span class="cap num">${kind} · ${x.mib}</span></div>`;
+ const keys=png_?'F Fit   1 1:1   + − Zoom   Arrows Pan   ':live?'Arrows Turn   Shift+arrows Pan   + − Zoom   F Frame   Home Reset   W Shading   ':'';
+ return top_('Quarry',s.asset,...(slotless?[]:[s.slot]),f)+nav(slotless?s.asset:s.asset+s.slot)+`<main class="main">
+<div class="vh"><button class="btn q s">${back}${slotless?'Back':s.slot}</button><span class="nm el">${f}</span>${slotless?'':badge(row[3],row[4],1)+'<span class="btn s">Hide</span>'}<span class="btn s">Save original as…</span>${slotless?'':`<span class="mu">${left}</span><span class="cap">${i+1} of ${s.c.length}</span><span class="mu">${right}</span>`}</div>
+${slotless?'':`<div class="cells"><div><span class="cap mu">Viewing</span><span class="el">${f}</span><span class="cap el num">${[kind,m&&n(m.tri)+' triangles','revision 1'].filter(Boolean).join(' · ')}</span></div><div><span class="cap mu">Review in ${s.slot}</span>${badge(row[3],0,1)}</div><div><span class="cap mu">${s.slot} selection</span><span class="el">${sel?sel[0]+(sel[0]===f?' (this one)':''):'Nothing selected'}</span></div><div class="ids"><span class="btn q">IDs</span></div></div>`}
+${bar}
+${png_?`<div style="flex:1;min-height:0">${png(f)}</div>`:stage3(f,o,x)}
+<div class="ft cap mu">${keys}${slotless?'':'PgUp PgDn Previous, next   '}Esc Back</div>
+${slotless?'':`<div class="rb"><div><span class="cap">Review</span><span class="btn s">Approve  A</span><span class="btn s">Undecided  U</span><span class="btn s">Reject  R</span></div>${row[4]?`<span class="btn p s" style="height:32px">✓ Selected for ${s.slot}</span>`:`<span class="btn p s">Select for ${s.slot}  S</span>`}</div>
+<div class="film"><div class="cap">Alternatives in ${s.slot} · ${s.c.length} of ${s.c.length} loaded · newest first</div><div class="l">${s.c.slice(Math.max(0,i-4)).map(r=>`<div class="f ${r[0]===f?'cur':''}" data-file="${r[0]}"><div><div class="im">${pict(r[0],2)}</div><div class="el">${r[0]}</div><div class="cap el">${r[4]?'● Selected · ':''}${{ok:'Approved',rej:'Rejected'}[r[3]]||'Unreviewed'}</div></div></div>`).join('')}</div></div>`}</main>`+inspector(f,slotless?null:row,false)+stat;
+}
+let kindNow='';
+function paint(){
+ const cv=document.querySelector('canvas');if(!cv)return;const o=V[state][2]||{},asp=cv.clientWidth/cv.clientHeight;kindNow=KIND[V[state][0]];
+ if(!cam||camFor!==state){cam=frame(kindNow,keepv.fig,...START,asp,o.both);camFor=state}
+ const h=render(cv,kindNow,cam,{bg:keepv.bg,mode:keepv.mode,grid:keepv.grid&&!o.load,fig:keepv.fig&&!o.load,plain:o.plain,empty:o.load});
+ const br=document.querySelector('.tag.br'),man=document.querySelector('.tag.man');
+ if(br){br.hidden=!keepv.grid;br.textContent=`Grid squares ${stepText(stepOf(cam))}`}
+ if(man){const on=keepv.fig&&h&&h[0]>24&&h[0]<cv.clientWidth-24&&h[1]>28&&h[1]<cv.clientHeight;man.hidden=!on;if(on){man.style.left=h[0]+'px';man.style.top=h[1]+'px'}}
+}
+function act(a){const cv=document.querySelector('canvas'),asp=cv?cv.clientWidth/cv.clientHeight:1;
+ if(a==='menu'){menu=!menu;return draw(1)}if(a==='facts'){keepv.facts=!keepv.facts;cam=null;return draw(1)}
+ if(a==='grid'||a==='fig'){keepv[a]=!keepv[a];return draw(1)}if(!cam)return;
+ if(a==='in'||a==='out')cam.d*=a==='in'?.8:1.25;
+ if(a==='frame')cam=frame(kindNow,keepv.fig,cam.yaw,cam.pitch,asp);if(a==='both')cam=frame(kindNow,1,cam.yaw,cam.pitch,asp,1);if(a==='reset')cam=frame(kindNow,keepv.fig,...START,asp);
+ menu?(menu=0,draw(1)):paint()}
+const turn=(x,y)=>{cam.yaw+=x;cam.pitch=Math.max(-1.5,Math.min(1.5,cam.pitch+y));paint()};
+const pan=(x,y)=>{const{r,u}=axes(cam),cv=document.querySelector('canvas'),k=2*cam.d*Math.tan(FOV/2)/cv.clientHeight;cam.at=cam.at.map((v,i)=>v-r[i]*x*k+u[i]*y*k);paint()};
+function draw(keep){
+ const w=innerWidth;document.documentElement.dataset.theme=theme;const y=keep&&document.querySelector('.sheet')?.scrollTop;
+ if(!keep){const o=V[state][2]||{};menu=o.menu||0;keepv.mode=o.mode||(shot?'shaded':keepv.mode);if('facts'in o)keepv.facts=o.facts;cam=null}
+ document.body.innerHTML=(shot?'':`<div id="pick">Mockup state <select id="st">${states.map(s=>`<option${s===state?' selected':''}>${s}</option>`).join('')}</select><button class="btn s" id="th">${theme==='dark'?'Light':'Dark'} theme</button></div>`)+`<div class="win ${w<1280?'compact':w>=1680?'wide':''}">${viewer(state)}</div>`;
+ const sh=document.querySelector('.sheet');if(sh)sh.scrollTop=keep?y:scrollTo_;
+ const mb=document.querySelector('[data-act=menu]'),mn=document.querySelector('.menu');if(mn)mn.style.left=mb.offsetLeft+'px';
+ if(!shot){st.onchange=e=>{state=e.target.value;open.clear();draw()};th.onclick=()=>{theme=theme==='dark'?'light':'dark';draw(1)}}
+ const on=(s,fn)=>document.querySelectorAll(s).forEach(b=>b.onclick=()=>fn(b));
+ on('[data-more]',b=>{const k=b.dataset.more;open.has(k)?open.delete(k):open.add(k);draw(1)});on('[data-act]',b=>act(b.dataset.act));on('[data-mode]',b=>{keepv.mode=b.dataset.mode;draw(1)});on('[data-bg]',b=>{keepv.bg=b.dataset.bg;draw(1)});
+ on('[data-file]',b=>{const k=states.find(k=>V[k][1]===b.dataset.file&&!V[k][2]);if(k){state=k;open.clear();draw()}});
+ const cv=document.querySelector('canvas');if(cv&&!(V[state][2]||{}).load){let p=null;cv.onpointerdown=e=>{p=[e.clientX,e.clientY,e.button||e.shiftKey];cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];p[2]?pan(dx,dy):turn(-dx*.008,dy*.008);p[0]=e.clientX;p[1]=e.clientY};cv.onpointerup=()=>p=null;cv.oncontextmenu=e=>e.preventDefault();cv.onwheel=e=>{e.preventDefault();cam.d*=e.deltaY>0?1.1:1/1.1;paint()}}
+ paint();if(q.get('focus'))document.querySelector('canvas')?.focus({focusVisible:true});
+}
+addEventListener('keydown',e=>{const k=e.key,o=V[state][2]||{};if(e.target.tagName==='SELECT'||e.ctrlKey)return;if(k==='Escape'&&menu){menu=0;return draw(1)}if(!cam||o.load||!document.querySelector('canvas'))return;const inSheet=document.activeElement.classList.contains('sheet');
+ const A={ArrowLeft:[1,0],ArrowRight:[-1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[k];if(A&&!inSheet){e.preventDefault();e.shiftKey?pan(A[0]*32,A[1]*32):turn(A[0]*.2618,A[1]*.2618)}
+ else if(k==='f')act('frame');else if(k==='F')act('both');else if(k==='Home'&&!inSheet)act('reset');else if(k==='+'||k==='=')act('in');else if(k==='-')act('out');else if(k==='w'){const l=['shaded','wire','both'];keepv.mode=l[(l.indexOf(keepv.mode)+1)%3];draw(1)}});
+draw();addEventListener('resize',()=>{cam=null;draw(1)});
+</script>
+</body>
+</html>
