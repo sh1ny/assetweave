@@ -1,10 +1,17 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as path;
+import 'package:vector_math/vector_math_64.dart'
+    show Matrix4, Quaternion, Vector3;
 
 import '../content/canonical_json.dart';
 import '../content/content_manifest.dart';
+
+part 'glb_attributes.dart';
+part 'glb_scene.dart';
+part 'glb_resources.dart';
 
 typedef _Json = Map<String, Object?>;
 const _invalid = FormatException('Invalid model');
@@ -277,18 +284,13 @@ final class _Document {
       for (final (i, item) in materials.indexed)
         text(_name(_object(item), 'Material ${i + 1}')),
     ];
-    for (final (mesh, _) in placements) {
-      charge(1);
-      final primitives = _array(_object(meshes[mesh]), 'primitives');
-      charge(primitives.length);
-      for (final value in primitives) {
-        final attributes = _object(_object(value)['attributes']);
-        final position = _object(
-          accessors[_ref(attributes['POSITION'], accessors)],
-        );
-        charge(_uint(position['count']));
-      }
-    }
-    return {'materials': names};
+    final scene = _Scene(this);
+    return {
+      ...scene.measure(),
+      'materials': names,
+      'textures': textures(materials),
+      'clips': clips(),
+      'extensions': declarations(),
+    };
   }
 }
