@@ -217,8 +217,7 @@ void main() {
             {'byteLength': 4},
           ],
       }, bin: key == 'bufferViews' ? Uint8List(4) : null);
-      if (key != 'materials')
-        expect((await inspect(fixture(max)))['status'], 'ready');
+      expect((await inspect(fixture(max)))['status'], 'ready');
       final result = await inspect(fixture(max + 1));
       expect(result['status'], 'limit');
       expect(result['limit'], {
@@ -227,6 +226,18 @@ void main() {
         'maximum': max,
       });
       expect(result, isNot(contains('facts')));
+    }
+    const empty = '{"asset":{"version":"2.0"},"extras":""}';
+    final exact = empty.replaceFirst(
+      '""',
+      '"${'x' * ((4 << 20) - empty.length)}"',
+    );
+    for (final bytes in [
+      glb({}, raw: exact),
+      glb({'extras': List.filled(524288 - 7, 0)}),
+      glb({'extras': jsonDecode('${'[' * 63}0${']' * 63}')}),
+    ]) {
+      expect((await inspect(bytes))['status'], 'ready');
     }
     for (final (fields, max) in <(Json, int)>[
       ({'extras': 'x' * (4 << 20)}, 4 << 20),
