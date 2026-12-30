@@ -30,7 +30,7 @@ final class ModelView {
   final String format;
   final ModelData? data;
   final bool godot;
-  String get label => formatLabel(format);
+  String get label => format == 'blend' ? 'BLEND' : formatLabel(format);
   ModelData? get facts => data?['facts'] as ModelData?;
   String? get status => data?['status'] as String?;
   List<ModelData> get warnings => godot
@@ -74,7 +74,7 @@ final class ModelView {
     'unreadable' => "Can't read",
     'limit' => 'Too large to read',
     'timeout' => 'Reading timed out',
-    'unsupported' => 'No facts for $label',
+    'unsupported' => 'No facts for ${formatLabel(format)}',
     'ready' => triangles,
     _ => 'Reading the model…',
   };
@@ -131,7 +131,7 @@ class ModelPicture extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
               color: palette[AwColor.undecidedFill],
-              border: Border.all(color: palette[AwColor.warningEdge]),
+
               borderRadius: BorderRadius.circular(4),
             ),
             child: Row(
@@ -211,9 +211,7 @@ class ModelPicture extends StatelessWidget {
               right: 6,
               child: MediaOverlayTag(
                 artwork || clips == 0
-                    ? m.format == 'blend'
-                          ? 'BLEND'
-                          : m.label
+                    ? m.label
                     : '${m.label} · $clips clip${clips == 1 ? '' : 's'}',
               ),
             ),

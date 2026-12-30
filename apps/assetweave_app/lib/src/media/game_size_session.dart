@@ -19,8 +19,10 @@ final class GameSizeSession {
   String? savedNotice;
 
   bool get _inSlot => _media.viewer?.candidateId != null && _media.slot != null;
-  bool get active => _selected && _inSlot;
-  bool get canEnter => _inSlot && (snapshot != null || failed);
+  bool get _eligible =>
+      _inSlot && (_media.compare.active || _media.modelView == null);
+  bool get active => _selected && _eligible;
+  bool get canEnter => _eligible && (snapshot != null || failed);
   Future<void>? get pending => _writing ?? _reading;
 
   Future<void> enter() {

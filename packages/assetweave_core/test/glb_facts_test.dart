@@ -515,6 +515,56 @@ void main() {
     expect(jsonEncode(unavailable), isNot(contains('private.png')));
   });
 
+  test(
+    'meshopt placeholder keeps counts without exposing compressed bounds',
+    () async {
+      final m = ModelFixture();
+      final p = m.accessor(Float32List(9), 'VEC3', 3);
+      const ext = 'EXT_meshopt_compression';
+      m.views.single.addAll({
+        'buffer': 1,
+        'extensions': {
+          ext: {
+            'buffer': 0,
+            'byteLength': 36,
+            'byteStride': 12,
+            'count': 3,
+            'mode': 'ATTRIBUTES',
+          },
+        },
+      });
+      m.fields.addAll({
+        'extensionsUsed': [ext],
+        'extensionsRequired': [ext],
+        'buffers': [
+          {'byteLength': 36},
+          {
+            'byteLength': 36,
+            'extensions': {
+              ext: {'fallback': true},
+            },
+          },
+        ],
+        'nodes': [
+          {'mesh': 0},
+        ],
+        'meshes': [
+          {
+            'primitives': [
+              {
+                'attributes': {'POSITION': p},
+              },
+            ],
+          },
+        ],
+      });
+      final result = await facts(m.build());
+      expect(result['sizeMetres'], isNull);
+      expect(result['triangles'], 1);
+      expect(result['vertices'], 3);
+    },
+  );
+
   test('GLB: Group names without changing totals', () async {
     final m = ModelFixture();
     final p = m.accessor(Float32List(9), 'VEC3', 3);

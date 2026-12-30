@@ -20,6 +20,22 @@ const _heading = TextStyle(
   height: 22 / 16,
 );
 
+final _identifier = RegExp(r'[\w.-]+_\w+(?:[.-]\w+)*');
+final _nameStyle = awMono.copyWith(fontWeight: FontWeight.w700);
+
+Widget _warningText(String text, {TextStyle? style}) {
+  final spans = <InlineSpan>[];
+  var end = 0;
+  for (final match in _identifier.allMatches(text)) {
+    spans.add(TextSpan(text: text.substring(end, match.start)));
+    spans.add(TextSpan(text: match[0], style: _nameStyle));
+    end = match.end;
+  }
+  if (end == 0) return Text(text, style: style);
+  spans.add(TextSpan(text: text.substring(end)));
+  return Text.rich(TextSpan(children: spans), style: style);
+}
+
 final class ModelWarnings extends StatelessWidget {
   const ModelWarnings(this.model, {super.key, this.titlesOnly = false});
   final ModelView model;
@@ -60,8 +76,11 @@ final class ModelWarnings extends StatelessWidget {
                   ),
                   for (final row in model.warnings) ...[
                     SizedBox(height: titlesOnly ? 4 : 8),
-                    Text(row['title']! as String, style: _bold),
-                    if (!titlesOnly) Text(row['text']! as String),
+                    _warningText(
+                      row['title']! as String,
+                      style: titlesOnly ? null : _bold,
+                    ),
+                    if (!titlesOnly) _warningText(row['text']! as String),
                   ],
                 ],
               ),
@@ -87,10 +106,7 @@ class ModelInspector extends StatelessWidget {
         for (final (label, value) in [
           ('Triangles', number(f['triangles'])),
           ('Vertices', number(f['vertices'])),
-          (
-            'Size',
-            m.size + (f['restPose'] == true ? '\nIn the rest pose' : ''),
-          ),
+          ('Size', m.size),
           ('Materials', m.total('materials')),
           (
             'Textures',
@@ -101,12 +117,18 @@ class ModelInspector extends StatelessWidget {
           ('Bones', m.total('bones')),
           ('Clips', m.total('clips')),
         ])
-          _Pair(label, value, width: 86),
+          _Pair(
+            label,
+            value,
+            width: 86,
+            restPose: label == 'Size' && f['restPose'] == true,
+          ),
         if (m.warnings.isNotEmpty) ModelWarnings(m, titlesOnly: true),
         AwButton(
           quiet: true,
+          horizontalPadding: 0,
           onPressed: () => unawaited(open()),
-          child: const Text('See all facts'),
+          child: const Text('See all facts', style: awCaption),
         ),
       ],
     );
@@ -155,8 +177,13 @@ class _ModelSheetState extends State<ModelSheet> {
       },
       child: Focus(
         focusNode: widget.focus,
-        child: ColoredBox(
-          color: p[AwColor.surface],
+        child: Container(
+          decoration: BoxDecoration(
+            color: p[AwColor.surface],
+            border: Border.symmetric(
+              horizontal: BorderSide(color: p[AwColor.line]),
+            ),
+          ),
           child: DefaultTextStyle.merge(
             style: _body,
             child: m.status != null && m.facts == null
@@ -369,6 +396,7 @@ class _ModelSheetState extends State<ModelSheet> {
                   : (names[key]! as List).isEmpty
                   ? 'None'
                   : (names[key]! as List).join(', '),
+              named: true,
             ),
         ]),
       ]),
@@ -497,6 +525,7 @@ class _ModelSheetState extends State<ModelSheet> {
       if (items.length > 8)
         AwButton(
           quiet: true,
+          horizontalPadding: 0,
           onPressed: () => setState(() {
             if (open) {
               expanded.remove(key);
@@ -504,14 +533,24 @@ class _ModelSheetState extends State<ModelSheet> {
               expanded.add(key);
             }
           }),
-          child: Text(open ? 'Show fewer' : 'Show all ${items.length} $key'),
+          child: Text(
+            open ? 'Show fewer' : 'Show all ${items.length} $key',
+            style: awCaption,
+          ),
         ),
     ];
   }
 }
 
 class _Pair extends StatelessWidget {
-  const _Pair(this.label, this.value, {this.width = 132});
+  const _Pair(
+    this.label,
+    this.value, {
+    this.width = 132,
+    this.named = false,
+    this.restPose = false,
+  });
+  final bool named, restPose;
   final String label, value;
   final double width;
   @override
@@ -527,7 +566,27 @@ class _Pair extends StatelessWidget {
             style: _body.copyWith(color: AwPalette.of(context)[AwColor.muted]),
           ),
         ),
-        Expanded(child: Text(value, style: _body)),
+        Expanded(
+          child: restPose
+              ? Text.rich(
+                  TextSpan(
+                    text: value,
+                    children: [
+                      TextSpan(
+                        text: '\nIn the rest pose',
+                        style: awCaption.copyWith(
+                          color: AwPalette.of(context)[AwColor.muted],
+                        ),
+                      ),
+                    ],
+                  ),
+                  style: _body,
+                )
+              : Text(
+                  value,
+                  style: named && value != 'None' ? _nameStyle : _body,
+                ),
+        ),
       ],
     ),
   );

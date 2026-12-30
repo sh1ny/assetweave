@@ -412,7 +412,15 @@ final class _MediaViewerState extends State<MediaViewer> {
               ),
             if (game.active) GameSizeTools(media),
             Expanded(
-              child: model != null
+              child: model != null && media.frameError
+                  ? Center(
+                      child: _Failure(
+                        member: member,
+                        error: true,
+                        retry: () => unawaited(media.tryAgain()),
+                      ),
+                    )
+                  : model != null
                   ? ModelSheet(
                       model,
                       stageFocus,

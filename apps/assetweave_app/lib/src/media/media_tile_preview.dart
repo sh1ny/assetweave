@@ -204,7 +204,13 @@ final class TilePicture extends StatelessWidget {
         ? Size.zero
         : Size(member!.width!.toDouble(), member.height!.toDouble());
     final factor = fitMedia(size, limit);
-    final tag = filesTag ?? (frames > 1 ? 'GIF · $frames frames' : null);
+    final tag =
+        filesTag ??
+        (damaged
+            ? modelHint?.toUpperCase()
+            : frames > 1
+            ? 'GIF · $frames frames'
+            : null);
     return StageSurface(
       backdrop: backdrop,
       child: Stack(
@@ -225,7 +231,11 @@ final class TilePicture extends StatelessWidget {
                   : palette[AwColor.raised],
               child: Center(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  padding: EdgeInsets.only(
+                    left: small ? 0 : 6,
+                    right: small ? 0 : 6,
+                    top: small && limit.height >= 72 ? 24 : 0,
+                  ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -233,7 +243,7 @@ final class TilePicture extends StatelessWidget {
                         content.failed
                             ? 'Preview unavailable'
                             : previewLabel(member!),
-                        maxLines: 2,
+                        maxLines: small && limit.height >= 72 ? 3 : 2,
                         textAlign: TextAlign.center,
                         style: awCaption.copyWith(
                           color: damaged
@@ -241,7 +251,9 @@ final class TilePicture extends StatelessWidget {
                               : palette[AwColor.text],
                         ),
                       ),
-                      if ((member == null ? null : previewDetail(member))
+                      if ((!small && member != null
+                              ? previewDetail(member)
+                              : null)
                           case final detail?)
                         Text(
                           detail,
@@ -259,9 +271,9 @@ final class TilePicture extends StatelessWidget {
               ),
             ),
           ...over,
-          if (tag != null)
+          if (tag != null && (!small || filesTag != null))
             Positioned(top: 6, right: 6, child: MediaOverlayTag(tag)),
-          if (content.loading)
+          if (!small && content.loading)
             const Positioned(
               bottom: 6,
               left: 6,

@@ -224,6 +224,20 @@ void main() {
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'Slot candidates');
     expect(f.core.watermark, before);
   });
+  testWidgets(
+    'a failed model request offers a retry instead of a pending sheet',
+    (tester) async {
+      await prepare(tester);
+      f.probe.description = (_) async => throw const FileSystemException();
+      await tester.runAsync(f.media.openCandidate);
+      await tester.pumpAndSettle();
+      expect(find.text('Reading the model…'), findsNothing);
+      expect(find.text('Try again'), findsOneWidget);
+      f.probe.description = null;
+      await tapAndWait(tester, 'Try again');
+      expect(find.text('Meshes'), findsOneWidget);
+    },
+  );
   testWidgets('GLB: Distinguish slow, unsupported and damaged files', (
     tester,
   ) async {

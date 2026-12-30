@@ -255,6 +255,8 @@ Future<void> _fonts() async {
     for (final name
         in family == 'Cascadia Mono'
             ? ['consola', 'consolab']
+            : family == 'Segoe UI'
+            ? ['seguisym']
             : ['segoeui', 'seguisb', 'segoeuib']) {
       loader.addFont(
         File('C:/Windows/Fonts/$name.ttf')
@@ -462,6 +464,7 @@ Future<void> _seed(MediaFixture f, String state, int index) async {
       await f.media.openArtwork(ids.first);
     }
   } else {
+    await f.session.captureWorkbench.refresh();
     await f.media.refresh();
     f.media.selectCandidate(
       f.media.items
@@ -528,6 +531,21 @@ void main() {
           );
           await tester.pumpAndSettle();
         }
+        // decodeImageFromPixels completes outside the fake widget clock.
+        bool decoding() => tester
+            .widgetList<RawImage>(find.byType(RawImage))
+            .any((image) => image.image == null);
+        for (var frame = 0; frame < 30 && decoding(); frame++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 16)),
+          );
+          await tester.pumpAndSettle();
+        }
+        expect(
+          decoding(),
+          isFalse,
+          reason: 'Concept thumbnail has not painted',
+        );
         await tester.runAsync(() async {
           final box =
               boundary.currentContext!.findRenderObject()!

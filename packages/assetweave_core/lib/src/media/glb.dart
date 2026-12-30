@@ -222,10 +222,10 @@ final class _Document {
       final length = _uint(buffer['byteLength']);
       if (length == 0) throw _invalid;
       if (!buffer.containsKey('uri')) {
-        if (index != 0 ||
-            bin == null ||
-            length > bin!.length ||
-            bin!.length - length > 3) {
+        // A secondary buffer can describe unavailable data, e.g. a
+        // meshopt fallback. Only buffer zero can address the BIN chunk.
+        if (index != 0) continue;
+        if (bin == null || length > bin!.length || bin!.length - length > 3) {
           throw _invalid;
         }
       } else if (buffer['uri'] is! String) {
