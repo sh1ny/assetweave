@@ -10,7 +10,7 @@ import 'glb.dart';
 // outside the ZIP. Keep the two faces different to detect back-edge bleed.
 Uint8List modelProofInputs() => utf8.encode(
   jsonEncode({
-    for (final name in ['prop', 'skin', 'coin'])
+    for (final name in ['prop', 'skin', 'control', 'coin'])
       name: base64Encode(_shape(name)),
   }),
 );
@@ -21,7 +21,7 @@ Uint8List _shape(String name) {
   final joints = <int>[];
   final indices = <int>[];
   final skin = name == 'skin';
-  final coin = name == 'coin';
+  final coin = name == 'coin' || name == 'control';
   final radius = coin ? .025 : .5;
   final depth = coin ? .0015 : .08;
   void vertex(double x, double y, double z, int joint) {
@@ -46,6 +46,8 @@ Uint8List _shape(String name) {
         final angle = 2 * math.pi * i / sides;
         vertex(radius * math.cos(angle), radius * math.sin(angle), z, 0);
       }
+      // Keep every vertex and the rim, removing only the rear fan.
+      if (name == 'control' && face == 1) continue;
       // Opposite triangulations make hidden lines unambiguous.
       final base = face * sides;
       int v(int i) => base + (i + face * (sides ~/ 4)) % sides;

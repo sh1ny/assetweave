@@ -18,11 +18,16 @@ import 'model_renderer.dart';
 const _size = Size.square(256);
 const _black = Color(0xff000000);
 
-Future<Uint8List> _read(GlobalKey key) async {
+Future<Uint8List> _read(GlobalKey key, {String? capture}) async {
   final boundary =
       key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
   final image = await boundary.toImage();
   try {
+    if (capture != null) {
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (png == null) throw StateError('Cannot encode $capture.');
+      await File('$capture.png').writeAsBytes(Uint8List.sublistView(png));
+    }
     final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
     if (data == null) throw StateError('No pixels returned by Flutter.');
     return Uint8List.sublistView(data);
@@ -94,7 +99,11 @@ Future<Object?> _paint(GlobalKey key, void Function(Canvas, Size) draw) {
   return done.future;
 }
 
-Future<Uint8List> _frame(ModelRenderer renderer, ModelShading mode) async {
+Future<Uint8List> _frame(
+  ModelRenderer renderer,
+  ModelShading mode, {
+  String? capture,
+}) async {
   renderer.shade(mode, _black);
   final key = GlobalKey();
   final error = await _paint(
@@ -102,25 +111,43 @@ Future<Uint8List> _frame(ModelRenderer renderer, ModelShading mode) async {
     (canvas, size) => renderer.draw(canvas, size, 1),
   );
   if (error != null) throw error;
-  return _read(key);
+  return _read(key, capture: capture);
 }
 
 Future<bool> _lines(
   ModelRenderer renderer,
   String name,
-  Map<String, Object?> result,
-) async {
-  final shaded = await _frame(renderer, ModelShading.shaded);
-  final wire = await _frame(renderer, ModelShading.wireframe);
-  final both = await _frame(renderer, ModelShading.both);
+  Map<String, Object?> result, {
+  Uint8List? control,
+}) async {
+  final coin = name == 'coin';
+  final shaded = await _frame(
+    renderer,
+    ModelShading.shaded,
+    capture: coin ? 'shaded' : null,
+  );
+  final wire = await _frame(
+    renderer,
+    ModelShading.wireframe,
+    capture: coin ? 'wireframe' : null,
+  );
+  final both = await _frame(
+    renderer,
+    ModelShading.both,
+    capture: coin ? 'both' : null,
+  );
   final restored = await _frame(renderer, ModelShading.shaded);
   var shadedCount = 0,
       flatCount = 0,
       white = 0,
       blue = 0,
-      backEdges = 0,
+      shared = 0,
+      rearOnly = 0,
+      controlOnly = 0,
       changed = 0;
   final quadrants = <int>{};
+  bool lit(Uint8List pixels, int i) =>
+      pixels[i] > 60 && pixels[i + 1] > 60 && pixels[i + 2] > 60;
   for (var i = 0; i < wire.length; i += 4) {
     final x = (i ~/ 4) % 256;
     final y = i ~/ 1024;
@@ -130,13 +157,16 @@ Future<bool> _lines(
     }
     if ((shaded[i] - restored[i]).abs() > 4) changed++;
     if (both[i + 2] > both[i] + 20 && both[i + 2] > shaded[i + 2] + 15) blue++;
-    if (wire[i] > 60 && wire[i + 1] > 60 && wire[i + 2] > 60) {
+    final bright = lit(wire, i);
+    if (bright) {
       white++;
       quadrants.add((x < 128 ? 0 : 1) + (y < 128 ? 0 : 2));
-      // Only the rear fan has a vertical diameter through the centre.
-      if (name == 'coin' && x >= 127 && x <= 128 && y >= 70 && y < 186) {
-        backEdges++;
-      }
+    }
+    if (coin && x >= 127 && x <= 128 && y >= 70 && y < 186) {
+      final front = lit(control!, i);
+      if (bright && front) shared++;
+      if (bright && !front) rearOnly++;
+      if (!bright && front) controlOnly++;
     }
   }
   result['${name}Pixels'] = {
@@ -145,7 +175,12 @@ Future<bool> _lines(
     'wire': white,
     'both': blue,
     'quadrants': quadrants.length,
-    'rearDiameter': backEdges,
+    if (coin)
+      'strip': {
+        'shared': shared,
+        'rearOnly': rearOnly,
+        'controlOnly': controlOnly,
+      },
     'restoredDifference': changed,
   };
   return shadedCount > 200 &&
@@ -153,7 +188,7 @@ Future<bool> _lines(
       white > 100 &&
       blue > 100 &&
       quadrants.length == 4 &&
-      backEdges < 50 &&
+      (!coin || (shared > 0 && rearOnly == 0 && controlOnly == 0)) &&
       changed < shadedCount ~/ 20;
 }
 
@@ -198,10 +233,11 @@ Future<void> runModelSmoke(WidgetsBinding binding, File report) async {
       }
     }
     result['variants'] = entries;
-    for (final name in ['prop', 'skin', 'coin']) {
+    Uint8List? control;
+    for (final name in ['prop', 'skin', 'control', 'coin']) {
       final renderer = await ModelRenderer.open(
         base64Decode(inputs[name] as String),
-        longestSide: name == 'coin' ? 0.05 : 1,
+        longestSide: name == 'coin' || name == 'control' ? 0.05 : 1,
         textureImages: name == 'prop' ? [0, 1] : const [],
       );
       try {
@@ -217,7 +253,20 @@ Future<void> runModelSmoke(WidgetsBinding binding, File report) async {
               ]);
           result['pictureFailures'] = renderer.failedTextures == 2;
         }
-        result['${name}Lines'] = await _lines(renderer, name, result);
+        if (name == 'control') {
+          control = await _frame(
+            renderer,
+            ModelShading.wireframe,
+            capture: 'control',
+          );
+        } else {
+          result['${name}Lines'] = await _lines(
+            renderer,
+            name,
+            result,
+            control: control,
+          );
+        }
       } finally {
         runApp(const SizedBox.shrink());
         await binding.endOfFrame;

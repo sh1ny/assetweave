@@ -661,6 +661,12 @@ Future<void> _smoke(
     final result =
         jsonDecode(await proof.readAsString()) as Map<String, dynamic>;
     stdout.writeln('Extracted model proof: $result');
+    final captures = Directory('build/coin-proof');
+    await captures.create(recursive: true);
+    for (final name in ['shaded', 'wireframe', 'both', 'control']) {
+      final frame = File.fromUri(scratch.working.uri.resolve('$name.png'));
+      await frame.copy(captures.uri.resolve('$name.png').toFilePath());
+    }
     if (jsonEncode(result['variants']) != jsonEncode(variants)) {
       throw StateError('Extracted shader entries do not match the link plan.');
     }
