@@ -1,0 +1,240 @@
+@TestOn('windows')
+library;
+
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:assetweave_core/assetweave_core.dart';
+import 'package:assetweave_core/src/media/media_runtime.dart';
+import 'package:test/test.dart';
+
+import 'fixtures/capture_fixture.dart';
+import 'fixtures/display_models.dart';
+import 'fixtures/glb.dart';
+
+void main() {
+  late CaptureFixture f;
+  var operation = 0;
+  var expire = false;
+  setUp(() async {
+    expire = false;
+    f = await CaptureFixture.open(
+      mediaRuntime: MediaRuntime(
+        scheduleDecodeDeadline: (fire) {
+          if (expire) Future.microtask(fire);
+          return () {};
+        },
+      ),
+    );
+  });
+  Future<String> capture(Uint8List bytes) async {
+    final source = f.file('source.glb')..writeAsBytesSync(bytes);
+    final result = await f.core.captureFiles(
+      f.input(operation: ++operation, sources: [FileSource(source.path)]),
+    );
+    return result.artifact!.id;
+  }
+
+  Future<dynamic> read(String id) async {
+    try {
+      return await (f.core as dynamic).readModelForViewer(id);
+    } on NoSuchMethodError {
+      fail('The desktop cannot request a checked model after inspection.');
+    }
+  }
+
+  Future<void> refuse(Uint8List bytes, String reason) async {
+    final id = await capture(bytes);
+    final result = await read(id);
+    expect(result.reason.name, reason);
+    expect(result.bytes, isNull);
+    expect((await f.core.readMediaOriginal(id, 0)).bytes, bytes);
+  }
+
+  test('sends the checked buffer without changing description', () async {
+    final bytes = propModel().build();
+    final id = await capture(bytes);
+    final before = (await f.core.describeMedia(id)).members.single.toJson();
+    final result = await read(id);
+    expect(result.reason, isNull);
+    expect(
+      (result.bytes as TransferableTypedData).materialize().asUint8List(),
+      bytes,
+    );
+    expect(result.textureImages, [0, 1, 2, 3]);
+    expect(result.included, [0]);
+    expect((await f.core.describeMedia(id)).members.single.toJson(), before);
+    final facts = (before['model']! as Json)['facts']! as Json;
+    expect(facts['sizeMetres'], {'width': 1, 'height': 1, 'depth': 0});
+    expect(facts['extensions'], hasLength(2));
+    expect((await f.core.readMediaPreview(id, 0)).bytes, isNull);
+  });
+  test('refuses replacement before read and never reopens a path', () async {
+    final bytes = propModel().build();
+    final id = await capture(bytes);
+    expect(
+      (await f.core.describeMedia(id)).members.single.model!['status'],
+      'ready',
+    );
+    final held = await read(id);
+    final other = Uint8List.fromList(bytes)..last ^= 1;
+    f.published(id).writeAsBytesSync(other);
+    final damaged = await read(id);
+    expect(damaged.reason.name, 'damaged');
+    expect(damaged.bytes, isNull);
+    expect(
+      (held.bytes as TransferableTypedData).materialize().asUint8List(),
+      bytes,
+    );
+  });
+  test('rejects bad chunks and expanded work before import', () async {
+    final valid = propModel().build();
+    final lateChunk = Uint8List(valid.length + 8)..setAll(0, valid);
+    ByteData.sublistView(lateChunk)
+      ..setUint32(8, lateChunk.length, Endian.little)
+      ..setUint32(valid.length, 4, Endian.little);
+    await refuse(lateChunk, 'unreadable');
+    await refuse(propModel(flat: true).build(), 'unsupported');
+    final unused = propModel();
+    unused.fields['meshes'] = [
+      ...(unused.fields['meshes']! as List<Object?>),
+      {
+        'primitives': [
+          {
+            'attributes': {'POSITION': 999999},
+          },
+        ],
+      },
+    ];
+    await refuse(unused.build(), 'unsupported');
+    final excessive = propModel();
+    addPictures(excessive, [4096, 4096, 4096, 4096, 8]);
+    await refuse(excessive.build(), 'limit');
+    expire = true;
+    await refuse(valid, 'timeout');
+  });
+  test('accepts shared textures and overlapping clip samples', () async {
+    final model = guardModel();
+    final result = await read(await capture(model.build()));
+    expect(result.reason, isNull);
+    expect(result.bytes, isA<TransferableTypedData>());
+    expect(result.included, [64, 65, 66, 67]);
+    expect(result.textureImages, hasLength(20));
+    (model.fields['textures']! as List<Object?>).add({'source': 0});
+    await refuse(model.build(), 'limit');
+    (model.fields['textures']! as List<Object?>).removeLast();
+    final first = (model.fields['meshes']! as List<Object?>).first! as Json;
+    final primitive = (first['primitives']! as List<Object?>).single! as Json;
+    final attributes = primitive['attributes']! as Json;
+    attributes['JOINTS_1'] = attributes['JOINTS_0']!;
+    attributes['WEIGHTS_1'] = attributes['WEIGHTS_0']!;
+    await refuse(model.build(), 'unsupported');
+    attributes
+      ..remove('JOINTS_1')
+      ..remove('WEIGHTS_1');
+    model.accessors[2]['count'] = 2;
+    await refuse(model.build(), 'unsupported');
+  });
+  test(
+    'rejects URI buffers, data images, compressed and superseding sources',
+    () async {
+      final uri = propModel();
+      uri.fields['buffers'] = [
+        {'byteLength': 16, 'uri': 'file:///unavailable.bin'},
+      ];
+      await refuse(uri.build(), 'unreadable');
+      final data = propModel();
+      data.fields['images'] = [
+        for (var i = 0; i < 4; i++) {'uri': 'data:image/png;base64,AAAA'},
+      ];
+      await refuse(data.build(), 'unsupported');
+      for (final extension in ['KHR_texture_basisu', 'EXT_texture_webp']) {
+        final model = propModel();
+        model.fields['textures'] = [
+          <String, Object?>{
+            'source': 0,
+            'extensions': {
+              extension: {'source': 9999},
+            },
+          },
+          for (var i = 1; i < 4; i++) {'source': i},
+        ];
+        await refuse(model.build(), 'unsupported');
+      }
+      final compressed = propModel();
+      compressed.views.first['extensions'] = {
+        'EXT_meshopt_compression': {'count': 0xffffffff},
+      };
+      await refuse(compressed.build(), 'unsupported');
+      final external = propModel();
+      external.fields['images'] = [
+        for (var i = 0; i < 4; i++) {'uri': 'https://example.invalid/$i.png'},
+      ];
+      expect((await read(await capture(external.build()))).reason, isNull);
+    },
+  );
+  test(
+    'counts depth, vertices, indices and pixels at the cap and beyond',
+    () async {
+      ModelFixture chain(int depth) {
+        final model = propModel();
+        model.fields['nodes'] = [
+          for (var i = 1; i < depth; i++)
+            {
+              'children': [i],
+            },
+          {'mesh': 0},
+        ];
+        return model;
+      }
+
+      expect((await read(await capture(chain(64).build()))).reason, isNull);
+      await refuse(chain(65).build(), 'limit');
+      final max = propModel(vertices: 512000, triangles: 500000);
+      addPictures(max, [4096, 4096, 4096, 4096]);
+      expect((await read(await capture(max.build()))).reason, isNull);
+      await refuse(propModel(vertices: 512001).build(), 'limit');
+      await refuse(propModel(triangles: 500001).build(), 'limit');
+      final big = propModel();
+      addPictures(big, [4097, 8, 8, 8]);
+      await refuse(big.build(), 'limit');
+    },
+    timeout: captureHangGuard,
+  );
+  test(
+    'uses child order and node indices, not mesh names or filtered parents',
+    () async {
+      final model = propModel();
+      model.fields['nodes'] = [
+        {
+          'name': 'UCX_Box',
+          'mesh': 0,
+          'children': [2, 1],
+        },
+        {'name': 'same', 'mesh': 0},
+        {'name': 'same', 'mesh': 0},
+      ];
+      final result = await read(await capture(model.build()));
+      expect(result.included, [1, 2]);
+      expect(result.children, [
+        [2, 1],
+        <int>[],
+        <int>[],
+      ]);
+      expect(result.roots, [0]);
+      model.fields['nodes'] = [
+        {
+          'mesh': 0,
+          'extensions': {'EXT_mesh_gpu_instancing': <String, Object?>{}},
+        },
+      ];
+      await refuse(model.build(), 'unsupported');
+      for (final mode in [5, 6]) {
+        final strip = propModel();
+        final mesh = (strip.fields['meshes']! as List<Object?>).first! as Json;
+        ((mesh['primitives']! as List<Object?>).single! as Json)['mode'] = mode;
+        await refuse(strip.build(), 'unsupported');
+      }
+    },
+  );
+}
