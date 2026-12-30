@@ -2,6 +2,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:assetweave_core/assetweave_core.dart';
@@ -304,6 +305,8 @@ void main() {
     final result = await facts(m.build());
     expect(result['maxInfluences'], 6);
     expect(result['verticesOverFour'], 1);
+    final warnings = (await inspect(m.build()))['warnings']! as List<Object?>;
+    expect(warnings.single, containsPair('kind', 'influences'));
     expect(result['sizeMetres'], {'width': 2, 'depth': 0, 'height': 1});
     weights[8] = 0;
     final zero = await facts(m.build());
@@ -501,6 +504,134 @@ void main() {
     expect(unavailable['sizeMetres'], isNull);
     expect(unavailable['triangles'], 1);
     expect(jsonEncode(unavailable), isNot(contains('private.png')));
+  });
+
+  test('GLB: Group names without changing totals', () async {
+    final m = ModelFixture();
+    final p = m.accessor(Float32List(9), 'VEC3', 3);
+    m.fields.addAll({
+      'extensionsUsed': ['KHR_materials_dispersion', 'EXT_texture_webp'],
+      'extensionsRequired': ['EXT_texture_webp'],
+      'meshes': [
+        {
+          'primitives': [
+            {
+              'attributes': {'POSITION': p},
+            },
+          ],
+        },
+      ],
+      'nodes': [
+        for (var i = 1; i <= 4; i++) {'mesh': 0, 'name': 'UXC_Box_$i'},
+      ],
+    });
+    final result = await inspect(m.build());
+    final warnings = (result['warnings']! as List<Object?>).cast<Json>();
+    expect(warnings.map((w) => w['kind']), ['required', 'collision', 'used']);
+    expect(
+      warnings.first['text'],
+      'Unreal 5.9 may refuse this file because it requires EXT_texture_webp. Export the textures as PNG or JPEG.',
+    );
+    expect(warnings[1]['examples'], ['UXC_Box_1', 'UXC_Box_2', 'UXC_Box_3']);
+    expect(warnings[1]['remaining'], 1);
+    expect((result['facts']! as Json)['triangles'], 4);
+    m.fields['nodes'] = [
+      for (final name in [
+        'SOCKT_Grip',
+        'Box_LOD2',
+        'SOCKT_',
+        '_LOD2',
+        'UXC_',
+        'uxc_Box',
+        'Box_LOD2_extra',
+      ])
+        {'name': name, 'mesh': 0},
+    ];
+    final other = ((await inspect(m.build()))['warnings']! as List<Object?>)
+        .cast<Json>();
+    expect(other.map((w) => w['kind']), ['required', 'socket', 'lod', 'used']);
+    expect(
+      other[1]['text'],
+      'SOCKT_Grip may not become a socket. Did you mean SOCKET_Grip?',
+    );
+    expect(
+      other[2]['text'],
+      'Box_LOD2 may import as a separate mesh. Try LOD2_Box with another level under the same parent.',
+    );
+  });
+
+  test('matches the 19 Unreal 5.9 extension names exactly', () async {
+    const listed = [
+      'EXT_lights_ies',
+      'KHR_draco_mesh_compression',
+      'KHR_lights',
+      'KHR_lights_punctual',
+      'KHR_materials_clearcoat',
+      'KHR_materials_emissive_strength',
+      'KHR_materials_ior',
+      'KHR_materials_iridescence',
+      'KHR_materials_pbrSpecularGlossiness',
+      'KHR_materials_sheen',
+      'KHR_materials_specular',
+      'KHR_materials_transmission',
+      'KHR_materials_unlit',
+      'KHR_materials_variants',
+      'KHR_materials_volume',
+      'KHR_mesh_quantization',
+      'KHR_texture_transform',
+      'MSFT_packing_normalRoughnessMetallic',
+      'MSFT_packing_occlusionRoughnessMetallic',
+    ];
+    final result = await inspect(
+      glb({
+        'extensionsUsed': [...listed, 'KHR_LIGHTS', 'EXT_unknown'],
+        'extensionsRequired': [...listed, 'EXT_unknown'],
+      }),
+    );
+    final rows = (result['warnings']! as List<Object?>).cast<Json>();
+    expect(rows.map((r) => r['examples']), [
+      ['EXT_unknown'],
+      ['KHR_LIGHTS'],
+    ]);
+  });
+
+  test('GLB: Follow the artwork owner', () async {
+    final bytes = glb({
+      'extensionsUsed': ['EXT_texture_webp'],
+      'extensionsRequired': ['EXT_texture_webp'],
+    });
+    final id = await capture(bytes);
+    final project = f.core.createProject(CreateProjectInput(name: 'Other'));
+    final asset = f.core.createAsset(
+      project.id,
+      CreateCatalogInput(name: 'Other'),
+    );
+    final other = (await f.core.captureFiles(
+      f.input(
+        operation: ++operation,
+        owner: asset,
+        sources: [
+          FileSource(
+            (f.file('copy')..writeAsBytesSync(bytes)).path,
+            sourceName: 'copy.glb',
+          ),
+        ],
+      ),
+    )).artifact!.id;
+    final folder = Directory('${f.root.path}/Godot')..createSync();
+    File('${folder.path}/project.godot').writeAsStringSync(
+      'config_version=5\\n[application]\\nconfig/name=\"Game\"\\n',
+    );
+    f.core.saveGameProject(f.asset.projectId, gameFolder: folder.path);
+    final godot =
+        (await f.core.describeMedia(id)).members.single.toJson()['model']!
+            as Json;
+    final unlinked =
+        (await f.core.describeMedia(other)).members.single.toJson()['model']!
+            as Json;
+    expect(godot['facts'], unlinked['facts']);
+    expect(godot['warnings'], isEmpty);
+    expect(unlinked['warnings'], hasLength(1));
   });
 
   test('GLB: Describe an old opaque capture', () async {

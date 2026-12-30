@@ -104,7 +104,9 @@ For other unsupported requirements, say "Unreal 5.9 may refuse this file. Export
 
 The Extensions list says "Listed by Unreal 5.9", "Unreal 5.9 may refuse it" or "Unreal 5.9 may ignore it". The note under Meshes says "The total includes Crate_LOD1 and UXC_Crate_01 because their names don't match the LOD or collision patterns."
 
-These rules come from reading the Unreal 5.9 GLB importer's source. No file was imported to test them.
+These predictions come from the Unreal 5.9.0 importer, changelist 61469031. No file was imported to test them. Under `Engine/Plugins/Interchange/Runtime/Source`, `Import/Private/Gltf/InterchangeGltfTranslator.cpp:59-85,593-642` lists supported extensions and checks required ones. `Parsers/GLTFCore/Private/GLTF/GLTFAsset.cpp:453-506` gives their spelling. AssetWeave matches the exact case.
+
+One prediction needs an import check. `KHR_materials_anisotropy` is absent from the list, but Unreal reads optional anisotropy in `ExtensionsHandler.cpp:468-477` and passes it to the material in `InterchangeGLTFMaterial.cpp:661-683`. The optional warning may be wrong for that extension.
 
 - The importer refuses a file that requires an extension outside its own list. That list has lights, material variants, unlit, IOR, clearcoat, transmission, sheen, specular, specular-glossiness, emissive strength, iridescence, volume, the two Microsoft packing extensions, texture transform, mesh quantization and Draco. WebP, KTX2, meshopt, anisotropy and dispersion are not on it.
 - It reads one set of four bone influences per vertex. No code for a second set was found.
