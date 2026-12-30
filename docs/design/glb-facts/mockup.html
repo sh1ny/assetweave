@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AssetWeave model facts mockup</title>
+<!-- Open in a browser. ?state=<name>&theme=dark|light, add &shot=1 to hide the picker, &scroll=<px> to scroll the facts, &open=clips,textures to expand long lists.
+     Colours, type and sizes are the built app's (apps/assetweave_app/lib/src/theme.dart). Every model, name and number is invented. -->
+<style>
+:root{--font:"Segoe UI Variable Text","Segoe UI",sans-serif;--display:"Segoe UI Variable Display","Segoe UI",sans-serif;--mono:"Cascadia Mono",Consolas,monospace}
+[data-theme=dark]{color-scheme:dark;--canvas:#121315;--chrome:#17181b;--surface:#1c1d21;--raised:#26282d;--line:#2d2f35;--control:#787d87;--ph:#3a3d44;--text:#e7e8eb;--muted:#a9adb5;--subtle:#989da7;--accent:#a3b8f2;--accent-fill:#242d42;--accent-ink:#ccd8fb;--on-accent:#121827;--focus:#b5c7ff;--sel-fill:#273046;--sel-ink:#dce4fb;--sel-edge:#7189c8;--dis-fill:#212226;--dis-ink:#6c7079;--unr-fill:#2b2d32;--unr-ink:#c6c9cf;--ok-fill:#1f3628;--ok-ink:#a9ddb9;--rej-fill:#3e2427;--rej-ink:#f1b7b3;--warn-fill:#3b3221;--warn-ink:#edd69d;--warn-edge:#a88a47;--ck1:#2a2a2a;--ck2:#353535}
+[data-theme=light]{color-scheme:light;--canvas:#e6e7ea;--chrome:#f2f3f5;--surface:#fff;--raised:#eeeff2;--line:#d8dadf;--control:#6e737d;--ph:#c4c7ce;--text:#1a1b1f;--muted:#4d5159;--subtle:#545961;--accent:#3150a6;--accent-fill:#e3e9f8;--accent-ink:#213a7e;--on-accent:#fff;--focus:#3150a6;--sel-fill:#e2e8f7;--sel-ink:#1e336d;--sel-edge:#5a74b7;--dis-fill:#ecedf0;--dis-ink:#9a9ea6;--unr-fill:#e5e7eb;--unr-ink:#3d424a;--ok-fill:#dbefe1;--ok-ink:#1c5832;--rej-fill:#f8e0dd;--rej-ink:#892b24;--warn-fill:#f4eacf;--warn-ink:#694b10;--warn-edge:#9a7623;--ck1:#d6d6d6;--ck2:#f0f0f0}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font:400 14px/20px var(--font);background:var(--canvas);color:var(--text);display:flex;flex-direction:column;overflow:hidden}
+h1,h2,h3,p,ul{margin:0;padding:0}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+::selection{background:var(--sel-fill);color:var(--sel-ink)}
+.cap{font-size:12px;line-height:16px}
+.mu{color:var(--muted)}
+.el{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.num{font-variant-numeric:tabular-nums}
+.btn{height:34px;padding:0 12px;border:1px solid var(--control);border-radius:6px;font-weight:600;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:none}
+.btn.q{border-color:transparent}
+.btn.s{font-size:12px;line-height:16px}
+.btn:hover{background:color-mix(in srgb,var(--raised) 60%,transparent)}
+.btn.on{background:var(--accent-fill);color:var(--accent-ink)}
+.btn.p{background:var(--accent);border-color:var(--accent);color:var(--on-accent);height:40px}
+.btn.off{color:var(--dis-ink)}
+.bd{border-radius:99px;padding:2px 7px;font-size:12px;line-height:14px;background:var(--unr-fill);color:var(--unr-ink);white-space:nowrap;flex:none}
+.bd.sel{background:var(--accent);color:var(--on-accent)}.bd.ok{background:var(--ok-fill);color:var(--ok-ink)}.bd.rej{background:var(--rej-fill);color:var(--rej-ink)}
+svg{display:block;flex:none}
+/* mockup picker, not part of the design */
+#pick{flex:none;display:flex;gap:12px;padding:6px 12px;font-size:12px;align-items:center;background:var(--canvas)}
+#pick select{font:inherit}
+/* window */
+.win{flex:1;min-height:0;width:100%;display:grid;grid-template:44px minmax(0,1fr) 26px/256px minmax(0,1fr) 304px;background:var(--surface)}
+.win.wide{grid-template-columns:272px minmax(0,1fr) 360px}
+.win.compact{grid-template-columns:240px minmax(0,1fr)}
+.win.compact .insp{display:none}
+.top{grid-column:1/-1;background:var(--chrome);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 16px}
+.top b{font-weight:600}.top .ic{margin-left:auto;display:flex;gap:4px}
+.top .ic span{width:32px;height:32px;border-radius:6px;display:grid;place-items:center;color:var(--muted)}
+.top .ic .on{background:var(--accent-fill);color:var(--accent-ink)}
+.nav{background:var(--chrome);border-right:1px solid var(--line);padding:14px 8px}
+.nav h2{font:600 16px/22px var(--font);padding:0 8px 12px}
+.nav .r{height:36px;display:flex;align-items:center;padding:0 12px 0 28px;border-radius:6px;font-weight:600}
+.nav .r.pr{padding-left:12px}.nav .r.s{padding-left:44px}
+.nav .r i{margin-left:auto;font-style:normal;font-weight:400;font-size:12px;color:var(--muted)}
+.nav .on{background:var(--sel-fill);color:var(--sel-ink)}
+.stat{grid-column:1/-1;background:var(--chrome);border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 12px;font-size:12px;color:var(--subtle)}
+.stat span:first-child{font-family:var(--mono)}
+.main{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.insp{background:var(--chrome);border-left:1px solid var(--line);min-height:0;overflow:hidden}
+.insp .t{height:52px;padding:0 14px;display:flex;align-items:center;justify-content:space-between;font:600 15px/20px var(--font);gap:8px}
+.insp .b{padding:0 14px 8px;display:flex;gap:4px}
+.insp .tabs{padding:0 14px 6px;border-bottom:1px solid var(--line);display:flex}
+.insp .body{padding:0 14px 16px}
+.insp h3,.sheet h3{font-weight:600}
+.insp h3{font-size:12px;line-height:16px;color:var(--muted);margin:10px 0 4px}
+.kv{display:grid;grid-template-columns:88px minmax(0,1fr);font-size:12px;line-height:16px;row-gap:8px;padding:4px 0}
+.kv span:nth-child(odd){color:var(--muted)}
+.fd{padding:5px 0}.fd b{display:block;font-weight:600}
+hr{border:0;border-top:1px solid var(--line);margin:12px 0}
+/* the stand-in for a picture */
+.ph{background:var(--raised);border:1px solid var(--line);border-radius:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;position:relative;width:100%;height:100%;padding:0 6px;color:var(--text)}
+.ph svg.cube{color:var(--subtle);margin-bottom:8px}
+.ph .n{font-size:12px;line-height:16px;font-weight:600}
+.ph .cap+.cap,.ph .n+.cap{color:var(--muted)}
+.ph.dm{background:var(--warn-fill);color:var(--warn-ink)}.ph.dm .cap{color:var(--warn-ink)!important}
+.ph.tiny svg.cube{margin:0}
+.tag{position:absolute;background:#121315cc;color:#e7e8eb;font-size:12px;line-height:16px;padding:3px 6px;border-radius:4px;white-space:nowrap}
+.tag.tr{top:6px;right:6px}.tag.bl{left:6px;bottom:6px}
+.ph>.tag.w.in{position:static;margin-top:2px}
+.tag.w{background:var(--warn-fill);color:var(--warn-ink);display:flex;gap:4px;align-items:center}
+.stage{background:repeating-conic-gradient(var(--ck2) 0 25%,var(--ck1) 0 50%) 0 0/16px 16px;display:grid;place-items:center;width:100%;height:100%}
+/* slot grid */
+.sh{padding:16px 24px 12px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.sh h1,.oh h1{font:600 24px/30px var(--display);letter-spacing:-.3px}
+.vb{height:44px;flex:none;border-top:1px solid var(--line);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 16px}
+.vb .sz{display:flex;gap:2px}
+.sw{width:28px;height:16px;border-radius:8px;border:1px solid var(--control);position:relative}.sw::after{content:"";position:absolute;left:2px;top:2px;width:10px;height:10px;border-radius:50%;background:var(--control)}
+.grid{padding:16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(144px,1fr));gap:24px 16px;overflow:auto}
+.ti{min-width:0;display:block}
+.ti .px{aspect-ratio:1;position:relative;overflow:hidden}
+.ti .ph{border:0}
+.ti .px::after{content:"";position:absolute;inset:0;border:1px solid var(--line)}
+.ti.cur .px::after{border:2px solid var(--sel-edge)}
+.ti .nm{font-size:12px;line-height:18px}.ti .me{color:var(--muted)}
+.ti .bs{height:20px;display:flex;gap:4px;padding-top:2px}
+/* viewer */
+.vh{height:56px;flex:none;background:var(--chrome);display:flex;align-items:center;gap:8px;padding:0 12px}
+.vh .nm{font-weight:600;flex:1;min-width:0}
+.cells{height:66px;flex:none;background:var(--chrome);display:flex}
+.cells>div{flex:1;min-width:0;border-right:1px solid var(--line);padding:6px 12px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+.cells>div>*{max-width:100%}
+.cells .ids{flex:none;border:0;padding:0 8px}
+.bar{height:44px;flex:none;background:var(--chrome);display:flex;align-items:center;gap:10px;padding:0 12px 0 24px;border-bottom:1px solid var(--line)}
+.bar .cap:first-child{flex:1;min-width:0}
+.ft{height:36px;flex:none;background:var(--chrome);border-top:1px solid var(--line);display:flex;align-items:center;justify-content:flex-end;padding:0 12px;white-space:pre}
+.rb{height:56px;flex:none;background:var(--chrome);display:flex;align-items:center;justify-content:space-between;padding:0 12px;gap:8px}
+.rb>div{display:flex;align-items:center;gap:4px}.rb .cap:first-child{margin-right:8px}
+.film{height:178px;flex:none;background:var(--chrome);padding:6px 12px 3px}
+.film .l{display:flex;margin-top:5px;overflow:hidden}
+.film .f{width:136px;flex:none;border-top:2px solid transparent}
+.film .f>div{margin:5px 4px 2px;padding:0 4px;border:1px solid transparent;border-radius:4px}
+.film .f.cur{border-top-color:var(--accent)}.film .f.cur>div{border-color:var(--sel-edge)}
+.film .im{width:96px;height:96px;margin:0 auto}
+.compact .film{height:152px}.compact .film .f{width:96px}.compact .film .im{width:72px;height:72px}
+.compact .film .ph svg.cube{margin-bottom:2px}
+/* model facts */
+.sheet{flex:1;min-height:0;overflow:auto;padding:16px 24px 24px;background:var(--surface);scrollbar-width:thin;scrollbar-color:var(--ph) transparent}
+.glance{display:grid;grid-template-columns:1fr 1.7fr repeat(4,1fr);gap:0 16px;padding-bottom:16px}
+.glance .v{font:600 16px/22px var(--font);font-variant-numeric:tabular-nums;white-space:nowrap}
+.glance .v.no{color:var(--subtle);font-weight:400}
+.warn{background:var(--warn-fill);color:var(--warn-ink);border:1px solid var(--warn-edge);border-radius:6px;padding:8px 12px;display:flex;gap:8px;font-size:13px;line-height:18px;margin-bottom:16px}
+.warn b{font-weight:600}
+.warn ul{list-style:none;margin-top:4px}.warn li{padding:4px 0}
+.warn li b{display:block}
+code{font:400 12px/16px var(--mono);overflow-wrap:anywhere}
+.sheet section{border-top:1px solid var(--line);padding:12px 0 16px}
+.sheet h3{display:flex;gap:8px;align-items:baseline;margin-bottom:4px}
+.sheet h3 span{font-weight:400;font-size:12px;color:var(--muted)}
+.li{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));column-gap:32px;font-size:13px;line-height:18px}
+.li>div{display:grid;gap:12px;padding:3px 0;align-items:baseline}
+.li>div>:last-child{text-align:right}
+.li.m>div{grid-template-columns:minmax(0,320px) 72px 104px 104px}
+.li.m,.li.e{grid-template-columns:minmax(0,1fr)}
+.li.c>div{grid-template-columns:minmax(0,1fr) 64px}
+.li.t>div{grid-template-columns:minmax(0,1fr) 104px 92px}
+.li.e>div{grid-template-columns:minmax(0,320px) 72px 220px}.li.e>div>:last-child{text-align:left}
+.li .k{color:var(--muted)}
+.facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));column-gap:32px;font-size:13px;line-height:18px}
+.facts>div{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;padding:3px 0}
+.facts .k{color:var(--muted)}
+.more{margin:4px 0 0 -12px}
+.note{font-size:12px;line-height:16px;color:var(--muted);margin-top:4px}
+.mid{flex:1;min-height:0;display:grid;place-items:center;padding:24px;background:var(--surface);overflow:auto}
+.fail{max-width:430px;background:var(--raised);border-radius:7px;padding:16px}
+.fail b{display:block;font-weight:600;margin-bottom:6px}.fail .btn{margin-top:8px}
+.glance .bone{color:var(--dis-ink);font-weight:400}
+/* overview */
+.ov{overflow:hidden;padding:24px;height:100%}
+.oh{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px}
+.ov h2{font:600 16px/22px var(--font)}
+.ov .se{display:flex;justify-content:space-between;align-items:center;margin:8px 0;min-height:34px}
+.row{border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;align-items:center;margin-bottom:8px;gap:12px}
+.row .x{flex:1;min-width:0}
+.th{width:56px;height:56px;border-radius:6px;overflow:hidden;flex:none;position:relative}
+.th.sm{width:40px;height:40px}
+.th.un{padding:3px;overflow:visible}.th.un>svg.d{position:absolute;inset:0}.th.un>.ph{border-radius:3px;width:50px;height:50px}
+.th.mt{border:1px solid var(--control);display:grid;place-items:center;color:var(--muted)}
+.ag{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.at{height:168px;border:1px solid var(--line);border-radius:6px;background:var(--chrome);padding:8px;display:flex;flex-direction:column;min-width:0}
+.at:hover{border-color:var(--control)}
+.at .px{flex:1;min-height:0;border-radius:4px;overflow:hidden;position:relative}
+.at .nm{margin-top:5px}
+.at .ph svg.cube{margin-bottom:4px}
+</style>
+</head>
+<body>
+<script>
+const q=new URLSearchParams(location.search);
+let state=q.get('state')||'grid',theme=q.get('theme')||'dark',open=new Set((q.get('open')||'').split(',').filter(Boolean));
+const shot=q.get('shot')==='1',scrollTo_=+(q.get('scroll')||0);
+const cube=(s=24)=>`<svg class="cube" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${s<20?2:1.5}" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>`;
+const tri=(s=17)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 3.5 22 20.5H2zM12 10v5M12 17.7v.1"/></svg>`;
+const ico=(d,s=16)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const back=ico('M20 12H4M11 5l-7 7 7 7',15),left=ico('M15 5l-7 7 7 7'),right=ico('M9 5l7 7-7 7'),pic=ico('M4 4h16v16H4zM7 16l4-4 3 3 2-2 2 3',14);
+const sun=ico('M12 4a8 8 0 1 0 0 16zM12 4a8 8 0 0 1 0 16'),pane=ico('M4 5h16v14H4zM15 5v14');
+const n=x=>x.toLocaleString('en-GB');
+/* ---- invented models ---- */
+const clipNames='Idle 4.00|Idle_LookAround 6.17|Idle_Tired 5.33|Walk_Fwd 1.07|Walk_Back 1.13|Walk_Left 1.07|Walk_Right 1.07|Jog_Fwd 0.80|Jog_Back 0.83|Jog_Left 0.80|Jog_Right 0.80|Sprint 0.60|Turn_90_L 0.93|Turn_90_R 0.93|Turn_180 1.20|Crouch_Idle 3.33|Crouch_Walk 1.27|Crouch_Enter 0.50|Crouch_Exit 0.53|Jump_Start 0.40|Jump_Loop 0.67|Jump_Land 0.57|Attack_Light_1 0.90|Attack_Light_2 0.97|Attack_Heavy 1.43|Attack_Shove 1.10|Block_Enter 0.33|Block_Loop 2.00|Block_Hit 0.50|Hit_Front 0.60|Hit_Back 0.63|Stagger 1.37|Death_Front 2.10|Death_Back 2.23|Draw_Weapon 0.83|Sheathe_Weapon 0.90|Salute 1.80|Talk_1 3.67|Talk_2 4.13|Sit_Down 1.50|Sit_Loop 4.00|Stand_Up 1.40'.split('|').map(s=>s.split(' '));
+const tx=(m,s)=>[[`${m}_basecolor`,'Base colour',s],[`${m}_normal`,'Normal',s],[`${m}_orm`,'Metal, rough, AO',s/2],[`${m}_emissive`,'Emissive',s/4]];
+const guardTex=[...tx('guard_body',4096),...tx('guard_head',2048),...tx('guard_gear',2048),...tx('guard_gloves',1024),...tx('guard_eyes',512)].sort((a,b)=>b[2]-a[2]);
+const M={
+'crate_v3.glb':{tri:2148,vert:1396,size:'1.20 × 0.80 × 0.95 m',mib:'6.4 MiB',mats:['crate_wood','crate_metal'],tex:[['crate_wood_basecolor','Base colour',2048],['crate_wood_normal','Normal',2048],['crate_wood_orm','Metal, rough, AO',2048],['crate_metal_basecolor','Base colour',1024],['crate_metal_normal','Normal',1024],['crate_metal_orm','Metal, rough, AO',1024]],
+ mesh:[['LOD0_Crate','LOD 0',2148,1396],['LOD1_Crate','LOD 1',1032,688],['LOD2_Crate','LOD 2',418,301],['UCX_Crate_01','Collision',12,8],['UCX_Crate_02','Collision',12,8]],note:'The total counts LOD 0 and leaves out collision.',
+ names:[['Collision','<code>UCX_Crate_01</code>, <code>UCX_Crate_02</code>'],['Sockets','<code>SOCKET_Lid</code>'],['LODs','3 levels']],ext:[]},
+'crate_v4.glb':{tri:3276,vert:2142,size:'1.20 × 0.80 × 0.95 m',mib:'6.6 MiB',mats:['crate_wood','crate_glass'],tex:[['crate_wood_basecolor','Base colour',2048],['crate_wood_normal','Normal',2048],['crate_wood_orm','Metal, rough, AO',2048],['crate_glass_basecolor','Base colour',512]],
+ mesh:[['LOD0_Crate','LOD 0',2204,1430],['Crate_LOD1','',1060,704],['UXC_Crate_01','',12,8]],note:"Unreal won't recognise the names Crate_LOD1 and UXC_Crate_01, so the total counts them too.",names:[['Collision','None'],['Sockets','<code>SOCKET_Lid</code>'],['LODs','1 level']],ext:[['KHR_materials_dispersion',0,0],['KHR_materials_transmission',0,1]],
+ warn:[['Collision name looks misspelt','<code>UXC_Crate_01</code> will import as a visible mesh. Did you mean <code>UCX_Crate_01</code>?'],['LOD name looks misspelt','<code>Crate_LOD1</code> will import as a separate mesh. Unreal expects <code>LOD1_Crate</code>.'],['Uses KHR_materials_dispersion','Unreal ignores this extension, so the material can look different there.']]},
+'guard_v5.glb':{tri:38214,vert:24906,size:'0.92 × 0.41 × 1.86 m',rest:1,mib:'28.7 MiB',bones:64,skins:1,morph:12,infl:'Up to 4 per vertex',mats:['guard_body','guard_head','guard_gear','guard_gloves','guard_eyes'],tex:guardTex,clips:clipNames,
+ mesh:[['Guard_Body','',21840,13902],['Guard_Head','',9612,6204],['Guard_Gloves','',3918,2710],['Guard_Gear','',2844,2090]],names:[['Collision','None'],['Sockets','<code>SOCKET_WeaponR</code>, <code>SOCKET_Back</code>'],['LODs','None']],ext:[['KHR_materials_ior',0,1],['KHR_materials_specular',0,1]]},
+'guard_v4.glb':{tri:41870,vert:27318,size:'0.92 × 0.41 × 1.86 m',rest:1,mib:'19.2 MiB',bones:64,skins:1,morph:12,infl:'Up to 6 per vertex, 312 vertices over 4',mats:['guard_body','guard_head','guard_gear'],tex:[...tx('guard_body',4096),...tx('guard_head',2048),...tx('guard_gear',2048)].sort((a,b)=>b[2]-a[2]),clips:clipNames.slice(0,6),
+ mesh:[['Guard_Body','',23104,14870],['Guard_Head','',9612,6204],['Guard_Gloves','',5080,3436],['Guard_Gear','',2844,2090],['Guard_Gear_LOD1','',1230,718]],names:[['Collision','None'],['Sockets','None'],['LODs','None']],ext:[['EXT_texture_webp',1,0],['KHR_materials_specular',0,1]],
+ warn:[['Requires EXT_texture_webp',"Unreal doesn't support this extension and refuses the whole file. Export the textures as PNG or JPEG."],['312 vertices use more than 4 bones',"Up to 6 bones move one vertex in <code>Guard_Body</code> and <code>Guard_Gloves</code>. Unreal's GLB import reads the first 4 and ignores the rest."],['Socket name looks misspelt',"<code>SOCKT_WeaponR</code> won't become a socket. Did you mean <code>SOCKET_WeaponR</code>?"],['LOD name looks misspelt','<code>Guard_Gear_LOD1</code> will import as a separate mesh. Unreal expects <code>LOD1_Guard_Gear</code>.']]},
+'crate_v2.glb':{tri:1964,vert:1288,size:'1.20 × 0.80 × 0.90 m'},'crate_v1.glb':{tri:18420,vert:9800,size:'1.24 × 0.83 × 0.97 m'},
+};
+const X={
+'guard_v5.fbx':{t:['No facts for FBX'],tag:'FBX',mib:'31.0 MiB',title:'No facts for FBX files',body:'AssetWeave reads facts from GLB files only. The original is kept byte for byte. Save it to open it in another program.'},
+'guard.blend':{t:['No facts for .blend'],tag:'BLEND',mib:'30.4 MiB',title:'No facts for Blender files',body:'AssetWeave reads facts from GLB files only. The original is kept byte for byte. Save it to open it in another program.'},
+'guard_v3.glb':{t:["Can't read",'Model data is damaged'],tag:'GLB',mib:'11.8 MiB',title:"This model can't be read",body:"Part of its data is damaged or doesn't follow the GLB format. The original is kept exactly as captured."},
+'guard_scan.glb':{t:['Too large to read'],tag:'GLB',mib:'31.6 MiB',title:'This model is too large to read',body:"It lists 412,000 nodes. AssetWeave reads facts from models with up to 65,536. The original is kept."},
+'guard_v2.glb':{t:[],wait:1,tag:'GLB',mib:'27.9 MiB'},
+'guard_v1.glb':{t:['Reading timed out','Retries when shown again'],tag:'GLB',mib:'30.1 MiB',retry:1,title:'Reading took too long',body:'Too many files were waiting, or reading stopped after eight seconds. Try again.'},
+'guard_v0.glb':{t:['Stored copy damaged','Kept in the record'],dm:1,tag:'GLB',mib:'8.2 MiB'},
+};
+const S={guard:{asset:'Guard',slot:'Body',c:[['guard_v5.glb','Agent','16:02'],['guard_v5.fbx','Agent','16:02'],['guard_v4.glb','Agent','15:20'],['guard_v3.glb','Agent','14:41'],['guard_scan.glb','You','14:05'],['guard_v2.glb','Agent','13:37'],['guard_v1.glb','Agent','12:58'],['guard_v0.glb','You','12:10'],['guard.blend','You','11:44'],['guard_concept.png','You','10:30','ok']]},
+crate:{asset:'Supply crate',slot:'World prop',c:[['crate_v4.glb','Agent','15:48'],['crate_v3.glb','Agent','15:12','ok',1],['crate_v2.glb','Agent','14:30','rej'],['crate_v1.glb','You','11:02'],['crate_concept.png','You','10:20']]}};
+const V={'viewer-prop':['crate','crate_v3.glb'],'viewer-prop-warnings':['crate','crate_v4.glb'],'viewer-character':['guard','guard_v5.glb'],'viewer-warnings':['guard','guard_v4.glb'],'viewer-unreadable':['guard','guard_v3.glb'],'viewer-too-large':['guard','guard_scan.glb'],'viewer-reading':['guard','guard_v2.glb'],'viewer-timeout':['guard','guard_v1.glb'],'viewer-fbx':['guard','guard_v5.fbx'],'viewer-blend':['guard','guard.blend'],'artwork-character':['guard','guard_v5.glb']};
+const states=['grid','grid-states','asset','project',...Object.keys(V)];
+/* ---- the stand-in ---- */
+const png=f=>`<div class="stage"><svg width="70%" height="70%" viewBox="0 0 80 80">${f.startsWith('crate')?'<path fill="#875732" d="M12 21h56v48H12z"/><path fill="#ad7648" d="M12 21h56v10H12z"/><path fill="#694023" d="M17 34h46v4H17zM17 50h46v4H17zM35 21h10v48H35z"/>':'<circle cx="40" cy="20" r="11" fill="#d9ad86"/><path fill="#4f6b7a" d="M24 34h32v26H24z"/><path fill="#33434d" d="M28 60h9v16h-9zM43 60h9v16h-9z"/>'}</svg></div>`;
+function pict(f,box){ /* box: 4 square tile, 3 asset-page tile, 2 filmstrip, 1 icon only */
+ if(f.endsWith('.png'))return png(f);
+ const m=M[f],x=X[f];
+ if(box===1)return `<div class="ph tiny">${cube(20)}</div>`;
+ if(x)return `<div class="ph${x.dm?' dm':''}">${x.dm?'':cube(box>2?24:20)}${x.t.slice(0,box>2?2:1).map(t=>`<span class="cap">${t}</span>`).join('')}${box>2?`<span class="tag tr">${x.tag}</span>`:''}${x.wait?'<span class="tag bl">Reading…</span>':''}</div>`;
+ if(box===2)return `<div class="ph">${cube(20)}<span class="n num">${n(m.tri)}</span><span class="cap">triangles</span></div>`;
+ const w=c=>`<span class="tag w ${c}">${tri(12)}${m.warn.length} warnings</span>`,sq=box===4;
+ return `<div class="ph">${cube()}<span class="n num">${n(m.tri)} triangles</span>${m.warn&&!sq?w('in'):`<span class="cap num">${m.size}</span>`}<span class="tag tr">${sq&&m.clips?`GLB · ${m.clips.length} clips`:'GLB'}</span>${m.warn&&sq?w('bl'):''}</div>`;
+}
+const badge=(r,sel,unr)=>`${sel?'<span class="bd sel">✓ Selected</span>':''}${r==='ok'?'<span class="bd ok">Approved</span>':r==='rej'?'<span class="bd rej">Rejected</span>':unr?'<span class="bd">Unreviewed</span>':''}`;
+const head='<h2>Projects</h2>';
+const nav=cur=>`<nav class="nav">${head}<div class="r pr ${cur==='Quarry'?'on':''}">Quarry</div>${[['Guard','Body',10],['','Sidearm',2],['Supply crate','World prop',5],['Lantern','World prop',1],['Brazier','World prop',0]].map(([a,s,c])=>`${a?`<div class="r ${cur===a?'on':''}">${a}</div>`:''}<div class="r s ${cur===a+s?'on':''}">${s}<i>${c}</i></div>`).join('')}</nav>`;
+const top_=(...b)=>`<header class="top"><span class="mu">Projects</span><span class="mu">›</span><b class="el">${b.join(' › ')}</b><div class="ic"><span>${sun}</span><span class="${innerWidth<1280?'':'on'}">${pane}</span></div></header>`;
+const stat='<footer class="stat"><span>D:\\Art\\Library</span><span>Up to date</span></footer>';
+const kv=r=>`<div class="kv num">${r.map(([a,b])=>`<span>${a}</span><span>${b}</span>`).join('')}</div>`;
+const provenance=(f,by,at)=>`<h3>Provenance</h3><div class="fd"><b>Prompt</b>Not recorded<div class="cap mu">Nothing was recorded at capture.</div></div><div class="fd"><b>Model</b>Not recorded<div class="cap mu">Nothing was recorded at capture.</div></div><div class="fd"><b>Producer</b>Blender 5.3.1<div class="cap mu">From ${by==='You'?'you':'an agent'} · recorded ${at} · revision 1</div></div>`;
+function inspector(f,row,model){
+ const m=M[f],cap=[...S.guard.c,...S.crate.c].find(r=>r[0]===f),kinds={glb:'3D model (GLB)',fbx:'3D model (FBX)',blend:'Blender file'};
+ const sec=model&&m&&m.mesh?`<h3>Model</h3>${kv([['Triangles',n(m.tri)],['Vertices',n(m.vert)],['Size',m.size+(m.rest?'<br><span class="mu">In the rest pose</span>':'')],['Materials',m.mats.length],['Textures',`${m.tex.length}, largest ${m.tex[0][2]} px`],['Bones',m.bones||'None'],['Clips',m.clips?m.clips.length:'None']])}${m.warn?`<div class="warn" style="margin:8px 0 4px">${tri()}<div><b>${m.warn.length} warnings for Unreal</b><ul>${m.warn.map(w=>`<li style="padding:2px 0">${w[0]}</li>`).join('')}</ul></div></div>`:''}<button class="btn q s" style="margin-left:-12px" data-go="${Object.keys(V).find(k=>V[k][1]===f)}">See all facts</button>`:'';
+ return `<aside class="insp"><div class="t"><span class="el">${f}</span>${model?'<span class="btn q s" style="margin-right:-12px">Slot details</span>':''}</div>${row?`<div class="b">${badge(row[3],row[4],1)}</div>`:''}<div class="tabs"><span class="btn q s on">Facts</span>${row?'<span class="btn q s">Placement</span>':''}${row&&!model?'<span class="btn q s">Decisions</span>':''}</div><div class="body">${sec}${provenance(f,cap[1],cap[2])}<h3>Made from</h3><div class="fd"><b>Not recorded</b>No made-from artwork was recorded at capture.</div><h3>Artwork</h3><div class="fd"><b>Captured by</b>${cap[1]==='You'?'You':'An agent'}</div><div class="fd"><b>Kind</b>${kinds[f.split('.').pop()]}</div></div></aside>`;
+}
+function grid(key,cur){
+ const s=S[key],row=s.c.find(r=>r[0]===cur);
+ return top_('Quarry',s.asset,s.slot)+nav(s.asset+s.slot)+`<main class="main"><div class="sh"><div><h1>${s.slot}</h1><div class="cap mu">${s.asset} · ${s.c.length} candidates · ${s.c.some(r=>r[4])?'Selected: '+s.c.find(r=>r[4])[0]:'No selection'}</div></div><span class="btn">Capture artwork…</span></div><div class="vb"><span class="cap mu">Size</span><div class="sz"><span class="btn q s">S</span><span class="btn q s on">M</span><span class="btn q s">L</span></div><span class="sw"></span><span class="cap">Show hidden</span></div><div class="grid">${s.c.map(r=>`<button class="ti ${r[0]===cur?'cur':''}" data-go="${Object.keys(V).find(k=>V[k][1]===r[0])||''}"><div class="px">${pict(r[0],4)}</div><div class="nm el">${r[0]}</div><div class="cap me el">${r[0].endsWith('png')?'1024 × 1024 · ':''}${r[1]} · ${r[2]}</div><div class="bs">${badge(r[3],r[4])}</div></button>`).join('')}</div></main>`+inspector(cur,row,true)+stat;
+}
+const more=(list,max,word)=>list.length>max?`<button class="btn q s more" data-more="${word}">${open.has(word)?'Show fewer':`Show all ${list.length} ${word}`}</button>`:'';
+const cut=(l,max,word)=>open.has(word)?l:l.slice(0,max);
+function sheet(m){
+ const g=(k,v,c,no)=>`<div><div class="cap mu">${k}</div><div class="v${no?' no':''}">${v}</div><div class="cap mu num">${c||''}</div></div>`;
+ return `<div class="sheet" tabindex="0"><div class="glance">${g('Triangles',n(m.tri),n(m.vert)+' vertices')}${g(m.rest?'Size in the rest pose':'Size',m.size,'width × depth × height')}${g('Materials',m.mats.length)}${g('Textures',m.tex.length,`largest ${m.tex[0][2]} px`)}${m.bones?g('Bones',m.bones,m.morph+' morph targets'):g('Bones','None','',1)}${m.clips?g('Clips',m.clips.length,`longest ${Math.max(...m.clips.map(c=>+c[1])).toFixed(2)} s`):g('Clips','None','',1)}</div>
+${m.warn?`<div class="warn">${tri()}<div><b>${m.warn.length} warnings for Unreal</b><ul>${m.warn.map(w=>`<li><b>${w[0]}</b>${w[1]}</li>`).join('')}</ul></div></div>`:''}
+<section><h3>Meshes <span>${m.mesh.length}</span></h3><div class="li m num">${cut(m.mesh,8,'meshes').map(x=>`<div><span class="el">${x[0]}</span><span class="k">${x[1]}</span><span style="text-align:right">${n(x[2])} triangles</span><span>${n(x[3])} vertices</span></div>`).join('')}</div>${more(m.mesh,8,'meshes')}${m.note?`<div class="note">${m.note}</div>`:''}</section>
+${m.bones?`<section><h3>Rig</h3><div class="facts"><div><span class="k">Bones</span><span>${m.bones}</span></div><div><span class="k">Bone influences</span><span>${m.infl}</span></div><div><span class="k">Skins</span><span>${m.skins}</span></div><div><span class="k">Morph targets</span><span>${m.morph}, on Guard_Head</span></div></div><div class="note">The size above describes the rest pose. A clip can move the model outside it.</div></section>`:''}
+${m.clips?`<section><h3>Clips <span>${m.clips.length}</span></h3><div class="li c num">${cut(m.clips,8,'clips').map(c=>`<div><span class="el">${c[0]}</span><span>${c[1]} s</span></div>`).join('')}</div>${more(m.clips,8,'clips')}</section>`:''}
+<section><h3>Textures <span>${m.tex.length}, largest first</span></h3><div class="li t num">${cut(m.tex,8,'textures').map(t=>`<div><span class="el">${t[0]}</span><span class="k el">${t[1]}</span><span>${t[2]} × ${t[2]}</span></div>`).join('')}</div>${more(m.tex,8,'textures')}</section>
+<section><h3>Materials <span>${m.mats.length}</span></h3><div style="font-size:13px;line-height:18px">${m.mats.join(', ')}</div></section>
+<section><h3>Names Unreal reads</h3><div class="facts">${m.names.map(([a,b])=>`<div><span class="k">${a}</span><span>${b}</span></div>`).join('')}</div></section>
+<section><h3>Extensions <span>${m.ext.length||''}</span></h3>${m.ext.length?`<div class="li e">${m.ext.map(e=>`<div><code>${e[0]}</code><span class="k">${e[1]?'Required':'Used'}</span><span${e[2]?' class="k"':' style="color:var(--warn-ink)"'}>${e[2]?'Unreal reads it':e[1]?'Unreal refuses it':'Unreal ignores it'}</span></div>`).join('')}</div>`:'<div class="mu" style="font-size:13px;line-height:18px">None used, none required</div>'}</section></div>`;
+}
+const waiting=`<div class="sheet wait"><div class="glance">${['Triangles','Size','Materials','Textures','Bones','Clips'].map(k=>`<div><div class="cap mu">${k}</div><div class="v bone">–</div><div class="cap">&nbsp;</div></div>`).join('')}</div><div class="mu" style="font-size:13px;line-height:18px">Reading the model…</div></div>`;
+function viewer(st){
+ const [key,f]=V[st],s=S[key],m=M[f],x=X[f],slotless=st==='artwork-character',i=s.c.findIndex(r=>r[0]===f),row=s.c[i],sel=s.c.find(r=>r[4]);
+ const body=m?sheet(m):x.wait?waiting:`<div class="mid"><div class="fail"><b>${x.title}</b>${x.body}${x.retry?'<br><button class="btn">Try again</button>':''}</div></div>`;
+ const kind=f.split('.').pop().toUpperCase();
+ const src=m?"AssetWeave doesn't draw 3D models. These facts are read from the file.":"AssetWeave doesn't draw 3D models.";
+ return top_('Quarry',s.asset,...(slotless?[]:[s.slot]),f)+nav(slotless?s.asset:s.asset+s.slot)+`<main class="main">
+<div class="vh"><button class="btn q s" data-go="${slotless?'asset':key==='crate'?'grid':'grid-states'}">${back}${slotless?'Back':s.slot}</button><span class="nm el">${f}</span>${slotless?'':badge(row[3],row[4],1)+'<span class="btn s">Hide</span>'}<span class="btn s">Save original as…</span>${slotless?'':`<span class="mu">${left}</span><span class="cap">${i+1} of ${s.c.length}</span><span class="mu">${right}</span>`}</div>
+${slotless?'':`<div class="cells"><div><span class="cap mu">Viewing</span><span class="el">${f}</span><span class="cap el num">${[kind,m&&n(m.tri)+' triangles','revision 1'].filter(Boolean).join(' · ')}</span></div><div><span class="cap mu">Review in ${s.slot}</span>${badge(row[3],0,1)}</div><div><span class="cap mu">${s.slot} selection</span><span class="el">${sel?sel[0]+(sel[0]===f?' (this one)':''):'Nothing selected'}</span></div><div class="ids"><span class="btn q">IDs</span></div></div>`}
+<div class="bar"><span class="cap mu el">${src}</span>${slotless?'':'<span class="btn q s">Compare…</span>'}<span class="cap num">${kind} · ${(m||x).mib}</span></div>
+${body}
+<div class="ft cap mu">${slotless?'':'PgUp PgDn Previous, next   '}Esc Back</div>
+${slotless?'':`<div class="rb"><div><span class="cap">Review</span><span class="btn s">Approve  A</span><span class="btn s">Undecided  U</span><span class="btn s">Reject  R</span></div>${row[4]?`<span class="btn p s" style="height:32px">✓ Selected for ${s.slot}</span>`:`<span class="btn p s">Select for ${s.slot}  S</span>`}</div>
+<div class="film"><div class="cap">Alternatives in ${s.slot} · ${s.c.length} of ${s.c.length} loaded · newest first</div><div class="l" style="transform:translateX(0)">${s.c.slice(Math.max(0,i-4)).map(r=>`<div class="f ${r[0]===f?'cur':''}"><div><div class="im">${pict(r[0],2)}</div><div class="el">${r[0]}</div><div class="cap el">${r[4]?'● Selected · ':''}${{ok:'Approved',rej:'Rejected'}[r[3]]||'Unreviewed'}</div></div></div>`).join('')}</div></div>`}</main>`+inspector(f,slotless?null:row,false)+stat;
+}
+const box=(f,un,sm)=>!f?`<div class="th mt ${sm||''}">${pic}</div>`:un?`<div class="th un"><svg class="d" width="56" height="56"><rect x=".75" y=".75" width="54.5" height="54.5" rx="6" fill="none" stroke="var(--control)" stroke-width="1.5" stroke-dasharray="4 3"/></svg>${pict(f,1)}</div>`:`<div class="th ${sm||''}">${pict(f,1)}</div>`;
+const orow=(b,t,d,e,tr)=>`<div class="row">${b}<div class="x"><h2>${t}</h2><div class="cap mu" style="margin-top:4px">${d}</div><div class="cap mu">${e}</div></div>${tr?`<div style="display:flex;gap:6px">${tr}</div>`:''}</div>`;
+const ns='<b style="font-weight:600;color:var(--text)">Showing newest, not selected</b>';
+const side=(k,t,c,b)=>`<aside class="insp"><div class="t">${k}</div><div class="body"><h2 style="font:600 16px/22px var(--font);margin-top:12px">${t}</h2><div class="cap">Revision 3</div><div class="cap">${c}</div><hr><span class="btn">${b}</span><hr><h2 style="font:600 16px/22px var(--font)">Notes</h2>No notes.</div></aside>`;
+function asset(){
+ return top_('Quarry','Guard')+nav('Guard')+`<main class="main"><div class="ov"><div class="oh"><div><h1>Guard</h1><div class="cap mu">Stage: Picking · Revision 3</div></div><span class="btn">+ New slot</span></div><div class="se"><h2>Slots</h2></div>${orow(box('guard_v5.glb',1),'Body',`10 candidates · ${ns}: guard_v5.glb`,'Nothing selected, nothing exported')}${orow(box('crate_v3.glb'),'Sidearm','2 candidates · Selected: guard_pistol_v2.glb','Nothing exported')}<div class="se"><h2>Artwork</h2><span class="btn">Capture artwork…</span></div><div class="ag">${S.guard.c.filter(r=>r[0]!=='guard_v0.glb').slice(0,8).map(r=>`<button class="at" data-go="${r[0]==='guard_v5.glb'?'artwork-character':''}"><div class="px">${pict(r[0],3)}</div><div class="nm el">${r[0]}</div><div class="cap mu el">${r[1]==='Agent'?'Agent · ':''}${r[2]} · Body</div></button>`).join('')}</div></div></main>`+side('Asset','Guard','2 slots','New slot…')+stat;
+}
+function project(){
+ return top_('Quarry')+nav('Quarry')+`<main class="main"><div class="ov"><div class="oh"><div><h1>Quarry</h1><div class="cap mu">Created 28 Dec 2026 · Revision 3 · 4 assets</div></div><span class="btn">+ New asset</span></div><div class="se"><h2>Assets</h2></div>${orow(box('crate_v3.glb'),'Guard','2 slots · 1 selected','0 exported',box('')+box('crate_v3.glb',0,'sm')).replace('th mt ','th mt sm')}${orow(box('crate_v3.glb'),'Supply crate','1 slot · 1 selected','0 exported',box('crate_v3.glb',0,'sm'))}${orow(box('guard_v5.glb',1),'Lantern',`1 slot · 0 selected · ${ns}`,'0 exported',box('',0,'sm'))}${orow(box(''),'Brazier','1 slot · 0 selected','0 exported',box('',0,'sm'))}</div></main>`+side('Project','Quarry','4 assets','New asset…')+stat;
+}
+function draw(keep){
+ const w=innerWidth;document.documentElement.dataset.theme=theme;
+ const y=keep&&document.querySelector('.sheet')?.scrollTop;
+ const html=state==='grid'?grid('crate','crate_v4.glb'):state==='grid-states'?grid('guard','guard_v5.glb'):state==='asset'?asset():state==='project'?project():viewer(state);
+ document.body.innerHTML=(shot?'':`<div id="pick">Mockup state <select id="st">${states.map(s=>`<option${s===state?' selected':''}>${s}</option>`).join('')}</select><button class="btn s" id="th">${theme==='dark'?'Light':'Dark'} theme</button></div>`)+`<div class="win ${w<1280?'compact':w>=1680?'wide':''}">${html}</div>`;
+ const sh=document.querySelector('.sheet');if(sh)sh.scrollTop=keep?y:scrollTo_;
+ if(!shot){st.onchange=e=>{state=e.target.value;open.clear();draw()};th.onclick=()=>{theme=theme==='dark'?'light':'dark';draw(1)}}
+ document.querySelectorAll('[data-go]').forEach(b=>b.ondblclick=b.onclick=()=>{if(b.dataset.go){state=b.dataset.go;open.clear();draw()}});
+ document.querySelectorAll('[data-more]').forEach(b=>b.onclick=()=>{const k=b.dataset.more;open.has(k)?open.delete(k):open.add(k);draw(1)});
+}
+draw();addEventListener('resize',()=>draw(1));
+</script>
+</body>
+</html>
