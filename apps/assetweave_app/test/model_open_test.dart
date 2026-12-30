@@ -80,10 +80,11 @@ void main() {
     final held = Completer<ModelDrawing>();
     final old = Drawing(), next = Drawing();
     var imports = 0;
+    int? closesAtReplacement;
     stage.probe = () async {};
     stage.importModel = (ModelDisplay _) async {
       if (++imports == 1) return held.future;
-      expect(old.closes, 1);
+      closesAtReplacement = old.closes;
       return next;
     };
     stage.enter(() async => model);
@@ -100,6 +101,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(imports, 2);
+    expect(closesAtReplacement, 1);
     expect(stage.drawing, same(next));
     expect(stage.phase.name, 'opening');
     stage.painted(old, StateError('stale'));
