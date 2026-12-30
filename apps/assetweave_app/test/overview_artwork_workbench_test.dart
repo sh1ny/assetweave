@@ -808,9 +808,13 @@ final class _Fixture {
   MediaSession get media => session.mediaWorkbench;
 
   /// What viewing must leave alone.
-  (int, String?, CandidateReviewState) get records {
+  (int, String?, CandidateReviewState?) get records {
     final chosen = core.getSlot(slot.id).selectedCandidateId;
-    return (core.watermark, chosen, core.getCandidate(chosen!).reviewState);
+    return (
+      core.watermark,
+      chosen,
+      chosen == null ? null : core.getCandidate(chosen).reviewState,
+    );
   }
 
   void hideArtwork(ArtifactRecord artwork, bool hidden) =>

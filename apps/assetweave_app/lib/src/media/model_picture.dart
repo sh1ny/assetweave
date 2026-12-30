@@ -13,8 +13,11 @@ String number(Object? value) =>
     value == null ? 'Not checked' : _decimal.format(value);
 String quantity(Object? n, String unit) =>
     n == null ? 'Not checked' : '${number(n)} $unit';
-String modelKind(String format) =>
-    format == 'blend' ? 'Blender file' : '3D model (${formatLabel(format)})';
+String modelKind(String format) => switch (format) {
+  'gltf' => '3D model (glTF)',
+  'blend' => 'Blender file',
+  _ => '3D model (${formatLabel(format)})',
+};
 String formatLabel(String format) => switch (format) {
   'blend' => '.blend',
   'gltf' => '.gltf',
