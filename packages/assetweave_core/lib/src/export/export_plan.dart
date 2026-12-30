@@ -15,7 +15,21 @@ final _unsafeComponent = RegExp(
 );
 final _notAsciiSlug = RegExp('[^a-z0-9]+');
 final _trimSlug = RegExp(r'^_|_$');
-const _opaqueExtensions = {'bmp', 'jpeg', 'jpg', 'tga', 'webp'};
+const _opaqueExtensions = {
+  'bmp',
+  'jpeg',
+  'jpg',
+  'tga',
+  'webp',
+  'glb',
+  'gltf',
+  'fbx',
+  'blend',
+  'obj',
+  'dae',
+  'stl',
+  'ply',
+};
 
 String validateExportRelative(String raw, {bool internal = false}) {
   final path = raw.replaceAll(r'\', '/');

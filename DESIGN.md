@@ -2076,9 +2076,11 @@ when the user chooses to repair them.
   `<slug(asset.name)>/<slug(slot.name)>.<ext>`, where:
   - `slug` is NFKC, lowercase, with runs of characters outside `[a-z0-9]`
     turned into `_` and leading and trailing `_` trimmed;
-  - `ext` is `png` or `gif` from the format. For opaque content, the
-    extension comes from `sourceName` for BMP, JPEG, TGA or WebP; otherwise
-    the file is `.bin`. PNG and GIF are recognized by their signatures.
+  - PNG and GIF signatures take priority. Otherwise `ext` is the last
+    extension of `sourceName`, in lowercase, if it is `bmp`, `jpeg`, `jpg`,
+    `tga`, `webp`, `glb`, `gltf`, `fbx`, `blend`, `obj`, `dae`, `stl` or
+    `ply`. All other names use `bin`. Export ignores the declared media
+    type and does not validate models or follow glTF references.
   - An empty slug uses `asset_<id>` or `slot_<id>`; a Windows device name
     gains a leading `_`. After the first default reservation, the stem
     stays fixed until Use default. The selected format can change its
