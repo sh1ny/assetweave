@@ -110,6 +110,11 @@ final class ModelRenderer implements ModelDrawing {
         primitivesOf: (node) => node.mesh?.primitives.length ?? 0,
         clearMesh: (node) => node.mesh = null,
       );
+      // The base bounds can lie entirely outside the view even when the
+      // default morph moves every vertex into it.
+      for (final node in root.meshNodes) {
+        if (node.morphWeights != null) node.frustumCulled = false;
+      }
       world.environment = fs.EnvironmentMap.studio();
       final scale = 10 / longestSide;
       root.scale = Vector3.all(scale);
