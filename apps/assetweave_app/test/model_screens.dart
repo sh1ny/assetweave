@@ -1,0 +1,449 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:assetweave_app/src/media/media_session.dart';
+import 'package:assetweave_app/src/media/model_sheet.dart';
+import 'package:assetweave_app/src/preferences.dart';
+import 'package:assetweave_app/src/workbench.dart';
+import 'package:assetweave_core/assetweave_core.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'media_workbench_test.dart' show MediaFixture;
+
+typedef _Row = Map<String, Object?>;
+const _guard = [
+  'guard_v5.glb',
+  'guard_v5.fbx',
+  'guard_v4.glb',
+  'guard_v3.glb',
+  'guard_scan.glb',
+  'guard_v2.glb',
+  'guard_v1.glb',
+  'guard_v0.glb',
+  'guard.blend',
+  'guard_concept.png',
+];
+const _crate = [
+  'crate_v4.glb',
+  'crate_v3.glb',
+  'crate_v2.glb',
+  'crate_v1.glb',
+  'crate_concept.png',
+];
+const _states = {
+  'grid': 0,
+  'grid-states': 0,
+  'asset': 0,
+  'project': 0,
+  'viewer-prop': 1,
+  'viewer-prop-warnings': 0,
+  'viewer-character': 0,
+  'viewer-character-all-clips': 0,
+  'viewer-warnings': 2,
+  'viewer-unreadable': 3,
+  'viewer-too-large': 4,
+  'viewer-reading': 5,
+  'viewer-timeout': 6,
+  'viewer-fbx': 1,
+  'viewer-blend': 8,
+  'artwork-character': 0,
+  'compact-1024-grid-states': 0,
+  'compact-1024-viewer-character': 0,
+  'compact-1024-viewer-warnings': 2,
+  'wide-1920-artwork-character': 0,
+};
+const _clips =
+    'Idle 4.00|Idle_LookAround 6.17|Idle_Tired 5.33|Walk_Fwd 1.07|Walk_Back 1.13|Walk_Left 1.07|Walk_Right 1.07|Jog_Fwd 0.80|Jog_Back 0.83|Jog_Left 0.80|Jog_Right 0.80|Sprint 0.60|Turn_90_L 0.93|Turn_90_R 0.93|Turn_180 1.20|Crouch_Idle 3.33|Crouch_Walk 1.27|Crouch_Enter 0.50|Crouch_Exit 0.53|Jump_Start 0.40|Jump_Loop 0.67|Jump_Land 0.57|Attack_Light_1 0.90|Attack_Light_2 0.97|Attack_Heavy 1.43|Attack_Shove 1.10|Block_Enter 0.33|Block_Loop 2.00|Block_Hit 0.50|Hit_Front 0.60|Hit_Back 0.63|Stagger 1.37|Death_Front 2.10|Death_Back 2.23|Draw_Weapon 0.83|Sheathe_Weapon 0.90|Salute 1.80|Talk_1 3.67|Talk_2 4.13|Sit_Down 1.50|Sit_Loop 4.00|Stand_Up 1.40';
+
+_Row _warning(String kind, String title, String text, String example) => {
+  'kind': kind,
+  'title': title,
+  'text': text,
+  'examples': [example],
+  'remaining': 0,
+};
+_Row _model(bool crate, int i) {
+  final warn = crate ? i == 0 : i == 2;
+  final materials = crate
+      ? ['crate_wood', warn ? 'crate_glass' : 'crate_metal']
+      : [
+          'guard_body',
+          'guard_head',
+          'guard_gear',
+          if (!warn) ...['guard_gloves', 'guard_eyes'],
+        ];
+  final parts = crate
+      ? [
+          ('LOD0_Crate', 'LOD 0', warn ? 2204 : 2148, warn ? 1430 : 1396),
+          if (warn) ...[
+            ('Crate_LOD1', '', 1060, 704),
+            ('UXC_Crate_01', '', 12, 8),
+          ] else ...[
+            ('LOD1_Crate', 'LOD 1', 1032, 688),
+            ('LOD2_Crate', 'LOD 2', 418, 301),
+            ('UCX_Crate_01', 'Collision', 12, 8),
+            ('UCX_Crate_02', 'Collision', 12, 8),
+          ],
+        ]
+      : [
+          ('Guard_Body', '', warn ? 23104 : 21840, warn ? 14870 : 13902),
+          ('Guard_Head', '', 9612, 6204),
+          ('Guard_Gloves', '', warn ? 5080 : 3918, warn ? 3436 : 2710),
+          ('Guard_Gear', '', 2844, 2090),
+          if (warn) ('Guard_Gear_LOD1', '', 1230, 718),
+        ];
+  final textures = <_Row>[];
+  for (final (j, material) in materials.indexed) {
+    final edge = crate
+        ? (j == 0
+              ? 2048
+              : warn
+              ? 512
+              : 1024)
+        : [4096, 2048, 2048, 1024, 512][j];
+    for (final (suffix, slot, px) in [
+      ('basecolor', 'Base colour', edge),
+      ('normal', 'Normal', edge),
+      ('orm', 'Metal, rough, AO', crate ? edge : edge ~/ 2),
+      if (!crate) ('emissive', 'Emissive', edge ~/ 4),
+    ]) {
+      textures.add({
+        'name': '${material}_$suffix',
+        'slots': [slot],
+        'width': px,
+        'height': px,
+      });
+      if (material == 'crate_glass') break;
+    }
+  }
+  textures.sort((a, b) => (b['width']! as int).compareTo(a['width']! as int));
+  final extensions = crate
+      ? (warn
+            ? ['KHR_materials_dispersion', 'KHR_materials_transmission']
+            : <String>[])
+      : [
+          warn ? 'EXT_texture_webp' : 'KHR_materials_ior',
+          'KHR_materials_specular',
+        ];
+  return {
+    'format': 'glb',
+    'status': 'ready',
+    'facts': <String, Object?>{
+      'triangles': crate
+          ? [3276, 2148, 1964, 18420][i]
+          : warn
+          ? 41870
+          : 38214,
+      'vertices': crate
+          ? [2142, 1396, 1288, 9800][i]
+          : warn
+          ? 27318
+          : 24906,
+      'restPose': !crate,
+      'sizeMetres': crate
+          ? {'width': 1.20, 'depth': .80, 'height': .95}
+          : {'width': .92, 'depth': .41, 'height': 1.86},
+      'bones': crate ? 0 : 64,
+      'skins': crate ? 0 : 1,
+      'morphTargets': crate ? 0 : 12,
+      'maxInfluences': warn ? 6 : 4,
+      'verticesOverFour': warn ? 312 : 0,
+      'meshes': [
+        for (final (name, role, t, v) in parts)
+          <String, Object?>{
+            'name': name,
+            'role': role,
+            'triangles': t,
+            'vertices': v,
+            'morphTargets': name == 'Guard_Head' ? 12 : 0,
+          },
+      ],
+      'clips': [
+        if (!crate)
+          for (final c in _clips.split('|').take(warn ? 6 : 42))
+            <String, Object?>{
+              'name': c.split(' ').first,
+              'seconds': double.parse(c.split(' ').last),
+            },
+      ],
+      'materials': materials,
+      'textures': textures,
+      'names': <String, Object?>{
+        'collision': [
+          if (crate && !warn) ...['UCX_Crate_01', 'UCX_Crate_02'],
+        ],
+        'sockets': [
+          if (crate)
+            'SOCKET_Lid'
+          else if (!warn) ...[
+            'SOCKET_WeaponR',
+            'SOCKET_Back',
+          ],
+        ],
+        'lods': [
+          if (crate) 'LOD0_Crate',
+          if (crate && !warn) ...['LOD1_Crate', 'LOD2_Crate'],
+        ],
+      },
+      'extensions': [
+        for (final ext in extensions)
+          <String, Object?>{'name': ext, 'required': ext == 'EXT_texture_webp'},
+      ],
+    },
+    'warnings': [
+      if (warn && crate) ...[
+        _warning(
+          'collision',
+          'Collision name looks misspelt',
+          'UXC_Crate_01 may import as a visible mesh. Did you mean UCX_Crate_01?',
+          'UXC_Crate_01',
+        ),
+        _warning(
+          'lod',
+          'LOD name looks misspelt',
+          'Crate_LOD1 may import as a separate mesh. Try LOD1_Crate with another level under the same parent.',
+          'Crate_LOD1',
+        ),
+        _warning(
+          'used',
+          'Uses KHR_materials_dispersion',
+          'Unreal 5.9 may ignore this extension, so the material can look different there.',
+          'KHR_materials_dispersion',
+        ),
+      ] else if (warn) ...[
+        _warning(
+          'required',
+          'Requires EXT_texture_webp',
+          'Unreal 5.9 may refuse this file because it requires EXT_texture_webp. Export the textures as PNG or JPEG.',
+          'EXT_texture_webp',
+        ),
+        _warning(
+          'influences',
+          '312 vertices use more than 4 bones',
+          'Up to 6 bones move one vertex in Guard_Body and Guard_Gloves. Unreal 5.9 may read only the first 4 influences.',
+          'Guard_Body',
+        ),
+        _warning(
+          'socket',
+          'Socket name looks misspelt',
+          'SOCKT_WeaponR may not become a socket. Did you mean SOCKET_WeaponR?',
+          'SOCKT_WeaponR',
+        ),
+        _warning(
+          'lod',
+          'LOD name looks misspelt',
+          'Guard_Gear_LOD1 may import as a separate mesh. Try LOD1_Guard_Gear with another level under the same parent.',
+          'Guard_Gear_LOD1',
+        ),
+      ],
+    ],
+  };
+}
+
+Future<void> _fonts() async {
+  for (final family in [
+    'Segoe UI Variable Text',
+    'Segoe UI Variable Display',
+    'Segoe UI',
+    'Cascadia Mono',
+  ]) {
+    final loader = FontLoader(family);
+    for (final name
+        in family == 'Cascadia Mono'
+            ? ['consola', 'consolab']
+            : ['segoeui', 'seguisb', 'segoeuib']) {
+      loader.addFont(
+        File('C:/Windows/Fonts/$name.ttf')
+            .readAsBytes()
+            .then((bytes) => ByteData.sublistView(bytes)),
+      );
+    }
+    await loader.load();
+  }
+  await (FontLoader(
+    'MaterialIcons',
+  )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+}
+
+Future<void> _seed(MediaFixture f, String state, int index) async {
+  final crate = state == 'grid' || state.contains('prop');
+  final names = crate ? _crate : _guard;
+  final data = <String, MediaDescription>{};
+  final ids = <String>[];
+  final waiting = Completer<ArtworkFrame>();
+  addTearDown(() {
+    waiting.complete(const ArtworkFrame(null));
+  });
+  for (final (i, name) in names.indexed) {
+    final time = (crate
+        ? [1548, 1512, 1430, 1102, 1020]
+        : [1602, 1601, 1520, 1441, 1405, 1337, 1258, 1210, 1144, 1030])[i];
+    final art = await f.capture(
+      files: [name],
+      model: [i],
+      agent: crate ? i < 3 : i < 7 && i != 4,
+      timestamp: DateTime.utc(2026, 12, 30, time ~/ 100, time % 100),
+    );
+    ids.add(art.id);
+    final bytes = crate
+        ? [6.6, 6.4, 6.1, 5.9, 1.0][i]
+        : [28.7, 31.0, 19.2, 11.8, 31.6, 27.9, 30.1, 8.2, 30.4, 1.0][i];
+    final member = ContentMember(
+      ordinal: 0,
+      sourceName: name,
+      sha256: art.members.single.sha256,
+      byteCount: (bytes * 1048576).round(),
+    );
+    final damaged = !crate && i == 7;
+    final model = switch (name) {
+      'guard_v5.fbx' || 'guard.blend' => <String, Object?>{
+        'format': name.split('.').last,
+        'status': 'unsupported',
+      },
+      'guard_v3.glb' => <String, Object?>{
+        'format': 'glb',
+        'status': 'unreadable',
+      },
+      'guard_scan.glb' => <String, Object?>{
+        'format': 'glb',
+        'status': 'limit',
+        'limit': <String, Object?>{
+          'metric': 'nodes',
+          'observed': 412000,
+          'maximum': 16384,
+        },
+      },
+      'guard_v1.glb' => <String, Object?>{'format': 'glb', 'status': 'timeout'},
+      'guard_v2.glb' ||
+      'guard_v0.glb' ||
+      'guard_concept.png' ||
+      'crate_concept.png' => null,
+      _ => _model(crate, i),
+    };
+    data[art.id] = MediaDescription(
+      art.snapshot,
+      damaged ? MediaIntegrity.unavailable : MediaIntegrity.verified,
+      MediaPlayback.unconfigured,
+      [
+        MemberMedia(
+          member: member,
+          reason: damaged
+              ? MediaReason.missingOrCorrupt
+              : MediaReason.unsupported,
+          model: model,
+        ),
+      ],
+    );
+  }
+  f.probe.widgetThumbnails = true;
+  f.probe.description = (id) async => data[id]!;
+  f.probe.thumbnail = (request) {
+    final item = data[request.id]?.members.single;
+    if (item?.member.sourceName == 'guard_v2.glb') {
+      return waiting.future;
+    }
+    return ArtworkFrame(item);
+  };
+  if (state == 'project' ||
+      state == 'asset' ||
+      state.contains('artwork-character')) {
+    if (state == 'project') {
+      f.session.captureWorkbench.showProject();
+    } else {
+      await f.session.captureWorkbench.select(f.asset);
+    }
+    await f.session.captureWorkbench.refresh();
+    if (state.contains('artwork-character')) {
+      await f.media.openArtwork(ids.first);
+    }
+  } else {
+    await f.media.refresh();
+    f.media.selectCandidate(
+      f.media.items
+          .singleWhere((r) => r.candidate.artifactId == ids[index])
+          .candidate
+          .id,
+    );
+    await f.media.readFacts();
+    if (state.contains('viewer-')) {
+      await f.media.openCandidate();
+      f.media.chooseInspector(MediaInspectorTab.facts);
+    }
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(_fonts);
+  for (final state in _states.keys) {
+    final crate = state == 'grid' || state.contains('prop');
+    testWidgets('capture $state', (tester) async {
+      final f = (await tester.runAsync(
+        () => MediaFixture.open(
+          projectName: 'Quarry',
+          assetName: crate ? 'Supply crate' : 'Guard',
+          slotName: crate ? 'World prop' : 'Body',
+          otherName: crate ? 'Detail' : 'Sidearm',
+        ),
+      ))!;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = state.startsWith('wide')
+          ? const Size(1920, 1080)
+          : state.startsWith('compact')
+          ? const Size(1024, 720)
+          : const Size(1440, 900);
+      await tester.runAsync(() => _seed(f, state, _states[state]!));
+      final boundary = GlobalKey();
+      for (final theme in [ThemeChoice.dark, ThemeChoice.light]) {
+        f.session.theme = theme;
+        await tester.pumpWidget(
+          RepaintBoundary(
+            key: boundary,
+            child: AssetWeaveApp(session: f.session, setTitle: (_) {}),
+          ),
+        );
+        await tester.pumpAndSettle();
+        if (theme == ThemeChoice.dark && state.endsWith('all-clips')) {
+          final more = find.text('Show all 42 clips');
+          await tester.ensureVisible(more);
+          await tester.pumpAndSettle();
+          await tester.tap(more);
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(
+            find
+                .descendant(
+                  of: find.byType(ModelSheet),
+                  matching: find.text('Clips'),
+                )
+                .last,
+          );
+          await tester.pumpAndSettle();
+        }
+        await tester.runAsync(() async {
+          final box =
+              boundary.currentContext!.findRenderObject()!
+                  as RenderRepaintBoundary;
+          final image = await box.toImage(pixelRatio: 1);
+          try {
+            final bytes = await image.toByteData(
+              format: ui.ImageByteFormat.png,
+            );
+            final out = Directory(Platform.environment['MODEL_SCREENS']!)
+              ..createSync(recursive: true);
+            await File('${out.path}/${theme.name}-$state.png')
+                .writeAsBytes(bytes!.buffer.asUint8List());
+          } finally {
+            image.dispose();
+          }
+        });
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+}

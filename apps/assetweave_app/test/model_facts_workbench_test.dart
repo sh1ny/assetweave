@@ -240,7 +240,10 @@ void main() {
     f.probe.describeLimit = (MediaReason.missingOrCorrupt, null);
     await tester.runAsync(f.media.tryAgain);
     await tester.pumpAndSettle();
-    expect(find.textContaining('Stored copy damaged'), findsWidgets);
+    expect(
+      find.text('The stored copy of this artwork is damaged'),
+      findsOneWidget,
+    );
     expect(f.media.canSave, isFalse);
   });
 }

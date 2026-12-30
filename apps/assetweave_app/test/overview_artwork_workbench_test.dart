@@ -892,8 +892,9 @@ final class _Host extends Fake implements CoreHost {
   final workspaceReads = <WorkspaceCommand<Object?>>[];
 
   /// Decodes on the real clock, before the widget test asks for the picture.
-  Future<void> prepare(String id) async =>
-      _pictures[id] = await inner.media(ReadThumbnail(id, 96, 96));
+  Future<void> prepare(String id) async => _pictures[id] = await inner.media(
+    ReadThumbnail(id, 96, 96, inspectModels: true),
+  );
 
   void refuse(ArtifactRecord artwork, MediaReason reason, [MediaLimit? limit]) {
     final member = _pictures[artwork.id]!.member!;
