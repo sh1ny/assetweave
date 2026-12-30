@@ -4,7 +4,7 @@ The owner chose `flutter_scene` for AssetWeave. It passed every automatic
 check and draws inside Flutter without a browser runtime. three.js was faster,
 but its run stopped during the memory test. Neither viewer has a picture
 comparison verdict. The owner chose to proceed without one, replacing the
-requirement in step 9 of the [test plan](https://github.com/sh1ny/assetweave/blob/spike/model-viewer-test/spike/model-viewer-test/PLAN.md).
+requirement in step 9 of the test plan.
 See ADR-032 in [DESIGN.md](../DESIGN.md).
 
 ## Build and models
@@ -12,6 +12,8 @@ See ADR-032 in [DESIGN.md](../DESIGN.md).
 This was one run on one PC. The standalone app's
 [Windows x64 release build](https://github.com/sh1ny/assetweave/actions/runs/52706939414)
 ran each viewer separately at 1280 × 720.
+The build links to the revision that contains the test plan at
+`spike/model-viewer-test/PLAN.md`.
 
 - Windows 10.0.26300.0, NVIDIA GeForce RTX 4080, driver 32.0.16.1088.
 - Flutter 3.50.3, Dart 3.14.3, `flutter_scene` 0.25.1. Impeller reported

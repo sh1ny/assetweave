@@ -973,6 +973,9 @@ alternative, and the cost of reversing it.
   startup or change rendering. Rerun the test before upgrading Flutter
   or `flutter_scene`, after a driver regression, or before switching
   renderers. Correct the Blender references before comparing pictures.
+- **Reversal cost.** High after release. Switching to three.js would
+  mean hosting WebView2 inside Flutter, reconnecting input and overlays,
+  and deciding how to ship the runtime for offline use.
 
 > A three.js win selects the renderer only. Drawing it inside the Flutter window, with overlays, input and resizing, is unproven and must be tested before the viewer is built.
 
