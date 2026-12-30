@@ -1100,7 +1100,12 @@ final class MediaFixture {
 
   MediaSession get media => session.mediaWorkbench;
 
-  static Future<MediaFixture> open() async {
+  static Future<MediaFixture> open({
+    String projectName = 'Harbor',
+    String assetName = 'Gear',
+    String slotName = 'Icon',
+    String otherName = 'Idle',
+  }) async {
     final root = Directory.systemTemp.createTempSync('assetweave-media-view-');
     final ref = LibraryRef(root.uri.resolve('library').toFilePath());
     final clock = _Clock();
@@ -1115,13 +1120,16 @@ final class MediaFixture {
       channel: Channel.agent,
       clock: clock.read,
     );
-    final project = core.createProject(CreateProjectInput(name: 'Harbor'));
+    final project = core.createProject(CreateProjectInput(name: projectName));
     final asset = core.createAsset(
       project.id,
-      CreateCatalogInput(name: 'Gear'),
+      CreateCatalogInput(name: assetName),
     );
-    final slot = core.createSlot(asset.id, CreateCatalogInput(name: 'Icon'));
-    final other = core.createSlot(asset.id, CreateCatalogInput(name: 'Idle'));
+    final slot = core.createSlot(asset.id, CreateCatalogInput(name: slotName));
+    final other = core.createSlot(
+      asset.id,
+      CreateCatalogInput(name: otherName),
+    );
     final probe = MediaProbe();
     final session = CatalogSession(
       connect: () async =>
@@ -1169,12 +1177,13 @@ final class MediaFixture {
     bool agent = false,
     List<String> files = const ['sequence-0.png'],
     List<int>? model,
+    DateTime? timestamp,
     AssetRecord? owner,
     List<ArtifactInput> inputs = const [],
     List<ProvenanceClaim> claims = const [],
   }) async {
     final n = ++_captures;
-    _clock.value = _clock.value.add(const Duration(seconds: 1));
+    _clock.value = timestamp ?? _clock.value.add(const Duration(seconds: 1));
     final sources = [
       for (final (index, name) in files.indexed)
         FileSource(

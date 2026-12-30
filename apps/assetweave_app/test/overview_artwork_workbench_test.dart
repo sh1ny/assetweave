@@ -42,11 +42,19 @@ void main() {
         files: ['opaque-script.html'],
       );
     }))!;
-    await f.mount(tester);
+    await f.mount(tester, project: true);
+    final card = _Row(tester, f.asset.id);
+    expect(card.frame, findsOneWidget);
+    expect(f.host.thumbnails, isEmpty);
+    await f.openAsset(tester);
     final row = _Row(tester, f.slot.id);
     expect(row.frame, findsOneWidget);
-    expect(f.host.thumbnails, isNot(contains(row.picture.artworkId)));
     expect(row._in(find.byKey(const ValueKey('model-cube'))), findsOneWidget);
+    // The same artwork is also visible as a large artwork tile.
+    expect(
+      f.host.tiles.where((id) => id == row.picture.artworkId),
+      hasLength(1),
+    );
     expect(
       find.descendant(of: _tile(art), matching: find.text('No facts for FBX')),
       findsOneWidget,

@@ -137,10 +137,33 @@ void main() {
     );
     expect(find.text('10 triangles'), findsNothing);
   });
+  Future<void> tapAndWait(WidgetTester tester, String action) async {
+    await tester.runAsync(() async {
+      final ready = Completer<void>();
+      final old = f.media.frame;
+      void check() {
+        if (!ready.isCompleted &&
+            f.media.facts != null &&
+            f.media.frame != null &&
+            !identical(f.media.frame, old)) {
+          ready.complete();
+        }
+      }
+
+      f.media.addListener(check);
+      try {
+        await tester.tap(find.text(action));
+        await ready.future;
+      } finally {
+        f.media.removeListener(check);
+      }
+    });
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('GLB: Read and expand the sheet', (tester) async {
     await prepare(tester);
-    await tester.runAsync(() => tester.tap(find.text('See all facts')));
-    await tester.pumpAndSettle();
+    await tapAndWait(tester, 'See all facts');
     expect(find.text('1 warning for Unreal'), findsOneWidget);
     expect(find.text('Part 8'), findsOneWidget);
     expect(find.text('Part 9'), findsNothing);
@@ -212,8 +235,7 @@ void main() {
     expect(find.text('Reading took too long'), findsOneWidget);
     expect(f.media.canSave, isTrue);
     f.probe.describeLimit = null;
-    await tester.runAsync(() => tester.tap(find.text('Try again')));
-    await tester.pumpAndSettle();
+    await tapAndWait(tester, 'Try again');
     expect(find.textContaining('No facts for FBX files'), findsOneWidget);
     f.probe.describeLimit = (MediaReason.missingOrCorrupt, null);
     await tester.runAsync(f.media.tryAgain);
