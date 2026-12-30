@@ -64,16 +64,19 @@ void main() {
     tester,
   ) async {
     f.link();
-    final sprite = (await tester.runAsync(() async {
+    final (lamp, sprite) = (await tester.runAsync(() async {
       final file = await File('${f.game.path}/lamp.fbx')
           .writeAsString('opaque');
-      await f.capture('Lamp', files: [file], kind: 'opaque');
-      return f.capture('Sprite');
+      return (
+        await f.capture('Lamp', files: [file], kind: 'opaque'),
+        await f.capture('Sprite'),
+      );
     }))!;
     await f.mount(tester, sprite);
     await f.enter(tester);
     expect(f.media.gameSize.active, isTrue);
-    await tester.runAsync(() => f.media.viewAlternative(f.media.items.last));
+    final model = f.media.items.singleWhere((row) => row.candidate.id == lamp);
+    await tester.runAsync(() => f.media.viewAlternative(model));
     await tester.pumpAndSettle();
     expect(find.text('No facts for FBX files'), findsOneWidget);
     expect(f.media.gameSize.active, isFalse);
