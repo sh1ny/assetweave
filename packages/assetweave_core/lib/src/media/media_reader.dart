@@ -26,12 +26,15 @@ final class MediaReader {
     );
   }
 
-  Future<MediaDescription> describe(String id) async {
+  Future<MediaDescription> describe(
+    String id, {
+    bool inspectModels = true,
+  }) async {
     final registered = _artifacts.readRegistration(id);
     final (artwork, _, members) = registered;
     final result = await _runtime.verify(
       () => _unlessDamaged(() async {
-        final format = members.length == 1
+        final format = inspectModels && members.length == 1
             ? modelFormat(members.single.sourceName)
             : null;
         final bytes = await _verifyArtwork(
@@ -86,27 +89,40 @@ final class MediaReader {
     return result ?? ArtworkPreview(_busyMember(member));
   }
 
-  Future<ArtworkFrame> thumbnail(String id, ImageBox box) async {
+  Future<ArtworkFrame> thumbnail(
+    String id,
+    ImageBox box, {
+    bool inspectModels = false,
+  }) async {
     if (box.width <= 0 || box.height <= 0) {
       throw AssetWeaveError.invalidField('size', 'Use a positive image size.');
     }
     final registered = _artifacts.readRegistration(id);
     final members = registered.$3;
+    final format = inspectModels && members.length == 1
+        ? modelFormat(members.single.sourceName)
+        : null;
     final result = await _runtime.verify(
       () => _unlessDamaged(
         () async {
-          await _verifyArtwork(_root, registered, descriptorOnly: true);
+          final original = await _verifyArtwork(
+            _root,
+            registered,
+            descriptorOnly: format == null,
+            originalOrdinal: format == null ? null : 0,
+          );
           MemberMedia? refused;
           for (final member in members) {
             final attempt = await _unlessDamaged(
               () async {
-                final bytes = await _readMember(_root, id, member);
+                final bytes = original ?? await _readMember(_root, id, member);
                 final decoded = await _runtime.analyze(
                   member,
                   bytes,
                   mediaArtworkPixels,
                   render: true,
                   box: box,
+                  modelFormat: format,
                 );
                 return ArtworkFrame(decoded.member(member), decoded.pixels);
               },

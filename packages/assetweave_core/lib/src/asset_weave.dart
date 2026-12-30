@@ -510,6 +510,11 @@ final class AssetWeave {
   GameEngine? artworkEngine(String projectId) =>
       protectStorage(() => _gameProjects.find(projectId)?.engine);
 
+  Future<MediaDescription> describeForViewer(
+    String artifactId, {
+    bool inspectModels = true,
+  }) => _media.describe(artifactId, inspectModels: inspectModels);
+
   Future<MediaDescription> describeMedia(String artifactId) async {
     final description = await _media.describe(artifactId);
     if (description.members.firstOrNull?.model == null) return description;
@@ -526,7 +531,11 @@ final class AssetWeave {
     String artifactId, {
     required int maxWidth,
     required int maxHeight,
-  }) => _media.thumbnail(artifactId, (width: maxWidth, height: maxHeight));
+    bool inspectModels = false,
+  }) => _media.thumbnail(artifactId, (
+    width: maxWidth,
+    height: maxHeight,
+  ), inspectModels: inspectModels);
 
   Future<ArtworkFrame> readMediaFrame(
     String artifactId,

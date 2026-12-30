@@ -16,7 +16,9 @@ import 'export_widgets.dart';
 import 'media_commands.dart';
 import 'media_session.dart';
 import 'media_stage.dart';
+import 'media_tile_preview.dart';
 import 'media_thumbnails.dart';
+import 'model_picture.dart';
 
 Future<void> requestReview(
   BuildContext context,
@@ -84,7 +86,8 @@ final class ReviewCells extends StatelessWidget {
         ? null
         : '${member!.width} × ${member.height}';
     final file = [
-      member?.format?.name.toUpperCase(),
+      member?.format?.name.toUpperCase() ?? media.modelView?.label,
+      if (media.modelView?.facts != null) media.modelView!.triangles,
       dims,
       if (row != null) 'revision ${row.candidate.revision}',
     ].nonNulls.join(' · ');
@@ -315,8 +318,9 @@ final class _ReviewFilmstripState extends State<ReviewFilmstrip> {
   final _focus = FocusNode(debugLabel: 'Alternatives');
   final _scroll = ScrollController();
   late final _queue = ThumbnailQueue(
-    (id, width, height) =>
-        widget.media.request(ReadThumbnail(id, width, height)),
+    (id, width, height) => widget.media.request(
+      ReadThumbnail(id, width, height, inspectModels: true),
+    ),
   );
   int? _cursor;
   String? _viewed;
@@ -508,6 +512,7 @@ final class _ReviewFilmstripState extends State<ReviewFilmstrip> {
                                         children: [
                                           Center(
                                             child: _ReviewThumbnail(
+                                              media: widget.media,
                                               queue: _queue,
                                               row: row,
                                               size: widget.compact ? 72 : 96,
@@ -554,12 +559,14 @@ final class _ReviewFilmstripState extends State<ReviewFilmstrip> {
 
 final class _ReviewThumbnail extends StatefulWidget {
   const _ReviewThumbnail({
+    required this.media,
     required this.queue,
     required this.row,
     required this.size,
     required this.backdrop,
   });
   final ThumbnailQueue queue;
+  final MediaSession media;
   final CandidateArtwork row;
   final int size;
   final StageBackdrop backdrop;
@@ -568,77 +575,29 @@ final class _ReviewThumbnail extends StatefulWidget {
 }
 
 final class _ReviewThumbnailState extends State<_ReviewThumbnail> {
-  ThumbnailTicket? _ticket;
-  void _request() {
-    _ticket?.cancel();
-    _ticket = widget.queue.request(
-      widget.row.candidate.artifactId,
-      widget.size,
-      widget.size,
-    );
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _request();
-  }
-
-  @override
-  void didUpdateWidget(_ReviewThumbnail oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.row.candidate.artifactId != widget.row.candidate.artifactId ||
-        oldWidget.size != widget.size) {
-      _request();
-    }
-  }
-
-  @override
-  void dispose() {
-    _ticket?.cancel();
-    super.dispose();
-  }
-
+  final _busy = <String, (int, ArtworkFrame)>{};
   @override
   Widget build(BuildContext context) => SizedBox.square(
     dimension: widget.size.toDouble(),
-    child: StageSurface(
-      backdrop: widget.backdrop,
-      child: FutureBuilder(
-        future: _ticket!.result,
-        builder: (context, snapshot) {
-          final frame = snapshot.data;
-          final pixels = frame?.pixels;
-          if (pixels != null) {
-            final size = Size(
-              pixels.width.toDouble(),
-              pixels.height.toDouble(),
-            );
-            final scale = fitMedia(size, Size.square(widget.size.toDouble()));
-            return Center(
-              child: MediaImage(
-                pixels,
-                size: size * scale,
-                filter: mediaFilter(scale),
-              ),
-            );
-          }
-          if (snapshot.hasError || frame != null) {
-            return Center(
-              child: Text(
-                frame?.member == null
-                    ? 'Preview unavailable'
-                    : previewLabel(frame!.member!),
-                style: awCaption,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-              ),
-            );
-          }
-          return const SizedBox.shrink();
-        },
-      ),
-    ),
+    child: widget.size <= 40 && widget.row.modelFormat != null
+        ? const ModelPicture.row()
+        : TilePreview(
+            artworkId: widget.row.candidate.artifactId,
+            width: widget.size,
+            height: widget.size,
+            queue: widget.queue,
+            busy: _busy,
+            schedule: widget.media.catalog.schedule,
+            inView: true,
+            builder: (context, content) => TilePicture(
+              content,
+              backdrop: widget.backdrop,
+              limit: Size.square(widget.size.toDouble()),
+              small: true,
+              modelHint: widget.row.modelFormat,
+              godot: widget.row.godot,
+            ),
+          ),
   );
 }
 
@@ -661,8 +620,9 @@ final class _RejectionDialogState extends State<_RejectionDialog> {
   final _keep = FocusNode(debugLabel: 'Keep it selected');
   late final _reason = TextEditingController(text: widget.reason);
   late final _queue = ThumbnailQueue(
-    (id, width, height) =>
-        widget.media.request(ReadThumbnail(id, width, height)),
+    (id, width, height) => widget.media.request(
+      ReadThumbnail(id, width, height, inspectModels: true),
+    ),
   );
   final _alternatives = <CandidateArtwork>[];
   String? _cursor;
@@ -852,6 +812,7 @@ final class _RejectionDialogState extends State<_RejectionDialog> {
                     child: Row(
                       children: [
                         _ReviewThumbnail(
+                          media: widget.media,
                           queue: _queue,
                           row: row,
                           size: 32,

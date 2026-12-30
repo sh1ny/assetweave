@@ -163,20 +163,73 @@ final class ReadArtwork extends MediaCommand<ArtifactRecord> {
 }
 
 final class DescribeArtwork extends MediaCommand<MediaDescription> {
-  const DescribeArtwork(this.id);
+  const DescribeArtwork(this.id, {this.inspectModels = true});
+  final bool inspectModels;
   final String id;
   @override
-  Future<MediaDescription> run(AssetWeave core) => core.describeMedia(id);
+  Future<MediaDescription> run(AssetWeave core) =>
+      core.describeForViewer(id, inspectModels: inspectModels);
 }
 
 final class ReadThumbnail extends MediaCommand<ArtworkFrame> {
-  const ReadThumbnail(this.id, this.width, this.height);
+  const ReadThumbnail(
+    this.id,
+    this.width,
+    this.height, {
+    this.inspectModels = false,
+  });
+  final bool inspectModels;
   final String id;
   final int width;
   final int height;
   @override
-  Future<ArtworkFrame> run(AssetWeave core) =>
-      core.readMediaThumbnail(id, maxWidth: width, maxHeight: height);
+  Future<ArtworkFrame> run(AssetWeave core) async {
+    final frame = await core.readMediaThumbnail(
+      id,
+      maxWidth: width,
+      maxHeight: height,
+      inspectModels: inspectModels,
+    );
+    final member = frame.member;
+    final model = member?.model;
+    if (member == null || model == null || model['status'] != 'ready')
+      return frame;
+    final facts = model['facts']! as Map<String, Object?>;
+    final dimensions = [
+      for (final row in facts['textures']! as List)
+        for (final key in ['width', 'height'])
+          if (row[key] case final int px) px,
+    ];
+    return ArtworkFrame(
+      MemberMedia(
+        member: member.member,
+        reason: member.reason,
+        model: {
+          'status': 'ready',
+          'format': model['format'],
+          'warnings': [
+            for (final row in model['warnings']! as List)
+              <String, Object?>{'title': row['title']},
+          ],
+          'facts': <String, Object?>{
+            for (final key in [
+              'triangles',
+              'vertices',
+              'sizeMetres',
+              'restPose',
+              'bones',
+            ])
+              key: facts[key],
+            for (final key in ['textures', 'materials', 'clips'])
+              key: (facts[key]! as List).length,
+            'largest': dimensions.isEmpty
+                ? null
+                : dimensions.reduce((a, b) => a > b ? a : b),
+          },
+        },
+      ),
+    );
+  }
 }
 
 final class ReadArtworkFrame extends MediaCommand<ArtworkFrame> {
@@ -201,6 +254,7 @@ const artworkFactFields = ['prompt', 'model', 'producer', 'productionTime'];
 
 typedef ArtworkFacts = ({
   ArtifactRecord artwork,
+  GameEngine? engine,
   ProjectRecord project,
   AssetRecord asset,
   List<ProvenanceField> claims,
@@ -215,6 +269,7 @@ final class ReadArtworkFacts extends MediaCommand<ArtworkFacts> {
     final artwork = core.readRecordedArtwork(id);
     return (
       artwork: artwork,
+      engine: core.artworkEngine(artwork.projectId),
       project: core.getProject(artwork.projectId),
       asset: core.getAsset(artwork.assetId),
       claims: [

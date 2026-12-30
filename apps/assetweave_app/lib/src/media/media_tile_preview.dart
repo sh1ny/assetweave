@@ -9,6 +9,7 @@ import '../stage.dart';
 import '../theme.dart';
 import 'media_stage.dart';
 import 'media_thumbnails.dart';
+import 'model_picture.dart';
 
 /// What a tile knows about its preview so far.
 typedef TileContent = ({ArtworkFrame? frame, bool loading, bool failed});
@@ -30,6 +31,7 @@ final class TilePreview extends StatefulWidget {
     required this.inView,
     required this.builder,
     this.onDamaged,
+    this.onSummary,
   });
   final String artworkId;
 
@@ -45,6 +47,7 @@ final class TilePreview extends StatefulWidget {
   final bool inView;
   final Widget Function(BuildContext context, TileContent content) builder;
   final ValueChanged<String>? onDamaged;
+  final void Function(String, MemberMedia?)? onSummary;
   @override
   State<TilePreview> createState() => _TilePreviewState();
 }
@@ -77,6 +80,7 @@ final class _TilePreviewState extends State<TilePreview> {
     _ticket?.cancel();
     _ticket = null;
     _timer?.call();
+    widget.onSummary?.call(widget.artworkId, null);
     _frame = null;
     _loading = _error = false;
     if (!widget.inView) return;
@@ -109,6 +113,7 @@ final class _TilePreviewState extends State<TilePreview> {
           } else {
             widget.busy.remove(id);
           }
+          widget.onSummary?.call(id, value.member);
           setState(() {
             _loading = false;
             _frame = value;
@@ -130,6 +135,7 @@ final class _TilePreviewState extends State<TilePreview> {
   void dispose() {
     _ticket?.cancel();
     _timer?.call();
+    widget.onSummary?.call(widget.artworkId, null);
     super.dispose();
   }
 
@@ -149,6 +155,10 @@ final class TilePicture extends StatelessWidget {
     required this.backdrop,
     required this.limit,
     this.filesTag,
+    this.modelHint,
+    this.godot = false,
+    this.artwork = false,
+    this.small = false,
     this.over = const [],
   });
   final TileContent content;
@@ -159,6 +169,8 @@ final class TilePicture extends StatelessWidget {
 
   /// Labels artwork made of several files.
   final String? filesTag;
+  final String? modelHint;
+  final bool godot, artwork, small;
 
   /// Drawn over the picture and under the tags.
   final List<Widget> over;
@@ -169,6 +181,21 @@ final class TilePicture extends StatelessWidget {
     final pixels = content.frame?.pixels;
     final member = content.frame?.member;
     final damaged = member?.reason == MediaReason.missingOrCorrupt;
+    final model = ModelView.of(member, modelHint, godot: godot);
+    if (pixels == null && model != null && !content.failed) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          ModelPicture(
+            model,
+            small: small,
+            artwork: artwork,
+            loading: content.loading,
+          ),
+          ...over,
+        ],
+      );
+    }
     final frames = member?.frameCount ?? 0;
     final size = member?.width == null
         ? Size.zero

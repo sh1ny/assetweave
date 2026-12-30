@@ -263,7 +263,10 @@ final class CompareSession {
           }
           try {
             final description = await _media.request(
-              DescribeArtwork(column.row.candidate.artifactId),
+              DescribeArtwork(
+                column.row.candidate.artifactId,
+                inspectModels: false,
+              ),
             );
             if (_retains(column, generation)) column.description = description;
           } on Exception {

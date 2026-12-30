@@ -121,7 +121,9 @@ final class GameSizeSession {
     if (artworkId == null) return;
     bool current() => _live(token) && active && _previewId == artworkId;
     try {
-      final info = await _media.request(DescribeArtwork(artworkId));
+      final info = await _media.request(
+        DescribeArtwork(artworkId, inspectModels: false),
+      );
       if (!current()) return;
       final first = info.members.first;
       final preview = await _media._decodeStage(artworkId, first, current);

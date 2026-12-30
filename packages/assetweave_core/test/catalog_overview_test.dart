@@ -121,7 +121,7 @@ void main() {
     );
     await timed.reject(pair.first);
     final card = timed.asset(previews: 1);
-    expect(card.previews, [(slotId: other.id, artworkId: null)]);
+    expect(card.previews, [(slotId: other.id, artworkId: null, model: false)]);
     expect(card.selectedCount, 0);
     expect(card.firstSelectedArtworkId, isNull);
     expect(card.newestUnselectedArtworkId, older.id);
@@ -210,6 +210,7 @@ OverviewSelection _named(ArtifactRecord artwork, [String? name]) => (
   candidateId: artwork.candidateId!,
   artworkId: artwork.id,
   name: name ?? artwork.name,
+  model: false,
 );
 
 /// A second connection to the fixture library whose clock the test sets.

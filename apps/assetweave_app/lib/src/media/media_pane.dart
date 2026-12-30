@@ -17,6 +17,7 @@ import 'media_session.dart';
 import 'review_widgets.dart';
 import 'media_stage.dart';
 import 'media_thumbnails.dart';
+import 'model_picture.dart';
 import 'media_tile_preview.dart';
 import 'media_viewer.dart';
 
@@ -59,7 +60,8 @@ final class _MediaPaneState extends State<MediaPane> {
   final _scroll = ScrollController(keepScrollOffset: false);
   final _gridKey = GlobalKey();
   late final _thumbnails = ThumbnailQueue(
-    (id, width, height) => media.request(ReadThumbnail(id, width, height)),
+    (id, width, height) =>
+        media.request(ReadThumbnail(id, width, height, inspectModels: true)),
   );
   final _busy = <String, (int, ArtworkFrame)>{};
   var _tileSize = _TileSize.medium;
@@ -683,6 +685,7 @@ final class _TileState extends State<_Tile> {
     schedule: widget.media.catalog.schedule,
     inView: true,
     onDamaged: widget.media.noteDamagedThumbnail,
+    onSummary: widget.media.tileSummary,
     builder: _tile,
   );
 
@@ -701,8 +704,14 @@ final class _TileState extends State<_Tile> {
         ? null
         : '${member!.width} × ${member.height}';
     final palette = AwPalette.of(context);
+    final model = ModelView.of(member, value.modelFormat, godot: value.godot);
     final label = [
       value.name,
+      if (model != null) ...[
+        '3D model',
+        model.title,
+        if (model.warnings.isNotEmpty) model.warningCount,
+      ],
       '${widget.index + 1} of ${widget.total}',
       reviewLabel(value.candidate.reviewState),
       if (value.selected) 'selected for this slot',
@@ -710,7 +719,7 @@ final class _TileState extends State<_Tile> {
       ?format,
       if (dims != null) dims.replaceAll('×', 'by'),
       if (hidden) 'hidden',
-      if (member?.reason != null) previewLabel(member!),
+      if (model == null && member?.reason != null) previewLabel(member!),
       _recorder(value.recordedBy),
       _time(value.capturedAt),
     ].join(', ');
@@ -752,6 +761,9 @@ final class _TileState extends State<_Tile> {
                           limit: Size.square(
                             math.max(0, widget.width - 2 * widget.size.padding),
                           ),
+                          modelHint: value.modelFormat,
+                          godot: value.godot,
+                          small: widget.size == _TileSize.small,
                           filesTag: value.fileCount > 1
                               ? '${value.fileCount} files'
                               : null,

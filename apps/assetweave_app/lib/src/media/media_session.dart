@@ -13,6 +13,7 @@ import '../export_workbench.dart';
 import '../preferences.dart';
 import 'decision_timeline.dart';
 import 'media_commands.dart';
+import 'model_picture.dart';
 import 'media_save.dart';
 import 'media_stage.dart' show reviewLabel;
 
@@ -195,6 +196,33 @@ final class MediaSession extends ChangeNotifier {
   bool showLoadingFrame = false;
   ViewerPosition? viewer;
   MediaInspectorTab inspector = MediaInspectorTab.facts;
+
+  final _visibleModels = <String, MemberMedia>{};
+  void tileSummary(String id, MemberMedia? member) {
+    if (member == null) {
+      _visibleModels.remove(id);
+      return;
+    }
+    if (member.model == null) return;
+    _visibleModels[id] = member;
+    if (inspectedId == id && viewer == null) _signal();
+  }
+
+  ModelView? get modelView {
+    final row = current;
+    final member = viewer == null ? _visibleModels[inspectedId] : displayMember;
+    final content = facts?.artwork.members;
+    final hint =
+        row?.modelFormat ??
+        (content?.length == 1 ? modelFormat(content!.single.sourceName) : null);
+    return ModelView.of(
+      member,
+      hint,
+      godot: facts == null
+          ? row?.godot ?? true
+          : facts!.engine == GameEngine.godot,
+    );
+  }
 
   bool get canLoadMore => _cursor != null && !_paging && _refreshing == null;
   bool get canUndo => _undo != null && !_writingVisibility;

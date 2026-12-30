@@ -17,6 +17,19 @@ part 'glb_warnings.dart';
 typedef _Json = Map<String, Object?>;
 const _invalid = FormatException('Invalid model');
 
+// Feed this expression the artwork ID, never a display name or export path.
+String modelSourceSql(String id) =>
+    '''
+  (SELECT m.source_name FROM content_members m
+   WHERE m.artifact_id = $id AND m.ordinal = 0
+     AND lower(coalesce(m.media_type, '')) NOT IN ('image/png','image/gif')
+     AND NOT EXISTS (SELECT 1 FROM content_members next
+                     WHERE next.artifact_id = $id AND next.ordinal = 1))
+''';
+
+String? modelHint(Object? source) =>
+    source is String ? modelFormat(source) : null;
+
 String? modelFormat(String sourceName) =>
     switch (path.extension(sourceName).toLowerCase()) {
       '.glb' => 'glb',
