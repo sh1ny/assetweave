@@ -11,11 +11,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'media_workbench_test.dart' show MediaFixture;
 
 // Ten placements of one triangle, with one optional extension.
-Uint8List _model() {
+Uint8List _model({String extension = 'EXT_example', bool required = false}) {
   final json = utf8.encode(
     jsonEncode({
       'asset': {'version': '2.0'},
-      'extensionsUsed': ['EXT_example'],
+      'extensionsUsed': [extension],
+      if (required) 'extensionsRequired': [extension],
       'nodes': [
         for (var i = 1; i <= 10; i++) {'name': 'Part $i', 'mesh': 0},
       ],
@@ -80,6 +81,50 @@ void main() {
     });
     await f.mount(tester);
     await tester.pumpAndSettle();
+  }
+
+  for (final required in [false, true]) {
+    testWidgets('anisotropy in tiles and Extensions, required: $required', (
+      tester,
+    ) async {
+      const extension = 'KHR_materials_anisotropy';
+      await tester.runAsync(() async {
+        final art = await f.capture(
+          files: ['lamp.glb'],
+          model: _model(extension: extension, required: required),
+        );
+        final member = (await f.core.describeMedia(art.id)).members.single;
+        f.probe.thumbnail = (_) => ArtworkFrame(member);
+      });
+      await f.mount(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('1 warning'), required ? findsWidgets : findsNothing);
+      await tester.runAsync(f.media.openCandidate);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('1 warning for Unreal'),
+        required ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.text('Read by Unreal 5.9'),
+        required ? findsNothing : findsOneWidget,
+      );
+      expect(
+        find.text('Unreal 5.9 may refuse it'),
+        required ? findsOneWidget : findsNothing,
+      );
+      await tester.runAsync(() async {
+        final folder = Directory('${f.root.path}/Game')..createSync();
+        File('${folder.path}/project.godot').writeAsStringSync(
+          'config_version=5\n[application]\nconfig/name="Game"\n',
+        );
+        f.core.saveGameProject(f.asset.projectId, gameFolder: folder.path);
+        await f.media.refresh();
+      });
+      await tester.pumpAndSettle();
+      expect(find.text(extension), findsOneWidget);
+      expect(find.textContaining('Unreal'), findsNothing);
+    });
   }
 
   testWidgets('GLB: Show the same model at different sizes', (tester) async {

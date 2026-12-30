@@ -431,6 +431,8 @@ class _ModelSheetState extends State<ModelSheet> {
                     width: 166,
                     child: unrealModelExtensions.contains(ext['name'])
                         ? _cell('Listed by Unreal 5.9', muted: true)
+                        : isOptionalAnisotropy(ext)
+                        ? _cell('Read by Unreal 5.9', muted: true)
                         : Text(
                             ext['required'] == true
                                 ? 'Unreal 5.9 may refuse it'

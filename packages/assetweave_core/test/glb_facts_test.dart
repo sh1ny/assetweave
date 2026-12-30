@@ -619,6 +619,23 @@ void main() {
     );
   });
 
+  test('only optional anisotropy is excluded from grouped examples', () async {
+    final result = await inspect(
+      glb({
+        'extensionsUsed': [
+          'KHR_materials_anisotropy',
+          'KHR_materials_dispersion',
+          'KHR_materials_Anisotropy',
+        ],
+      }),
+    );
+    final warning = (result['warnings']! as List).single as Json;
+    expect(warning['examples'], [
+      'KHR_materials_dispersion',
+      'KHR_materials_Anisotropy',
+    ]);
+    expect(warning['remaining'], 0);
+  });
   test('matches the 19 Unreal 5.9 extension names exactly', () async {
     const listed = [
       'EXT_lights_ies',

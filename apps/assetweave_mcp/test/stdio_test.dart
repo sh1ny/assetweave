@@ -2167,6 +2167,60 @@ void main() {
   );
 
   test(
+    'GLB: Describe anisotropy without an optional warning',
+    () async {
+      const extension = 'KHR_materials_anisotropy';
+      final library = childPath(directory, 'anisotropy');
+      final app = await openApp(library);
+      final (asset, _) = _captureTarget(app);
+      final client = await start(options: ['--library', library]);
+      await client.initialize();
+      var operation = 0;
+      for (final (used, required) in [
+        (true, false),
+        (false, true),
+        (true, true),
+      ]) {
+        final art = await _mediaCapture(app, directory, asset, [
+          (
+            'sample.glb',
+            modelBytes({
+              if (used) 'extensionsUsed': [extension],
+              if (required) 'extensionsRequired': [extension],
+            }),
+          ),
+        ], operation: ++operation);
+        Future<Json> describe() async =>
+            (await describeMember(client, art.id))['model']! as Json;
+        final model = await describe();
+        final facts = model['facts']! as Json;
+        expect(facts['extensions'], [
+          {'name': extension, 'required': required},
+        ]);
+        final warnings = (model['warnings']! as List).cast<Json>();
+        expect(warnings.map((w) => w['kind']), [if (required) 'required']);
+        if (required) {
+          expect(warnings.single['examples'], [extension]);
+          expect(warnings.single['text'], contains('may refuse'));
+        }
+        if (used && required) {
+          final folder = await Directory(childPath(directory, 'Game')).create();
+          await File(childPath(folder, 'project.godot')).writeAsString(
+            'config_version=5\n[application]\nconfig/name="Example"\n',
+          );
+          app.saveGameProject(asset.projectId, gameFolder: folder.path);
+          final godot = await describe();
+          expect(godot['facts'], facts);
+          expect(godot['warnings'], isEmpty);
+        }
+      }
+      expect(await client.finish(), isEmpty);
+    },
+    timeout: hangGuard,
+    skip: !Platform.isWindows,
+  );
+
+  test(
     'GLB: Report refusal without changing the tool error contract',
     () async {
       final library = childPath(directory, 'model-refusal');

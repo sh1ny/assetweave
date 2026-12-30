@@ -24,6 +24,12 @@ const unrealModelExtensions = {
   'KHR_materials_volume',
 };
 
+// Unreal 5.9.0 reads optional anisotropy outside its required-extension list:
+// ExtensionsHandler.cpp:468-477 and InterchangeGLTFMaterial.cpp:661-683.
+bool isOptionalAnisotropy(Map<String, Object?> declaration) =>
+    declaration['name'] == 'KHR_materials_anisotropy' &&
+    declaration['required'] == false;
+
 final _suffixLod = RegExp(r'^(.+)_LOD([0-9]+)$');
 
 final class _Warnings {
@@ -39,7 +45,8 @@ final class _Warnings {
   List<_Json> finish(_Json facts) {
     for (final item in facts['extensions']! as List<_Json>) {
       final name = item['name']! as String;
-      if (!unrealModelExtensions.contains(name)) {
+      if (!unrealModelExtensions.contains(name) &&
+          !isOptionalAnisotropy(item)) {
         add(item['required'] == true ? 'required' : 'used', name);
       }
     }

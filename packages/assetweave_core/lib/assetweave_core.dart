@@ -115,7 +115,8 @@ export 'src/library.dart'
         PlatformPaths;
 export 'src/library_security.dart'
     show LibraryLocation, LibraryLocationRule, LibraryRuleState;
-export 'src/media/glb.dart' show modelFormat, unrealModelExtensions;
+export 'src/media/glb.dart'
+    show isOptionalAnisotropy, modelFormat, unrealModelExtensions;
 export 'src/media/media_types.dart'
     show
         ArtworkFrame,
