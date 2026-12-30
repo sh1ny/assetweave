@@ -279,11 +279,13 @@ void main() {
     String extension, {
     List<int> bytes = model,
     String? type,
+    GameEngine engine = GameEngine.generic,
   }) async {
     final candidate = await f.artwork([name], raw: bytes, typeHint: type);
     final result = (await f.select(candidate)).export!;
     final path = 'art/gear/icon.$extension';
-    expect(result.path, path, reason: name);
+    final display = engine == GameEngine.godot ? 'res://$path' : path;
+    expect(result.path, display, reason: name);
     expectOriginal(path, bytes);
   }
 
@@ -303,7 +305,12 @@ void main() {
         'stl',
         'ply',
       ]) {
-        await exportAs('crate.v2.${ext.toUpperCase()}', ext, type: 'image/png');
+        await exportAs(
+          'crate.v2.${ext.toUpperCase()}',
+          ext,
+          type: 'image/png',
+          engine: engine,
+        );
       }
     }
   }, timeout: captureHangGuard);
