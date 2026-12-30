@@ -9,6 +9,7 @@ final class ModelDisplay {
       bytes = null,
       roots = const [],
       children = const [],
+      primitiveCounts = const [],
       included = const [],
       textureImages = const [],
       low = const [],
@@ -18,6 +19,7 @@ final class ModelDisplay {
     Uint8List source,
     this.roots,
     this.children,
+    this.primitiveCounts,
     this.included,
     this.textureImages,
     this.low,
@@ -27,10 +29,39 @@ final class ModelDisplay {
       bytes = TransferableTypedData.fromList([source]);
   final ModelRefusal? reason;
   final TransferableTypedData? bytes;
-  final List<int> roots, included, textureImages;
+  final List<int> roots, included, textureImages, primitiveCounts;
   final List<List<int>> children;
   final List<double> low, high;
   final bool opaque;
+
+  /// Walk the checked scene and the imported tree in lockstep. Names may
+  /// repeat. A skipped primitive or reordered branch invalidates the mask.
+  void applyPlacements<T>(
+    List<T> imported, {
+    required List<T> Function(T) childrenOf,
+    required int Function(T) primitivesOf,
+    required void Function(T) clearMesh,
+  }) {
+    final keep = included.toSet();
+    void visit(List<int> ids, List<T> actual) {
+      if (ids.length != actual.length) {
+        throw const FormatException('Imported child count differs from GLB.');
+      }
+      for (var i = 0; i < ids.length; i++) {
+        final id = ids[i];
+        final node = actual[i];
+        if (primitiveCounts[id] != primitivesOf(node)) {
+          throw const FormatException('Imported mesh differs from GLB.');
+        }
+        if (primitiveCounts[id] != 0 && !keep.contains(id)) {
+          clearMesh(node);
+        }
+        visit(children[id], childrenOf(node));
+      }
+    }
+
+    visit(roots, imported);
+  }
 }
 
 ModelDisplay checkModelDisplay(Uint8List bytes) {
@@ -87,8 +118,15 @@ final class _Display {
 
   ModelDisplay admit(Uint8List bytes, _Scene scene, List<int> included) {
     _checkValues(root);
+    if (scene.knownGeometry && scene.triangles == 0 && doc.meshes.isEmpty) {
+      return const ModelDisplay.refused(ModelRefusal.empty);
+    }
     if (_array(root, 'extensionsRequired').isNotEmpty ||
         _extensions(root).containsKey('KHR_lights_punctual') ||
+        _extensions(root).containsKey('EXT_lights_image_based') ||
+        _array(root, 'scenes').any(
+          (s) => _extensions(_object(s)).containsKey('EXT_lights_image_based'),
+        ) ||
         doc.buffers.length != 1 ||
         _object(doc.buffers.single).containsKey('uri')) {
       throw _invalid;
@@ -101,6 +139,7 @@ final class _Display {
     _accessors();
     final textures = pictures();
     final children = <List<int>>[];
+    final primitiveCounts = <int>[];
     final depth = List.filled(doc.nodes.length, 1);
     for (final i in doc.order) {
       final parent = doc.parents[i];
@@ -113,6 +152,14 @@ final class _Display {
     for (final value in doc.nodes) {
       final node = _object(value);
       final extensions = _extensions(node);
+      primitiveCounts.add(
+        node.containsKey('mesh')
+            ? _array(
+                _object(doc.meshes[_ref(node['mesh'], doc.meshes)]),
+                'primitives',
+              ).length
+            : 0,
+      );
       if (extensions.containsKey('EXT_mesh_gpu_instancing') ||
           extensions.containsKey('KHR_lights_punctual')) {
         throw _invalid;
@@ -165,6 +212,7 @@ final class _Display {
       bytes,
       roots,
       children,
+      primitiveCounts,
       included,
       textures,
       low,
@@ -320,6 +368,20 @@ final class _Display {
       throw _invalid;
     }
     if (p.containsKey('material')) _ref(p['material'], materials);
+    final variants = _extensions(p)['KHR_materials_variants'];
+    if (variants != null) {
+      final names = _array(
+        _object(_extensions(root)['KHR_materials_variants']),
+        'variants',
+      );
+      for (final entry in _array(_object(variants), 'mappings')) {
+        final mapping = _object(entry);
+        _ref(mapping['material'], materials);
+        for (final index in _array(mapping, 'variants')) {
+          _ref(index, names);
+        }
+      }
+    }
     final attrs = _object(p['attributes']);
     final position = stream(attrs['POSITION'], 'VEC3', const {
       5126,

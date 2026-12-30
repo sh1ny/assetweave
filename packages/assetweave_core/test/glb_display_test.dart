@@ -244,6 +244,17 @@ void main() {
         <int>[],
       ]);
       expect(result.roots, [0]);
+      final cleared = <int>[];
+      void apply(List<int> roots) => result.applyPlacements<int>(
+        roots,
+        childrenOf: (id) => id == 0 ? [2, 1] : const [],
+        primitivesOf: (_) => 1,
+        clearMesh: cleared.add,
+      );
+      apply([0]);
+      expect(cleared, [0]);
+      expect(() => apply([1]), throwsFormatException);
+      expect(() => apply([0, 2]), throwsFormatException);
       model.fields['nodes'] = [
         {
           'mesh': 0,
