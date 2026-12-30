@@ -64,6 +64,11 @@ The reader SHALL count placed primitives in the default scene, otherwise the fir
 
 Outside Godot-linked projects the reader SHALL group Unreal 5.9 warnings by unsupported required extension, unsupported optional extension, more than four positive bone influences, collision typo, socket typo and LOD typo. Required extensions come first. Each row SHALL name up to three examples and count the rest. The warnings describe source-based predictions, not tested imports.
 
+#### Scenario: Distinguish optional anisotropy from a requirement
+- **WHEN** a GLB uses `KHR_materials_anisotropy` without requiring it
+- **THEN** the reader SHALL keep the declaration without an optional warning
+- **AND** if the file requires it, alone or in both lists, the reader SHALL include it once in the required warning outside Godot projects
+
 #### Scenario: Group names without changing totals
 - **WHEN** a model requires WebP, uses dispersion, and has four names starting with `UXC_`
 - **THEN** it has three warning kinds, WebP first, and one collision row with three examples and one more

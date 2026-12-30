@@ -118,6 +118,12 @@ The app SHALL match the binding design in `docs/design/glb-facts/mockup.html`, s
 
 The slot grid Facts tab SHALL show the seven approved facts under "3D model", warning titles and "See all facts" for a ready model. The viewer SHALL show the full scrollable sheet instead of a picture, without repeating the inspector section. It SHALL retain the approved 44 px view bar, surrounding controls and scope. No Unreal warnings, badges or announcements SHALL appear for a Godot link.
 
+#### Scenario: Explain the anisotropy declaration
+- **WHEN** an unlinked or non-Godot project shows optional `KHR_materials_anisotropy`
+- **THEN** Extensions SHALL say "Read by Unreal 5.9" without adding a warning, count or badge
+- **AND** a required declaration SHALL instead say "Unreal 5.9 may refuse it" with the required warning
+- **AND** a Godot link SHALL hide both judgements and all Unreal warnings
+
 #### Scenario: Read and expand the sheet
 - **WHEN** the user chooses "See all facts"
 - **THEN** the fixed row shows Triangles, Size, Materials, Textures, Bones and Clips, with "None" for absent values, then warnings and Meshes, Rig, Clips, Textures, Materials, Names Unreal reads and Extensions, omitting absent Rig and Clips
