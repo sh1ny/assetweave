@@ -156,12 +156,12 @@ void main() {
           'nodes': [0, 3, 4, 5],
         },
       ],
-      'nodes': [
+      'nodes': <Json>[
         {
           'scale': [2, 3, 4],
           'children': [1, 2],
         },
-        {'mesh': 0},
+        {'mesh': 0, 'name': 'LOD0_Box'},
         {
           'mesh': 0,
           'translation': [2, 0, 0],
@@ -189,13 +189,9 @@ void main() {
     expect(result['vertices'], 12);
     expect(result['sizeMetres'], {'width': 6, 'depth': 4, 'height': 3});
     expect(result['meshes'], hasLength(5));
-    final nodes = m.fields['nodes']! as List;
-    nodes[1]['name'] = 'LOD0_Box';
-    expect(
-      (await facts(m.build()))['names'],
-      containsPair('lodGroups', isEmpty),
-    );
-    nodes[3]['name'] = 'LOD0_Box';
+    final nodes = m.fields['nodes']! as List<Json>;
+    expect(result['names'], containsPair('lodGroups', isEmpty));
+    nodes[3] = {'mesh': 0, 'name': 'LOD0_Box'};
     expect(
       (await facts(m.build()))['names'],
       containsPair('lodGroups', [
