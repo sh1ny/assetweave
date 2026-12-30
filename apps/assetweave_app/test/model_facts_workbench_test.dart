@@ -1,0 +1,224 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:assetweave_core/assetweave_core.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'media_workbench_test.dart' show MediaFixture;
+
+// Ten placements of one triangle, with one optional extension.
+Uint8List _model() {
+  final json = utf8.encode(
+    jsonEncode({
+      'asset': {'version': '2.0'},
+      'extensionsUsed': ['EXT_example'],
+      'nodes': [
+        for (var i = 1; i <= 10; i++) {'name': 'Part $i', 'mesh': 0},
+      ],
+      'meshes': [
+        {
+          'primitives': [
+            {
+              'attributes': {'POSITION': 0},
+            },
+          ],
+        },
+      ],
+      'accessors': [
+        {
+          'bufferView': 0,
+          'componentType': 5126,
+          'count': 3,
+          'type': 'VEC3',
+          'min': [0, 0, 0],
+          'max': [1, 1, 1],
+        },
+      ],
+      'buffers': [
+        {'byteLength': 36},
+      ],
+      'bufferViews': [
+        {'buffer': 0, 'byteLength': 36},
+      ],
+    }),
+  );
+  final padded = (json.length + 3) & ~3;
+  final bytes = Uint8List(28 + padded + 36);
+  final data = ByteData.sublistView(bytes);
+  void word(int at, int value) => data.setUint32(at, value, Endian.little);
+  word(0, 0x46546c67);
+  word(4, 2);
+  word(8, bytes.length);
+  word(12, padded);
+  word(16, 0x4e4f534a);
+  bytes.setRange(20, 20 + json.length, json);
+  bytes.fillRange(20 + json.length, 20 + padded, 32);
+  word(20 + padded, 36);
+  word(24 + padded, 0x004e4942);
+  bytes.setRange(
+    28 + padded,
+    bytes.length,
+    Float32List.fromList([0, 0, 0, 1, 0, 0, 0, 1, 1]).buffer.asUint8List(),
+  );
+  return bytes;
+}
+
+void main() {
+  late MediaFixture f;
+  setUp(() async => f = await MediaFixture.open());
+  Future<ArtifactRecord> capture([String name = 'lamp.glb']) =>
+      f.capture(files: [name], model: _model());
+  Future<void> prepare(WidgetTester tester) async {
+    await tester.runAsync(() async {
+      final art = await capture();
+      final description = await f.core.describeMedia(art.id);
+      f.probe.thumbnail = (_) => ArtworkFrame(description.members.single);
+    });
+    await f.mount(tester);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('GLB: Show the same model at different sizes', (tester) async {
+    await prepare(tester);
+    expect(find.text('10 triangles'), findsWidgets);
+    expect(find.text('1 warning'), findsWidgets);
+    expect(
+      find.bySemanticsLabel(
+        RegExp('lamp.glb.*3D model.*10 triangles.*1 warning.*Unreviewed'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('See all facts'), findsOneWidget);
+    await tester.runAsync(f.media.openCandidate);
+    await tester.pumpAndSettle();
+    final strip = find.byKey(const ValueKey('decision-filmstrip'));
+    expect(
+      find.descendant(of: strip, matching: find.text('triangles')),
+      findsOneWidget,
+    );
+    expect(find.text('See all facts'), findsNothing);
+  });
+  testWidgets('GLB: Do not start a hidden read', (tester) async {
+    final pending = Completer<ArtworkFrame>();
+    final art = (await tester.runAsync(() async {
+      await f.seed(17);
+      await capture('waiting.glb');
+      await capture('second.glb');
+      return capture();
+    }))!;
+    f.probe.thumbnail = (request) => pending.future;
+    await f.mount(tester, viewport: const Size(1024, 720));
+    expect(f.probe.thumbnails, hasLength(2));
+    expect(find.text('Reading…'), findsNothing);
+    await f.probe.ticks.fire(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text('Reading…'), findsOneWidget);
+    final scroll = tester
+        .widget<GridView>(find.byKey(const ValueKey('slot-grid')))
+        .controller!;
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    f.probe.thumbnail = (_) => const ArtworkFrame(null);
+    pending.complete(
+      ArtworkFrame(
+        (await tester.runAsync(() => f.core.describeMedia(art.id)))!
+            .members
+            .single,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      f.probe.thumbnails.map((r) => r.id),
+      isNot(contains(f.media.items[2].candidate.artifactId)),
+    );
+    expect(find.text('10 triangles'), findsNothing);
+  });
+  testWidgets('GLB: Read and expand the sheet', (tester) async {
+    await prepare(tester);
+    await tester.runAsync(() => tester.tap(find.text('See all facts')));
+    await tester.pumpAndSettle();
+    expect(find.text('1 warning for Unreal'), findsOneWidget);
+    expect(find.text('Part 8'), findsOneWidget);
+    expect(find.text('Part 9'), findsNothing);
+    final more = find.text('Show all 10 meshes');
+    await tester.ensureVisible(more);
+    await tester.pumpAndSettle();
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(find.text('Part 10'), findsOneWidget);
+    final fewer = find.text('Show fewer');
+    await tester.ensureVisible(fewer);
+    await tester.pumpAndSettle();
+    await tester.tap(fewer);
+    await tester.pumpAndSettle();
+    expect(find.text('Part 10'), findsNothing);
+    final reads = f.probe.describes.length;
+    await tester.runAsync(() async {
+      final folder = Directory('${f.root.path}/Game')..createSync();
+      File('${folder.path}/project.godot').writeAsStringSync(
+        'config_version=5\n[application]\nconfig/name="Game"\n',
+      );
+      f.core.saveGameProject(f.asset.projectId, gameFolder: folder.path);
+      await f.media.refresh();
+    });
+    await tester.pumpAndSettle();
+    expect(find.textContaining('for Unreal'), findsNothing);
+    expect(find.text('EXT_example'), findsOneWidget);
+    expect(f.probe.describes, hasLength(reads));
+  });
+  testWidgets('GLB: Navigate without image controls', (tester) async {
+    await tester.runAsync(() async {
+      await f.capture();
+      await capture();
+    });
+    await f.mount(tester, viewport: const Size(1024, 720));
+    final before = f.core.watermark;
+    await tester.runAsync(f.media.openCandidate);
+    await tester.pumpAndSettle();
+    expect(find.text('Compare…'), findsWidgets);
+    expect(find.text('Fit'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.minus);
+    expect(f.media.viewer!.zoom, isNull);
+    final meshes = find.text('Meshes');
+    final y = tester.getTopLeft(meshes).dy;
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(meshes).dy, lessThan(y));
+    await tester.sendKeyEvent(LogicalKeyboardKey.home);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(meshes).dy, y);
+    await tester.runAsync(
+      () => tester.sendKeyEvent(LogicalKeyboardKey.pageDown),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Fit'), findsWidgets);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'Slot candidates');
+    expect(f.core.watermark, before);
+  });
+  testWidgets('GLB: Distinguish slow, unsupported and damaged files', (
+    tester,
+  ) async {
+    await tester.runAsync(() => capture('lamp.fbx'));
+    await f.mount(tester);
+    f.probe.describeLimit = (MediaReason.decodeLimit, MediaLimit.busy);
+    await tester.runAsync(f.media.openCandidate);
+    await tester.pumpAndSettle();
+    expect(find.text('Reading took too long'), findsOneWidget);
+    expect(f.media.canSave, isTrue);
+    f.probe.describeLimit = null;
+    await tester.runAsync(() => tester.tap(find.text('Try again')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No facts for FBX files'), findsOneWidget);
+    f.probe.describeLimit = (MediaReason.missingOrCorrupt, null);
+    await tester.runAsync(f.media.tryAgain);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Stored copy damaged'), findsWidgets);
+    expect(f.media.canSave, isFalse);
+  });
+}

@@ -21,8 +21,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'session_test.dart' show ManualTicks;
 
 void main() {
-  late _Fixture f;
-  setUp(() async => f = await _Fixture.open());
+  late MediaFixture f;
+  setUp(() async => f = await MediaFixture.open());
 
   testWidgets('opens the slot grid and pages it with one focus stop', (
     tester,
@@ -211,7 +211,7 @@ void main() {
     await f.seed(21);
     await f.media.refresh();
     await f.media.loadMore();
-    final barrier = f.probe.holdGrid = _Barrier();
+    final barrier = f.probe.holdGrid = GridBarrier();
     final before = f.probe.grids.length;
     final first = f.media.refresh();
     await barrier.entered.future;
@@ -226,7 +226,7 @@ void main() {
   test('ignores pages from a previous slot filter and library', () async {
     await f.seed(1);
     await f.media.refresh();
-    final barrier = f.probe.holdGrid = _Barrier();
+    final barrier = f.probe.holdGrid = GridBarrier();
     final old = f.media.refresh();
     await barrier.entered.future;
     await f.select(f.other);
@@ -1049,7 +1049,7 @@ Future<void> _openCompare(WidgetTester tester, MediaSession media) async {
   await tester.pumpAndSettle();
 }
 
-final class _Barrier {
+final class GridBarrier {
   final entered = Completer<void>();
   final release = Completer<void>();
 }
@@ -1058,20 +1058,22 @@ ScrollController _slotScroll(WidgetTester tester) => tester
     .widget<GridView>(find.byKey(const ValueKey('slot-grid')))
     .controller!;
 
-final class _Probe {
+final class MediaProbe {
   final grids = <ReadGrid>[];
   final describes = <String>[];
   final thumbnails = <ReadThumbnail>[];
-  _Barrier? holdGrid;
+  GridBarrier? holdGrid;
   bool failGrid = false;
   int writes = 0;
   (MediaReason, MediaLimit?)? describeLimit;
   bool widgetThumbnails = false;
+  final ticks = ManualTicks();
+  Future<MediaDescription> Function(String)? description;
   FutureOr<ArtworkFrame> Function(ReadThumbnail)? thumbnail;
 }
 
-final class _Fixture {
-  _Fixture(
+final class MediaFixture {
+  MediaFixture._(
     this.root,
     this.ref,
     this.core,
@@ -1092,13 +1094,13 @@ final class _Fixture {
   final AssetRecord asset;
   final SlotRecord slot;
   final SlotRecord other;
-  final _Probe probe;
+  final MediaProbe probe;
   final _Clock _clock;
   int _captures = 0;
 
   MediaSession get media => session.mediaWorkbench;
 
-  static Future<_Fixture> open() async {
+  static Future<MediaFixture> open() async {
     final root = Directory.systemTemp.createTempSync('assetweave-media-view-');
     final ref = LibraryRef(root.uri.resolve('library').toFilePath());
     final clock = _Clock();
@@ -1120,12 +1122,12 @@ final class _Fixture {
     );
     final slot = core.createSlot(asset.id, CreateCatalogInput(name: 'Icon'));
     final other = core.createSlot(asset.id, CreateCatalogInput(name: 'Idle'));
-    final probe = _Probe();
+    final probe = MediaProbe();
     final session = CatalogSession(
       connect: () async =>
           _ProbeHost(await LocalCoreHost.open(ref, clock: clock.read), probe),
       clock: clock.read,
-      schedule: ManualTicks().schedule,
+      schedule: probe.ticks.schedule,
     );
     addTearDown(() async {
       await session.close();
@@ -1136,7 +1138,7 @@ final class _Fixture {
     });
     await session.open();
     session.select(project);
-    final f = _Fixture(
+    final f = MediaFixture._(
       root,
       ref,
       core,
@@ -1166,6 +1168,7 @@ final class _Fixture {
   Future<ArtifactRecord> capture({
     bool agent = false,
     List<String> files = const ['sequence-0.png'],
+    List<int>? model,
     AssetRecord? owner,
     List<ArtifactInput> inputs = const [],
     List<ProvenanceClaim> claims = const [],
@@ -1176,8 +1179,10 @@ final class _Fixture {
       for (final (index, name) in files.indexed)
         FileSource(
           (File.fromUri(root.uri.resolve('media-$index'))..writeAsBytesSync(
-                File('../../packages/assetweave_core/test/fixtures/media/$name')
-                    .readAsBytesSync(),
+                model ??
+                    File(
+                      '../../packages/assetweave_core/test/fixtures/media/$name',
+                    ).readAsBytesSync(),
               ))
               .path,
           sourceName: name,
@@ -1191,8 +1196,12 @@ final class _Fixture {
         slotId: owner == null ? slot.id : null,
         inputs: inputs,
         claims: claims,
-        kind: files.length == 1 ? 'still' : 'png-sequence',
-        name: 'Capture $n',
+        kind: model != null
+            ? 'opaque'
+            : files.length == 1
+            ? 'still'
+            : 'png-sequence',
+        name: model == null ? 'Capture $n' : files.single,
         sources: sources,
       ),
     )).artifact!;
@@ -1221,7 +1230,7 @@ final class _Clock {
 final class _ProbeHost extends Fake implements CoreHost {
   _ProbeHost(this.host, this.probe);
   final LocalCoreHost host;
-  final _Probe probe;
+  final MediaProbe probe;
 
   @override
   Future<T> decision<T>(DecisionCommand<T> command) => host.decision(command);
@@ -1252,6 +1261,7 @@ final class _ProbeHost extends Fake implements CoreHost {
     }
     if (command case DescribeArtwork(:final id)) {
       probe.describes.add(id);
+      if (probe.description case final read?) return await read(id) as T;
       if (probe.describeLimit case (final reason, final detail)) {
         final result = await host.media(ReadArtwork(id));
         return MediaDescription(

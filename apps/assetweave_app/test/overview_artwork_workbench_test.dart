@@ -30,6 +30,36 @@ void main() {
   late _Fixture f;
   setUp(() async => f = await _Fixture.open());
 
+  testWidgets('GLB: asset tiles open in artwork scope and rows need no read', (
+    tester,
+  ) async {
+    final art = (await tester.runAsync(() async {
+      await f.capture('row.fbx', kind: 'opaque', files: ['opaque-script.html']);
+      return f.capture(
+        'study.fbx',
+        kind: 'opaque',
+        loose: true,
+        files: ['opaque-script.html'],
+      );
+    }))!;
+    await f.mount(tester);
+    final row = _Row(tester, f.slot.id);
+    expect(row.frame, findsOneWidget);
+    expect(f.host.thumbnails, isNot(contains(row.picture.artworkId)));
+    expect(row._in(find.byKey(const ValueKey('model-cube'))), findsOneWidget);
+    expect(
+      find.descendant(of: _tile(art), matching: find.text('No facts for FBX')),
+      findsOneWidget,
+    );
+    final before = f.records;
+    await f.view(tester, art);
+    expect(find.textContaining('No facts for FBX files'), findsOneWidget);
+    expect(find.byKey(const ValueKey('decision-filmstrip')), findsNothing);
+    await f.escape(tester);
+    expect(_ring(art), findsOneWidget);
+    expect(f.records, before);
+  });
+
   testWidgets('shows and marks the newest candidate on slot and asset rows', (
     tester,
   ) async {
@@ -689,6 +719,7 @@ final class _Fixture {
               File('../../packages/assetweave_core/test/fixtures/media/$file')
                   .absolute
                   .path,
+              sourceName: name.endsWith('.fbx') ? name : file,
             ),
         ],
       ),
