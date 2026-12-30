@@ -9,6 +9,7 @@ import 'package:assetweave_core/src/media/media_runtime.dart';
 import 'package:test/test.dart';
 
 import 'fixtures/capture_fixture.dart';
+import 'fixtures/export_fixture.dart' show ExportFixture;
 import 'fixtures/glb.dart';
 import 'media_test.dart' show mediaFixture;
 
@@ -100,6 +101,28 @@ void main() {
     expect(data, contains('model'), reason: name);
     return data['model']! as Json;
   }
+
+  test('export writes a model without starting a scan', () async {
+    final export = await ExportFixture.open();
+    final candidate = await export.artwork(['body.glb'], raw: glb({}));
+    final core = await AssetWeave.open(
+      export.ref,
+      channel: Channel.app,
+      clock: () => captureTime,
+      mediaRuntime: MediaRuntime(
+        startDecode: (request) {
+          starts++;
+          return MediaRuntime.decodeInIsolate(request);
+        },
+      ),
+    );
+    addTearDown(core.close);
+    expect(
+      (await export.select(candidate, on: core)).export!.status.wireName,
+      'written',
+    );
+    expect(starts, 0);
+  });
 
   test('GLB: Describe an old opaque capture', () async {
     final bytes = glb({});

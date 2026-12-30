@@ -5,6 +5,7 @@ import '../capture/artifact_catalog.dart';
 import '../content/content_manifest.dart' show memberCountLimit;
 import '../content/content_store.dart';
 import '../errors.dart';
+import 'glb.dart';
 import 'media_runtime.dart';
 import 'media_types.dart';
 
@@ -30,9 +31,22 @@ final class MediaReader {
     final (artwork, _, members) = registered;
     final result = await _runtime.verify(
       () => _unlessDamaged(() async {
-        await _verifyArtwork(_root, registered);
+        final format = members.length == 1
+            ? modelFormat(members.single.sourceName)
+            : null;
+        final bytes = await _verifyArtwork(
+          _root,
+          registered,
+          originalOrdinal: format == null ? null : 0,
+        );
         final facts = <MemberMedia>[];
-        final timed = await _ordered(id, members, facts.add);
+        final timed = await _ordered(
+          id,
+          members,
+          facts.add,
+          modelBytes: bytes,
+          modelFormat: format,
+        );
         return MediaDescription(
           artwork,
           MediaIntegrity.verified,
@@ -185,6 +199,8 @@ final class MediaReader {
     List<ContentMember> members,
     void Function(MemberMedia) emit, {
     int? through,
+    Uint8List? modelBytes,
+    String? modelFormat,
   }) async {
     var budget = mediaArtworkPixels;
     var blocked = false;
@@ -206,8 +222,9 @@ final class MediaReader {
           cached ??
           await _runtime.analyze(
             member,
-            await _readMember(_root, id, member),
+            modelBytes ?? await _readMember(_root, id, member),
             budget,
+            modelFormat: modelFormat,
           );
       final media = decoded.member(member);
       if (decoded.reason == null) {

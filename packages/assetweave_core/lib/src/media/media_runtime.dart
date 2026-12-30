@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:image/image.dart' as image;
 
 import '../content/content_manifest.dart';
+import 'glb.dart';
 import 'media_gif.dart';
 import 'media_png.dart';
 import 'media_types.dart';
@@ -32,6 +33,7 @@ final class DecodedMedia {
     this.reason,
     this.detail,
     this.pixels,
+    this.model,
   });
 
   final ImageHeader header;
@@ -40,6 +42,7 @@ final class DecodedMedia {
   final MediaReason? reason;
   final MediaLimit? detail;
   final MediaPixels? pixels;
+  final Map<String, Object?>? model;
 
   int get cost => header.pixels * frames!;
 
@@ -55,6 +58,7 @@ final class DecodedMedia {
     frameCount: frames,
     reason: reason,
     detail: detail,
+    model: model,
   );
 }
 
@@ -111,15 +115,24 @@ final class MediaRuntime {
     int budget, {
     bool render = false,
     ImageBox? box,
+    String? modelFormat,
   }) async {
     final header = _probe(member, bytes);
     if (header.format == null) {
-      return DecodedMedia(header, reason: MediaReason.unsupported);
-    }
-    if (header.width == null || header.height == null || header.pixels == 0) {
+      if (modelFormat != 'glb') {
+        return DecodedMedia(
+          header,
+          reason: MediaReason.unsupported,
+          model: modelFormat == null
+              ? null
+              : {'format': modelFormat, 'status': 'unsupported'},
+        );
+      }
+    } else if (header.width == null ||
+        header.height == null ||
+        header.pixels == 0) {
       return DecodedMedia(header, reason: MediaReason.invalidImage);
-    }
-    if (header.width! > mediaAxisLimit ||
+    } else if (header.width! > mediaAxisLimit ||
         header.height! > mediaAxisLimit ||
         header.pixels > mediaFramePixels) {
       return DecodedMedia(
@@ -155,11 +168,17 @@ final class MediaRuntime {
   }
 }
 
-DecodedMedia _busy(ImageHeader header) => DecodedMedia(
-  header,
-  reason: MediaReason.decodeLimit,
-  detail: MediaLimit.busy,
-);
+DecodedMedia _busy(ImageHeader header) => header.format == null
+    ? DecodedMedia(
+        header,
+        reason: MediaReason.unsupported,
+        model: const {'format': 'glb', 'status': 'timeout'},
+      )
+    : DecodedMedia(
+        header,
+        reason: MediaReason.decodeLimit,
+        detail: MediaLimit.busy,
+      );
 
 ImageHeader _probe(ContentMember member, Uint8List bytes) {
   if (_starts(bytes, pngSignature)) {
@@ -208,6 +227,13 @@ bool _starts(Uint8List bytes, List<int> magic) {
 DecodedMedia _decodeImage(DecodeRequest request) {
   final header = request.header;
   final bytes = request.bytes.materialize().asUint8List();
+  if (header.format == null) {
+    return DecodedMedia(
+      header,
+      reason: MediaReason.unsupported,
+      model: inspectGlb(bytes),
+    );
+  }
   final width = header.width!;
   final height = header.height!;
   try {

@@ -44,6 +44,7 @@ final class MemberMedia implements JsonRecord {
     this.frameCount,
     this.reason,
     this.detail,
+    this.model,
   });
 
   final ContentMember member;
@@ -53,6 +54,7 @@ final class MemberMedia implements JsonRecord {
   final int? frameCount;
   final MediaReason? reason;
   final MediaLimit? detail;
+  final Map<String, Object?>? model;
 
   MemberMedia refuse(MediaReason reason, [MediaLimit? detail]) => MemberMedia(
     member: member,
@@ -74,6 +76,7 @@ final class MemberMedia implements JsonRecord {
     'frameCount': ?frameCount,
     'reason': ?reason?.wireName,
     'detail': ?detail?.name,
+    'model': ?model,
   };
 }
 
