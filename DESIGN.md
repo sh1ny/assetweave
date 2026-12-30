@@ -949,6 +949,36 @@ alternative, and the cost of reversing it.
 - **Reversal cost.** High. A different protocol must preserve claims
   through interruptions and either prove or retain displaced bytes.
 
+### ADR-032 — Use `flutter_scene` for the Windows 3D viewer
+
+- **Decision.** On 2026-12-30 the owner chose `flutter_scene` after the
+  [Windows viewer test](docs/model-viewer-test.md) on one PC. Before any
+  viewer opens a file, AssetWeave's reader must check the GLB length and
+  every chunk length.
+- **Why.** `flutter_scene` passed every automatic check. The owner answered
+  yes for joints, facial movement and dragging in both viewers. The owner
+  replaced the required picture comparison with this decision. All 70
+  questions remain unanswered.
+- **Rejected.** three.js opened the 4K prop faster and had shorter frame
+  gaps. Its WebView2 host exited during round 8 of 10 for unknown reasons.
+  Memory growth and bad-file handling remain unknown.
+- **Packaging (ADR-013).** `flutter_scene` draws inside Flutter. The offline
+  ZIP needs its compiled shaders and local lighting asset. three.js would
+  also need a bundled script, the WebView2 loader and controls to block
+  outside requests and navigation. Relying on an installed Evergreen
+  runtime would leave PCs without it unable to view models offline.
+  Shipping a fixed runtime would add its size and updates to the release.
+- **SDK upgrades (ADR-022).** The Windows runner opts into Flutter GPU.
+  Changes to Impeller, the shader build or the GLB importer can break
+  startup or change rendering. Rerun the test before upgrading Flutter
+  or `flutter_scene`, after a driver regression, or before switching
+  renderers. Correct the Blender references before comparing pictures.
+- **Reversal cost.** High after release. Switching to three.js would
+  mean hosting WebView2 inside Flutter, reconnecting input and overlays,
+  and deciding how to ship the runtime for offline use.
+
+> A three.js win selects the renderer only. Drawing it inside the Flutter window, with overlays, input and resizing, is unproven and must be tested before the viewer is built.
+
 ---
 
 # Part II — Detailed design
