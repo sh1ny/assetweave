@@ -60,6 +60,29 @@ void main() {
     );
   });
 
+  testWidgets('paging from Game size to a model hides footprint editing', (
+    tester,
+  ) async {
+    f.link();
+    final (lamp, sprite) = (await tester.runAsync(() async {
+      final file = await File('${f.game.path}/lamp.fbx')
+          .writeAsString('opaque');
+      return (
+        await f.capture('Lamp', files: [file], kind: 'opaque'),
+        await f.capture('Sprite'),
+      );
+    }))!;
+    await f.mount(tester, sprite);
+    await f.enter(tester);
+    expect(f.media.gameSize.active, isTrue);
+    final model = f.media.items.singleWhere((row) => row.candidate.id == lamp);
+    await tester.runAsync(() => f.media.viewAlternative(model));
+    await tester.pumpAndSettle();
+    expect(find.text('No facts for FBX files'), findsOneWidget);
+    expect(f.media.gameSize.active, isFalse);
+    expect(find.byKey(const ValueKey('game-size-mode')), findsNothing);
+  });
+
   testWidgets('contains a square exactly in a rectangular footprint', (
     tester,
   ) async {

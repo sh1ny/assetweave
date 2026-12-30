@@ -14,6 +14,8 @@ import 'export_widgets.dart';
 import 'media_commands.dart';
 import 'media_session.dart';
 import 'media_stage.dart';
+import 'model_picture.dart';
+import 'model_sheet.dart';
 import 'media_thumbnails.dart';
 import 'review_widgets.dart';
 
@@ -202,6 +204,11 @@ final class _MediaInspectorState extends State<MediaInspector> {
     final inputs = facts.inputs;
     final members = art.members;
     final items = <Widget Function()>[
+      if (media.modelView case final model?
+          when media.viewer == null && model.facts != null) ...[
+        () => const _Section('3D model'),
+        () => ModelInspector(model, media.openCandidate),
+      ],
       () => const _Section('Provenance'),
       for (final field in facts.claims)
         () => _ClaimRow(
@@ -242,7 +249,11 @@ final class _MediaInspectorState extends State<MediaInspector> {
       () => _Field('Owner', '${facts.project.name} › ${facts.asset.name}'),
       () => _Field(
         'Kind',
-        art.kind == 'png-sequence' ? 'PNG sequence' : art.kind,
+        media.modelView != null
+            ? modelKind(media.modelView!.format)
+            : art.kind == 'png-sequence'
+            ? 'PNG sequence'
+            : art.kind,
       ),
       () => _Field(
         'Playback',

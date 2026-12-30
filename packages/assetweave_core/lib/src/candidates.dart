@@ -6,6 +6,7 @@ import 'catalog_store.dart';
 import 'errors.dart';
 import 'library.dart';
 import 'mutation/mutation.dart';
+import 'media/glb.dart';
 import 'pagination.dart';
 import 'projects.dart' show isProjectId;
 import 'store/transaction.dart';
@@ -62,6 +63,8 @@ final class CandidateArtwork implements JsonRecord {
     required this.name,
     required this.kind,
     required this.fileCount,
+    this.modelFormat,
+    this.godot = false,
     required this.capturedAt,
     required this.recordedBy,
     required this.placedBy,
@@ -73,6 +76,8 @@ final class CandidateArtwork implements JsonRecord {
   final String name;
   final String kind;
   final int fileCount;
+  final String? modelFormat;
+  final bool godot;
   final String capturedAt;
   final Channel recordedBy;
   final Channel placedBy;
@@ -96,10 +101,13 @@ final class CandidateArtwork implements JsonRecord {
 typedef _PlacementKey = ({String placedAt, String id});
 final _placementTime = RegExp(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$');
 
-const _selectArtwork = '''
+final _selectArtwork =
+    '''
   SELECT c.*, a.name, a.kind, a.captured_at, a.recorded_by,
       (SELECT count(*) FROM content_members m WHERE m.artifact_id = a.id)
           AS file_count,
+      ${modelSourceSql('a.id')} AS model_source,
+      (SELECT engine FROM game_projects WHERE project_id=a.project_id) AS owner_engine,
       (c.id = s.selected_candidate_id) AS is_selected,
       p.actor AS placed_by, ar.audit_event_id AS capture_watermark
   FROM candidates c
@@ -430,6 +438,8 @@ CandidateArtwork _artworkFromRow(Row row) => CandidateArtwork(
   name: row['name'] as String,
   kind: row['kind'] as String,
   fileCount: row['file_count'] as int,
+  modelFormat: modelHint(row['model_source']),
+  godot: row['owner_engine'] == 'godot',
   capturedAt: row['captured_at'] as String,
   recordedBy: Channel.values.byName(row['recorded_by'] as String),
   placedBy: Channel.values.byName(row['placed_by'] as String),

@@ -519,6 +519,7 @@ final class _ArtworkPaneState extends State<ArtworkPane> {
                     _previews,
                     widget.backdrop,
                     selected: newest == null,
+                    model: (selected ?? newest)?.model ?? false,
                   ),
                   onOpen: () => widget.openSlot(slot),
                 );
@@ -856,7 +857,7 @@ final class _ArtworkGridState extends State<_ArtworkGrid> {
           tinted: capture.tintedArtwork.contains(row.id),
           focused: _place.focus.hasPrimaryFocus && row.id == _place.tile,
           onOpen: () => _open(row.id),
-          picture: row.kind == 'opaque'
+          picture: row.kind == 'opaque' && row.modelFormat == null
               ? null
               : _picture(row, tileWidth, inView: inView),
         );
@@ -885,6 +886,9 @@ final class _ArtworkGridState extends State<_ArtworkGrid> {
         content,
         backdrop: widget.backdrop,
         limit: limit,
+        modelHint: row.modelFormat,
+        godot: row.godot,
+        artwork: true,
         filesTag: row.kind == 'png-sequence' ? 'Sequence' : null,
       ),
     );

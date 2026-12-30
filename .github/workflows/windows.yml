@@ -53,6 +53,19 @@ jobs:
       - name: Test the app
         working-directory: apps/assetweave_app
         run: mise exec -- flutter test --no-pub --timeout 5m
+      - name: Render model screens with Windows fonts
+        working-directory: apps/assetweave_app
+        env:
+          MODEL_SCREENS: ${{ github.workspace }}/build/model-screens
+        run: mise exec -- flutter test --no-pub --timeout 5m test/model_screens.dart
+      - name: Compare model screens at natural size
+        run: ./tool/model_pairs.ps1
+      - name: Upload model screen pairs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: model-screen-pairs
+          path: build/model-pairs/*.png
+          if-no-files-found: error
       - name: Build Windows release ZIP
         run: mise exec -- dart run tool/release.dart
       - name: Test the compiled console

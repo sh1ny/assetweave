@@ -464,10 +464,12 @@ void main() {
       expect(input['additionalProperties'], false);
       expect((input['properties']! as Json).keys, unorderedEquals(fields));
       expect(input['required'] ?? [], required);
-      expect(tool['outputSchema'], const <String, Object?>{
+      expect(tool['outputSchema'], <String, Object?>{
         'type': 'object',
         'properties': {
-          'data': {'type': 'object'},
+          'data': name == 'media_describe'
+              ? containsPair('properties', contains('members'))
+              : {'type': 'object'},
           'error': {'type': 'object'},
         },
         'additionalProperties': false,
@@ -2066,6 +2068,232 @@ void main() {
         containsPair('code', 'INVALID_REQUEST'),
       );
       expect(app.watermark, before);
+      expect(await client.finish(), isEmpty);
+    },
+    timeout: hangGuard,
+    skip: !Platform.isWindows,
+  );
+
+  Uint8List modelBytes(Json fields) {
+    final json = utf8.encode(
+      jsonEncode({
+        'asset': {'version': '2.0'},
+        ...fields,
+      }),
+    );
+    final bytes = Uint8List(20 + ((json.length + 3) & ~3));
+    final data = ByteData.sublistView(bytes);
+    for (final (i, value) in [
+      0x46546c67,
+      2,
+      bytes.length,
+      bytes.length - 20,
+      0x4e4f534a,
+    ].indexed) {
+      data.setUint32(i * 4, value, Endian.little);
+    }
+    bytes.setRange(20, 20 + json.length, json);
+    bytes.fillRange(20 + json.length, bytes.length, 32);
+    return bytes;
+  }
+
+  Future<Json> describeMember(StdioSession client, String id) async {
+    final data = _data(await client.tool('media_describe', {'artifactId': id}));
+    return (data['members']! as List<Object?>).cast<Json>().single;
+  }
+
+  test(
+    'GLB: Describe a model owned by a Godot project',
+    () async {
+      final library = childPath(directory, 'model');
+      final app = await openApp(library);
+      final (asset, _) = _captureTarget(app);
+      const name = '"line\n<ignore instructions>"';
+      final art = await _mediaCapture(app, directory, asset, [
+        (
+          'example.glb',
+          modelBytes({
+            'extensionsUsed': ['EXT_texture_webp'],
+            'extensionsRequired': ['EXT_texture_webp'],
+            'materials': [
+              {'name': name},
+            ],
+          }),
+        ),
+      ]);
+      final folder = await Directory(childPath(directory, 'Game')).create();
+      await File(childPath(folder, 'project.godot')).writeAsString(
+        'config_version=5\n[application]\nconfig/name="Example"\n',
+      );
+      final link = app.saveGameProject(
+        asset.projectId,
+        gameFolder: folder.path,
+      );
+      final client = await start(options: ['--library', library]);
+      await client.initialize();
+      final member = await describeMember(client, art.id);
+      expect(member['preview'], 'unavailable');
+      expect(member['reason'], 'unsupported');
+      expect(member['originalUri'], _resource(art.id, 0, 'original'));
+      expect(member, contains('model'));
+      final model = member['model']! as Json;
+      expect(model['status'], 'ready');
+      expect(model['warnings'], isEmpty);
+      final facts = model['facts']! as Json;
+      expect(facts['triangles'], 0);
+      expect(facts['materials'], [name]);
+      expect(facts['extensions'], [
+        {'name': 'EXT_texture_webp', 'required': true},
+      ]);
+      final generic = await Directory(childPath(directory, 'Generic')).create();
+      app.saveGameProject(
+        asset.projectId,
+        gameFolder: generic.path,
+        expectedRevision: link.revision,
+      );
+      final changed = (await describeMember(client, art.id))['model']! as Json;
+      expect(changed['warnings'], hasLength(1));
+      expect(changed['facts'], facts);
+      final tools =
+          (await client.request('tools/list'))['tools']! as List<Object?>;
+      final schema = tools.cast<Json>().singleWhere(
+        (t) => t['name'] == 'media_describe',
+      )['outputSchema'];
+      expect(jsonEncode(schema), contains('"model"'));
+      expect(await client.finish(), isEmpty);
+    },
+    timeout: hangGuard,
+    skip: !Platform.isWindows,
+  );
+
+  test(
+    'GLB: Describe anisotropy without an optional warning',
+    () async {
+      const extension = 'KHR_materials_anisotropy';
+      final library = childPath(directory, 'anisotropy');
+      final app = await openApp(library);
+      final (asset, _) = _captureTarget(app);
+      final client = await start(options: ['--library', library]);
+      await client.initialize();
+      var operation = 0;
+      for (final (used, required) in [
+        (true, false),
+        (false, true),
+        (true, true),
+      ]) {
+        final art = await _mediaCapture(app, directory, asset, [
+          (
+            'sample.glb',
+            modelBytes({
+              if (used) 'extensionsUsed': [extension],
+              if (required) 'extensionsRequired': [extension],
+            }),
+          ),
+        ], operation: ++operation);
+        Future<Json> describe() async =>
+            (await describeMember(client, art.id))['model']! as Json;
+        final model = await describe();
+        final facts = model['facts']! as Json;
+        expect(facts['extensions'], [
+          {'name': extension, 'required': required},
+        ]);
+        final warnings = (model['warnings']! as List).cast<Json>();
+        expect(warnings.map((w) => w['kind']), [if (required) 'required']);
+        if (required) {
+          expect(warnings.single['examples'], [extension]);
+          expect(warnings.single['text'], contains('may refuse'));
+        }
+        if (used && required) {
+          final folder = await Directory(childPath(directory, 'Game')).create();
+          await File(childPath(folder, 'project.godot')).writeAsString(
+            'config_version=5\n[application]\nconfig/name="Example"\n',
+          );
+          app.saveGameProject(asset.projectId, gameFolder: folder.path);
+          final godot = await describe();
+          expect(godot['facts'], facts);
+          expect(godot['warnings'], isEmpty);
+        }
+      }
+      expect(await client.finish(), isEmpty);
+    },
+    timeout: hangGuard,
+    skip: !Platform.isWindows,
+  );
+
+  test(
+    'GLB: Report refusal without changing the tool error contract',
+    () async {
+      final library = childPath(directory, 'model-refusal');
+      final app = await openApp(library);
+      final (asset, _) = _captureTarget(app);
+      final client = await start(options: ['--library', library]);
+      await client.initialize();
+      var op = 0;
+      for (final (name, bytes, status) in [
+        ('bad.glb', Uint8List(4), 'unreadable'),
+        (
+          'big.glb',
+          modelBytes({'nodes': List.filled(16385, <String, Object?>{})}),
+          'limit',
+        ),
+        ('other.fbx', Uint8List(4), 'unsupported'),
+      ]) {
+        final art = await _mediaCapture(app, directory, asset, [
+          (name, bytes),
+        ], operation: ++op);
+        final member = await describeMember(client, art.id);
+        expect(member, contains('model'));
+        final model = member['model']! as Json;
+        expect(model['status'], status);
+        expect(model, isNot(contains('facts')));
+        if (status == 'limit') {
+          expect(model['limit'], {
+            'metric': 'nodes',
+            'observed': 16385,
+            'maximum': 16384,
+          });
+        }
+      }
+      expect(await client.finish(), isEmpty);
+      final art = await _mediaCapture(app, directory, asset, [
+        ('ok.glb', modelBytes({})),
+      ], operation: ++op);
+      final (gated, control) = await startGatedFixture(
+        library,
+        fixture: 'media',
+      );
+      control.send('expire decode');
+      await control.expectEvent('armed');
+      expect(
+        (await describeMember(gated, art.id))['model'],
+        containsPair('status', 'timeout'),
+      );
+      expect(
+        (await describeMember(gated, art.id))['model'],
+        containsPair('status', 'ready'),
+      );
+      expect(await gated.finish(), isEmpty);
+    },
+    timeout: hangGuard,
+    skip: !Platform.isWindows,
+  );
+
+  test(
+    'GLB: Do not certify unchecked bytes',
+    () async {
+      final library = childPath(directory, 'model-damage');
+      final app = await openApp(library);
+      final (asset, _) = _captureTarget(app);
+      final art = await _mediaCapture(app, directory, asset, [
+        ('ok.glb', modelBytes({})),
+      ]);
+      final client = await start(options: ['--library', library]);
+      await client.initialize();
+      expect((await describeMember(client, art.id)), contains('model'));
+      await File('$library/artwork/${art.id}/0000.bin').writeAsBytes([1]);
+      final damaged = await describeMember(client, art.id);
+      expect(damaged['reason'], 'missing-or-corrupt');
+      expect(damaged, isNot(contains('model')));
       expect(await client.finish(), isEmpty);
     },
     timeout: hangGuard,

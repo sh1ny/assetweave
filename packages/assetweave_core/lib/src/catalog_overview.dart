@@ -6,14 +6,16 @@ import 'candidates.dart';
 import 'catalog_store.dart';
 import 'errors.dart';
 import 'library.dart';
+import 'media/glb.dart';
 import 'store/transaction.dart';
 
-typedef SlotSelectionPreview = ({String slotId, String? artworkId});
+typedef SlotSelectionPreview = ({String slotId, String? artworkId, bool model});
 typedef ProjectAssetOverview = ({
   int slotCount,
   int selectedCount,
   String? firstSelectedArtworkId,
   String? newestUnselectedArtworkId,
+  bool model,
   List<SlotSelectionPreview> previews,
 });
 typedef ProjectOverview = ({
@@ -24,6 +26,7 @@ typedef OverviewSelection = ({
   String candidateId,
   String artworkId,
   String name,
+  bool model,
 });
 typedef OverviewSlot = ({
   SlotCandidateCounts counts,
@@ -75,6 +78,7 @@ final class CatalogOverview {
         if (ids.isEmpty) return (assetCount: count, assets: const {});
         final rows = _db.select(
           '''
+        SELECT cards.*, ${modelSourceSql('coalesce(cards.first_artwork,cards.newest_unselected)')} AS model_source FROM (
         SELECT a.id, count(s.id) AS slots, count(s.selected_candidate_id) AS selected,
           (SELECT c.artifact_id
            FROM slots first_slot JOIN candidates c ON c.id = first_slot.selected_candidate_id
@@ -88,6 +92,7 @@ final class CatalogOverview {
         FROM assets a LEFT JOIN slots s ON s.asset_id = a.id
         WHERE a.project_id = ? AND a.id IN (${_parameters(ids)})
         GROUP BY a.id
+        ) cards
       ''',
           [projectId, ...ids],
         );
@@ -95,7 +100,7 @@ final class CatalogOverview {
         final preview = previewLimit == 0
             ? null
             : _db.prepare('''
-        SELECT s.id, c.artifact_id FROM slots s
+        SELECT s.id, c.artifact_id, ${modelSourceSql('c.artifact_id')} AS model_source FROM slots s
         LEFT JOIN candidates c ON c.id = s.selected_candidate_id
         WHERE s.asset_id = ? ORDER BY s.name, s.id LIMIT ?
       ''');
@@ -108,6 +113,7 @@ final class CatalogOverview {
               selectedCount: row['selected'] as int,
               firstSelectedArtworkId: row['first_artwork'] as String?,
               newestUnselectedArtworkId: row['newest_unselected'] as String?,
+              model: modelHint(row['model_source']) != null,
               previews: preview == null
                   ? const []
                   : List.unmodifiable([
@@ -115,6 +121,7 @@ final class CatalogOverview {
                         (
                           slotId: slot['id'] as String,
                           artworkId: slot['artifact_id'] as String?,
+                          model: modelHint(slot['model_source']) != null,
                         ),
                     ]),
             );
@@ -143,7 +150,7 @@ final class CatalogOverview {
         final rows = _db.select(
           '''
         SELECT s.id, s.selected_candidate_id, shown.id AS candidate_id,
-          shown.artifact_id, a.name
+          shown.artifact_id, a.name, ${modelSourceSql('shown.artifact_id')} AS model_source
         FROM slots s LEFT JOIN candidates shown ON shown.id = coalesce(
           s.selected_candidate_id,
           (SELECT c.id FROM candidates c
@@ -173,6 +180,7 @@ OverviewSlot _slot(Row row, SlotCandidateCounts counts) {
       candidateId: candidate,
       artworkId: row['artifact_id'] as String,
       name: row['name'] as String,
+      model: modelHint(row['model_source']) != null,
     ),
     _ => null,
   };

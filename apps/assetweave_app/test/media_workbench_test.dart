@@ -21,8 +21,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'session_test.dart' show ManualTicks;
 
 void main() {
-  late _Fixture f;
-  setUp(() async => f = await _Fixture.open());
+  late MediaFixture f;
+  setUp(() async => f = await MediaFixture.open());
 
   testWidgets('opens the slot grid and pages it with one focus stop', (
     tester,
@@ -211,7 +211,7 @@ void main() {
     await f.seed(21);
     await f.media.refresh();
     await f.media.loadMore();
-    final barrier = f.probe.holdGrid = _Barrier();
+    final barrier = f.probe.holdGrid = GridBarrier();
     final before = f.probe.grids.length;
     final first = f.media.refresh();
     await barrier.entered.future;
@@ -226,7 +226,7 @@ void main() {
   test('ignores pages from a previous slot filter and library', () async {
     await f.seed(1);
     await f.media.refresh();
-    final barrier = f.probe.holdGrid = _Barrier();
+    final barrier = f.probe.holdGrid = GridBarrier();
     final old = f.media.refresh();
     await barrier.entered.future;
     await f.select(f.other);
@@ -260,6 +260,27 @@ void main() {
     expect(await b.result, isNotNull);
     expect(await visible.result, isNotNull);
     loader.dispose();
+  });
+
+  testWidgets('small grid retains pending and GIF tags', (tester) async {
+    final gif = (await tester.runAsync(
+      () => f.capture(files: ['variable-disposal.gif']),
+    ))!;
+    final pending = Completer<ArtworkFrame>();
+    f.probe.thumbnail = (_) => pending.future;
+    await f.mount(tester);
+    await tester.tap(find.text('S'));
+    await tester.pumpAndSettle();
+    await f.probe.ticks.firePending(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text('Loading…'), findsOneWidget);
+    final description = (await tester.runAsync(
+      () => f.core.describeMedia(gif.id),
+    ))!;
+    pending.complete(ArtworkFrame(description.members.single));
+    await tester.pumpAndSettle();
+    expect(find.text('GIF · 3 frames'), findsOneWidget);
+    expect(find.text('Loading…'), findsNothing);
   });
 
   testWidgets('loads visible tiles with resized pixels and member counts', (
@@ -332,53 +353,123 @@ void main() {
     );
   });
 
-  testWidgets('retries a busy tile exactly once after scrolling it away', (
-    tester,
-  ) async {
-    final (damaged, busy) = (await tester.runAsync(() async {
-      await f.seed(14);
-      return (await f.capture(), await f.capture());
-    }))!;
-    final busyFrame = ArtworkFrame(
-      MemberMedia(
-        member: busy.members.single,
-        reason: MediaReason.decodeLimit,
-        detail: MediaLimit.busy,
-      ),
-    );
-    final damagedFrame = ArtworkFrame(
-      MemberMedia(
-        member: damaged.members.single,
-        reason: MediaReason.missingOrCorrupt,
-      ),
-    );
-    f.probe.thumbnail = (command) => command.id == busy.id
-        ? busyFrame
-        : command.id == damaged.id
-        ? damagedFrame
-        : const ArtworkFrame(null);
-    await f.mount(tester, viewport: const Size(1024, 700));
-    await tester.pump();
+  for (final recovers in [false, true]) {
+    testWidgets('busy picture and model tiles retry once, success: $recovers', (
+      tester,
+    ) async {
+      final (damaged, busy, model) = (await tester.runAsync(() async {
+        await f.seed(14);
+        return (
+          await f.capture(),
+          await f.capture(),
+          await f.capture(
+            files: ['slow.glb'],
+            model: const [0x67, 0x6c, 0x54, 0x46],
+          ),
+        );
+      }))!;
+      final busyFrame = ArtworkFrame(
+        MemberMedia(
+          member: busy.members.single,
+          reason: MediaReason.decodeLimit,
+          detail: MediaLimit.busy,
+        ),
+      );
+      final damagedFrame = ArtworkFrame(
+        MemberMedia(
+          member: damaged.members.single,
+          reason: MediaReason.missingOrCorrupt,
+        ),
+      );
+      final timedOut = ArtworkFrame(
+        MemberMedia(
+          member: model.members.single,
+          reason: MediaReason.unsupported,
+          model: const {'format': 'glb', 'status': 'timeout'},
+        ),
+      );
+      f.probe.thumbnail = (command) => command.id == model.id
+          ? timedOut
+          : command.id == busy.id
+          ? busyFrame
+          : command.id == damaged.id
+          ? damagedFrame
+          : const ArtworkFrame(null);
+      await f.mount(tester, viewport: const Size(1024, 700));
+      await tester.pump();
 
-    final requests = f.probe.thumbnails.where(
-      (request) => request.id == busy.id,
-    );
-    expect(find.text('Preview timed out'), findsOneWidget);
-    expect(find.text('Stored copy damaged'), findsOneWidget);
-    expect(requests, hasLength(1));
-    final tile = find.byKey(ValueKey(busy.candidateId!));
-    final scroll = _slotScroll(tester);
-    for (var visit = 0; visit < 2; visit++) {
-      scroll.jumpTo(scroll.position.maxScrollExtent);
-      await tester.pumpAndSettle();
-      expect(tile, findsNothing);
-      scroll.jumpTo(0);
-      await tester.pumpAndSettle();
-      expect(tile, findsOneWidget);
+      final requests = f.probe.thumbnails.where(
+        (request) => request.id == busy.id,
+      );
       expect(find.text('Preview timed out'), findsOneWidget);
-      expect(requests, hasLength(2), reason: 'Return to the tile ${visit + 1}');
-    }
-  });
+      expect(find.text('Stored copy damaged'), findsOneWidget);
+      expect(requests, hasLength(1));
+      final scans = f.probe.thumbnails.where(
+        (request) => request.id == model.id,
+      );
+      expect(scans, hasLength(1));
+      expect(find.text('Reading timed out'), findsOneWidget);
+      expect(find.text('Retries when shown again'), findsNWidgets(2));
+      expect(find.text('Open to try again'), findsNothing);
+      if (recovers) {
+        final picture = (await tester.runAsync(
+          () => requests.single.run(f.core),
+        ))!;
+        final measured = ArtworkFrame(
+          MemberMedia(
+            member: model.members.single,
+            model: const {
+              'format': 'glb',
+              'status': 'ready',
+              'facts': {'triangles': 12, 'vertices': 0, 'clips': 0},
+            },
+          ),
+        );
+        f.probe.thumbnail = (command) => command.id == busy.id
+            ? picture
+            : command.id == model.id
+            ? measured
+            : const ArtworkFrame(null);
+      }
+      final tile = find.byKey(ValueKey(busy.candidateId!));
+      final scroll = _slotScroll(tester);
+      for (var visit = 0; visit < 2; visit++) {
+        scroll.jumpTo(scroll.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        expect(tile, findsNothing);
+        scroll.jumpTo(0);
+        await tester.pumpAndSettle();
+        expect(tile, findsOneWidget);
+        expect(find.text('Retries when shown again'), findsNothing);
+        if (recovers) {
+          expect(
+            find.descendant(of: tile, matching: find.byType(MediaImage)),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: find.byKey(ValueKey(model.candidateId!)),
+              matching: find.text('12 triangles'),
+            ),
+            findsOneWidget,
+          );
+          expect(find.text('Open to try again'), findsNothing);
+          expect(find.text('Preview timed out'), findsNothing);
+          expect(find.text('Reading timed out'), findsNothing);
+          break;
+        }
+        expect(find.text('Open to try again'), findsNWidgets(2));
+        expect(find.text('Preview timed out'), findsOneWidget);
+        expect(
+          requests,
+          hasLength(2),
+          reason: 'Return to the tile ${visit + 1}',
+        );
+        expect(scans, hasLength(2), reason: 'Return to model ${visit + 1}');
+        expect(find.text('Reading timed out'), findsOneWidget);
+      }
+    });
+  }
 
   test(
     'keeps original access when busy but refuses a damaged stored copy',
@@ -1049,7 +1140,7 @@ Future<void> _openCompare(WidgetTester tester, MediaSession media) async {
   await tester.pumpAndSettle();
 }
 
-final class _Barrier {
+final class GridBarrier {
   final entered = Completer<void>();
   final release = Completer<void>();
 }
@@ -1058,20 +1149,22 @@ ScrollController _slotScroll(WidgetTester tester) => tester
     .widget<GridView>(find.byKey(const ValueKey('slot-grid')))
     .controller!;
 
-final class _Probe {
+final class MediaProbe {
   final grids = <ReadGrid>[];
   final describes = <String>[];
   final thumbnails = <ReadThumbnail>[];
-  _Barrier? holdGrid;
+  GridBarrier? holdGrid;
   bool failGrid = false;
   int writes = 0;
   (MediaReason, MediaLimit?)? describeLimit;
   bool widgetThumbnails = false;
+  final ticks = ManualTicks();
+  Future<MediaDescription> Function(String)? description;
   FutureOr<ArtworkFrame> Function(ReadThumbnail)? thumbnail;
 }
 
-final class _Fixture {
-  _Fixture(
+final class MediaFixture {
+  MediaFixture._(
     this.root,
     this.ref,
     this.core,
@@ -1092,13 +1185,18 @@ final class _Fixture {
   final AssetRecord asset;
   final SlotRecord slot;
   final SlotRecord other;
-  final _Probe probe;
+  final MediaProbe probe;
   final _Clock _clock;
   int _captures = 0;
 
   MediaSession get media => session.mediaWorkbench;
 
-  static Future<_Fixture> open() async {
+  static Future<MediaFixture> open({
+    String projectName = 'Harbor',
+    String assetName = 'Gear',
+    String slotName = 'Icon',
+    String otherName = 'Idle',
+  }) async {
     final root = Directory.systemTemp.createTempSync('assetweave-media-view-');
     final ref = LibraryRef(root.uri.resolve('library').toFilePath());
     final clock = _Clock();
@@ -1113,19 +1211,22 @@ final class _Fixture {
       channel: Channel.agent,
       clock: clock.read,
     );
-    final project = core.createProject(CreateProjectInput(name: 'Harbor'));
+    final project = core.createProject(CreateProjectInput(name: projectName));
     final asset = core.createAsset(
       project.id,
-      CreateCatalogInput(name: 'Gear'),
+      CreateCatalogInput(name: assetName),
     );
-    final slot = core.createSlot(asset.id, CreateCatalogInput(name: 'Icon'));
-    final other = core.createSlot(asset.id, CreateCatalogInput(name: 'Idle'));
-    final probe = _Probe();
+    final slot = core.createSlot(asset.id, CreateCatalogInput(name: slotName));
+    final other = core.createSlot(
+      asset.id,
+      CreateCatalogInput(name: otherName),
+    );
+    final probe = MediaProbe();
     final session = CatalogSession(
       connect: () async =>
           _ProbeHost(await LocalCoreHost.open(ref, clock: clock.read), probe),
       clock: clock.read,
-      schedule: ManualTicks().schedule,
+      schedule: probe.ticks.schedule,
     );
     addTearDown(() async {
       await session.close();
@@ -1136,7 +1237,7 @@ final class _Fixture {
     });
     await session.open();
     session.select(project);
-    final f = _Fixture(
+    final f = MediaFixture._(
       root,
       ref,
       core,
@@ -1166,18 +1267,23 @@ final class _Fixture {
   Future<ArtifactRecord> capture({
     bool agent = false,
     List<String> files = const ['sequence-0.png'],
+    List<int>? model,
+    DateTime? timestamp,
+    SlotRecord? target,
     AssetRecord? owner,
     List<ArtifactInput> inputs = const [],
     List<ProvenanceClaim> claims = const [],
   }) async {
     final n = ++_captures;
-    _clock.value = _clock.value.add(const Duration(seconds: 1));
+    _clock.value = timestamp ?? _clock.value.add(const Duration(seconds: 1));
     final sources = [
       for (final (index, name) in files.indexed)
         FileSource(
           (File.fromUri(root.uri.resolve('media-$index'))..writeAsBytesSync(
-                File('../../packages/assetweave_core/test/fixtures/media/$name')
-                    .readAsBytesSync(),
+                model ??
+                    File(
+                      '../../packages/assetweave_core/test/fixtures/media/$name',
+                    ).readAsBytesSync(),
               ))
               .path,
           sourceName: name,
@@ -1188,11 +1294,15 @@ final class _Fixture {
         operationId: 'aa5ac953-16b4-40f3-be53-${'$n'.padLeft(12, '0')}',
         projectId: (owner ?? asset).projectId,
         assetId: (owner ?? asset).id,
-        slotId: owner == null ? slot.id : null,
+        slotId: owner == null ? (target ?? slot).id : null,
         inputs: inputs,
         claims: claims,
-        kind: files.length == 1 ? 'still' : 'png-sequence',
-        name: 'Capture $n',
+        kind: model != null
+            ? 'opaque'
+            : files.length == 1
+            ? 'still'
+            : 'png-sequence',
+        name: model == null ? 'Capture $n' : files.single,
         sources: sources,
       ),
     )).artifact!;
@@ -1221,7 +1331,7 @@ final class _Clock {
 final class _ProbeHost extends Fake implements CoreHost {
   _ProbeHost(this.host, this.probe);
   final LocalCoreHost host;
-  final _Probe probe;
+  final MediaProbe probe;
 
   @override
   Future<T> decision<T>(DecisionCommand<T> command) => host.decision(command);
@@ -1252,6 +1362,7 @@ final class _ProbeHost extends Fake implements CoreHost {
     }
     if (command case DescribeArtwork(:final id)) {
       probe.describes.add(id);
+      if (probe.description case final read?) return await read(id) as T;
       if (probe.describeLimit case (final reason, final detail)) {
         final result = await host.media(ReadArtwork(id));
         return MediaDescription(

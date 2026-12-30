@@ -9,6 +9,7 @@ import 'media/media_commands.dart';
 import 'media/media_session.dart';
 import 'media/media_stage.dart';
 import 'media/media_thumbnails.dart';
+import 'media/model_picture.dart';
 import 'media/stage_widgets.dart';
 import 'preferences.dart';
 import 'stage.dart';
@@ -176,6 +177,7 @@ final class _ProjectDetailState extends State<ProjectDetail> {
                       _previews,
                       widget.backdrop,
                       selected: summary?.newestUnselectedArtworkId == null,
+                      model: summary?.model ?? false,
                     ),
                     trailing: summary == null || previews == 0
                         ? null
@@ -192,6 +194,7 @@ final class _ProjectDetailState extends State<ProjectDetail> {
                                     _previews,
                                     widget.backdrop,
                                     size: 40,
+                                    model: item.model,
                                   ),
                                 ),
                             ],
@@ -512,8 +515,9 @@ final class OverviewRow extends StatelessWidget {
 }
 
 ThumbnailQueue overviewThumbnails(CaptureWorkbench capture) => ThumbnailQueue(
-  (id, w, h) =>
-      capture.catalog.withHost((host) => host.media(ReadThumbnail(id, w, h))),
+  (id, w, h) => capture.catalog.withHost(
+    (host) => host.media(ReadThumbnail(id, w, h, inspectModels: true)),
+  ),
 );
 
 final class OverviewThumbnail extends StatefulWidget {
@@ -523,9 +527,11 @@ final class OverviewThumbnail extends StatefulWidget {
     this.backdrop, {
     super.key,
     this.size = 56,
+    this.model = false,
     this.selected = true,
   });
   final String? artworkId;
+  final bool model;
   final ThumbnailQueue queue;
   final StageBackdrop backdrop;
   final double size;
@@ -555,7 +561,9 @@ final class _OverviewThumbnailState extends State<OverviewThumbnail> {
     _ticket?.cancel();
     final id = widget.artworkId;
     final edge = widget.size.toInt() - 8;
-    _ticket = id == null ? null : widget.queue.request(id, edge, edge);
+    _ticket = id == null || widget.model
+        ? null
+        : widget.queue.request(id, edge, edge);
   }
 
   @override
@@ -597,35 +605,43 @@ final class _OverviewThumbnailState extends State<OverviewThumbnail> {
     ),
   );
 
-  Widget _picture(double radius) => FutureBuilder<ArtworkFrame?>(
-    key: ValueKey(widget.artworkId),
-    future: _ticket?.result,
-    builder: (context, data) {
-      final pixels = data.data?.pixels;
-      if (pixels == null) {
-        return data.connectionState == ConnectionState.done
-            ? const Center(
-                child: Icon(Icons.image_not_supported_outlined, size: 14),
-              )
-            : const SizedBox.shrink();
-      }
-      final image = Size(pixels.width.toDouble(), pixels.height.toDouble());
-      final scale = fitMedia(image, Size.square(widget.size - 8));
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
-        child: StageSurface(
-          backdrop: widget.backdrop,
-          child: MediaCenter(
-            child: MediaImage(
-              pixels,
-              size: image * scale,
-              filter: mediaFilter(scale),
-            ),
-          ),
-        ),
-      );
-    },
-  );
+  Widget _picture(double radius) => widget.model
+      ? ClipRRect(
+          borderRadius: BorderRadius.circular(radius),
+          child: const ModelPicture.row(),
+        )
+      : FutureBuilder<ArtworkFrame?>(
+          key: ValueKey(widget.artworkId),
+          future: _ticket?.result,
+          builder: (context, data) {
+            final pixels = data.data?.pixels;
+            if (pixels == null) {
+              return data.connectionState == ConnectionState.done
+                  ? const Center(
+                      child: Icon(Icons.image_not_supported_outlined, size: 14),
+                    )
+                  : const SizedBox.shrink();
+            }
+            final image = Size(
+              pixels.width.toDouble(),
+              pixels.height.toDouble(),
+            );
+            final scale = fitMedia(image, Size.square(widget.size - 8));
+            return ClipRRect(
+              borderRadius: BorderRadius.circular(radius),
+              child: StageSurface(
+                backdrop: widget.backdrop,
+                child: MediaCenter(
+                  child: MediaImage(
+                    pixels,
+                    size: image * scale,
+                    filter: mediaFilter(scale),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
 }
 
 final class InspectorPane extends StatelessWidget {

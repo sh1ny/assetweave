@@ -56,6 +56,7 @@ final class AwButton extends StatefulWidget {
     this.primary = false,
     this.blocked = false,
     this.quiet = false,
+    this.horizontalPadding = 12,
     this.size,
     this.pressedColors,
   });
@@ -71,6 +72,7 @@ final class AwButton extends StatefulWidget {
   final bool blocked;
   final bool primary;
   final bool quiet;
+  final double horizontalPadding;
   final double? size;
   final (AwColor fill, AwColor ink)? pressedColors;
 
@@ -137,7 +139,9 @@ final class _AwButtonState extends State<AwButton> {
               height: size,
               width: widget.icon ? size : null,
               child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: widget.icon ? 0 : 12),
+                padding: EdgeInsets.symmetric(
+                  horizontal: widget.icon ? 0 : widget.horizontalPadding,
+                ),
                 child: Center(
                   widthFactor: 1,
                   child: IconTheme.merge(

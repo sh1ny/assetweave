@@ -30,6 +30,44 @@ void main() {
   late _Fixture f;
   setUp(() async => f = await _Fixture.open());
 
+  testWidgets('GLB: asset tiles open in artwork scope and rows need no read', (
+    tester,
+  ) async {
+    final art = (await tester.runAsync(() async {
+      await f.capture('row.fbx', kind: 'opaque', files: ['opaque-script.html']);
+      return f.capture(
+        'study.fbx',
+        kind: 'opaque',
+        loose: true,
+        files: ['opaque-script.html'],
+      );
+    }))!;
+    await f.mount(tester, project: true);
+    final card = _Row(tester, f.asset.id);
+    expect(card.frame, findsOneWidget);
+    expect(f.host.thumbnails, isEmpty);
+    await f.openAsset(tester);
+    final row = _Row(tester, f.slot.id);
+    expect(row.frame, findsOneWidget);
+    expect(row._in(find.byKey(const ValueKey('model-cube'))), findsOneWidget);
+    // The same artwork is also visible as a large artwork tile.
+    expect(
+      f.host.tiles.where((id) => id == row.picture.artworkId),
+      hasLength(1),
+    );
+    expect(
+      find.descendant(of: _tile(art), matching: find.text('No facts for FBX')),
+      findsOneWidget,
+    );
+    final before = f.records;
+    await f.view(tester, art);
+    expect(find.textContaining('No facts for FBX files'), findsOneWidget);
+    expect(find.byKey(const ValueKey('decision-filmstrip')), findsNothing);
+    await f.escape(tester);
+    expect(_ring(art), findsOneWidget);
+    expect(f.records, before);
+  });
+
   testWidgets('shows and marks the newest candidate on slot and asset rows', (
     tester,
   ) async {
@@ -689,6 +727,7 @@ final class _Fixture {
               File('../../packages/assetweave_core/test/fixtures/media/$file')
                   .absolute
                   .path,
+              sourceName: name.endsWith('.fbx') ? name : file,
             ),
         ],
       ),
@@ -769,9 +808,13 @@ final class _Fixture {
   MediaSession get media => session.mediaWorkbench;
 
   /// What viewing must leave alone.
-  (int, String?, CandidateReviewState) get records {
+  (int, String?, CandidateReviewState?) get records {
     final chosen = core.getSlot(slot.id).selectedCandidateId;
-    return (core.watermark, chosen, core.getCandidate(chosen!).reviewState);
+    return (
+      core.watermark,
+      chosen,
+      chosen == null ? null : core.getCandidate(chosen).reviewState,
+    );
   }
 
   void hideArtwork(ArtifactRecord artwork, bool hidden) =>
@@ -853,8 +896,9 @@ final class _Host extends Fake implements CoreHost {
   final workspaceReads = <WorkspaceCommand<Object?>>[];
 
   /// Decodes on the real clock, before the widget test asks for the picture.
-  Future<void> prepare(String id) async =>
-      _pictures[id] = await inner.media(ReadThumbnail(id, 96, 96));
+  Future<void> prepare(String id) async => _pictures[id] = await inner.media(
+    ReadThumbnail(id, 96, 96, inspectModels: true),
+  );
 
   void refuse(ArtifactRecord artwork, MediaReason reason, [MediaLimit? limit]) {
     final member = _pictures[artwork.id]!.member!;

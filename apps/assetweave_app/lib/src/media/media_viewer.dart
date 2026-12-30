@@ -13,6 +13,7 @@ import '../theme.dart';
 import 'game_size_view.dart';
 import 'media_session.dart';
 import 'media_stage.dart';
+import 'model_sheet.dart';
 import 'review_widgets.dart';
 
 final class MediaViewer extends StatefulWidget {
@@ -59,6 +60,7 @@ final class _MediaViewerState extends State<MediaViewer> {
                 (mismatch ? 84 : 0)
           : 0;
       final member = media.displayMember;
+      final model = media.modelView;
       final pixels = media.frame?.pixels;
       final stage = Size(
         constraints.maxWidth,
@@ -113,23 +115,29 @@ final class _MediaViewerState extends State<MediaViewer> {
 
       return CallbackShortcuts(
         bindings: {
-          const SingleActivator(LogicalKeyboardKey.keyF): () =>
-              chooseScale(null),
-          const SingleActivator(LogicalKeyboardKey.digit1): () =>
-              chooseScale(1),
-          if (!game.active) ...{
-            const SingleActivator(LogicalKeyboardKey.equal): () => zoom(true),
-            const SingleActivator(LogicalKeyboardKey.equal, shift: true): () =>
-                zoom(true),
-            const SingleActivator(LogicalKeyboardKey.numpadAdd): () =>
-                zoom(true),
-            const SingleActivator(LogicalKeyboardKey.minus): () => zoom(false),
-            const SingleActivator(LogicalKeyboardKey.numpadSubtract): () =>
-                zoom(false),
+          if (model == null) ...{
+            const SingleActivator(LogicalKeyboardKey.keyF): () =>
+                chooseScale(null),
+            const SingleActivator(LogicalKeyboardKey.digit1): () =>
+                chooseScale(1),
+            if (!game.active) ...{
+              const SingleActivator(LogicalKeyboardKey.equal): () => zoom(true),
+              const SingleActivator(
+                LogicalKeyboardKey.equal,
+                shift: true,
+              ): () =>
+                  zoom(true),
+              const SingleActivator(LogicalKeyboardKey.numpadAdd): () =>
+                  zoom(true),
+              const SingleActivator(LogicalKeyboardKey.minus): () =>
+                  zoom(false),
+              const SingleActivator(LogicalKeyboardKey.numpadSubtract): () =>
+                  zoom(false),
+            },
+            if (game.canEnter)
+              const SingleActivator(LogicalKeyboardKey.keyG): () =>
+                  unawaited(game.enter()),
           },
-          if (game.canEnter)
-            const SingleActivator(LogicalKeyboardKey.keyG): () =>
-                unawaited(game.enter()),
           if (view.candidateId != null) ...{
             const SingleActivator(LogicalKeyboardKey.keyC): () =>
                 unawaited(media.compare.open(fromReview: true)),
@@ -262,55 +270,24 @@ final class _MediaViewerState extends State<MediaViewer> {
                 toggleIds: () => setState(() => _ids = !_ids),
               ),
             if (mismatch) ReviewMismatch(media: media, back: onBack),
-            Container(
-              height: 44,
-              color: palette[AwColor.chrome],
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              alignment: Alignment.centerLeft,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
+            if (model != null)
+              Container(
+                height: 44,
+                color: palette[AwColor.chrome],
+                padding: const EdgeInsets.symmetric(horizontal: 24),
                 child: Row(
                   children: [
-                    AwButton(
-                      toggled: !game.active && view.zoom == null,
-                      onPressed: pixels == null && !game.active
-                          ? null
-                          : () => chooseScale(null),
-                      child: const Text('Fit'),
-                    ),
-                    AwButton(
-                      toggled: !game.active && view.zoom == 1,
-                      onPressed: pixels == null && !game.active
-                          ? null
-                          : () => chooseScale(1),
-                      child: const Text('1:1'),
-                    ),
-                    if (candidate) GameSizeModeButton(media, stageFocus),
-                    if (!game.active) ...[
-                      _arrow(
-                        Icons.remove,
-                        'Zoom out (−)',
-                        zoomOut != null,
-                        () => zoom(false),
-                      ),
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          pixels == null
-                              ? 'Fit'
-                              : '${view.zoom == null ? 'Fit · ' : ''}$zoomText',
-                          style: awCaption,
+                    Expanded(
+                      child: Text(
+                        model.facts == null
+                            ? "AssetWeave doesn't draw 3D models."
+                            : "AssetWeave doesn't draw 3D models. These facts are read from the file.",
+                        style: awCaption.copyWith(
+                          color: palette[AwColor.muted],
                         ),
                       ),
-                      _arrow(
-                        Icons.add,
-                        'Zoom in (+)',
-                        zoomIn != null,
-                        () => zoom(true),
-                      ),
-                    ],
-                    if (candidate) ...[
-                      const SizedBox(width: 6),
+                    ),
+                    if (candidate)
                       AwButton(
                         key: const ValueKey('compare-open-review'),
                         quiet: true,
@@ -319,42 +296,115 @@ final class _MediaViewerState extends State<MediaViewer> {
                             unawaited(media.compare.open(fromReview: true)),
                         child: const Text('Compare…', style: awCaption),
                       ),
-                    ],
-                    if (files > 1) ...[
-                      const SizedBox(width: 8),
-                      _arrow(
-                        Icons.chevron_left,
-                        'Previous file (,)',
-                        view.file > 0,
-                        () => unawaited(media.stepFile(-1)),
-                      ),
-                      Text('File ${view.file + 1} of $files', style: awCaption),
-                      _arrow(
-                        Icons.chevron_right,
-                        'Next file (.)',
-                        view.file + 1 < files,
-                        () => unawaited(media.stepFile(1)),
-                      ),
-                    ],
-                    if (!game.active) ...[
-                      const SizedBox(width: 8),
-                      MediaBackdropButtons(
-                        backdrop,
-                        (value) =>
-                            unawaited(media.catalog.chooseBackdrop(value)),
-                      ),
-                    ],
-                    if (member?.width case final width?) ...[
-                      const SizedBox(width: 10),
-                      Text(
-                        '$width × ${member!.height} px · ${member.format?.name.toUpperCase() ?? ''}',
-                        style: awCaption,
-                      ),
-                    ],
+                    const SizedBox(width: 12),
+                    Text(
+                      [
+                        model.label,
+                        if (member != null)
+                          '${(member.member.byteCount / 1048576).toStringAsFixed(1)} MiB',
+                      ].join(' · '),
+                      style: awCaption,
+                    ),
                   ],
                 ),
+              )
+            else
+              Container(
+                height: 44,
+                color: palette[AwColor.chrome],
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                alignment: Alignment.centerLeft,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      AwButton(
+                        toggled: !game.active && view.zoom == null,
+                        onPressed: pixels == null && !game.active
+                            ? null
+                            : () => chooseScale(null),
+                        child: const Text('Fit'),
+                      ),
+                      AwButton(
+                        toggled: !game.active && view.zoom == 1,
+                        onPressed: pixels == null && !game.active
+                            ? null
+                            : () => chooseScale(1),
+                        child: const Text('1:1'),
+                      ),
+                      if (candidate) GameSizeModeButton(media, stageFocus),
+                      if (!game.active) ...[
+                        _arrow(
+                          Icons.remove,
+                          'Zoom out (−)',
+                          zoomOut != null,
+                          () => zoom(false),
+                        ),
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            pixels == null
+                                ? 'Fit'
+                                : '${view.zoom == null ? 'Fit · ' : ''}$zoomText',
+                            style: awCaption,
+                          ),
+                        ),
+                        _arrow(
+                          Icons.add,
+                          'Zoom in (+)',
+                          zoomIn != null,
+                          () => zoom(true),
+                        ),
+                      ],
+                      if (candidate) ...[
+                        const SizedBox(width: 6),
+                        AwButton(
+                          key: const ValueKey('compare-open-review'),
+                          quiet: true,
+                          tooltip: 'Compare (C)',
+                          onPressed: () =>
+                              unawaited(media.compare.open(fromReview: true)),
+                          child: const Text('Compare…', style: awCaption),
+                        ),
+                      ],
+                      if (files > 1) ...[
+                        const SizedBox(width: 8),
+                        _arrow(
+                          Icons.chevron_left,
+                          'Previous file (,)',
+                          view.file > 0,
+                          () => unawaited(media.stepFile(-1)),
+                        ),
+                        Text(
+                          'File ${view.file + 1} of $files',
+                          style: awCaption,
+                        ),
+                        _arrow(
+                          Icons.chevron_right,
+                          'Next file (.)',
+                          view.file + 1 < files,
+                          () => unawaited(media.stepFile(1)),
+                        ),
+                      ],
+                      if (!game.active) ...[
+                        const SizedBox(width: 8),
+                        MediaBackdropButtons(
+                          backdrop,
+                          (value) =>
+                              unawaited(media.catalog.chooseBackdrop(value)),
+                        ),
+                      ],
+                      if (member?.width case final width?) ...[
+                        const SizedBox(width: 10),
+                        Text(
+                          '$width × ${member!.height} px · ${member.format?.name.toUpperCase() ?? ''}',
+                          style: awCaption,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ),
-            ),
             if (media.compare.notice case final notice? when candidate)
               Semantics(
                 liveRegion: true,
@@ -362,7 +412,15 @@ final class _MediaViewerState extends State<MediaViewer> {
               ),
             if (game.active) GameSizeTools(media),
             Expanded(
-              child: game.active
+              child: model != null
+                  ? ModelSheet(
+                      model,
+                      stageFocus,
+                      media.tryAgain,
+                      failed: media.frameError,
+                      key: ValueKey(view.artworkId),
+                    )
+                  : game.active
                   ? GameSizeStage(media, stageFocus)
                   : CallbackShortcuts(
                       bindings: {
@@ -516,6 +574,8 @@ final class _MediaViewerState extends State<MediaViewer> {
                   switch ((member?.format, member?.frameCount)) {
                     (MediaFormat.gif, final int frames) when frames > 1 =>
                       'Animated GIF, $frames frames. AssetWeave shows the first frame; it doesn’t play GIFs yet.',
+                    _ when model != null && candidate =>
+                      'PgUp PgDn Previous, next   Esc Back',
                     _ when pixels == null => 'Esc Back',
                     _ when view.zoom == null && scale < 1 =>
                       'Fit shrinks this image to $zoomText, so it’s smoothed. 1:1 and above show every pixel.',

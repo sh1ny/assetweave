@@ -115,6 +115,8 @@ export 'src/library.dart'
         PlatformPaths;
 export 'src/library_security.dart'
     show LibraryLocation, LibraryLocationRule, LibraryRuleState;
+export 'src/media/glb.dart'
+    show isOptionalAnisotropy, modelFormat, unrealModelExtensions;
 export 'src/media/media_types.dart'
     show
         ArtworkFrame,
@@ -129,7 +131,13 @@ export 'src/media/media_types.dart'
         MediaReason,
         MemberMedia;
 export 'src/media/media_wire.dart'
-    show MediaAddress, MediaVariant, MediaWirePayload, originalMediaTool;
+    show
+        MediaAddress,
+        MediaVariant,
+        MediaWirePayload,
+        originalMediaTool,
+        describeMediaTool,
+        mediaDescriptionSchema;
 export 'src/mutation/mutation.dart' show Channel, Clock;
 export 'src/pagination.dart' show JsonRecord, PageInput, QueryPage;
 export 'src/projects.dart'

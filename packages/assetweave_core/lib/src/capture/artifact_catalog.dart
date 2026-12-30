@@ -11,6 +11,7 @@ import '../content/content_store.dart';
 import '../errors.dart';
 import '../library.dart';
 import '../mutation/mutation.dart';
+import '../media/glb.dart';
 import '../pagination.dart';
 import '../projects.dart' show isProjectId;
 import '../store/transaction.dart';
@@ -165,10 +166,14 @@ final class ArtifactSummary extends ArtifactView {
     String? candidateId,
     this.candidateCount, {
     this.capturedSlotName,
+    this.modelFormat,
+    this.godot = false,
   }) : super(snapshot, ArtifactContent.notChecked, candidateId);
 
   final int candidateCount;
   final String? capturedSlotName;
+  final String? modelFormat;
+  final bool godot;
 
   @override
   Map<String, Object?> toJson() => {
@@ -395,6 +400,8 @@ final class ArtifactCatalog {
           '''
           SELECT page.*, (SELECT count(*) FROM candidates c WHERE c.artifact_id = page.id) AS candidate_count,
               (SELECT c.id FROM candidates c WHERE c.artifact_id = page.id LIMIT 1) AS one_candidate,
+              ${modelSourceSql('page.id')} AS model_source,
+              (SELECT engine FROM game_projects WHERE project_id=page.project_id) AS owner_engine,
               (SELECT s.name FROM capture_receipts r JOIN candidates c ON c.id = r.candidate_id
                JOIN slots s ON s.id = c.slot_id WHERE r.artifact_id = page.id) AS captured_slot_name
           FROM (
@@ -417,6 +424,8 @@ final class ArtifactCatalog {
           count == 1 ? row['one_candidate'] as String : null,
           count,
           capturedSlotName: row['captured_slot_name'] as String?,
+          modelFormat: modelHint(row['model_source']),
+          godot: row['owner_engine'] == 'godot',
         );
       },
       (item) => (at: item.capturedAt, id: item.id),

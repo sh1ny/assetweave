@@ -361,7 +361,7 @@ The content pane SHALL show the active slot's candidates newest first, with show
 
 ### Requirement: Load images only when visible and show why previews fail
 
-Grid thumbnails SHALL load on demand, at most two at a time per surface. While waiting, the stage SHALL stay transparent and show the loading tag only after one second. The thumbnail and viewer SHALL distinguish damaged stored bytes, an invalid image, unsupported data, exceeded size, frame or aggregate limits, and busy decoding without displaying unverified pixels. (UI-35, MED-8, MED-16.)
+For images, grid thumbnails SHALL load on demand, at most two at a time per surface. While waiting, the stage SHALL stay transparent and show the loading tag only after one second. The thumbnail and viewer SHALL distinguish damaged stored bytes, an invalid image, unsupported data, exceeded size, frame or aggregate limits, and busy decoding without displaying unverified pixels. (UI-35, MED-8, MED-16.)
 
 #### Scenario: Display a sprite crisply in a larger tile
 - **WHEN** an eligible image becomes visible on a tile
@@ -379,7 +379,7 @@ Grid thumbnails SHALL load on demand, at most two at a time per surface. While w
 
 ### Requirement: Open and navigate scoped artwork without changing decisions
 
-The viewer SHALL open at Fit on double-click or Enter, replace the grid in the content pane, and focus the stage. In candidate scope it SHALL navigate previous and next in grid order. Esc or Back SHALL restore the prior view, current candidate, loaded pages and scroll. A made-from link SHALL open in artwork scope with no candidate actions or previous and next. (UI-2, UI-4, UI-7, UI-80–98.)
+The viewer SHALL open at Fit for images or on the facts sheet for models on double-click or Enter, replace the grid in the content pane, and focus the stage. In candidate scope it SHALL navigate previous and next in grid order. Esc or Back SHALL restore the prior view, current candidate, loaded pages and scroll. A made-from link SHALL open in artwork scope with no candidate actions or previous and next. (UI-2, UI-4, UI-7, UI-80–98.)
 
 #### Scenario: Open a candidate and return to it
 - **WHEN** the user opens a current tile, presses Page Down or Page Up, and presses Escape
@@ -397,7 +397,7 @@ The viewer SHALL open at Fit on double-click or Enter, replace the grid in the c
 
 ### Requirement: Fit, zoom and pan the still viewer
 
-The viewer SHALL support Fit, 1:1 and whole-number zoom steps. Fit SHALL use the largest whole multiple that fits above 1:1 and a smooth fractional shrink below 1:1. Scaling at 1:1 and above SHALL use nearest-neighbour filtering. A viewer SHALL share the remembered backdrop with the grid and SHALL pan by pointer, wheel or keyboard. (UI-80–98.)
+For images, the viewer SHALL support Fit, 1:1 and whole-number zoom steps. Fit SHALL use the largest whole multiple that fits above 1:1 and a smooth fractional shrink below 1:1. Scaling at 1:1 and above SHALL use nearest-neighbour filtering. A viewer SHALL share the remembered backdrop with the grid and SHALL pan by pointer, wheel or keyboard. (UI-80–98.)
 
 #### Scenario: Fit a sprite and pan a zoomed image
 - **WHEN** a user opens a small sprite, zooms above the viewport size, and pans with keyboard or pointer
@@ -861,12 +861,12 @@ A slot row or asset row with no selection SHALL show the newest candidate that i
 
 ### Requirement: Show artwork pictures on the asset page
 
-Each tile in the asset page's Artwork grid SHALL show its artwork's picture on the shared backdrop, including artwork captured without a slot. An opaque file SHALL show a text tile and SHALL NOT start a preview read. Loading, damaged and unsupported artwork SHALL each look different, and no tile SHALL show unverified pixels. Tiles and slot rows SHALL together load at most two pictures at a time, and a tile SHALL load only once it is in view.
+The asset page’s Artwork grid SHALL show pictures on the shared backdrop, even for artwork without a slot. Model tiles SHALL show a model stand-in instead. Other opaque files SHALL use text tiles and SHALL NOT start preview reads. Loading, damaged and unsupported artwork SHALL each look different, and no tile SHALL show unverified pixels. Tiles and slot rows SHALL together load at most two pictures at a time, and a tile SHALL load only once it is in view.
 
 #### Scenario: Show pictures for the visible tiles
 - **WHEN** an asset page opens with PNG, GIF, PNG sequence and opaque artwork, some of it captured without a slot
 - **THEN** each visible picture tile shows its artwork at the largest whole-pixel scale that fits, or smoothly shrunk below 1:1, and a sequence and an animated GIF are labelled as such
-- **AND** the opaque tile shows `FILE` with no preview read, and tiles that were never in view start none
+- **AND** the non-model opaque tile shows `FILE` with no preview read, and tiles that were never in view start none
 - **AND** when the slot rows push the whole grid below the view, no tile starts a preview read until the user scrolls to the grid
 
 #### Scenario: Tell loading, damaged and unsupported artwork apart
@@ -884,7 +884,7 @@ One click on an Artwork tile, or Enter or Space on the focused tile, SHALL open 
 
 #### Scenario: Open artwork without a slot and return
 - **WHEN** the user scrolls the Artwork grid, clicks a tile whose artwork was captured without a slot, and then presses Escape
-- **THEN** the viewer shows that artwork at Fit with its facts, and Escape restores the asset page with the same tile focused and in view
+- **THEN** the viewer shows that artwork at Fit with its facts for images or as a facts sheet for models, and Escape restores the asset page with the same tile focused and in view
 - **AND** the catalog watermark, the reviews and the selections are unchanged
 
 #### Scenario: Open artwork by keyboard
@@ -902,3 +902,45 @@ One click on an Artwork tile, or Enter or Space on the focused tile, SHALL open 
 #### Scenario: Return when the opened tile is no longer loaded
 - **WHEN** the user opens the last tile of a full loaded page, an agent captures newer artwork or hides the opened one so that the refreshed page no longer holds it, and the user presses Escape
 - **THEN** the page keeps its scroll position, focuses the grid at the first tile in view, and loads no further artwork
+
+### Requirement: Show a model instead of an image placeholder
+
+The app SHALL match the binding design in `docs/design/glb-facts/mockup.html`, screenshots and design note at `fe014d9`, including copy, type, spacing, colour, icons and sizes, except for owner-approved amendments. Model tiles SHALL use the outlined cube without a checker. The app SHALL request facts only for visible tiles, at most two reads per surface shared with pictures, and ignore stale results.
+
+#### Scenario: Show the same model at different sizes
+- **WHEN** a GLB with clips and warnings appears in the slot grid, artwork grid, filmstrip and rows
+- **THEN** a large slot tile shows triangles, size, GLB with clip count and warning count, and an artwork tile replaces size with warnings and tags only GLB
+- **AND** small tiles and filmstrip show triangles, rows show just the cube, and the dashed newest frame remains where applicable
+- **AND** the tile announces the file, model, triangles, warning count and review state without announcing the cube
+
+#### Scenario: Do not start a hidden read
+- **WHEN** a waiting tile scrolls away or a late result belongs to another artwork
+- **THEN** the waiting read never starts and the late result never replaces the current tile
+
+### Requirement: Inspect a model in place
+
+The slot grid Facts tab SHALL show the seven approved facts under "3D model", warning titles and "See all facts" for a ready model. The viewer SHALL show the full scrollable sheet instead of a picture, without repeating the inspector section. It SHALL retain the approved 44 px view bar, surrounding controls and scope. No Unreal warnings, badges or announcements SHALL appear for a Godot link.
+
+#### Scenario: Explain the anisotropy declaration
+- **WHEN** an unlinked or non-Godot project shows optional `KHR_materials_anisotropy`
+- **THEN** Extensions SHALL say "Read by Unreal 5.9" without adding a warning, count or badge
+- **AND** a required declaration SHALL instead say "Unreal 5.9 may refuse it" with the required warning
+- **AND** a Godot link SHALL hide both judgements and all Unreal warnings
+
+#### Scenario: Read and expand the sheet
+- **WHEN** the user chooses "See all facts"
+- **THEN** the fixed row shows Triangles, Size, Materials, Textures, Bones and Clips, with "None" for absent values, then warnings and Meshes, Rig, Clips, Textures, Materials, Names Unreal reads and Extensions, omitting absent Rig and Clips
+- **AND** the first eight meshes and clips follow file order and textures run largest first. Each longer list expands independently with Show all and collapses with Show fewer
+- **AND** at 1440 × 900 the six facts and four sample warnings fit before scrolling, and at 1024 × 720 the six facts and first two warnings fit
+
+#### Scenario: Navigate without image controls
+- **WHEN** a model opens in candidate scope
+- **THEN** the sheet has one Tab stop plus its buttons, announces a warning heading if present and scrolls with arrows, Home and End
+- **AND** Page Up and Page Down still change candidates, Compare remains, and Fit, zoom, backdrop and Game size controls are absent and their shortcuts do nothing
+- **AND** opening in artwork scope omits the decision bar and filmstrip
+
+#### Scenario: Distinguish slow, unsupported and damaged files
+- **WHEN** a model read is pending, the tile has waited one second, or the reader refuses the model
+- **THEN** the sheet shows six dashes and "Reading the model…" while pending, and the tile adds "Reading…" only after one second
+- **AND** malformed data shows "Can't read", a limit shows "Too large to read" with the actual limit in the viewer, and a timeout or a busy result for a model shows "Reading timed out" with Try again in the viewer and a retry on next visibility
+- **AND** FBX, .blend and .gltf name their format without facts. The inspector identifies the model kind. Only stored damage uses the existing damage warning and prevents saving

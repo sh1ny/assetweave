@@ -47,6 +47,30 @@ void main() {
     }
   });
 
+  test('a failed decoder keeps its permit until exit', () async {
+    final queue = MediaWorkQueue<int>();
+    final first = _Worker<int>();
+    final second = _Worker<int>();
+    final third = _Worker<int>();
+    final started = Completer<void>();
+    final failed = queue.submit(() => first);
+    final held = queue.submit(() => second);
+    final next = queue.submit(() {
+      started.complete();
+      return third;
+    });
+    first.result.completeError(StateError('decoder failed'));
+    await expectLater(failed, throwsStateError);
+    expect(started.isCompleted, isFalse);
+    first.exit.complete();
+    await started.future;
+    second.result.complete(2);
+    third.result.complete(3);
+    second.exit.complete();
+    third.exit.complete();
+    expect(await Future.wait([held, next]), [2, 3]);
+  });
+
   test('refuses verification saturation without opening artwork', () async {
     final entered = <Completer<void>>[];
     final active = Completer<void>();

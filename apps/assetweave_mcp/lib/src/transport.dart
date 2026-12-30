@@ -137,10 +137,10 @@ final class _Server extends MCPServer with ToolsSupport {
   ) : super.fromStreamChannel(
         implementation: Implementation(name: 'assetweave', version: _version),
       ) {
-    final output = ObjectSchema.fromMap(const {
+    ObjectSchema envelope(Map<String, Object?> data) => ObjectSchema.fromMap({
       'type': 'object',
       'properties': {
-        'data': {'type': 'object'},
+        'data': data,
         'error': {'type': 'object'},
       },
       'additionalProperties': false,
@@ -153,6 +153,7 @@ final class _Server extends MCPServer with ToolsSupport {
         },
       ],
     });
+    final output = envelope(const {'type': 'object'});
     for (final operation in [
       ...catalogOperations,
       workspaceInfoOperation(projectId: projectId, appVersion: _version),
@@ -163,7 +164,9 @@ final class _Server extends MCPServer with ToolsSupport {
           description:
               '${operation.description}${operation.evidence ? _evidence : ''}',
           inputSchema: ObjectSchema.fromMap(operation.inputSchema),
-          outputSchema: output,
+          outputSchema: operation.name == describeMediaTool
+              ? envelope(mediaDescriptionSchema)
+              : output,
           annotations: ToolAnnotations(
             readOnlyHint: operation.readOnly,
             idempotentHint: operation.idempotent ? true : null,

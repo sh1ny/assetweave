@@ -18,11 +18,15 @@ Future<void> main(List<String> arguments) async {
   final verified = Completer<void>();
   var holdFlush = false;
   var holdVerify = false;
+  var expireDecode = false;
   final control = utf8.decoder
       .bind(socket)
       .transform(const LineSplitter())
       .listen((event) {
         switch (event) {
+          case 'expire decode':
+            expireDecode = true;
+            socket.writeln('armed');
           case 'hold flush':
             holdFlush = true;
             socket.writeln('armed');
@@ -64,7 +68,13 @@ Future<void> main(List<String> arguments) async {
           channel: Channel.agent,
           clock: () => time,
           mediaRuntime: MediaRuntime(
-            scheduleDecodeDeadline: (_) => () {},
+            scheduleDecodeDeadline: (fire) {
+              if (expireDecode) {
+                expireDecode = false;
+                scheduleMicrotask(fire);
+              }
+              return () {};
+            },
             beforeVerify: () async {
               if (holdVerify) {
                 holdVerify = false;
