@@ -529,11 +529,15 @@ Future<void> _smoke(
   required Future<void> expired,
 }) async {
   final argument = desktop ? '--smoke' : '--self-test';
+  final proof = File.fromUri(scratch.working.uri.resolve('model-proof.json'));
   final child = await Process.start(
     executable.path,
     [argument],
     workingDirectory: scratch.working.path,
-    environment: scratch.environment,
+    environment: {
+      ...scratch.environment,
+      if (desktop) 'ASSETWEAVE_MODEL_PROOF': proof.path,
+    },
     includeParentEnvironment: false,
     mode: ProcessStartMode.inheritStdio,
   );
@@ -544,6 +548,29 @@ Future<void> _smoke(
     expired: expired,
   );
   requireSmokeSuccess(code, desktop: desktop);
+  if (desktop) {
+    if (!await proof.exists()) {
+      throw StateError('The extracted app reported no 3D draw.');
+    }
+    final result =
+        jsonDecode(await proof.readAsString()) as Map<String, dynamic>;
+    stdout.writeln('Extracted model proof: $result');
+    for (final check in [
+      'picture1to1',
+      'placementOrder',
+      'paintError',
+      'propLines',
+      'skinLines',
+      'coinLines',
+      'pictureFailures',
+      'studioLight',
+    ]) {
+      if (result[check] != true) throw StateError('No proof for $check.');
+    }
+    if (result['backend'] != 'hardware' && result['backend'] != 'software') {
+      throw StateError('No verified graphics backend.');
+    }
+  }
   if (!await scratch.temp.list().isEmpty) {
     throw StateError('${_name(executable)} $argument left temporary files.');
   }
@@ -665,6 +692,13 @@ Future<void> _verifyRelease(Uri workspace, File archive) async {
       Directory.fromUri(root.resolve('unpacked/')),
       expired: expired,
     );
+    stdout.writeln('Windows ZIP bytes: ${await archive.length()}');
+    await for (final entry in bundle.list(recursive: true)) {
+      if (entry is File) {
+        final path = entry.uri.path.substring(bundle.uri.path.length);
+        stdout.writeln('Release file: $path ${await entry.length()}');
+      }
+    }
     await _auditReleaseImports(bundle, expired);
     final configured = Directory.fromUri(root.resolve('configured/'));
     await _checkedTool(
