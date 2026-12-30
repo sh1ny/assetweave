@@ -1,6 +1,6 @@
 # 3D model facts design note
 
-This note covers what AssetWeave shows for a GLB file: its facts, its warnings for Unreal, and what stands where a PNG shows its picture. The owner has not approved it yet. Once approved, the build must match its look.
+This note covers what AssetWeave shows for a GLB file: its facts, its warnings for Unreal, and what stands where a PNG shows its picture. The owner approved it on 2026-12-30. The look is now binding, and the build must match it.
 
 | File | What it is |
 |---|---|
@@ -15,13 +15,13 @@ Every project, model, name and number is invented. The design adds no colour, ty
 | Place | What it shows |
 |---|---|
 | Slot grid, tile | Triangles and size, a `GLB` tag with the clip count, and a warning count |
-| Slot grid, inspector | A Model section at the top of the Facts tab: seven facts, the warning titles and "See all facts" |
+| Slot grid, inspector | A "3D model" section at the top of the Facts tab: seven facts, the warning titles and "See all facts" |
 | Viewer | All facts, in the area where a picture would be |
 | Asset page, artwork tile | Triangles, then the warning count if there is one, otherwise the size |
 | Filmstrip | Triangles |
 | Slot rows and project rows | The cube only. The box is too small for text. |
 
-"See all facts" opens the viewer. The inspector does not repeat the Model section there. An artwork opened from the asset page shows the same facts without the review bar and filmstrip.
+"See all facts" opens the viewer. The inspector does not repeat the "3D model" section there. An artwork opened from the asset page shows the same facts without the review bar and filmstrip.
 
 ## The viewer
 
@@ -131,7 +131,7 @@ The "–" while reading uses `disabledInk`, because it is an empty place and "Re
 - Model stand-in: the box, the cube glyph and its four sizes.
 - Model facts sheet: the six facts, the sections and the lists that expand.
 - Warning tag: the existing tag shape in the warning colours with a 12 px icon.
-- Model section in the inspector: the 88 px label rows from the capture inspector.
+- "3D model" section in the inspector: the 88 px label rows from the capture inspector.
 
 ## Design rules
 
@@ -146,9 +146,10 @@ It breaks one. The view bar is mostly empty for models. Moving the facts up woul
 - Compare for models and Unreal export.
 - The program that wrote the file. The Producer field already covers it when it is recorded.
 
-## Questions for the owner
+## Owner decisions, 2026-12-30
 
-1. Where do the full facts go? **In the viewer, where the picture would be (recommended)**, or in the inspector, which is 304 px wide and closed at 1024 px.
-2. When do Unreal warnings show? **Always, except in a project linked to a Godot game (recommended)**, always, or only after a project can be linked to Unreal.
-3. What does a tile show? **Triangles, size and warnings (recommended)**, or only the cube and the file type.
-4. How do long lists open? **The first eight, then "Show all" (recommended)**, or closed sections that show only a count.
+1. The look is approved, with one wording change. The inspector section with the file's facts is headed "3D model" instead of "Model", because the AI model's section below it is also called "Model".
+2. Unreal warnings show everywhere except in a project linked to a Godot game.
+3. The full facts go in the viewer, where the picture would be.
+4. A tile shows triangles, size and warnings, as drawn.
+5. Long lists show the first eight rows, then "Show all".
