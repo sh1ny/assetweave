@@ -32,7 +32,7 @@ Matrix4 _local(_Json node) {
 }
 
 final class _Scene {
-  _Scene(this.doc);
+  _Scene(this.doc, [this.includedNodes]);
   final _Document doc;
   late final world = List<Matrix4?>.filled(doc.nodes.length, null);
   late final skins = _array(doc.root, 'skins');
@@ -42,6 +42,7 @@ final class _Scene {
   ).contains('KHR_mesh_quantization');
   final bones = <int>{};
   final usedSkins = <int>{};
+  final List<int>? includedNodes;
   final unknownVisibility = <int>{};
   final meshes = <int>{};
   final rows = <_Json>[];
@@ -235,6 +236,7 @@ final class _Scene {
       _scan(positions, indices, world[nodeId]!, deltas, skin, sets);
     }
     if (included) {
+      includedNodes?.add(nodeId);
       if (overFour > priorOverFour) doc.warnings.add('influences', name);
       vertices += v;
       triangles += t;

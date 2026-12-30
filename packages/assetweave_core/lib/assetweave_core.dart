@@ -116,7 +116,12 @@ export 'src/library.dart'
 export 'src/library_security.dart'
     show LibraryLocation, LibraryLocationRule, LibraryRuleState;
 export 'src/media/glb.dart'
-    show isOptionalAnisotropy, modelFormat, unrealModelExtensions;
+    show
+        ModelDisplay,
+        ModelRefusal,
+        isOptionalAnisotropy,
+        modelFormat,
+        unrealModelExtensions;
 export 'src/media/media_types.dart'
     show
         ArtworkFrame,

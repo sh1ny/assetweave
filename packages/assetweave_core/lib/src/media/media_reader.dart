@@ -61,6 +61,36 @@ final class MediaReader {
     return result ?? _refusedDescription(registered, MediaIntegrity.unchecked);
   }
 
+  Future<ModelDisplay> display(String id) async {
+    const busy = ModelDisplay.refused(ModelRefusal.timeout);
+    const unsupported = ModelDisplay.refused(ModelRefusal.unsupported);
+    return await _runtime.verify(
+          () => _unlessDamaged(() async {
+            final registered = _artifacts.readRegistration(id);
+            final members = registered.$3;
+            if (members.length != 1 ||
+                modelFormat(members.single.sourceName) != 'glb') {
+              return unsupported;
+            }
+            final bytes = await _verifyArtwork(
+              _root,
+              registered,
+              originalOrdinal: 0,
+            );
+            final decoded = await _runtime.analyze(
+              members.single,
+              bytes!,
+              0,
+              display: true,
+              modelFormat: 'glb',
+            );
+            return decoded.display ??
+                (decoded.model?['status'] == 'timeout' ? busy : unsupported);
+          }, () => const ModelDisplay.refused(ModelRefusal.damaged)),
+        ) ??
+        busy;
+  }
+
   Future<ArtworkPreview> preview(String id, int ordinal) async {
     final registered = _artifacts.readRegistration(id);
     final member = _ordinal(registered.$3, ordinal);

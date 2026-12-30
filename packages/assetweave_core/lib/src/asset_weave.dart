@@ -27,6 +27,7 @@ import 'game_project_registry.dart';
 import 'game_size_catalog.dart';
 import 'library.dart';
 import 'library_security.dart';
+import 'media/glb.dart' show ModelDisplay, ModelRefusal;
 import 'media/media_reader.dart';
 import 'media/media_runtime.dart';
 import 'media/media_types.dart';
@@ -46,6 +47,7 @@ final class AssetWeave {
     this._decisions,
     this._capture,
     this._media,
+    this._channel,
     this._gameProjects,
     this._gameSize,
     this._exports,
@@ -100,6 +102,7 @@ final class AssetWeave {
         capture.artifacts,
         mediaRuntime ?? MediaRuntime.shared,
       ),
+      channel,
       game,
       GameSizeCatalog(library, mutation),
       ExportService(
@@ -114,6 +117,7 @@ final class AssetWeave {
   }
 
   final Library _library;
+  final Channel _channel;
   final ProjectCatalog _projects;
   final AssetSlotCatalog _assetsAndSlots;
   final CandidateCatalog _candidates;
@@ -509,6 +513,11 @@ final class AssetWeave {
 
   GameEngine? artworkEngine(String projectId) =>
       protectStorage(() => _gameProjects.find(projectId)?.engine);
+
+  Future<ModelDisplay> readModelForViewer(String artifactId) =>
+      _channel == Channel.app
+      ? _media.display(artifactId)
+      : Future.value(const ModelDisplay.refused(ModelRefusal.unsupported));
 
   Future<MediaDescription> describeForViewer(
     String artifactId, {

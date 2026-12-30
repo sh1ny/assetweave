@@ -35,18 +35,12 @@ void main() {
     return result.artifact!.id;
   }
 
-  Future<dynamic> read(String id) async {
-    try {
-      return await (f.core as dynamic).readModelForViewer(id);
-    } on NoSuchMethodError {
-      fail('The desktop cannot request a checked model after inspection.');
-    }
-  }
+  Future<ModelDisplay> read(String id) => f.core.readModelForViewer(id);
 
   Future<void> refuse(Uint8List bytes, String reason) async {
     final id = await capture(bytes);
     final result = await read(id);
-    expect(result.reason.name, reason);
+    expect(result.reason?.name, reason);
     expect(result.bytes, isNull);
     expect((await f.core.readMediaOriginal(id, 0)).bytes, bytes);
   }
@@ -57,10 +51,7 @@ void main() {
     final before = (await f.core.describeMedia(id)).members.single.toJson();
     final result = await read(id);
     expect(result.reason, isNull);
-    expect(
-      (result.bytes as TransferableTypedData).materialize().asUint8List(),
-      bytes,
-    );
+    expect(result.bytes!.materialize().asUint8List(), bytes);
     expect(result.textureImages, [0, 1, 2, 3]);
     expect(result.included, [0]);
     expect((await f.core.describeMedia(id)).members.single.toJson(), before);
@@ -80,12 +71,9 @@ void main() {
     final other = Uint8List.fromList(bytes)..last ^= 1;
     f.published(id).writeAsBytesSync(other);
     final damaged = await read(id);
-    expect(damaged.reason.name, 'damaged');
+    expect(damaged.reason, ModelRefusal.damaged);
     expect(damaged.bytes, isNull);
-    expect(
-      (held.bytes as TransferableTypedData).materialize().asUint8List(),
-      bytes,
-    );
+    expect(held.bytes!.materialize().asUint8List(), bytes);
   });
   test('rejects bad chunks and expanded work before import', () async {
     final valid = propModel().build();
