@@ -13,6 +13,10 @@ github:
 review:
   cross_model: true
   order: [claude, omp]
+  # Positive fix-round count before pre-ship asks whether to continue.
+  max_preship_rounds: 2
+  # Positive consecutive REVISE limit for roadmap baseline reviews.
+  max_revise_rounds: 2
   timeout: 20m
   max_diff_kb: 1024
   preship: true
@@ -22,6 +26,7 @@ project:
   architecture: DESIGN.md
   roadmap: ROADMAP.md
   # In-force ADRs are listed in DESIGN.md §7.
+  adr_dir: docs/adr
 
 pr:
   validate: "openspec validate --all --strict"
@@ -45,6 +50,9 @@ cheap_tier:
 release:
   enabled: false
   mode: per-change
+  # numeric = MAJOR.MINOR.PATCH; semver = SemVer 2.0.0; calver = YYYY.MM.PATCH.
+  # For semver, capture prerelease and build suffixes in version_files too.
+  version_scheme: numeric
   auto: false
   github_release: true
   tag: "v{version}"
