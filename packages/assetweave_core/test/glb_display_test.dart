@@ -190,6 +190,40 @@ void main() {
     timeout: captureHangGuard,
   );
   test(
+    'refuses embedded light sources and dangling variant materials',
+    () async {
+      final lit = propModel();
+      lit.fields['extensions'] = {
+        'EXT_lights_image_based': {
+          'lights': [<String, Object?>{}],
+        },
+      };
+      lit.fields['scenes'] = [
+        {
+          'nodes': [0],
+          'extensions': {
+            'EXT_lights_image_based': {'light': 0},
+          },
+        },
+      ];
+      await refuse(lit.build(), 'unsupported');
+      final bad = propModel();
+      final mesh = (bad.fields['meshes']! as List<Object?>).single! as Json;
+      final primitive = (mesh['primitives']! as List<Object?>).single! as Json;
+      primitive['extensions'] = {
+        'KHR_materials_variants': {
+          'mappings': [
+            {
+              'material': 99,
+              'variants': [0],
+            },
+          ],
+        },
+      };
+      await refuse(bad.build(), 'unsupported');
+    },
+  );
+  test(
     'uses child order and node indices, not mesh names or filtered parents',
     () async {
       final model = propModel();

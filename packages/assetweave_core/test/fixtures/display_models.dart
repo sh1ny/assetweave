@@ -76,7 +76,9 @@ Json _primitive(
   }
   final indices = Uint32List(triangles * 3);
   for (var i = 0; i < triangles; i++) {
-    final cell = (i ~/ 2) % ((columns - 1) * (rows - 1));
+    // Include both extremes even when there are fewer faces than cells.
+    final cells = (columns - 1) * (rows - 1);
+    final cell = i == triangles - 1 ? cells - 1 : (i ~/ 2) % cells;
     final corner = cell + cell ~/ (columns - 1);
     indices[3 * i] = i.isEven ? corner : corner + columns + 1;
     indices[3 * i + 1] = i.isEven ? corner + 1 : corner + columns;
