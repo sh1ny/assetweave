@@ -124,6 +124,385 @@ void main() {
     expect(starts, 0);
   });
 
+  Future<Json> facts(Uint8List bytes) async {
+    final result = await inspect(bytes);
+    expect(result['status'], 'ready');
+    return result['facts']! as Json;
+  }
+
+  test('GLB: Count instances, not index entries or unused meshes', () async {
+    final m = ModelFixture();
+    final p = m.accessor(
+      Float32List.fromList([0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 0, 1, 1]),
+      'VEC3',
+      4,
+      extra: {'byteOffset': 4},
+    );
+    m.views[p]['byteStride'] = 16;
+    final indices = Uint16List.fromList([0, 1, 2, 2, 3, 0]);
+    final index = m.accessor(indices, 'SCALAR', 6, component: 5123);
+    final primitive = <String, Object?>{
+      'attributes': {'POSITION': p},
+      'indices': index,
+    };
+    m.fields.addAll({
+      'scene': 1,
+      'scenes': [
+        {
+          'nodes': [6],
+        },
+        {
+          'nodes': [0, 3, 4, 5],
+        },
+      ],
+      'nodes': [
+        {
+          'scale': [2, 3, 4],
+          'children': [1, 2],
+        },
+        {'mesh': 0},
+        {
+          'mesh': 0,
+          'translation': [2, 0, 0],
+        },
+        {'mesh': 0},
+        {
+          'mesh': 0,
+          'name': 'UCX_Box_01',
+          'translation': [100, 0, 0],
+        },
+        {'mesh': 0, 'name': 'LOD1_Box'},
+        {'mesh': 1},
+      ],
+      'meshes': [
+        {
+          'primitives': [primitive],
+        },
+        {
+          'primitives': [primitive],
+        },
+      ],
+    });
+    final result = await facts(m.build());
+    expect(result['triangles'], 6);
+    expect(result['vertices'], 12);
+    expect(result['sizeMetres'], {'width': 6, 'depth': 4, 'height': 3});
+    expect(result['meshes'], hasLength(5));
+    indices[2] = 4;
+    expect((await inspect(m.build()))['status'], 'unreadable');
+    indices[2] = 2;
+    primitive.remove('indices');
+    for (final mode in [0, 1, 2, 3, 5, 6]) {
+      primitive['mode'] = mode;
+      final data = await facts(m.build());
+      expect(data['triangles'], mode >= 5 ? 6 : 0);
+      expect(data['vertices'], 12);
+    }
+    m.views[p]['byteLength'] = 63;
+    expect((await inspect(m.build()))['status'], 'unreadable');
+  });
+
+  test('GLB: Check rest pose and weights', () async {
+    final m = ModelFixture();
+    final weights = Uint8List.fromList([
+      1,
+      1,
+      1,
+      1,
+      255,
+      0,
+      0,
+      0,
+      255,
+      0,
+      0,
+      0,
+    ]);
+    final attributes = {
+      'POSITION': m.accessor(
+        Float32List.fromList([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+        'VEC3',
+        3,
+      ),
+      'JOINTS_0': m.accessor(
+        Uint8List.fromList([0, 1, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0]),
+        'VEC4',
+        3,
+        component: 5121,
+      ),
+      'WEIGHTS_0': m.accessor(
+        weights,
+        'VEC4',
+        3,
+        component: 5121,
+        extra: {'normalized': true},
+      ),
+      'JOINTS_1': m.accessor(
+        Uint8List.fromList([4, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+        'VEC4',
+        3,
+        component: 5121,
+      ),
+      'WEIGHTS_1': m.accessor(
+        Uint8List.fromList([1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]),
+        'VEC4',
+        3,
+        component: 5121,
+        extra: {'normalized': true},
+      ),
+    };
+    final binds = m.accessor(
+      Float32List.fromList([
+        for (var i = 0; i < 6; i++) ...[
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          i == 5 ? 6.0 : 0.0,
+          0.0,
+          0.0,
+          1.0,
+        ],
+      ]),
+      'MAT4',
+      6,
+    );
+    m.fields.addAll({
+      'nodes': [
+        {
+          'mesh': 0,
+          'skin': 0,
+          'scale': [9, 9, 9],
+        },
+        for (var i = 0; i < 6; i++)
+          {
+            'translation': [i == 5 ? 6 : 0, 0, 0],
+          },
+      ],
+      'skins': [
+        {
+          'joints': [1, 2, 3, 4, 5, 6],
+          'inverseBindMatrices': binds,
+        },
+      ],
+      'meshes': [
+        {
+          'primitives': [
+            {'attributes': attributes},
+          ],
+        },
+      ],
+    });
+    final result = await facts(m.build());
+    expect(result['maxInfluences'], 6);
+    expect(result['verticesOverFour'], 1);
+    expect(result['sizeMetres'], {'width': 2, 'depth': 0, 'height': 1});
+    weights[8] = 0;
+    final zero = await facts(m.build());
+    expect(zero['sizeMetres'], isNull);
+    expect(zero['maxInfluences'], 6);
+  });
+
+  test('GLB: Size WebP textures without decoding them', () async {
+    final m = ModelFixture();
+    final view = m.view(
+      Uint8List.fromList([
+        ...ascii.encode('RIFF'),
+        22,
+        0,
+        0,
+        0,
+        ...ascii.encode('WEBPVP8X'),
+        10,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        255,
+        1,
+        0,
+        255,
+        0,
+        0,
+      ]),
+    );
+    m.fields.addAll({
+      'extensionsUsed': ['EXT_texture_webp'],
+      'extensionsRequired': ['EXT_texture_webp'],
+      'images': [
+        {'bufferView': view, 'mimeType': 'image/webp'},
+      ],
+      'textures': [
+        {
+          'extensions': {
+            'EXT_texture_webp': {'source': 0},
+          },
+        },
+      ],
+      'materials': [
+        {
+          'normalTexture': {'index': 0},
+          'occlusionTexture': {'index': 0},
+        },
+      ],
+    });
+    final result = await facts(m.build());
+    expect(result['textures'], [
+      {
+        'name': 'Texture 1',
+        'slots': ['Normal', 'AO'],
+        'width': 512,
+        'height': 256,
+      },
+    ]);
+  });
+
+  test('GLB: Measure quantized positions', () async {
+    for (final quantized in [false, true]) {
+      final m = ModelFixture();
+      final p = quantized
+          ? m.accessor(
+              Int16List.fromList([
+                0,
+                0,
+                0,
+                0,
+                32767,
+                0,
+                0,
+                0,
+                0,
+                32767,
+                32767,
+                0,
+              ]),
+              'VEC3',
+              3,
+              component: 5122,
+              extra: {'normalized': true},
+            )
+          : m.accessor(
+              Float32List.fromList([0, 0, 0, 2, 0, 0, 0, 3, 4]),
+              'VEC3',
+              3,
+            );
+      if (quantized) m.views[p]['byteStride'] = 8;
+      m.fields.addAll({
+        if (quantized) 'extensionsUsed': ['KHR_mesh_quantization'],
+        'nodes': [
+          {
+            'mesh': 0,
+            if (quantized) 'scale': [2, 3, 4],
+          },
+        ],
+        'meshes': [
+          {
+            'primitives': [
+              {
+                'attributes': {'POSITION': p},
+              },
+            ],
+          },
+        ],
+      });
+      expect((await facts(m.build()))['sizeMetres'], {
+        'width': 2,
+        'depth': 4,
+        'height': 3,
+      });
+    }
+  });
+
+  test('GLB: Never substitute a guess for missing data', () async {
+    final m = ModelFixture();
+    final position = m.accessor(
+      Float32List.fromList([0, 0, 0, 2, 0, 0, 0, 3, 4]),
+      'VEC3',
+      3,
+    );
+    final input = m.accessor(
+      Float32List.fromList([1, 3.5]),
+      'SCALAR',
+      2,
+      extra: {
+        'max': [80],
+      },
+    );
+    final output = m.accessor(Float32List(6), 'VEC3', 2);
+    final sparse = m.accessors.length;
+    m.accessors.add({
+      'type': 'VEC3',
+      'count': 3,
+      'componentType': 5126,
+      'sparse': {
+        'count': 1,
+        'indices': {'bufferView': m.view(Uint8List(1)), 'componentType': 5121},
+        'values': {'bufferView': m.view(Float32List(3))},
+      },
+    });
+    final weights = [0];
+    m.fields.addAll({
+      'nodes': [
+        {'mesh': 0, 'weights': weights},
+      ],
+      'meshes': [
+        {
+          'primitives': [
+            {
+              'attributes': {'POSITION': position},
+              'targets': [
+                {'POSITION': sparse},
+              ],
+            },
+          ],
+        },
+      ],
+      'images': [
+        {'uri': 'https://example.invalid/private.png'},
+      ],
+      'textures': [
+        {'source': 0},
+      ],
+      'animations': [
+        {
+          'channels': [
+            {
+              'sampler': 0,
+              'target': {'node': 0, 'path': 'translation'},
+            },
+          ],
+          'samplers': [
+            {'input': input, 'output': output},
+          ],
+        },
+      ],
+    });
+    final result = await facts(m.build());
+    expect(result['clips'], [
+      {'name': 'Clip 1', 'seconds': 3.5},
+    ]);
+    expect(result['sizeMetres'], {'width': 2, 'depth': 4, 'height': 3});
+    expect(result['textures'], [
+      {'name': 'Texture 1', 'slots': <String>[], 'width': null, 'height': null},
+    ]);
+    weights[0] = 1;
+    final unavailable = await facts(m.build());
+    expect(unavailable['sizeMetres'], isNull);
+    expect(unavailable['triangles'], 1);
+    expect(jsonEncode(unavailable), isNot(contains('private.png')));
+  });
+
   test('GLB: Describe an old opaque capture', () async {
     final bytes = glb({});
     final id = await capture(bytes);
