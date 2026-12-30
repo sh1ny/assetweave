@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
+import 'package:assetweave_core/assetweave_core.dart' show ModelDisplay;
 import 'package:flutter/widgets.dart' show CustomPainter, WidgetsBinding;
 import 'package:flutter_scene/scene.dart' as fs;
 import 'package:vector_math/vector_math.dart' show Vector3, Vector4;
@@ -16,11 +17,12 @@ abstract interface class ModelDrawing {
 }
 
 /// The renderer never receives a file name or a resource resolver.
-final class ModelRenderer {
+final class ModelRenderer implements ModelDrawing {
   ModelRenderer._(this._scene, this._root, this.failedTextures);
 
   final fs.Scene _scene;
   final fs.Node _root;
+  @override
   final int failedTextures;
   final _saved = <fs.MeshPrimitive, fs.Material>{};
   final camera = fs.PerspectiveCamera(position: Vector3(0, 0, 16));
@@ -30,10 +32,61 @@ final class ModelRenderer {
     await fs.Scene.initializeStaticResources();
   }
 
+  static Future<void> probe() async {
+    await initialize();
+    final world = fs.Scene();
+    try {
+      final material = fs.UnlitMaterial()
+        ..vertexColorWeight = 0
+        ..baseColorFactor = Vector4(1, 0, 0, 1);
+      world.add(
+        fs.Node(mesh: fs.Mesh(fs.CuboidGeometry(Vector3.all(2)), material)),
+      );
+      world.update(0);
+      final recorder = PictureRecorder();
+      world.render(
+        fs.PerspectiveCamera(),
+        Canvas(recorder),
+        viewport: const Rect.fromLTWH(0, 0, 32, 32),
+        pixelRatio: 1,
+      );
+      final picture = recorder.endRecording();
+      try {
+        final image = await picture.toImage(32, 32);
+        try {
+          final data = await image.toByteData(format: ImageByteFormat.rawRgba);
+          const center = (16 * 32 + 16) * 4;
+          if (data == null ||
+              data.getUint8(center) <= data.getUint8(center + 1)) {
+            throw StateError('The graphics device returned no probe geometry.');
+          }
+        } finally {
+          image.dispose();
+        }
+      } finally {
+        picture.dispose();
+      }
+    } finally {
+      world.dispose();
+    }
+  }
+
+  static Future<ModelRenderer> fromDisplay(ModelDisplay model) {
+    final extent = Vector3.array(model.high) - Vector3.array(model.low);
+    final longest = math.max(extent.x, math.max(extent.y, extent.z));
+    return open(
+      model.bytes!.materialize().asUint8List(),
+      longestSide: longest,
+      textureImages: model.textureImages,
+      model: model,
+    );
+  }
+
   static Future<ModelRenderer> open(
     Uint8List checked, {
     required double longestSide,
     required List<int> textureImages,
+    ModelDisplay? model,
   }) async {
     final failed = <int>{};
     final imageWarning = RegExp(
@@ -51,9 +104,20 @@ final class ModelRenderer {
     );
     final world = fs.Scene();
     try {
+      model?.applyPlacements<fs.Node>(
+        root.children,
+        childrenOf: (node) => node.children,
+        primitivesOf: (node) => node.mesh?.primitives.length ?? 0,
+        clearMesh: (node) => node.mesh = null,
+      );
       world.environment = fs.EnvironmentMap.studio();
       final scale = 10 / longestSide;
       root.scale = Vector3.all(scale);
+      if (model != null) {
+        root.position =
+            (Vector3.array(model.high) + Vector3.array(model.low)) *
+            (-0.5 * scale);
+      }
       world.add(root);
       world.update(0);
       return ModelRenderer._(
@@ -79,6 +143,7 @@ final class ModelRenderer {
     ];
   }
 
+  @override
   void shade(ModelShading mode, Color backdrop) {
     final flat = mode == ModelShading.wireframe;
     final debug = _scene.debug;
@@ -113,6 +178,7 @@ final class ModelRenderer {
     }
   }
 
+  @override
   void draw(Canvas canvas, Size size, double density) {
     final ratio = math.min(
       density,
@@ -127,6 +193,7 @@ final class ModelRenderer {
     );
   }
 
+  @override
   void dispose() {
     _saved.clear();
     _scene.dispose();

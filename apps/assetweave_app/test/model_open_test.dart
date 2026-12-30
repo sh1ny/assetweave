@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:assetweave_app/src/media/model_renderer.dart';
+import 'package:assetweave_app/src/media/model_stage.dart';
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -32,13 +33,7 @@ Future<ModelDisplay> checkedModel(
   return f.core.readModelForViewer(art.id);
 }
 
-dynamic controller(MediaFixture f) {
-  try {
-    return (f.session as dynamic).modelStage;
-  } on NoSuchMethodError {
-    fail('The desktop has no model owner to start or cancel an open.');
-  }
-}
+ModelStage controller(MediaFixture f) => f.session.modelStage;
 
 void main() {
   late MediaFixture f;

@@ -63,6 +63,14 @@ Uint8List _shape(String name) {
     }
   }
   final count = points.length ~/ 3;
+  final prop = name == 'prop';
+  // The unposed prop is outside the camera. Its default morph brings it
+  // back to the origin. No clip or clock is needed to see the rest pose.
+  if (prop) {
+    for (var i = 0; i < points.length; i += 3) {
+      points[i] += 2;
+    }
+  }
   final positions = model.accessor(
     Float32List.fromList(points),
     'VEC3',
@@ -103,7 +111,19 @@ Uint8List _shape(String name) {
     indices.length,
     component: 5123,
   );
-  final prop = name == 'prop';
+  final delta = prop
+      ? model.accessor(
+          Float32List.fromList([
+            for (var i = 0; i < count; i++) ...[-2.0, 0.0, 0.0],
+          ]),
+          'VEC3',
+          count,
+          extra: {
+            'min': [-2, 0, 0],
+            'max': [-2, 0, 0],
+          },
+        )
+      : null;
   model.fields.addAll({
     'scene': 0,
     'scenes': [
@@ -139,8 +159,17 @@ Uint8List _shape(String name) {
       ],
     'meshes': [
       {
+        if (prop) 'weights': [1.0],
         'primitives': [
-          {'attributes': attributes, 'indices': index, 'material': 0},
+          {
+            'attributes': attributes,
+            'indices': index,
+            'material': 0,
+            if (prop)
+              'targets': [
+                {'POSITION': delta},
+              ],
+          },
         ],
       },
     ],

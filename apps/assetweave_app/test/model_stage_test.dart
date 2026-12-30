@@ -26,7 +26,7 @@ void main() {
     stage.painted(mesh, null);
     await tester.pump();
     expect(stage.phase.name, 'ready');
-    expect(stage.drawing.failedTextures, 2);
+    expect(stage.drawing!.failedTextures, 2);
     stage.enter(() async => empty!);
     await tester.pump(dwell);
     expect(stage.phase.name, 'empty');

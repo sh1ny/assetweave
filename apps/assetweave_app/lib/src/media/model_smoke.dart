@@ -218,7 +218,7 @@ Future<void> runModelSmoke(WidgetsBinding binding, File report) async {
       await _paint(GlobalKey(), (_, _) => throw fault),
       fault,
     );
-    await ModelRenderer.initialize();
+    await ModelRenderer.probe();
     final entries = (jsonDecode(
       await File('variants.json').readAsString(),
     ) as List<Object?>).cast<String>();
