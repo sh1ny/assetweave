@@ -10,6 +10,7 @@ $good = [ordered]@{}
 $order = if($DryRun){'Fox','RobotExpressive'}else{'static','prop-4k','Fox','RobotExpressive','Acropora'}
 foreach($name in $order){ $good[$name]=(Get-Item -LiteralPath (Join-Path $Models "$name.glb")).FullName }
 if($AI -and !$DryRun){$good.AI=(Get-Item -LiteralPath $AI).FullName}
+if(!$DryRun){Write-Host 'Expect 45 to 50 minutes. Allow 60 minutes for the session.'}
 Write-Host 'Checking the files and installed software. Press Ctrl+C to stop at any time.'
 foreach($item in 'viewer_test.exe','flutter_windows.dll','WebView2Loader.dll','data/icudtl.dat','data/app.so',
     'data/flutter_assets/studio.exr','viewer.html','reference.py','compare.html','msvcp140.dll','vcruntime140.dll'){
@@ -66,9 +67,14 @@ public static class ViewerJob {
  [DllImport("kernel32.dll")] static extern SafeFileHandle CreateJobObject(IntPtr attr, string name);
  [DllImport("kernel32.dll")] static extern bool SetInformationJobObject(SafeFileHandle h, int kind, byte[] data, int length);
  [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(SafeFileHandle h, IntPtr process);
+ [DllImport("kernel32.dll")] static extern bool QueryInformationJobObject(SafeFileHandle h, int kind, [Out] byte[] data, int length, IntPtr returned);
+ public static bool KillsOnClose(SafeFileHandle h) {
+   var data=new byte[144];
+   return QueryInformationJobObject(h,9,data,data.Length,IntPtr.Zero) && (BitConverter.ToUInt32(data,16) & 0x2000)!=0;
+ }
  public static SafeFileHandle Own(IntPtr process) {
    var h=CreateJobObject(IntPtr.Zero,null);
-   var data=new byte[144]; data[5]=32;
+   var data=new byte[144]; data[17]=32;
    if(!SetInformationJobObject(h,9,data,data.Length) || !AssignProcessToJobObject(h,process)){
      h.Dispose();throw new Exception("Cannot isolate the viewer process tree");
    }
@@ -76,6 +82,20 @@ public static class ViewerJob {
  }
 }
 '@
+function Test-Answers([string]$line,[int]$expected){
+    if(!$line -or !(Test-Json -Json $line -ErrorAction SilentlyContinue)){return $false}
+    $values=ConvertFrom-Json -InputObject $line -AsHashtable -NoEnumerate
+    return $values -is [Collections.IDictionary] -and $values.psbase.Count -eq $expected
+}
+if($DryRun){
+    $example=[ordered]@{}
+    foreach($i in 1..70){$example["Viewer comparison question $i"]='Yes'}
+    $line=ConvertTo-Json -InputObject $example -Compress
+    if(!(Test-Answers $line 70) -or (Test-Answers $line.Substring(0,1022) 70) -or (Test-Answers $line 71)){
+        throw 'Answer validation failed'
+    }
+    Note 'Accepted 70 answers and rejected truncated and wrong-count lines.'
+}
 function Run($program,$argv,$dir,[scriptblock]$body){
     $info=[Diagnostics.ProcessStartInfo]::new($program)
     $info.WorkingDirectory=$dir;$info.UseShellExecute=$false;$info.CreateNoWindow=$true
@@ -88,6 +108,10 @@ function Run($program,$argv,$dir,[scriptblock]$body){
     try{
         if(!$proc.Start()){throw 'Could not start the process'}
         $job=[ViewerJob]::Own($proc.Handle)
+        if($DryRun){
+            if(![ViewerJob]::KillsOnClose($job)){throw 'Missing kill-on-close flag'}
+            Note 'Windows confirmed the kill-on-close flag.'
+        }
         $stdout=$proc.StandardOutput.ReadToEndAsync();$stderr=$proc.StandardError.ReadToEndAsync()
         & $body
         if(!$proc.HasExited -and $proc.CloseMainWindow()){ $null=$proc.WaitForExit(5000) }
@@ -141,7 +165,7 @@ function Close-Model {
     if(!(Request @{op='close'}).closed){throw 'No close acknowledgement'}
     $state.closed=$true
 }
-function Sample($round,$name,$phase){
+function Read-Sample($round,$name,$phase){
     $tree=@(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId)
     $ids=@($proc.Id)
     do{
@@ -156,11 +180,20 @@ function Sample($round,$name,$phase){
         $row.dedicated=($gpu | Measure-Object DedicatedUsage -Sum).Sum
         $row.shared=($gpu | Measure-Object SharedUsage -Sum).Sum
     }
+    $row
+}
+function Sample($round,$name,$phase){
+    try{$row=Read-Sample $round $name $phase}
+    catch [Microsoft.Management.Infrastructure.CimException]{$row=$null}
+    if($null -in @($row.privateBytes,$row.dedicated,$row.shared)){
+        Note "Repeating the incomplete $phase counter sample for $name in round $round."
+        $row=Read-Sample $round $name $phase
+    }
     $row | Export-Csv "$dir/memory.csv" -Append
     $row
 }
 function Ask-Owner($question){
-    do{$answer=Read-Host "$question [yes/no]"}until($answer -in 'yes','no')
+    do{$answer=Read-Host "Click the viewer window first. Then come back here and type yes or no. $question [yes/no]"}until($answer -in 'yes','no')
     Note "$question $answer"
 }
 function Motion($name,$model){
@@ -251,6 +284,7 @@ if(!$DryRun){
     }
     $frames=Get-Content -LiteralPath "$ref/frames.json" -Raw | ConvertFrom-Json -AsHashtable
 }
+if(!$DryRun){Note 'Put PowerShell beside the viewer so you can see both windows.'}
 foreach($renderer in 'flutter_scene','three.js'){
     $state=[ordered]@{started=$false;loaded=$false;closed=$false}
     $folder=[IO.Directory]::CreateDirectory("$Out/$renderer").FullName
@@ -273,6 +307,13 @@ foreach($view in 'Fox-25','Fox-75','RobotExpressive-rest','RobotExpressive-angry
 $html=[IO.File]::ReadAllText("$PSScriptRoot/compare.html").Replace('/*GROUPS*/[]',(ConvertTo-Json -Compress -Depth 5 -InputObject $groups))
 [IO.File]::WriteAllText("$Out/compare.html",$html)
 Note "Open $Out/compare.html locally. Compare the pictures and click Prepare answers. Keep all results private."
-$answers=Read-Host 'Paste the answer line here and press Enter, or press Enter to leave the verdict open'
-if($answers){[IO.File]::WriteAllText("$Out/answers.json",$answers)}
+$expected=0
+foreach($group in $groups){$expected+=2*$group[1].Count}
+do{
+    $null=Read-Host 'Copy the selected answer line, then press Enter here without pasting'
+    $answers=Get-Clipboard -Raw
+    $valid=Test-Answers $answers $expected
+    if(!$valid){Write-Host "The clipboard does not contain $expected answers. Click Prepare answers and copy the whole line again."}
+}until($valid)
+[IO.File]::WriteAllText("$Out/answers.json",$answers)
 Note "Done. The pictures, answers, logs and measurements are in $Out. Do not upload this folder."

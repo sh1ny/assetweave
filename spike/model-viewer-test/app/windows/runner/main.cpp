@@ -9,7 +9,12 @@
 void startWeb(HWND window, const std::filesystem::path& home);
 void stopWeb();
 
+static HWND child;
 static LRESULT CALLBACK process(HWND w, UINT msg, WPARAM a, LPARAM b) {
+  if (msg == WM_ACTIVATE && child) {
+    if (LOWORD(a) != WA_INACTIVE) SetFocus(child);
+    return 0;
+  }
   if (msg == WM_DESTROY) {
     PostQuitMessage(0);
     return 0;
@@ -33,7 +38,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int) {
   RECT r{0, 0, 1280, 720};
   AdjustWindowRectExForDpi(&r, style, FALSE, 0, GetDpiForSystem());
   const bool web = wcscmp(args, L"--web") == 0;
-  HWND w = CreateWindow(wc.lpszClassName, web ? L"three.js" : L"flutter_scene",
+  HWND w = CreateWindowEx(WS_EX_TOPMOST, wc.lpszClassName, web ? L"three.js" : L"flutter_scene",
       style, CW_USEDEFAULT, CW_USEDEFAULT, r.right-r.left, r.bottom-r.top,
       nullptr, nullptr, instance, nullptr);
   if (!w) return 2;
@@ -45,7 +50,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int) {
     project.set_enable_flutter_gpu(true);
     view = std::make_unique<flutter::FlutterViewController>(1280, 720, project);
     if (!view->engine() || !view->view()) return 3;
-    auto child = view->view()->GetNativeWindow();
+    child = view->view()->GetNativeWindow();
     SetParent(child, w);
     MoveWindow(child, 0, 0, 1280, 720, TRUE);
     SetFocus(child);

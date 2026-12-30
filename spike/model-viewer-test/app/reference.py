@@ -34,7 +34,7 @@ def render(name, path):
     scene.display_settings.display_device = 'sRGB'
     scene.view_settings.view_transform = 'Khronos PBR Neutral'
     scene.view_settings.exposure = 0
-    if 'FINISHED' not in bpy.ops.import_scene.gltf(filepath=path):
+    if 'FINISHED' not in bpy.ops.import_scene.gltf(filepath=path, guess_original_bind_pose=False):
         raise ValueError(name)
     meshes = [o for o in scene.objects if o.type == 'MESH']
     duration = None

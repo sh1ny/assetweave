@@ -145,6 +145,7 @@ host.addEventListener('sharedbufferreceived',async e=>{
     if(e.additionalData.op==='light'){
       const data=new EXRLoader().parse(buffer);
       light=new T.DataTexture(data.data,data.width,data.height,data.format,data.type);
+      light.minFilter=light.magFilter=T.LinearFilter;
       light.colorSpace=data.colorSpace;light.mapping=T.EquirectangularReflectionMapping;light.needsUpdate=true;
       probe();send({started:true,adapter:glInfo()});
     }else send(await open(buffer,e.additionalData));
