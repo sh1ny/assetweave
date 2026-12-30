@@ -6,12 +6,12 @@ A rows run in `packages/assetweave_core/test/`, M rows in `apps/assetweave_mcp/t
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| A1 Inspect preserved models without previewing them | Describe an old opaque capture | `glb_facts_test.dart` | GLB: Describe an old opaque capture | red |
-| A2 Inspect preserved models without previewing them | Keep existing image and non-model behaviour | `glb_facts_test.dart` | GLB: Keep existing image and non-model behaviour | red |
-| A3 Inspect preserved models without previewing them | Distinguish invalid data from lost content | `glb_facts_test.dart` | GLB: Distinguish invalid data from lost content | red |
+| A1 Inspect preserved models without previewing them | Describe an old opaque capture | `glb_facts_test.dart` | GLB: Describe an old opaque capture | green |
+| A2 Inspect preserved models without previewing them | Keep existing image and non-model behaviour | `glb_facts_test.dart` | GLB: Keep existing image and non-model behaviour | green |
+| A3 Inspect preserved models without previewing them | Distinguish invalid data from lost content | `glb_facts_test.dart` | GLB: Distinguish invalid data from lost content | green |
 | A4 Bound model work in either process | Read a fully animated character | `glb_facts_test.dart` | GLB: Read a fully animated character | red |
-| A5 Bound model work in either process | Accept the boundary and explain excess | `glb_facts_test.dart` | GLB: Accept the boundary and explain excess | red |
-| A6 Bound model work in either process | Stop repeated work | `glb_facts_test.dart` | GLB: Stop repeated work | red |
+| A5 Bound model work in either process | Accept the boundary and explain excess | `glb_facts_test.dart` | GLB: Accept the boundary and explain excess | green |
+| A6 Bound model work in either process | Stop repeated work | `glb_facts_test.dart` | GLB: Stop repeated work | green |
 | A7 Count the selected scene and inspect file resources | Count instances, not index entries or unused meshes | `glb_facts_test.dart` | GLB: Count instances, not index entries or unused meshes | red |
 | A8 Count the selected scene and inspect file resources | Check rest pose and weights | `glb_facts_test.dart` | GLB: Check rest pose and weights | red |
 | A9 Count the selected scene and inspect file resources | Size WebP textures without decoding them | `glb_facts_test.dart` | GLB: Size WebP textures without decoding them | red |
@@ -53,10 +53,10 @@ Run all tests, analysis, builds and screen captures in GitHub CI only. No local 
 
 ## 1. Capture limits and verified inputs
 
-- [ ] 1.1 Verify A2 before choosing the reader implementation. Generate the 8,064-track fixture with short shared times and distinct outputs. In Windows CI check its JSON bytes, key and value count, arrays and capture size against the design. Stop on a mismatch.
-- [ ] 1.2 Open the draft PR early with A1 to A6 tests against the public description path. Include old opaque files, conflicting image hints, bad GLB chunks, duplicate keys, graph cycles, corrupt originals after success, all cap boundaries, repeated references and gated expiry. Confirm the new facts assertions fail in CI, not compilation or setup.
-- [ ] 1.3 Carry C1 and C2 into the inspection and bound requirements in the artwork-media delta. Implement the suffix and image priority, verified single read, shared worker admission, envelope and guarded JSON. Check A1 to A3 and A5 to A6 refusal cases and existing media pool tests in CI. Keep ready measurements red until group 2.
-- [ ] 1.4 Verify in CI that queued cancellation, worker death, saturation and an active timeout never release a live slot early. Check that original, preview and export calls start no model scans.
+- [x] 1.1 Verify A2 before choosing the reader implementation. Generate the 8,064-track fixture with short shared times and distinct outputs. In Windows CI check its JSON bytes, key and value count, arrays and capture size against the design. Stop on a mismatch.
+- [x] 1.2 Open the draft PR early with A1 to A6 tests against the public description path. Include old opaque files, conflicting image hints, bad GLB chunks, duplicate keys, graph cycles, corrupt originals after success, all cap boundaries, repeated references and gated expiry. Confirm the new facts assertions fail in CI, not compilation or setup.
+- [x] 1.3 Carry C1 and C2 into the inspection and bound requirements in the artwork-media delta. Implement the suffix and image priority, verified single read, shared worker admission, envelope and guarded JSON. Check A1 to A3 and A5 to A6 refusal cases and existing media pool tests in CI. Keep ready measurements red until group 2.
+- [x] 1.4 Verify in CI that queued cancellation, worker death, saturation and an active timeout never release a live slot early. Check that original, preview and export calls start no model scans.
 
 ## 2. Measure the scene
 
