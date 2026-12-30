@@ -181,7 +181,6 @@ class ViewerState extends State<Viewer> {
     pose(framing, 0);
     final timer = Stopwatch()..start();
     final views = [fs.RenderView(camera: camera)];
-    await world.deferredResourcesSettled(views);
     await world.warmUp(views);
     timer.stop();
     message = '';
