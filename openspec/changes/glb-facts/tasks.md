@@ -19,9 +19,11 @@ A rows run in `packages/assetweave_core/test/`, M rows in `apps/assetweave_mcp/t
 | A11 Count the selected scene and inspect file resources | Never substitute a guess for missing data | `glb_facts_test.dart` | GLB: Never substitute a guess for missing data | green |
 | A12 Explain likely Unreal import problems by kind | Group names without changing totals | `glb_facts_test.dart` | GLB: Group names without changing totals | green |
 | A13 Explain likely Unreal import problems by kind | Follow the artwork owner | `glb_facts_test.dart` | GLB: Follow the artwork owner | green |
+| A14 Explain likely Unreal import problems by kind | Distinguish optional anisotropy from a requirement | `glb_facts_test.dart` and M4 | only optional anisotropy is excluded from grouped examples | green |
 | M1 Return model facts with media descriptions | Describe a model owned by a Godot project | `stdio_test.dart` | GLB: Describe a model owned by a Godot project | green |
 | M2 Return model facts with media descriptions | Report refusal without changing the tool error contract | `stdio_test.dart` | GLB: Report refusal without changing the tool error contract | green |
 | M3 Return model facts with media descriptions | Do not certify unchecked bytes | `stdio_test.dart` | GLB: Do not certify unchecked bytes | green |
+| M4 Return model facts with media descriptions | Describe anisotropy without an optional warning | `stdio_test.dart` | GLB: Describe anisotropy without an optional warning | green |
 | U1 Load images only when visible and show why previews fail | Display a sprite crisply in a larger tile | `media_workbench_test.dart` | loads visible tiles with resized pixels and member counts | green |
 | U2 Load images only when visible and show why previews fail | Distinguish a busy preview from a damaged stored copy | `media_workbench_test.dart` | keeps original access when busy but refuses a damaged stored copy | green |
 | U3 Load images only when visible and show why previews fail | Scrolling away does not start offscreen work | `media_workbench_test.dart` | fences offscreen thumbnail work and late results | green |
@@ -44,6 +46,7 @@ A rows run in `packages/assetweave_core/test/`, M rows in `apps/assetweave_mcp/t
 | U20 Inspect a model in place | Read and expand the sheet | `model_facts_workbench_test.dart` | GLB: Read and expand the sheet | green |
 | U21 Inspect a model in place | Navigate without image controls | `model_facts_workbench_test.dart` | GLB: Navigate without image controls | green |
 | U22 Inspect a model in place | Distinguish slow, unsupported and damaged files | `model_facts_workbench_test.dart` | GLB: Distinguish slow, unsupported and damaged files | green |
+| U23 Inspect a model in place | Explain the anisotropy declaration | `model_facts_workbench_test.dart` | anisotropy in tiles and Extensions, required: false / true | green |
 
 ## Build conditions
 
