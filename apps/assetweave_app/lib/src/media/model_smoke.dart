@@ -234,7 +234,15 @@ Future<void> runModelSmoke(WidgetsBinding binding, File report) async {
     }
     result['variants'] = entries;
     Uint8List? control;
-    for (final name in ['prop', 'skin', 'control', 'coin']) {
+    for (final name in [
+      'prop',
+      'skin',
+      'control',
+      'coin',
+      'morph',
+      'zeroProp',
+      'zeroSkin',
+    ]) {
       final renderer = await ModelRenderer.open(
         base64Decode(inputs[name] as String),
         longestSide: name == 'coin' || name == 'control' ? 0.05 : 1,
@@ -253,7 +261,15 @@ Future<void> runModelSmoke(WidgetsBinding binding, File report) async {
               ]);
           result['pictureFailures'] = renderer.failedTextures == 2;
         }
-        if (name == 'control') {
+        if (name == 'morph') {
+          final shaded = await _frame(renderer, ModelShading.shaded);
+          var visible = 0;
+          for (var i = 0; i < shaded.length; i += 4) {
+            if (shaded[i] > shaded[i + 2] + 12) visible++;
+          }
+          result['morphPixels'] = visible;
+          result['morphShaded'] = visible > 200;
+        } else if (name == 'control') {
           control = await _frame(
             renderer,
             ModelShading.wireframe,

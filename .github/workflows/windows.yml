@@ -29,7 +29,9 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: '2026.11.8'
-          install_args: flutter
+          install_args: flutter node npm:@fission-ai/openspec
+      - name: Validate OpenSpec changes and specs
+        run: mise run spec:validate
       - name: Verify the SDK versions
         run: |
           $PSNativeCommandUseErrorActionPreference = $true

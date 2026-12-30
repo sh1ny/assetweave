@@ -677,10 +677,16 @@ Future<void> _smoke(
       'propLines',
       'skinLines',
       'coinLines',
+      'morphShaded',
       'pictureFailures',
       'studioLight',
     ]) {
       if (result[check] != true) throw StateError('No proof for $check.');
+    }
+    for (final control in ['zeroPropLines', 'zeroSkinLines']) {
+      if (result[control] is! bool) {
+        throw StateError('No result for $control.');
+      }
     }
     if (result['backend'] != 'hardware' && result['backend'] != 'software') {
       throw StateError('No verified graphics backend.');

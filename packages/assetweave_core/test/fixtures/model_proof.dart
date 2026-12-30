@@ -10,7 +10,15 @@ import 'glb.dart';
 // outside the ZIP. Keep the two faces different to detect back-edge bleed.
 Uint8List modelProofInputs() => utf8.encode(
   jsonEncode({
-    for (final name in ['prop', 'skin', 'control', 'coin'])
+    for (final name in [
+      'prop',
+      'skin',
+      'control',
+      'coin',
+      'morph',
+      'zeroProp',
+      'zeroSkin',
+    ])
       name: base64Encode(_shape(name)),
   }),
 );
@@ -20,7 +28,9 @@ Uint8List _shape(String name) {
   final points = <double>[];
   final joints = <int>[];
   final indices = <int>[];
-  final skin = name == 'skin';
+  final skin = name == 'skin' || name == 'zeroSkin';
+  final moved = name == 'morph';
+  final morph = moved || name == 'zeroProp' || name == 'zeroSkin';
   final coin = name == 'coin' || name == 'control';
   final radius = coin ? .025 : .5;
   final depth = coin ? .0015 : .08;
@@ -66,7 +76,7 @@ Uint8List _shape(String name) {
   final prop = name == 'prop';
   // The unposed prop is outside the camera. Its default morph brings it
   // back to the origin. No clip or clock is needed to see the rest pose.
-  if (prop) {
+  if (moved) {
     for (var i = 0; i < points.length; i += 3) {
       points[i] += 2;
     }
@@ -111,7 +121,7 @@ Uint8List _shape(String name) {
     indices.length,
     component: 5123,
   );
-  final delta = prop
+  final delta = morph
       ? model.accessor(
           Float32List.fromList([
             for (var i = 0; i < count; i++) ...[-2.0, 0.0, 0.0],
@@ -159,13 +169,13 @@ Uint8List _shape(String name) {
       ],
     'meshes': [
       {
-        if (prop) 'weights': [1.0],
+        if (morph) 'weights': [moved ? 1.0 : 0.0],
         'primitives': [
           {
             'attributes': attributes,
             'indices': index,
             'material': 0,
-            if (prop)
+            if (morph)
               'targets': [
                 {'POSITION': delta},
               ],
