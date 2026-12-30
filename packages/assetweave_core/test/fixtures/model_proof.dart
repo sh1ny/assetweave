@@ -1,0 +1,179 @@
+import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:assetweave_core/src/media/glb.dart' show inspectGlb;
+
+import 'glb.dart';
+
+// The release receives only a digest. The verifier regenerates these bytes
+// outside the ZIP. Keep the two faces different to detect back-edge bleed.
+Uint8List modelProofInputs() => utf8.encode(
+  jsonEncode({
+    for (final name in ['prop', 'skin', 'coin'])
+      name: base64Encode(_shape(name)),
+  }),
+);
+
+Uint8List _shape(String name) {
+  final model = ModelFixture();
+  final points = <double>[];
+  final joints = <int>[];
+  final indices = <int>[];
+  final skin = name == 'skin';
+  final coin = name == 'coin';
+  final radius = coin ? .025 : .5;
+  final depth = coin ? .0015 : .08;
+  void vertex(double x, double y, double z, int joint) {
+    points.addAll([x, y, z]);
+    joints.addAll([joint, 0, 0, 0]);
+  }
+
+  if (skin) {
+    // One skin, one draw, 96 independently translated triangles. Without
+    // skinning all the triangles occupy the same point in the bottom left.
+    for (var i = 0; i < 96; i++) {
+      vertex(-.48, -.48, 0, i);
+      vertex(-.42, -.48, 0, i);
+      vertex(-.45, -.39, 0, i);
+      indices.addAll([3 * i, 3 * i + 1, 3 * i + 2]);
+    }
+  } else {
+    final sides = coin ? 32 : 4;
+    for (var face = 0; face < 2; face++) {
+      final z = face == 0 ? depth : -depth;
+      for (var i = 0; i < sides; i++) {
+        final angle = 2 * math.pi * i / sides;
+        vertex(radius * math.cos(angle), radius * math.sin(angle), z, 0);
+      }
+      // Opposite triangulations make hidden lines unambiguous.
+      final base = face * sides;
+      int v(int i) => base + (i + face * (sides ~/ 4)) % sides;
+      for (var i = 1; i < sides - 1; i++) {
+        indices.addAll(
+          face == 0 ? [v(0), v(i), v(i + 1)] : [v(0), v(i + 1), v(i)],
+        );
+      }
+    }
+    for (var i = 0; i < sides; i++) {
+      final next = (i + 1) % sides;
+      indices.addAll([i, i + sides, next, next, i + sides, next + sides]);
+    }
+  }
+  final count = points.length ~/ 3;
+  final positions = model.accessor(
+    Float32List.fromList(points),
+    'VEC3',
+    count,
+    extra: {
+      for (final key in ['min', 'max'])
+        key: [
+          for (var axis = 0; axis < 3; axis++)
+            List.generate(
+              count,
+              (i) => points[i * 3 + axis],
+            ).reduce(key == 'min' ? math.min : math.max),
+        ],
+    },
+  );
+  final attributes = {
+    'POSITION': positions,
+    'TEXCOORD_0': model.accessor(Float32List(count * 2), 'VEC2', count),
+    if (skin) ...{
+      'JOINTS_0': model.accessor(
+        Uint8List.fromList(joints),
+        'VEC4',
+        count,
+        component: 5121,
+      ),
+      'WEIGHTS_0': model.accessor(
+        Float32List.fromList([
+          for (var i = 0; i < count; i++) ...[1.0, 0.0, 0.0, 0.0],
+        ]),
+        'VEC4',
+        count,
+      ),
+    },
+  };
+  final index = model.accessor(
+    Uint16List.fromList(indices),
+    'SCALAR',
+    indices.length,
+    component: 5123,
+  );
+  final prop = name == 'prop';
+  model.fields.addAll({
+    'scene': 0,
+    'scenes': [
+      {
+        'nodes': [2, 0],
+      },
+    ],
+    'nodes': [
+      {
+        'name': 'same',
+        'translation': [2, 0, 0],
+      },
+      {'name': 'same', 'mesh': 0, if (skin) 'skin': 0},
+      {
+        'name': 'same',
+        'children': [3, 1, if (skin) 4],
+      },
+      {
+        'name': 'same',
+        'translation': [3, 0, 0],
+      },
+      if (skin) ...[
+        {'children': List.generate(96, (i) => 5 + i)},
+        for (var i = 0; i < 96; i++)
+          {
+            'translation': [(i % 12) / 12, (i ~/ 12) / 8, 0],
+          },
+      ],
+    ],
+    if (skin)
+      'skins': [
+        {'joints': List.generate(96, (i) => 5 + i)},
+      ],
+    'meshes': [
+      {
+        'primitives': [
+          {'attributes': attributes, 'indices': index, 'material': 0},
+        ],
+      },
+    ],
+    'materials': [
+      {
+        'pbrMetallicRoughness': {
+          'baseColorFactor': [.85, .32, .08, 1],
+          'metallicFactor': 0,
+          if (prop) 'baseColorTexture': {'index': 0},
+          if (prop) 'metallicRoughnessTexture': {'index': 1},
+        },
+        if (prop) 'occlusionTexture': {'index': 1},
+      },
+    ],
+    if (prop) ...{
+      'images': [
+        {'uri': 'missing.png'},
+        // A 1 x 1 PNG header with no pixel payload.
+        {
+          'mimeType': 'image/png',
+          'bufferView': model.view(
+            base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ'),
+          ),
+        },
+      ],
+      'textures': [
+        {'source': 0},
+        {'source': 1},
+      ],
+    },
+  });
+  final bytes = model.build();
+  final result = inspectGlb(bytes);
+  if (result['status'] != 'ready') {
+    throw StateError('$name proof failed GLB inspection: $result');
+  }
+  return bytes;
+}

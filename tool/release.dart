@@ -3,6 +3,10 @@ import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
+
+import '../packages/assetweave_core/test/fixtures/model_proof.dart';
+
 Future<void> main(List<String> arguments) async {
   if (Abi.current() != Abi.windowsX64) {
     stderr.writeln('Run this build on Windows x64.');
@@ -51,7 +55,13 @@ Future<void> _buildRelease(Uri workspace, File archive) async {
 
   exitCode = await _build(
     'flutter',
-    ['build', 'windows', '--release', '--no-pub'],
+    [
+      'build',
+      'windows',
+      '--release',
+      '--no-pub',
+      '--dart-define=ASSETWEAVE_PROOF_SHA=${sha256.convert(modelProofInputs())}',
+    ],
     workingDirectory: app,
     output: desktopOutput,
     runInShell: true,
@@ -465,6 +475,13 @@ Future<void> _writeNotices(Uri workspace, File destination) async {
     sink.writeln('Dart SDK');
     final sdk = File(Platform.resolvedExecutable).uri.resolve('../LICENSE');
     await sink.addStream(File.fromUri(sdk).openRead());
+    for (final name in ['scene3d', 'scene_text']) {
+      sink.writeln('\n$name dependencies');
+      await sink.addStream(
+        File.fromUri(locations[name]!.resolve('THIRD_PARTY_NOTICES.md'))
+            .openRead(),
+      );
+    }
     for (final name in selected.toList()..sort()) {
       final package = packages[name]!;
       if (package['source'] == 'root') continue;
@@ -530,6 +547,10 @@ Future<void> _smoke(
 }) async {
   final argument = desktop ? '--smoke' : '--self-test';
   final proof = File.fromUri(scratch.working.uri.resolve('model-proof.json'));
+  if (desktop) {
+    await File.fromUri(scratch.working.uri.resolve('inputs.json'))
+        .writeAsBytes(modelProofInputs());
+  }
   final child = await Process.start(
     executable.path,
     [argument],
@@ -692,12 +713,48 @@ Future<void> _verifyRelease(Uri workspace, File archive) async {
       Directory.fromUri(root.resolve('unpacked/')),
       expired: expired,
     );
+    final assets = bundle.uri.resolve('data/flutter_assets/');
+    final notices = utf8.decode(
+      gzip.decode(
+        await File.fromUri(assets.resolve('NOTICES.Z')).readAsBytes(),
+      ),
+    );
+    final noticeLines = const LineSplitter().convert(notices).toSet();
+    for (final package in [
+      'flutter_scene',
+      'scene3d',
+      'scene_core',
+      'scene_text',
+    ]) {
+      if (!noticeLines.contains(package)) {
+        throw StateError('No Flutter licence notice for $package.');
+      }
+    }
+    await _requireFiles(assets, [
+      'packages/scene3d/assets/dfg.bin',
+      'packages/scene3d/assets/ltc.bin',
+      'packages/flutter_scene/flutter_scene_generated/manifest.json',
+      'flutter_scene_generated/manifest.json',
+    ]);
+    final bundles = <String>{};
     stdout.writeln('Windows ZIP bytes: ${await archive.length()}');
     await for (final entry in bundle.list(recursive: true)) {
       if (entry is File) {
         final path = entry.uri.path.substring(bundle.uri.path.length);
         stdout.writeln('Release file: $path ${await entry.length()}');
+        if (path.endsWith('.shaderbundle') && await entry.length() > 0) {
+          bundles.add(path);
+        }
+        if (path.endsWith('.glb') || path.endsWith('/inputs.json')) {
+          throw StateError('Unexpected model in release: $path');
+        }
       }
+    }
+    if (!bundles.any((p) => p.contains('/packages/flutter_scene/')) ||
+        !bundles.any(
+          (p) => p.startsWith('data/flutter_assets/flutter_scene_generated/'),
+        )) {
+      throw StateError('Missing engine shaders or app shader variants.');
     }
     await _auditReleaseImports(bundle, expired);
     final configured = Directory.fromUri(root.resolve('configured/'));

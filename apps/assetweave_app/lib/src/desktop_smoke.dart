@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'catalog_session.dart';
 import 'core_host.dart';
+import 'media/model_smoke.dart';
 import 'windows_window.dart';
 import 'workbench.dart';
 
@@ -100,6 +101,9 @@ Future<int> runWindowSmoke(WidgetsBinding binding) async {
         // Only a frame from the mounted workbench can reach the renderer.
         binding.allowFirstFrame();
         await awaitFrameEvent(binding.waitUntilFirstFrameRasterized);
+        if (Platform.environment['ASSETWEAVE_MODEL_PROOF'] case final path?) {
+          await awaitFrameEvent(runModelSmoke(binding, File(path)));
+        }
       },
     );
     return status == 0 && errorReported.isCompleted ? _renderFailed : status;

@@ -1,0 +1,216 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:assetweave_core/assetweave_core.dart';
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary, RenderImage;
+import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/widgets.dart';
+
+import 'media_stage.dart';
+import 'model_renderer.dart';
+
+const _size = Size.square(256);
+const _black = Color(0xff000000);
+
+Future<Uint8List> _read(GlobalKey key) async {
+  final boundary =
+      key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+  final image = await boundary.toImage();
+  try {
+    final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    if (data == null) throw StateError('No pixels returned by Flutter.');
+    return Uint8List.sublistView(data);
+  } finally {
+    image.dispose();
+  }
+}
+
+Future<bool> _picture(WidgetsBinding binding) async {
+  final key = GlobalKey();
+  final image = GlobalKey();
+  final pixels = Uint8List.fromList([
+    255,
+    0,
+    0,
+    255,
+    0,
+    255,
+    0,
+    255,
+    0,
+    0,
+    255,
+    255,
+    255,
+    255,
+    255,
+    255,
+  ]);
+  runApp(
+    Center(
+      child: RepaintBoundary(
+        key: key,
+        child: MediaImage(
+          MediaPixels(2, 2, pixels),
+          key: image,
+          size: const Size(2, 2),
+          filter: mediaFilter(1),
+        ),
+      ),
+    ),
+  );
+  // The verifier owns the outer hang guard. Wait for the async pixel decode.
+  do {
+    await binding.endOfFrame;
+  } while (image.currentContext == null ||
+      (image.currentContext!.findRenderObject()! as RenderImage).image == null);
+  return listEquals(pixels, await _read(key));
+}
+
+Future<Object?> _paint(GlobalKey key, void Function(Canvas, Size) draw) {
+  final done = Completer<Object?>();
+  runApp(
+    Center(
+      child: RepaintBoundary(
+        key: key,
+        child: ColoredBox(
+          color: _black,
+          child: CustomPaint(
+            size: _size,
+            painter: ModelPainter(draw, (error) {
+              if (!done.isCompleted) done.complete(error);
+            }),
+          ),
+        ),
+      ),
+    ),
+  );
+  return done.future;
+}
+
+Future<Uint8List> _frame(ModelRenderer renderer, ModelShading mode) async {
+  renderer.shade(mode, _black);
+  final key = GlobalKey();
+  final error = await _paint(
+    key,
+    (canvas, size) => renderer.draw(canvas, size, 1),
+  );
+  if (error != null) throw error;
+  return _read(key);
+}
+
+Future<bool> _lines(
+  ModelRenderer renderer,
+  String name,
+  Map<String, Object?> result,
+) async {
+  final shaded = await _frame(renderer, ModelShading.shaded);
+  final wire = await _frame(renderer, ModelShading.wireframe);
+  final both = await _frame(renderer, ModelShading.both);
+  final restored = await _frame(renderer, ModelShading.shaded);
+  var shadedCount = 0,
+      flatCount = 0,
+      white = 0,
+      blue = 0,
+      backEdges = 0,
+      changed = 0;
+  final quadrants = <int>{};
+  for (var i = 0; i < wire.length; i += 4) {
+    final x = (i ~/ 4) % 256;
+    final y = i ~/ 1024;
+    if (shaded[i] > shaded[i + 2] + 12) {
+      shadedCount++;
+      if (wire[i] < 6 && wire[i + 1] < 6 && wire[i + 2] < 6) flatCount++;
+    }
+    if ((shaded[i] - restored[i]).abs() > 4) changed++;
+    if (both[i + 2] > both[i] + 20 && both[i + 2] > shaded[i + 2] + 15) blue++;
+    if (wire[i] > 60 && wire[i + 1] > 60 && wire[i + 2] > 60) {
+      white++;
+      quadrants.add((x < 128 ? 0 : 1) + (y < 128 ? 0 : 2));
+      // Only the rear fan has a vertical diameter through the centre.
+      if (name == 'coin' && x >= 127 && x <= 128 && y >= 70 && y < 186)
+        backEdges++;
+    }
+  }
+  result['${name}Pixels'] = {
+    'shaded': shadedCount,
+    'flat': flatCount,
+    'wire': white,
+    'both': blue,
+    'quadrants': quadrants.length,
+    'rearDiameter': backEdges,
+    'restoredDifference': changed,
+  };
+  return shadedCount > 200 &&
+      flatCount > 100 &&
+      white > 100 &&
+      blue > 100 &&
+      quadrants.length == 4 &&
+      backEdges < 50 &&
+      changed < shadedCount ~/ 20;
+}
+
+Future<void> runModelSmoke(WidgetsBinding binding, File report) async {
+  // Only test inputs generated and inspected by this exact release build
+  // may enter the probe. Never open an arbitrary model in smoke mode.
+  const expected = String.fromEnvironment('ASSETWEAVE_PROOF_SHA');
+  final source = await File('inputs.json').open();
+  final Uint8List bytes;
+  try {
+    bytes = await source.read(1024 * 1024);
+  } finally {
+    await source.close();
+  }
+  if (sha256.convert(bytes).toString() != expected)
+    throw StateError('Unexpected proof inputs.');
+  final inputs = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+  final result = <String, Object?>{};
+  await report.create(exclusive: true);
+  try {
+    result['picture1to1'] = await _picture(binding);
+    result['backend'] = await const MethodChannel('assetweave/smoke')
+        .invokeMethod<String>('adapter');
+    final fault = StateError('deliberate paint failure');
+    result['paintError'] = identical(
+      await _paint(GlobalKey(), (_, _) => throw fault),
+      fault,
+    );
+    await ModelRenderer.initialize();
+    for (final name in ['prop', 'skin', 'coin']) {
+      final renderer = await ModelRenderer.open(
+        base64Decode(inputs[name] as String),
+        longestSide: name == 'coin' ? 0.05 : 1,
+        textureImages: name == 'prop' ? [0, 1] : const [],
+      );
+      try {
+        if (name == 'prop') {
+          result['placementOrder'] =
+              listEquals(renderer.childPlacements([]), [
+                (0.0, false),
+                (2.0, false),
+              ]) &&
+              listEquals(renderer.childPlacements([0]), [
+                (3.0, false),
+                (0.0, true),
+              ]);
+          result['pictureFailures'] = renderer.failedTextures == 2;
+        }
+        result['${name}Lines'] = await _lines(renderer, name, result);
+      } finally {
+        runApp(const SizedBox.shrink());
+        await binding.endOfFrame;
+        renderer.dispose();
+      }
+    }
+    result['studioLight'] = result['propLines'] == true;
+  } catch (error, stack) {
+    result['failure'] = '$error\n$stack';
+  } finally {
+    await report.writeAsString(jsonEncode(result));
+  }
+}
