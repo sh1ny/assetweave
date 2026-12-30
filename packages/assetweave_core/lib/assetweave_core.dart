@@ -129,7 +129,13 @@ export 'src/media/media_types.dart'
         MediaReason,
         MemberMedia;
 export 'src/media/media_wire.dart'
-    show MediaAddress, MediaVariant, MediaWirePayload, originalMediaTool;
+    show
+        MediaAddress,
+        MediaVariant,
+        MediaWirePayload,
+        originalMediaTool,
+        describeMediaTool,
+        mediaDescriptionSchema;
 export 'src/mutation/mutation.dart' show Channel, Clock;
 export 'src/pagination.dart' show JsonRecord, PageInput, QueryPage;
 export 'src/projects.dart'

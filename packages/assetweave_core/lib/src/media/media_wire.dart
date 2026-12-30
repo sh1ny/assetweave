@@ -6,6 +6,82 @@ import '../projects.dart';
 import 'media_types.dart';
 
 const originalMediaTool = 'media_original';
+const describeMediaTool = 'media_describe';
+
+const mediaDescriptionSchema = {
+  'type': 'object',
+  'properties': {
+    'members': {
+      'type': 'array',
+      'items': {
+        'type': 'object',
+        'properties': {
+          'model': {
+            'type': 'object',
+            'required': ['format', 'status'],
+            'additionalProperties': false,
+            'properties': {
+              'format': {
+                'enum': ['glb', 'gltf', 'fbx', 'blend'],
+              },
+              'status': {
+                'enum': [
+                  'ready',
+                  'unreadable',
+                  'limit',
+                  'timeout',
+                  'unsupported',
+                ],
+              },
+              'facts': {
+                'type': 'object',
+                'properties': {
+                  'triangles': _count,
+                  'vertices': _count,
+                  'bones': _count,
+                  'skins': _count,
+                  'morphTargets': _count,
+                  'maxInfluences': _count,
+                  'verticesOverFour': _count,
+                  'restPose': {'type': 'boolean'},
+                  'sizeMetres': {
+                    'type': ['object', 'null'],
+                  },
+                  'meshes': _rows,
+                  'textures': _rows,
+                  'clips': _rows,
+                  'materials': {
+                    'type': 'array',
+                    'items': {'type': 'string'},
+                  },
+                  'names': {'type': 'object'},
+                  'extensions': _rows,
+                },
+              },
+              'warnings': _rows,
+              'limit': {
+                'type': 'object',
+                'required': ['metric', 'observed', 'maximum'],
+                'properties': {
+                  'metric': {'type': 'string'},
+                  'observed': {'type': 'integer'},
+                  'maximum': {'type': 'integer'},
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+};
+const _count = {
+  'type': ['integer', 'null'],
+};
+const _rows = {
+  'type': 'array',
+  'items': {'type': 'object'},
+};
 const _originalLabel = 'Exact original bytes; not a display preview.';
 const _previewLabel =
     'Bounded verified display preview; not a substitute for the exact original resource.';

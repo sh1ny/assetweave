@@ -464,10 +464,12 @@ void main() {
       expect(input['additionalProperties'], false);
       expect((input['properties']! as Json).keys, unorderedEquals(fields));
       expect(input['required'] ?? [], required);
-      expect(tool['outputSchema'], const <String, Object?>{
+      expect(tool['outputSchema'], <String, Object?>{
         'type': 'object',
         'properties': {
-          'data': {'type': 'object'},
+          'data': name == 'media_describe'
+              ? containsPair('properties', contains('members'))
+              : {'type': 'object'},
           'error': {'type': 'object'},
         },
         'additionalProperties': false,

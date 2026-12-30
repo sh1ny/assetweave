@@ -632,6 +632,16 @@ void main() {
     expect(godot['facts'], unlinked['facts']);
     expect(godot['warnings'], isEmpty);
     expect(unlinked['warnings'], hasLength(1));
+    final held = await f.core.describeMedia(other);
+    final scans = starts;
+    final otherGame = Directory('${f.root.path}/OtherGodot')..createSync();
+    File('${folder.path}/project.godot')
+        .copySync('${otherGame.path}/project.godot');
+    f.core.saveGameProject(project.id, gameFolder: otherGame.path);
+    final projected = held.forEngine(f.core.artworkEngine(project.id));
+    expect(projected.members.single.model!['warnings'], isEmpty);
+    expect(held.members.single.model!['warnings'], hasLength(1));
+    expect(starts, scans);
   });
 
   test('GLB: Describe an old opaque capture', () async {
