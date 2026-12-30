@@ -18,7 +18,7 @@ String? modelFormat(String sourceName) =>
       _ => null,
     };
 
-_Json inspectGlb(Uint8List bytes) {
+Map<String, Object?> inspectGlb(Uint8List bytes) {
   try {
     final doc = _Document.read(bytes);
     final result = <String, Object?>{
