@@ -10,14 +10,23 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'media_workbench_test.dart' show MediaFixture;
 
+Uint8List stageFixture({double side = 1, int placements = 1}) =>
+    _model(side: side, placements: placements, scene: true);
+
 Uint8List _model({
   String extension = 'EXT_example',
   bool required = false,
   int placements = 10,
+  bool scene = false,
+  double side = 1,
 }) {
   final json = utf8.encode(
     jsonEncode({
       'asset': {'version': '2.0'},
+      if (scene)
+        'scenes': [
+          {'nodes': List.generate(placements, (i) => i)},
+        ],
       'extensionsUsed': [extension],
       if (required) 'extensionsRequired': [extension],
       'nodes': [
@@ -66,7 +75,8 @@ Uint8List _model({
   bytes.setRange(
     28 + padded,
     bytes.length,
-    Float32List.fromList([0, 0, 0, 1, 0, 0, 0, 1, 1]).buffer.asUint8List(),
+    Float32List.fromList([0, 0, 0, side, 0, 0, 0, side, side]).buffer
+        .asUint8List(),
   );
   return bytes;
 }

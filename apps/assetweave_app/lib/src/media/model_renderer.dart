@@ -8,6 +8,13 @@ import 'package:vector_math/vector_math.dart' show Vector3, Vector4;
 
 enum ModelShading { shaded, wireframe, both }
 
+abstract interface class ModelDrawing {
+  int get failedTextures;
+  void shade(ModelShading mode, Color backdrop);
+  void draw(Canvas canvas, Size size, double density);
+  void dispose();
+}
+
 /// The renderer never receives a file name or a resource resolver.
 final class ModelRenderer {
   ModelRenderer._(this._scene, this._root, this.failedTextures);
