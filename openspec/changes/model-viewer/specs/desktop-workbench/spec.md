@@ -75,6 +75,12 @@ One click on an Artwork tile, or Enter or Space on the focused tile, SHALL open 
 
 The app SHALL match the binding design note, mockup and screenshots at `docs/design/model-viewer/` in `ff3c70e` for layout, colours, type, icons, words, states, input, motion and accessibility, except for individual owner-approved amendments. It SHALL show the counted placements at rest, without playing clips, and keep the original available.
 
+The app SHALL match placements by order, not by name, and never hide a mesh's children when it leaves out that mesh.
+
+#### Scenario: Draw counted children of an excluded mesh
+- **WHEN** an excluded collision mesh has two counted children with the same name
+- **THEN** both children appear in their own positions and the collision mesh does not appear
+
 #### Scenario: Frame the visible geometry
 - **WHEN** a model includes LOD 0, higher LODs, collision, misspelt names and clips
 - **THEN** only the geometry in the triangle total appears, with the grid at its lowest point, the 1.8 m figure, the rest pose clip count and no playback control
@@ -84,6 +90,7 @@ The app SHALL match the binding design note, mockup and screenshots at `docs/des
 - **WHEN** the stage has focus
 - **THEN** arrows turn 15°, Shift+arrows pan 32 px, drag turns, right, middle or Shift+drag pans, wheel or + and − zoom 25%, F frames, Home resets and W cycles Shaded, Wireframe, Both, then Shaded
 - **AND** W skips disabled modes. Both line modes stay disabled with a reason for unproven skinning or depth, and Wireframe stays disabled for alpha cutouts or blending. Shaded remains usable
+- **AND** if any drawn mesh has morph targets, even at zero weight, Wireframe and Both are disabled for the whole model. Their tooltip and accessible description say "Lines can't be shown on a model with shape changes". Excluded meshes do not count, and the next eligible model restores the preferred mode
 - **AND** the View menu closes first on Esc, review keys keep their meanings and 1 and G do nothing
 - **AND** hiding facts shows their warning count on the toggle and gives the stage the full width
 

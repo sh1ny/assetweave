@@ -27,6 +27,8 @@ A rows cover `artwork-media` in `packages/assetweave_core/test/`. U rows cover `
 | U12 Open artwork from the asset page | Return when the opened tile is no longer loaded | overview_artwork_workbench_test.dart | keeps the scroll position when the opened tile is no longer loaded | green |
 | U13 Turn one model beside its facts | Frame the visible geometry | model_stage_test.dart | fits counted placements and scale references | red |
 | U14 Turn one model beside its facts | Use the stage without changing a review | model_stage_test.dart | dispatches stage input and skips unsafe modes | red |
+| U14a Turn one model beside its facts | Use the stage without changing a review | model_stage_test.dart | disables lines for drawn morph targets only and restores the preferred mode | red |
+| U23 Turn one model beside its facts | Draw counted children of an excluded mesh | packages/assetweave_core/test/glb_display_test.dart | uses child order and node indices, not mesh names or filtered parents | green |
 | U15 Turn one model beside its facts | Move through pictures and models | model_stage_test.dart | shares backdrop only and resets the camera | red |
 | U16 Turn one model beside its facts | Avoid misleading output | model_stage_test.dart | reports failed textures and missing geometry separately | red |
 | U17 Turn one model beside its facts | Refuse unsafe coordinates | model_stage_test.dart | rejects zero extent and float overflow | red |

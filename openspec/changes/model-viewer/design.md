@@ -67,6 +67,8 @@ Source answers to the design note's nine questions:
 
 For Wireframe, save original primitive material references and substitute an opaque, untextured `UnlitMaterial` in the backdrop colour with vertex tint off. Keep depth writes and use linear tone mapping at unit exposure for the flat pass. Restore materials and settings for Both and Shaded. Test all four backdrop colours. Without pixel proof this is feasible, not proven. For cutouts or blending disable Wireframe only. If the skin path or depth result cannot be trusted, disable both line modes. Explain disabled choices in tooltips and semantics. Retain the preference for the next eligible model. If a promised case fails, stop for the owner. Alternatives: Shaded and Both only, with the same edge restrictions, or wait with today's facts-only page.
 
+**Amendment, 2026-12-31.** [Windows CI](https://github.com/sh1ny/assetweave/actions/runs/52847042788) drew the shaded prop with a nonzero default morph. At zero weight, the prop with a morph target showed no lines in either mode, while the skinned control passed both checks. The cause is unknown. Under the owner's rule for unsafe modes, disable Wireframe and Both for the whole model if any counted mesh has morph targets, regardless of weight. Check after excluding higher LODs and collision meshes. Keep Shaded available, explain the restriction in tooltips and semantics, skip disabled modes with W and restore the preference on the next eligible model.
+
 ### D4: Keep a single owner of drawing and errors
 
 - **Choice:** Use on-demand drawing with an app-owned `CustomPainter` calling the public scene render operation inside a guarded call. Defer outcome publication until after paint. Use Flutter focus, shortcuts and pointer events and the library camera, primitives, polylines and projection. Reuse the current facts widgets and `ModelView.size` (`model_picture.dart:42-48,185-203`).
@@ -91,7 +93,7 @@ Use the reader's transformed rest bounds, not clip-wide culling bounds. Fit all 
 | S2 | Pending amendments | Three guarded modes, defer tile fix, limits and failure cards per proposal | Silent errors or unbounded work | low | yes | agent |
 | D1 | Engine | Pinned app adapter | Separate host | medium | yes | user / agent |
 | D2 | Admission | Verified buffer and budget | Trust prior facts | medium | yes | agent |
-| D3 | Lines | Flat fill with guarded overlay | Separate edge renderer | low | yes | agent |
+| D3 | Lines | Flat fill with guarded overlay, no lines on models with drawn morph targets | Separate edge renderer | low | yes | agent |
 | D4 | Surface | Guarded render | Startup handler alone | medium | yes | agent |
 
 ## Assumptions
