@@ -98,6 +98,7 @@ final class MediaNavigation {
 
 final class ViewerPosition {
   ViewerPosition(this.artworkId, {this.candidateId, this.zoom});
+  final entered = Stopwatch()..start();
   final String artworkId;
   final String? candidateId;
   int file = 0;
@@ -315,6 +316,7 @@ final class MediaSession extends ChangeNotifier {
     review._reset();
     compare._reset(keepMarks: keepCurrent);
     gameSize._reset();
+    catalog.modelStage.leave();
     _frameRequest++;
     _factsRequest++;
     _loadingDelay?.call();
@@ -557,6 +559,8 @@ final class MediaSession extends ChangeNotifier {
     CandidateArtwork? placement, {
     String? focusInput,
   }) async {
+    catalog.modelStage.leave();
+    position.entered.reset();
     viewer = position;
     restoredInput = focusInput;
     _frameRequest++;
@@ -583,6 +587,7 @@ final class MediaSession extends ChangeNotifier {
   bool back() {
     final view = viewer;
     if (view == null) return false;
+    catalog.modelStage.leave();
     _frameRequest++;
     _loadingDelay?.call();
     frame = null;
@@ -669,6 +674,15 @@ final class MediaSession extends ChangeNotifier {
     }
     if (index < 0 || index >= items.length) return;
     await viewAlternative(items[index]);
+  }
+
+  Future<ModelDisplay> readModel(ViewerPosition position) async {
+    final result = await request(ReadModel(position.artworkId));
+    if (identical(viewer, position) && result.reason == ModelRefusal.damaged) {
+      _damagedArtwork.add(position.artworkId);
+      _signal();
+    }
+    return result;
   }
 
   Future<void> tryAgain() async {
@@ -761,6 +775,7 @@ final class MediaSession extends ChangeNotifier {
   }
 
   int _startFrame() {
+    catalog.modelStage.leave();
     final token = ++_frameRequest;
     frame = null;
     frameError = false;

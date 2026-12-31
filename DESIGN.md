@@ -160,6 +160,7 @@ flowchart LR
 | Component | Responsibility | Owns | Talks to via |
 |---|---|---|---|
 | **App shell** (`apps/assetweave_app`) | Workbench UI, wizard, navigation state, drafts, change watcher, viewer rendering | UI state, in-memory drafts, `settings.json` | Core host isolate via typed request/response messages |
+| **Windows model viewer** (ADR-032, ADR-033) | Draw a checked GLB in the desktop app | One live scene, camera and display mode | Core host for checked bytes and placement data, `flutter_scene` for drawing |
 | **Core host** (in the app) | Runs one `AssetWeave` core instance on a background isolate; serialises calls; forwards change notifications | the app's DB connection | Core API calls; `SendPort` to the UI |
 | **MCP adapter** (`apps/assetweave_mcp`) | stdio transport (`dart_mcp`), tool and resource registration, schema validation, envelopes, stdout hygiene | none | Core API in-process; stdio to the agent |
 | **Library** | Resolve and validate the library location; drive, sync-root, reparse, and hard-link checks; locks; open the DB; migrations | `locks/`, `run/`, `library.json` pointer | FFI (`win32`), file system |
@@ -981,6 +982,32 @@ alternative, and the cost of reversing it.
 
 ---
 
+### ADR-033 — Limit page-thread import and Flutter codecs to checked desktop GLBs
+
+- **Decision.** On 2026-12-30 the owner approved two exceptions for the
+  Windows viewer. The importer may parse a checked GLB and build its scene
+  on the page thread (ADR-016). Flutter may decode its embedded PNG, JPEG
+  and WebP textures (ADR-009). The core still verifies the original,
+  checks the chunks and facts and bounds the expanded work off that thread.
+  The viewer opens those same bytes. It never follows an external reference.
+- **Why.** The renderer chosen in ADR-032 builds Flutter objects and uploads
+  textures in the app. It can block input during import. Show the wait state
+  before starting. On the owner's PC, measure frame gaps under continuous
+  frame requests while opening the generated near-limit model. Stop for
+  the owner if any gap exceeds one second.
+- **Risk.** Flutter GPU affects the whole engine, including startup and
+  ordinary pictures. Check both in the extracted offline release. A reported
+  drawing error leaves the facts available. A native crash or silent device
+  loss can still close or freeze the app.
+- **Rejected.** Moving the entire importer into the decode pool would
+  require separating scene construction from GPU resources. Keeping only
+  facts avoids that work but prevents visual review.
+- **Reversal cost.** Removing the live view also removes the need for the
+  runner switch and shader assets. No stored originals, image previews or
+  agent contracts need to change.
+
+---
+
 # Part II — Detailed design
 
 ## 8. Workspace and packages
@@ -1779,6 +1806,10 @@ dimensions when known. A refused verification request checks no integrity.
 - **MCP preview bytes** are the verified original PNG or GIF bytes. Desktop
   display pixels are separate. Opaque and unavailable previews are not
   rendered (MED-16).
+- **Desktop GLB exception to MED-16.** The Windows viewer can draw a
+  captured GLB after a separate verified read and display checks (ADR-033).
+  A refusal leaves its facts and original available. This creates no
+  thumbnail, MCP preview or replacement for the captured bytes.
 
 ## 15. Playback
 

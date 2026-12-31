@@ -9,12 +9,15 @@ environment:
 
 dependencies:
   assetweave_core: 0.1.0
+  crypto: 3.0.8
   ffi: 2.2.0
   flutter:
     sdk: flutter
+  flutter_scene: 0.25.1
   intl: 0.20.3
   material_ui: 1.14.0
   path: 1.9.1
+  vector_math: 2.4.4
   win32: 6.4.0
   window_manager: 0.7.2
 
@@ -24,3 +27,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - flutter_scene_generated/

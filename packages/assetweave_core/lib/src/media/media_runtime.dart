@@ -34,6 +34,7 @@ final class DecodedMedia {
     this.detail,
     this.pixels,
     this.model,
+    this.display,
   });
 
   final ImageHeader header;
@@ -43,6 +44,7 @@ final class DecodedMedia {
   final MediaLimit? detail;
   final MediaPixels? pixels;
   final Map<String, Object?>? model;
+  final ModelDisplay? display;
 
   int get cost => header.pixels * frames!;
 
@@ -68,13 +70,15 @@ final class DecodeRequest {
     this.header,
     this.pixelBudget,
     this.render,
-    this.box,
-  );
+    this.box, {
+    this.display = false,
+  });
 
   final TransferableTypedData bytes;
   final ImageHeader header;
   final int pixelBudget;
   final bool render;
+  final bool display;
   final ImageBox? box;
 }
 
@@ -114,10 +118,14 @@ final class MediaRuntime {
     Uint8List bytes,
     int budget, {
     bool render = false,
+    bool display = false,
     ImageBox? box,
     String? modelFormat,
   }) async {
     final header = _probe(member, bytes);
+    if (display && header.format != null) {
+      return DecodedMedia(header, reason: MediaReason.unsupported);
+    }
     if (header.format == null) {
       if (modelFormat != 'glb') {
         return DecodedMedia(
@@ -151,6 +159,7 @@ final class MediaRuntime {
             budget,
             render,
             box,
+            display: display,
           ),
         ),
       );
@@ -231,7 +240,8 @@ DecodedMedia _decodeImage(DecodeRequest request) {
     return DecodedMedia(
       header,
       reason: MediaReason.unsupported,
-      model: inspectGlb(bytes),
+      display: request.display ? checkModelDisplay(bytes) : null,
+      model: request.display ? null : inspectGlb(bytes),
     );
   }
   final width = header.width!;

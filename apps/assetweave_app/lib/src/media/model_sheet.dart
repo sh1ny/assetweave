@@ -187,51 +187,57 @@ class _ModelSheetState extends State<ModelSheet> {
       },
       child: Focus(
         focusNode: widget.focus,
-        child: Container(
-          decoration: BoxDecoration(
-            color: p[AwColor.surface],
-            border: Border.symmetric(
-              horizontal: BorderSide(color: p[AwColor.line]),
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (_) => widget.focus.requestFocus(),
+          child: Container(
+            decoration: BoxDecoration(
+              color: p[AwColor.surface],
+              border: Border.symmetric(
+                horizontal: BorderSide(color: p[AwColor.line]),
+              ),
             ),
-          ),
-          child: DefaultTextStyle.merge(
-            style: _body,
-            child: widget.failed || (m.status != null && m.facts == null)
-                ? Center(
-                    child: SingleChildScrollView(
-                      controller: scroll,
-                      padding: const EdgeInsets.all(24),
-                      child: _failure(),
-                    ),
-                  )
-                : CustomScrollView(
-                    controller: scroll,
-                    primary: false,
-                    slivers: [
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-                        sliver: SliverMainAxisGroup(
-                          slivers: [
-                            SliverToBoxAdapter(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _Glance(m),
-                                  const SizedBox(height: 16),
-                                  if (m.status == null)
-                                    Text(
-                                      m.title,
-                                      style: TextStyle(color: p[AwColor.muted]),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            if (m.facts != null) ..._sections(),
-                          ],
-                        ),
+            child: DefaultTextStyle.merge(
+              style: _body,
+              child: widget.failed || (m.status != null && m.facts == null)
+                  ? Center(
+                      child: SingleChildScrollView(
+                        controller: scroll,
+                        padding: const EdgeInsets.all(24),
+                        child: _failure(),
                       ),
-                    ],
-                  ),
+                    )
+                  : CustomScrollView(
+                      controller: scroll,
+                      primary: false,
+                      slivers: [
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                          sliver: SliverMainAxisGroup(
+                            slivers: [
+                              SliverToBoxAdapter(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    _Glance(m),
+                                    const SizedBox(height: 16),
+                                    if (m.status == null)
+                                      Text(
+                                        m.title,
+                                        style: TextStyle(
+                                          color: p[AwColor.muted],
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              if (m.facts != null) ..._sections(),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
           ),
         ),
       ),
@@ -250,7 +256,7 @@ class _ModelSheetState extends State<ModelSheet> {
         'Too many files were waiting, or reading stopped after eight seconds. Try again.',
       ),
       'limit' => (
-        'This model is too large to read',
+        'This model is too large to open',
         const {
               'element visits',
               'output bytes',
@@ -258,15 +264,15 @@ class _ModelSheetState extends State<ModelSheet> {
               'values and keys',
             }.contains(cap!['metric'])
             ? 'Reading would exceed the limit of ${number(cap['maximum'])} ${cap['metric']}. The original is kept.'
-            : 'It lists ${number(cap["observed"])} ${cap["metric"]}. AssetWeave reads facts from models with up to ${number(cap["maximum"])}. The original is kept.',
+            : 'It lists ${number(cap["observed"])} ${cap["metric"]}. AssetWeave opens models with up to ${number(cap["maximum"])}. The original is kept.',
       ),
       'unsupported' => (
-        'No facts for ${m.format == 'blend' ? 'Blender' : m.label} files',
-        'AssetWeave reads facts from GLB files only. The original is kept byte for byte. Save it to open it in another program.',
+        'No 3D view or facts for ${m.format == 'blend' ? 'Blender' : m.label} files',
+        'AssetWeave opens GLB models only. The original is kept byte for byte. Save it to open it in another program.',
       ),
       _ => (
         "This model can't be read",
-        "Part of its data is damaged or doesn't follow the GLB format. The original is kept exactly as captured.",
+        "Part of its data is damaged or doesn't follow the GLB format, so AssetWeave doesn't open it in 3D. The original is kept exactly as captured.",
       ),
     };
     return Center(
@@ -280,11 +286,11 @@ class _ModelSheetState extends State<ModelSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: _bold),
-            const SizedBox(height: 4),
+            Semantics(liveRegion: true, child: Text(title, style: _bold)),
+            const SizedBox(height: 6),
             Text(detail),
             if (widget.failed || m.status == 'timeout') ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               AwButton(
                 onPressed: () => unawaited(widget.retry()),
                 child: const Text('Try again'),
@@ -314,42 +320,45 @@ class _ModelSheetState extends State<ModelSheet> {
     ];
     return [
       if (m.warnings.isNotEmpty) SliverToBoxAdapter(child: ModelWarnings(m)),
-      _section(
-        'Meshes',
-        [
-          if (!m.godot &&
-              (names['collision']! as List).isNotEmpty &&
-              (names['lods']! as List).isNotEmpty)
-            _note('The total counts LOD 0 and leaves out collision.'),
-          if (!m.godot && missed.isNotEmpty)
-            _note(
-              "The total includes ${missed.join(' and ')} because their names don't match the LOD or collision patterns.",
+      if (meshes.isNotEmpty)
+        _section(
+          'Meshes',
+          [
+            if (!m.godot &&
+                (names['collision']! as List).isNotEmpty &&
+                (names['lods']! as List).isNotEmpty)
+              _note(
+                'The total and the 3D view use LOD 0 and leave out collision.',
+              ),
+            if (!m.godot && missed.isNotEmpty)
+              _note(
+                "The total includes ${missed.join(' and ')} because their names don't match the LOD or collision patterns.",
+              ),
+          ],
+          '${meshes.length}',
+          _list(
+            'meshes',
+            (row) => _twoLines(
+              row['name'],
+              quantity(row['triangles'], 'triangles'),
+              row['role'] ?? '',
+              quantity(row['vertices'], 'vertices'),
             ),
-        ],
-        '${meshes.length}',
-        _list(
-          'meshes',
-          (row) => Row(
-            children: [
-              Expanded(child: _cell(row['name'])),
-              SizedBox(width: 72, child: _cell(row['role'], muted: true)),
-              _right(quantity(row['triangles'], 'triangles'), 104),
-              _right(quantity(row['vertices'], 'vertices'), 104),
-            ],
           ),
         ),
-      ),
       if (m.count('bones') > 0 || m.count('morphTargets') > 0)
         _section('Rig', [
           _pairs([
             _Pair('Bones', m.total('bones')),
             _Pair(
               'Bone influences',
-              f['maxInfluences'] == null
+              m.count('skins') == 0
+                  ? 'None'
+                  : f['maxInfluences'] == null
                   ? 'Not checked'
                   : 'Up to ${f['maxInfluences']} per vertex${f['verticesOverFour'] == 0 ? '' : ', ${number(f['verticesOverFour'])} vertices over 4'}',
             ),
-            _Pair('Skins', m.total('skins')),
+            _Pair('Skins', number(f['skins'])),
             _Pair(
               'Morph targets',
               '${m.total('morphTargets')}${morphs.isEmpty ? '' : ', on ${morphs.join(', ')}'}',
@@ -386,19 +395,13 @@ class _ModelSheetState extends State<ModelSheet> {
         '${m.count('textures')}, largest first',
         _list(
           'textures',
-          (row) => Row(
-            children: [
-              Expanded(child: _cell(row['name'])),
-              Expanded(
-                child: _cell((row['slots']! as List).join(', '), muted: true),
-              ),
-              _right(
-                row['width'] == null
-                    ? 'Not checked'
-                    : '${row['width']} × ${row['height']}',
-                100,
-              ),
-            ],
+          (row) => _twoLines(
+            row['name'],
+            row['width'] == null
+                ? 'Not checked'
+                : '${row['width']} × ${row['height']}',
+            (row['slots']! as List).join(', '),
+            '',
           ),
         ),
       ),
@@ -434,19 +437,23 @@ class _ModelSheetState extends State<ModelSheet> {
         for (final ext in extensions)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 3),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(child: Text(ext['name']! as String, style: awMono)),
-                SizedBox(
-                  width: 84,
-                  child: _cell(
-                    ext['required'] == true ? 'Required' : 'Used',
-                    muted: true,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(ext['name']! as String, style: awMono),
+                    ),
+                    _cell(
+                      ext['required'] == true ? 'Required' : 'Used',
+                      muted: true,
+                    ),
+                  ],
                 ),
                 if (!m.godot)
-                  SizedBox(
-                    width: 166,
+                  DefaultTextStyle.merge(
+                    style: awCaption,
                     child: unrealModelExtensions.contains(ext['name'])
                         ? _cell('Listed by Unreal 5.9', muted: true)
                         : isOptionalAnisotropy(ext)
@@ -469,6 +476,31 @@ class _ModelSheetState extends State<ModelSheet> {
     ];
   }
 
+  Widget _twoLines(Object? name, String value, Object detail, String second) =>
+      Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Row(
+            children: [
+              Expanded(child: _cell(name)),
+              const SizedBox(width: 12),
+              _cell(value),
+            ],
+          ),
+          DefaultTextStyle.merge(
+            style: awCaption.copyWith(
+              color: AwPalette.of(context)[AwColor.muted],
+            ),
+            child: Row(
+              children: [
+                Expanded(child: _cell(detail)),
+                _cell(second),
+              ],
+            ),
+          ),
+        ],
+      );
+
   Widget _cell(Object? value, {bool muted = false}) => Text(
     '$value',
     maxLines: 1,
@@ -488,18 +520,7 @@ class _ModelSheetState extends State<ModelSheet> {
       style: awCaption.copyWith(color: AwPalette.of(context)[AwColor.muted]),
     ),
   );
-  Widget _pairs(List<Widget> pairs) => LayoutBuilder(
-    builder: (context, box) {
-      final n = ((box.maxWidth + 32) / 392).floor().clamp(1, 3);
-      return Wrap(
-        spacing: 32,
-        children: [
-          for (final pair in pairs)
-            SizedBox(width: (box.maxWidth + 32) / n - 32, child: pair),
-        ],
-      );
-    },
-  );
+  Widget _pairs(List<Widget> pairs) => Column(children: pairs);
 
   Widget _section(
     String name,
@@ -522,12 +543,14 @@ class _ModelSheetState extends State<ModelSheet> {
             children: [
               Row(
                 children: [
-                  Text(name, style: _heading),
+                  Flexible(flex: 2, child: Text(name, style: _heading)),
                   const SizedBox(width: 8),
-                  Text(
-                    count,
-                    style: awCaption.copyWith(
-                      color: AwPalette.of(context)[AwColor.muted],
+                  Flexible(
+                    child: Text(
+                      count,
+                      style: awCaption.copyWith(
+                        color: AwPalette.of(context)[AwColor.muted],
+                      ),
                     ),
                   ),
                 ],
@@ -557,36 +580,10 @@ class _ModelSheetState extends State<ModelSheet> {
     final open = expanded.contains(key);
     final visible = open || items.length <= 8 ? items.length : 8;
     return [
-      SliverLayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.crossAxisExtent;
-          final columns = key == 'meshes'
-              ? 1
-              : ((width + 32) / 392).floor().clamp(1, 3);
-          final cellWidth = key == 'meshes'
-              ? width.clamp(0, 636).toDouble()
-              : (width + 32) / columns - 32;
-          return SliverFixedExtentList.builder(
-            itemExtent: 24,
-            itemCount: (visible + columns - 1) ~/ columns,
-            itemBuilder: (context, index) => Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (
-                  var col = 0;
-                  col < columns && index * columns + col < visible;
-                  col++
-                ) ...[
-                  if (col != 0) const SizedBox(width: 32),
-                  SizedBox(
-                    width: cellWidth,
-                    child: row(items[index * columns + col]),
-                  ),
-                ],
-              ],
-            ),
-          );
-        },
+      SliverFixedExtentList.builder(
+        itemExtent: key == 'clips' ? 24 : 42,
+        itemCount: visible,
+        itemBuilder: (context, index) => row(items[index]),
       ),
       if (items.length > 8)
         SliverToBoxAdapter(
@@ -677,6 +674,7 @@ class _Glance extends StatelessWidget {
         ? null
         : durations.reduce((a, b) => a > b ? a : b);
     final caption = awCaption.copyWith(color: p[AwColor.muted]);
+    final heading = _heading.copyWith(fontSize: 15, height: 20 / 15);
     Widget fact(String label, String? value, [String? detail, int flex = 10]) =>
         Expanded(
           flex: flex,
@@ -687,56 +685,78 @@ class _Glance extends StatelessWidget {
               Text(
                 value ?? '–',
                 style: value == 'None'
-                    ? _heading.copyWith(
+                    ? heading.copyWith(
                         fontWeight: FontWeight.normal,
                         color: p[AwColor.subtle],
                       )
                     : value == null
-                    ? _heading.copyWith(color: p[AwColor.disabledInk])
-                    : _heading,
+                    ? heading.copyWith(color: p[AwColor.disabledInk])
+                    : heading,
               ),
-              Text(detail ?? '', style: caption),
+              if (detail != null || f == null)
+                Text(detail ?? '', style: caption),
             ],
           ),
         );
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
       children: [
-        fact(
-          'Triangles',
-          f == null ? null : number(f['triangles']),
-          f == null ? null : quantity(f['vertices'], 'vertices'),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            fact(
+              'Triangles',
+              f == null ? null : number(f['triangles']),
+              f == null ? null : quantity(f['vertices'], 'vertices'),
+            ),
+            const SizedBox(width: 16),
+            fact(
+              f?['restPose'] == true ? 'Size in the rest pose' : 'Size',
+              f == null ? null : m.size,
+              f == null || f['sizeMetres'] == null
+                  ? null
+                  : 'width × depth × height',
+              14,
+            ),
+          ],
         ),
-        const SizedBox(width: 16),
-        fact(
-          f?['restPose'] == true ? 'Size in the rest pose' : 'Size',
-          f == null ? null : m.size,
-          f == null ? null : 'width × depth × height',
-          17,
+        const SizedBox(height: 12),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            fact('Materials', f == null ? null : m.total('materials')),
+            const SizedBox(width: 16),
+            fact(
+              'Textures',
+              f == null ? null : m.total('textures'),
+              f == null || m.count('textures') == 0 ? null : m.largest,
+              14,
+            ),
+          ],
         ),
-        for (final (key, label, detail) in [
-          ('materials', 'Materials', null),
-          (
-            'textures',
-            'Textures',
-            f == null || m.count('textures') == 0 ? null : m.largest,
-          ),
-          (
-            'bones',
-            'Bones',
-            f == null || m.count('bones') == 0
-                ? null
-                : quantity(f['morphTargets'], 'morph targets'),
-          ),
-          (
-            'clips',
-            'Clips',
-            longest == null ? null : 'longest ${longest.toStringAsFixed(2)} s',
-          ),
-        ]) ...[
-          const SizedBox(width: 16),
-          fact(label, f == null ? null : m.total(key), detail),
-        ],
+        const SizedBox(height: 12),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            fact(
+              'Bones',
+              f == null ? null : m.total('bones'),
+              f == null || m.count('bones') == 0
+                  ? null
+                  : m.count('morphTargets') == 0
+                  ? 'No morph targets'
+                  : quantity(f['morphTargets'], 'morph targets'),
+            ),
+            const SizedBox(width: 16),
+            fact(
+              'Clips',
+              f == null ? null : m.total('clips'),
+              longest == null
+                  ? null
+                  : 'longest ${longest.toStringAsFixed(2)} s',
+              14,
+            ),
+          ],
+        ),
       ],
     );
   }

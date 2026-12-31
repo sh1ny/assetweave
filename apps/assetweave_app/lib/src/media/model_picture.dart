@@ -42,9 +42,17 @@ final class ModelView {
   String get size {
     final box = facts?['sizeMetres'] as ModelData?;
     if (box == null) return facts?['vertices'] == 0 ? 'None' : 'Not checked';
-    return '${[
-      for (final key in ['width', 'depth', 'height']) (box[key]! as num).toStringAsFixed(2),
-    ].join(' × ')} m';
+    final sides = [
+      for (final key in ['width', 'depth', 'height']) box[key]! as num,
+    ];
+    final cm = sides.every((side) => side < 1);
+    String format(num side) {
+      if (!cm) return side.toStringAsFixed(2);
+      if (side > 0 && side < .0005) return '<0.1';
+      return (side * 100).toStringAsFixed(1);
+    }
+
+    return '${sides.map(format).join(' × ')} ${cm ? 'cm' : 'm'}';
   }
 
   List<ModelData> rows(String key) => (facts![key]! as List).cast<ModelData>();

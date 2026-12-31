@@ -24,6 +24,7 @@ extension _Streams on _Document {
     Set<int> allowed, {
     int? count,
     bool vertex = false,
+    bool aligned = true,
   }) {
     final a = _object(accessors[_ref(index, accessors)]);
     final component = _uint(a['componentType']);
@@ -48,6 +49,7 @@ extension _Streams on _Document {
         size *
         switch (shape) {
           'SCALAR' => 1,
+          'VEC2' => 2,
           'VEC3' => 3,
           'VEC4' => 4,
           'MAT4' => 16,
@@ -67,7 +69,7 @@ extension _Streams on _Document {
           stride % size != 0 ||
           offset % size != 0 ||
           (_offset(view) + offset) % size != 0 ||
-          (vertex && (offset % 4 != 0 || stride % 4 != 0)) ||
+          (vertex && aligned && (offset % 4 != 0 || stride % 4 != 0)) ||
           remaining < width ||
           n - 1 > (remaining - width) ~/ stride) {
         throw _invalid;

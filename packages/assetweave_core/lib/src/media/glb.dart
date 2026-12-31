@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -10,6 +11,8 @@ import '../content/canonical_json.dart';
 import '../content/content_manifest.dart';
 
 part 'glb_attributes.dart';
+part 'glb_display.dart';
+part 'glb_display_resources.dart';
 part 'glb_scene.dart';
 part 'glb_resources.dart';
 part 'glb_warnings.dart';
@@ -42,15 +45,7 @@ String? modelFormat(String sourceName) =>
 Map<String, Object?> inspectGlb(Uint8List bytes) {
   try {
     final doc = _Document.read(bytes);
-    final facts = doc.facts();
-    final result = <String, Object?>{
-      'format': 'glb',
-      'status': 'ready',
-      'facts': facts,
-      'warnings': doc.warnings.finish(facts),
-    };
-    _check('output bytes', utf8.encode(jsonEncode(result)).length, 256 << 10);
-    return result;
+    return doc.inspect(_Scene(doc));
   } on _Limit catch (limit) {
     return {
       'format': 'glb',
@@ -292,7 +287,19 @@ final class _Document {
     );
   }
 
-  _Json facts() {
+  _Json inspect(_Scene scene) {
+    final facts = _facts(scene);
+    final result = <String, Object?>{
+      'format': 'glb',
+      'status': 'ready',
+      'facts': facts,
+      'warnings': warnings.finish(facts),
+    };
+    _check('output bytes', utf8.encode(jsonEncode(result)).length, 256 << 10);
+    return result;
+  }
+
+  _Json _facts(_Scene scene) {
     _ranges();
     _graph();
     final materials = _array(root, 'materials');
@@ -300,7 +307,6 @@ final class _Document {
       for (final (i, item) in materials.indexed)
         text(_name(_object(item), 'Material ${i + 1}')),
     ];
-    final scene = _Scene(this);
     return {
       ...scene.measure(),
       'materials': names,
