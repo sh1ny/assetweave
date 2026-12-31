@@ -128,7 +128,7 @@ final class ModelStage extends ChangeNotifier {
       }
       await WidgetsBinding.instance.endOfFrame;
       if (!_current(token)) return;
-      if (!_proven || _sticky) {
+      if (!_proven) {
         if (!await _checkDevice(token)) return;
       }
       final opened = await importModel(checked);
@@ -159,6 +159,7 @@ final class ModelStage extends ChangeNotifier {
       return false;
     }
     if (!_current(token)) return false;
+    _sticky = false;
     _proven = true;
     return true;
   }
@@ -167,7 +168,6 @@ final class ModelStage extends ChangeNotifier {
     if (!identical(drawing, source) || !_current(_generation)) return;
     if (error == null) {
       if (phase == ModelPhase.opening) {
-        _sticky = false;
         _finish(ModelPhase.ready);
       }
       return;
