@@ -170,7 +170,10 @@ void main() {
       pending = Completer<MediaDescription>();
       f.probe.description = (_) => pending.future;
       opening = f.media.openCandidate();
+      await f.media.readFacts();
     });
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Facts'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Correct'));
     await tester.pump();
@@ -213,6 +216,80 @@ void main() {
       expect(delta.dot(c.right) * px, closeTo(-32 * x, 1e-8));
       expect(delta.dot(c.up) * px, closeTo(32 * y, 1e-8));
     }
+  });
+
+  Future<void> resize(WidgetTester tester, Size size) async {
+    tester.view.physicalSize = size;
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> toggleFacts(WidgetTester tester) async {
+    await tester.tap(find.text('Model facts'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'framed resize keeps a forced figure and refits at the turned angle',
+    (tester) async {
+      await prepare(tester, [stageFixture(side: .05)]);
+      final c = surface.camera;
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+      expect(c.head, isNotNull);
+      final oldSize = c.viewport;
+      await resize(tester, const Size(1152, 840));
+      expect(c.viewport, isNot(oldSize));
+      expect(c.head, isNotNull);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      final yaw = c.yaw;
+      final before = c.target.clone();
+      await toggleFacts(tester);
+      expect(c.yaw, yaw);
+      expect(c.head, isNotNull);
+      expect((c.target - before).length, greaterThan(1e-6));
+    },
+  );
+
+  testWidgets('panning survives the facts toggle until Frame', (tester) async {
+    await prepare(tester, [stageFixture()]);
+    final c = surface.camera;
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    final target = c.target.clone(),
+        distance = c.distance,
+        yaw = c.yaw,
+        width = c.viewport.width;
+    await toggleFacts(tester);
+    expect(c.viewport.width, isNot(width));
+    expect(c.target, target);
+    expect(c.distance, distance);
+    expect(c.yaw, yaw);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.pumpAndSettle();
+    expect(c.target, isNot(target));
+  });
+
+  testWidgets('zoom survives resize until reset', (tester) async {
+    await prepare(tester, [stageFixture()]);
+    final c = surface.camera;
+    final initial = c.distance;
+    await tester.sendKeyEvent(LogicalKeyboardKey.equal);
+    await tester.pumpAndSettle();
+    final target = c.target.clone(), distance = c.distance, yaw = c.yaw;
+    expect(distance, lessThan(initial));
+    await resize(tester, const Size(1152, 840));
+    expect(c.distance, distance);
+    expect(c.target, target);
+    expect(c.yaw, yaw);
+    await tester.sendKeyEvent(LogicalKeyboardKey.home);
+    await tester.pumpAndSettle();
+    await resize(tester, const Size(1024, 720));
+    expect(c.distance, closeTo(initial, 1e-8));
   });
 
   testWidgets('dispatches stage input and skips unsafe modes', (tester) async {
