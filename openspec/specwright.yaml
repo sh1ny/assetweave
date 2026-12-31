@@ -12,7 +12,6 @@ github:
 
 review:
   cross_model: true
-  design_max_rounds: 5
   order: [claude, omp]
   # Positive fix-round count before pre-ship asks whether to continue.
   max_preship_rounds: 2
