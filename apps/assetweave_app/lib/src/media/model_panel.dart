@@ -159,6 +159,9 @@ final class _ModelPanelState extends State<ModelPanel>
       return Column(
         children: [
           _bar(p),
+          if (widget.media.compare.notice case final notice?
+              when position.candidateId != null)
+            Semantics(liveRegion: true, child: Text(notice, style: awCaption)),
           Expanded(
             child: fullCard
                 ? sheet
