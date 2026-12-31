@@ -673,6 +673,7 @@ Future<void> _smoke(
     for (final check in [
       'picture1to1',
       'placementOrder',
+      'maskedChildren',
       'paintError',
       'propLines',
       'skinLines',

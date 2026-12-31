@@ -111,6 +111,71 @@ void main() {
     stage.leave();
     expect(next.closes, 1);
   });
+  testWidgets('admits before reporting a sticky graphics error', (
+    tester,
+  ) async {
+    final stage = controller(f);
+    stage.probe = () async => throw StateError('device');
+    stage.enter(() async => model);
+    await tester.pump(dwell);
+    await tester.pump();
+    expect(stage.phase, ModelPhase.unavailable);
+    stage.enter(() async => const ModelDisplay.refused(ModelRefusal.empty));
+    await tester.pump(dwell);
+    expect(stage.phase, ModelPhase.empty);
+    stage.leave();
+  });
+
+  testWidgets('recovers the device even if the retried file fails', (
+    tester,
+  ) async {
+    final stage = controller(f);
+    stage.probe = () async => throw StateError('device');
+    stage.enter(() async => model);
+    await tester.pump(dwell);
+    await tester.pump();
+    expect(stage.phase, ModelPhase.unavailable);
+    stage.probe = () async {};
+    stage.importModel = (_) async => throw const FormatException('file');
+    stage.enter(() async => model, retry: true);
+    await tester.pump();
+    await tester.pump();
+    expect(stage.phase, ModelPhase.failed);
+    final next = Drawing();
+    stage.importModel = (_) async => next;
+    stage.enter(() async => model);
+    await tester.pump(dwell);
+    await tester.pump();
+    expect(stage.drawing, same(next));
+    stage.leave();
+  });
+
+  testWidgets('bounds a live draw diagnosis and ignores late results', (
+    tester,
+  ) async {
+    final stage = controller(f);
+    final live = Drawing();
+    stage.probe = () async {};
+    stage.importModel = (_) async => live;
+    stage.enter(() async => model);
+    await tester.pump(dwell);
+    await tester.pump();
+    stage.painted(live, null);
+    expect(stage.phase, ModelPhase.ready);
+    final held = Completer<void>();
+    stage.probe = () => held.future;
+    stage.painted(live, StateError('frame'));
+    await tester.pump(dwell);
+    expect(stage.notice, isTrue);
+    await tester.pump(const Duration(seconds: 30));
+    expect(stage.phase, ModelPhase.failed);
+    held.completeError(StateError('late'));
+    await tester.pump();
+    expect(stage.phase, ModelPhase.failed);
+    expect(live.closes, 1);
+    stage.leave();
+  });
+
   testWidgets('separates sticky GPU and per-file retries', (tester) async {
     final stage = controller(f);
     var probes = 0;
