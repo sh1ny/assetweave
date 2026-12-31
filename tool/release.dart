@@ -689,6 +689,36 @@ Future<void> _smoke(
     if (result['backend'] != 'hardware' && result['backend'] != 'software') {
       throw StateError('No verified graphics backend.');
     }
+    final samples = result['nearLimit'];
+    if (samples is! List || samples.length != 4) {
+      throw StateError('Missing repeated near-limit measurements.');
+    }
+    for (var i = 0; i < samples.length; i++) {
+      final sample = samples[i] as Map<String, dynamic>;
+      if (sample['opened'] != i + 1 ||
+          sample['failed'] != (i + 1) ~/ 2 ||
+          sample['closed'] != i + 1 ||
+          (sample['frames'] as int) < 2 ||
+          (sample['events'] as int) < 1) {
+        throw StateError('Incomplete near-limit cycle $i.');
+      }
+      for (final key in [
+        'readUs',
+        'importUs',
+        'paintUs',
+        'closeUs',
+        'frameGapUs',
+        'eventDelayUs',
+        'beforeRss',
+        'openRss',
+        'closedRss',
+        'peakRss',
+      ]) {
+        if (sample[key] is! int || (sample[key] as int) < 0) {
+          throw StateError('Missing near-limit measurement: $key.');
+        }
+      }
+    }
   }
   if (!await scratch.temp.list().isEmpty) {
     throw StateError('${_name(executable)} $argument left temporary files.');
