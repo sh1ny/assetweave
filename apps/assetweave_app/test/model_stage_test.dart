@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:assetweave_app/src/media/model_camera.dart';
 import 'package:assetweave_app/src/media/model_renderer.dart';
 import 'package:assetweave_core/assetweave_core.dart';
@@ -16,6 +19,7 @@ final class _Surface extends Fake implements ModelDrawing {
   ModelShading mode = ModelShading.shaded;
   int frames = 0;
   late double yaw;
+  late ModelCamera camera;
   late Color background;
   @override
   void configure(
@@ -25,6 +29,7 @@ final class _Surface extends Fake implements ModelDrawing {
     required bool figure,
   }) {
     yaw = view.yaw;
+    camera = view;
     background = backdrop;
   }
 
@@ -142,6 +147,72 @@ void main() {
     final frames = surface.frames;
     await tester.pump(const Duration(seconds: 2));
     expect(surface.frames, frames);
+  });
+
+  testWidgets('a late model read leaves an inspector correction focused', (
+    tester,
+  ) async {
+    late MediaDescription ready;
+    await tester.runAsync(() async {
+      final art = await f.capture(
+        files: ['part.glb'],
+        model: stageFixture(),
+        claims: [
+          const ProvenanceClaim.known('model', ClaimSource('capture'), 'First'),
+        ],
+      );
+      ready = await f.core.describeMedia(art.id);
+    });
+    await f.mount(tester);
+    late Completer<MediaDescription> pending;
+    late Future<void> opening;
+    await tester.runAsync(() async {
+      pending = Completer<MediaDescription>();
+      f.probe.description = (_) => pending.future;
+      opening = f.media.openCandidate();
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Correct'));
+    await tester.pump();
+    await tester.pump();
+    final editor = tester
+        .widget<EditableText>(find.byType(EditableText))
+        .focusNode;
+    expect(editor.hasPrimaryFocus, isTrue);
+    await tester.runAsync(() async {
+      pending.complete(ready);
+      await opening;
+    });
+    await tester.pumpAndSettle();
+    expect(editor.hasPrimaryFocus, isTrue);
+  });
+
+  testWidgets('arrow turns and shifted pans follow the picture directions', (
+    tester,
+  ) async {
+    await prepare(tester, [stageFixture()]);
+    for (final (key, x, y) in [
+      (LogicalKeyboardKey.arrowLeft, 1, 0),
+      (LogicalKeyboardKey.arrowRight, -1, 0),
+      (LogicalKeyboardKey.arrowUp, 0, 1),
+      (LogicalKeyboardKey.arrowDown, 0, -1),
+    ]) {
+      final c = surface.camera;
+      final yaw = c.yaw, pitch = c.pitch;
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+      expect(c.yaw - yaw, closeTo(x * math.pi / 12, 1e-8));
+      expect(c.pitch - pitch, closeTo(y * math.pi / 12, 1e-8));
+      final start = c.target.clone();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(key);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+      final delta = c.target - start;
+      final px = c.viewport.height / c.height;
+      expect(delta.dot(c.right) * px, closeTo(-32 * x, 1e-8));
+      expect(delta.dot(c.up) * px, closeTo(32 * y, 1e-8));
+    }
   });
 
   testWidgets('dispatches stage input and skips unsafe modes', (tester) async {
