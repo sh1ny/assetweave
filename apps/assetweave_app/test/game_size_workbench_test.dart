@@ -78,7 +78,7 @@ void main() {
     final model = f.media.items.singleWhere((row) => row.candidate.id == lamp);
     await tester.runAsync(() => f.media.viewAlternative(model));
     await tester.pumpAndSettle();
-    expect(find.text('No facts for FBX files'), findsOneWidget);
+    expect(find.text('No 3D view or facts for FBX files'), findsOneWidget);
     expect(f.media.gameSize.active, isFalse);
     expect(find.byKey(const ValueKey('game-size-mode')), findsNothing);
   });

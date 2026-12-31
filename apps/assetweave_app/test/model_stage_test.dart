@@ -1,12 +1,153 @@
+import 'package:assetweave_app/src/media/model_renderer.dart';
 import 'package:assetweave_core/assetweave_core.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'media_workbench_test.dart' show MediaFixture;
+import 'model_facts_workbench_test.dart' show stageFixture;
 import 'model_open_test.dart' show Drawing, checkedModel, controller, dwell;
+
+final class _Surface extends Fake implements ModelDrawing {
+  @override
+  int get failedTextures => 0;
+  ModelShading mode = ModelShading.shaded;
+  int frames = 0;
+  bool closed = false;
+  @override
+  void draw(Canvas canvas, Size size, double density) {
+    frames++;
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = const Color(0xff987654),
+    );
+  }
+
+  @override
+  void shade(ModelShading mode, Color backdrop) => this.mode = mode;
+  @override
+  void dispose() => closed = true;
+}
 
 void main() {
   late MediaFixture f;
   setUp(() async => f = await MediaFixture.open());
+  late _Surface surface;
+  Future<void> prepare(WidgetTester tester, List<Uint8List?> files) async {
+    final models = <String, Uint8List>{};
+    await tester.runAsync(() async {
+      for (final bytes in files) {
+        if (bytes == null) {
+          await f.capture();
+          continue;
+        }
+        final art = await f.capture(
+          files: ['part${models.length}.glb'],
+          model: bytes,
+        );
+        models[art.id] = bytes;
+      }
+    });
+    f.probe.model = (id) => checkModelDisplay(models[id]!);
+    f.session.modelStage.probe = () async {};
+    f.session.modelStage.importModel = (_) async => surface = _Surface();
+    await f.mount(tester, viewport: const Size(1024, 720));
+    await tester.runAsync(f.media.openCandidate);
+    await tester.pumpAndSettle();
+    await tester.pump(dwell);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> next(WidgetTester tester) async {
+    await tester.runAsync(() => f.media.stepCandidate(1));
+    await tester.pumpAndSettle();
+    await tester.pump(dwell);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('fits counted placements and scale references', (tester) async {
+    await prepare(tester, [
+      stageFixture(side: 40),
+      stageFixture(side: .6),
+      stageFixture(side: .05),
+    ]);
+    expect(find.text('Frame'), findsOneWidget);
+    expect(find.text('1.8 m'), findsNothing);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expect(find.text('1.8 m'), findsOneWidget);
+    await next(tester);
+    expect(find.text('1.8 m'), findsOneWidget);
+    await next(tester);
+    expect(find.text('1.8 m'), findsOneWidget);
+    final frames = surface.frames;
+    await tester.pump(const Duration(seconds: 2));
+    expect(surface.frames, frames);
+  });
+
+  testWidgets('dispatches stage input and skips unsafe modes', (tester) async {
+    await prepare(tester, [stageFixture(morph: true)]);
+    expect(find.text('Wireframe'), findsOneWidget);
+    final before = f.core.watermark;
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyW);
+    await tester.pumpAndSettle();
+    expect(surface.mode, ModelShading.shaded);
+    await tester.tap(find.text('View'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ground grid'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Ground grid'), findsNothing);
+    expect(f.media.viewer, isNotNull);
+    expect(f.core.watermark, before);
+  });
+
+  testWidgets(
+    'restores preferred lines only when every drawn morph mesh is skinned at zero effective rest weights',
+    (tester) async {
+      await prepare(tester, [
+        stageFixture(),
+        stageFixture(morph: true),
+        stageFixture(),
+      ]);
+      expect(find.text('Both'), findsOneWidget);
+      await tester.tap(find.text('Both'));
+      await tester.pumpAndSettle();
+      expect(surface.mode, ModelShading.both);
+      await next(tester);
+      expect(surface.mode, ModelShading.shaded);
+      expect(
+        find.byTooltip("Lines can't be shown on a model with morph targets"),
+        findsNWidgets(2),
+      );
+      await next(tester);
+      expect(surface.mode, ModelShading.both);
+    },
+  );
+
+  testWidgets('shares backdrop only and resets the camera', (tester) async {
+    await prepare(tester, [stageFixture(), null, stageFixture()]);
+    expect(find.text('Shaded'), findsOneWidget);
+    await tester.tap(find.text('Wireframe'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('View'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('White'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    final old = surface;
+    await next(tester);
+    expect(old.closed, isTrue);
+    expect(find.text('Fit'), findsWidgets);
+    expect(find.text('Shaded'), findsNothing);
+    await next(tester);
+    expect(surface.mode, ModelShading.wireframe);
+    expect(find.text('1.8 m'), findsOneWidget);
+  });
+
   testWidgets('reports failed textures and missing geometry separately', (
     tester,
   ) async {
