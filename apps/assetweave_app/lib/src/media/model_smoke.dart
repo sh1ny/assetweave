@@ -14,6 +14,7 @@ import 'package:flutter_scene/gpu.dart' as gpu;
 
 import 'media_stage.dart';
 import 'model_renderer.dart';
+import 'model_stage.dart';
 
 const _size = Size.square(256);
 const _black = Color(0xff000000);
@@ -260,8 +261,27 @@ Future<void> runModelSmoke(WidgetsBinding binding, File report) async {
       'zeroProp',
       'zeroSkin',
     ]) {
+      final input = base64Decode(inputs[name] as String);
+      if (name == 'zeroProp' || name == 'zeroSkin') {
+        final checked = checkModelDisplay(input);
+        if (checked.reason != null) {
+          throw StateError('$name refused: ${checked.reason}');
+        }
+        final wire = ModelStage.restriction(checked, ModelShading.wireframe);
+        final both = ModelStage.restriction(checked, ModelShading.both);
+        if (name == 'zeroProp') {
+          result['zeroPropDisabled'] =
+              wire != null &&
+              both != null &&
+              ModelStage.restriction(checked, ModelShading.shaded) == null;
+          continue;
+        }
+        if (wire != null || both != null) {
+          throw StateError('Resting skinned morph cannot select lines.');
+        }
+      }
       final renderer = await ModelRenderer.open(
-        base64Decode(inputs[name] as String),
+        input,
         longestSide: name == 'coin' || name == 'control' ? 0.05 : 1,
         textureImages: name == 'prop' ? [0, 1] : const [],
       );

@@ -14,7 +14,8 @@ final class ModelDisplay {
       textureImages = const [],
       low = const [],
       high = const [],
-      opaque = false;
+      opaque = false,
+      unsafeMorph = false;
   ModelDisplay._(
     Uint8List source,
     this.roots,
@@ -25,6 +26,7 @@ final class ModelDisplay {
     this.low,
     this.high,
     this.opaque,
+    this.unsafeMorph,
   ) : reason = null,
       bytes = TransferableTypedData.fromList([source]);
   final ModelRefusal? reason;
@@ -33,6 +35,7 @@ final class ModelDisplay {
   final List<List<int>> children;
   final List<double> low, high;
   final bool opaque;
+  final bool unsafeMorph;
 
   /// Walk the checked scene and the imported tree in lockstep. Names may
   /// repeat. A skipped primitive or reordered branch invalidates the mask.
@@ -218,6 +221,7 @@ final class _Display {
       low,
       high,
       opaque,
+      scene.unsafeMorph,
     );
   }
 

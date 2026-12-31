@@ -116,11 +116,7 @@ void main() {
       });
       final checked = checkModelDisplay(model.build());
       expect(checked.reason, isNull);
-      try {
-        return (checked as dynamic).unsafeMorph as bool;
-      } on NoSuchMethodError {
-        fail('The checked placement has no morph line decision.');
-      }
+      return checked.unsafeMorph;
     }
 
     expect(blocked(meshWeight: 1, override: 0), isFalse);

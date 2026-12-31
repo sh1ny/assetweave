@@ -30,6 +30,17 @@ typedef ModelRead = Future<ModelDisplay> Function();
 /// native loss may hang or close the app. Engine objects stay behind the
 /// drawing adapter, never in the core, descriptions or export.
 final class ModelStage extends ChangeNotifier {
+  static String? restriction(ModelDisplay model, ModelShading mode) {
+    if (mode == ModelShading.shaded) return null;
+    if (model.unsafeMorph) {
+      return "Lines can't be shown on a model with morph targets";
+    }
+    if (mode == ModelShading.wireframe && !model.opaque) {
+      return "Wireframe can't show cutouts or transparency";
+    }
+    return null;
+  }
+
   static const dwell = Duration(milliseconds: 300);
   static const deadline = Duration(seconds: 30);
   final _clock = Stopwatch()..start();
