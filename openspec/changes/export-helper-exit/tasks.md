@@ -27,10 +27,10 @@ The change has no spec scenarios (`skip_specs: true`). These rows cover the brie
 
 ## 2. Show in CI that the helper always exits
 
-- [ ] 2.1 Verify A2: run `git fetch origin 4d812494da349b55eb16a7cce8e6283f8ce005b5` and read its driver, marked helper and workflow. If GitHub no longer serves the commit, write the repeat again from design.md, "Evidence" and D2. Verify: the builder has a driver to start from, and the task's commit message says which way it came.
-- [ ] 2.2 On a temporary branch `probe/export-helper-exit`, adapt the driver to D2: the helper from `de3a0c8` against the fixed helper, both built natively, the accounting of every start, the failing barriers and the 30-minute job limit. Never put this code on `bugfix/export-helper-exit` and never open a pull request for it. Verify: `git diff --name-only origin/main...bugfix/export-helper-exit` lists only the helper and this change's folder.
-- [ ] 2.3 [evidence] Run the repeat under D2's limits, at most three runs, one at a time. Record for each run its link, the totals per arm, the count for each failing barrier and the last step of any hang. Verify: one run meets every pass condition of D2. If the fixed helper hangs once, or three runs decide nothing, stop and report → evidence/repeat.md
-- [ ] 2.4 Delete the temporary branch on GitHub and locally. Verify: `git ls-remote --heads origin probe/export-helper-exit` prints nothing.
+- [x] 2.1 Verify A2: run `git fetch origin 4d812494da349b55eb16a7cce8e6283f8ce005b5` and read its driver, marked helper and workflow. If GitHub no longer serves the commit, write the repeat again from design.md, "Evidence" and D2. Verify: the builder has a driver to start from, and the task's commit message says which way it came.
+- [x] 2.2 On a temporary branch `probe/export-helper-exit`, adapt the driver to D2: the helper from `de3a0c8` against the fixed helper, both built natively, the accounting of every start, the failing barriers and the 30-minute job limit. Never put this code on `bugfix/export-helper-exit` and never open a pull request for it. Verify: `git diff --name-only origin/main...bugfix/export-helper-exit` lists only the helper and this change's folder.
+- [x] 2.3 [evidence] Run the repeat under D2's limits, at most three runs, one at a time. Record for each run its link, the totals per arm, the count for each failing barrier and the last step of any hang. Verify: one run meets every pass condition of D2. If the fixed helper hangs once, or three runs decide nothing, stop and report → evidence/repeat.md
+- [x] 2.4 Delete the temporary branch on GitHub and locally. Verify: `git ls-remote --heads origin probe/export-helper-exit` prints nothing.
 
 ## Workflow follow-up
 
