@@ -48,20 +48,30 @@ final class ModelCamera {
     }
     target = (low + high) * .5;
     final xAxis = right, yAxis = up, zAxis = eyeDirection;
-    final slope = tangent * .86;
-    distance = 0;
+    // Each corner bounds the camera centre from both sides of the
+    // frustum. Fit the tightest pair of planes on each axis, rather
+    // than wasting space in front of an oblique or very long model.
+    final sy = tangent * .86, sx = sy * viewport.aspectRatio;
+    var left = double.infinity, bottom = double.infinity;
+    var rightmost = double.negativeInfinity, top = double.negativeInfinity;
     for (var i = 0; i < 8; i++) {
       final corner = Vector3(
         i.isOdd ? high.x : low.x,
         (i & 2) == 0 ? low.y : high.y,
         (i & 4) == 0 ? low.z : high.z,
       )..sub(target);
-      final span = math.max(
-        xAxis.dot(corner).abs() / viewport.aspectRatio,
-        yAxis.dot(corner).abs(),
-      );
-      distance = math.max(distance, zAxis.dot(corner) + span / slope);
+      final x = xAxis.dot(corner), y = yAxis.dot(corner), z = zAxis.dot(corner);
+      left = math.min(left, x - sx * z);
+      rightmost = math.max(rightmost, x + sx * z);
+      bottom = math.min(bottom, y - sy * z);
+      top = math.max(top, y + sy * z);
     }
+    target.addScaled(xAxis, (left + rightmost) / 2);
+    target.addScaled(yAxis, (bottom + top) / 2);
+    distance = math.max(
+      (rightmost - left) / (2 * sx),
+      (top - bottom) / (2 * sy),
+    );
   }
 
   void turn(double horizontal, double vertical) {

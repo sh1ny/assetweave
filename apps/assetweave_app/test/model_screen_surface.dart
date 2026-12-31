@@ -94,7 +94,7 @@ final class ScreenSurface implements ModelDrawing {
   late ModelCamera camera;
   late bool grid, figure;
   late ModelShading mode;
-  late Color ink;
+  late Color ink, background;
   @override
   void configure(
     ModelCamera view,
@@ -110,6 +110,7 @@ final class ScreenSurface implements ModelDrawing {
   @override
   void shade(ModelShading mode, Color backdrop) {
     this.mode = mode;
+    background = backdrop;
     ink = backdrop.computeLuminance() > .15
         ? const Color(0xff121315)
         : const Color(0xffe7e8eb);
@@ -199,9 +200,12 @@ final class ScreenSurface implements ModelDrawing {
       ([2, 3, 7, 6], 0xffbc925f),
     ]) {
       final path = Path()..addPolygon([for (final i in face) corners[i]], true);
-      if (mode != ModelShading.wireframe) {
-        canvas.drawPath(path, fill..color = Color(color));
-      }
+      fill.color = mode == ModelShading.wireframe
+          ? background
+          : failedTextures > 0
+          ? const Color(0xffc7c7c7)
+          : Color(color);
+      canvas.drawPath(path, fill);
       if (mode != ModelShading.shaded) {
         final edge = Paint()
           ..style = PaintingStyle.stroke

@@ -476,6 +476,7 @@ Future<void> _seed(MediaFixture f, String state, int index) async {
             : coin
             ? 1354
             : 2688,
+        'restPose': false,
         'bones': empty && state != 'no-bone-count' ? 64 : 0,
         'morphTargets': 0,
         'skins': 0,
@@ -658,7 +659,7 @@ void main() {
       stage.showFacts = !state.contains('facts-hidden');
       stage.preferred = state.endsWith('both')
           ? ModelShading.both
-          : state.endsWith('wireframe')
+          : state.endsWith('wireframe') || state.startsWith('backdrop-')
           ? ModelShading.wireframe
           : ModelShading.shaded;
       f.session.backdrop = switch (state) {
@@ -733,7 +734,7 @@ void main() {
                   matching: find.byType(Scrollable),
                 )
                 .first;
-            tester.state<ScrollableState>(sheet).position.jumpTo(310);
+            tester.state<ScrollableState>(sheet).position.jumpTo(330);
           }
           await tester.pumpAndSettle();
         }

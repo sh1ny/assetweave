@@ -286,11 +286,11 @@ class _ModelSheetState extends State<ModelSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: _bold),
-            const SizedBox(height: 4),
+            Semantics(liveRegion: true, child: Text(title, style: _bold)),
+            const SizedBox(height: 6),
             Text(detail),
             if (widget.failed || m.status == 'timeout') ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               AwButton(
                 onPressed: () => unawaited(widget.retry()),
                 child: const Text('Try again'),
@@ -320,42 +320,45 @@ class _ModelSheetState extends State<ModelSheet> {
     ];
     return [
       if (m.warnings.isNotEmpty) SliverToBoxAdapter(child: ModelWarnings(m)),
-      _section(
-        'Meshes',
-        [
-          if (!m.godot &&
-              (names['collision']! as List).isNotEmpty &&
-              (names['lods']! as List).isNotEmpty)
-            _note(
-              'The total and the 3D view use LOD 0 and leave out collision.',
+      if (meshes.isNotEmpty)
+        _section(
+          'Meshes',
+          [
+            if (!m.godot &&
+                (names['collision']! as List).isNotEmpty &&
+                (names['lods']! as List).isNotEmpty)
+              _note(
+                'The total and the 3D view use LOD 0 and leave out collision.',
+              ),
+            if (!m.godot && missed.isNotEmpty)
+              _note(
+                "The total includes ${missed.join(' and ')} because their names don't match the LOD or collision patterns.",
+              ),
+          ],
+          '${meshes.length}',
+          _list(
+            'meshes',
+            (row) => _twoLines(
+              row['name'],
+              quantity(row['triangles'], 'triangles'),
+              row['role'] ?? '',
+              quantity(row['vertices'], 'vertices'),
             ),
-          if (!m.godot && missed.isNotEmpty)
-            _note(
-              "The total includes ${missed.join(' and ')} because their names don't match the LOD or collision patterns.",
-            ),
-        ],
-        '${meshes.length}',
-        _list(
-          'meshes',
-          (row) => _twoLines(
-            row['name'],
-            quantity(row['triangles'], 'triangles'),
-            row['role'] ?? '',
-            quantity(row['vertices'], 'vertices'),
           ),
         ),
-      ),
       if (m.count('bones') > 0 || m.count('morphTargets') > 0)
         _section('Rig', [
           _pairs([
             _Pair('Bones', m.total('bones')),
             _Pair(
               'Bone influences',
-              f['maxInfluences'] == null
+              m.count('skins') == 0
+                  ? 'None'
+                  : f['maxInfluences'] == null
                   ? 'Not checked'
                   : 'Up to ${f['maxInfluences']} per vertex${f['verticesOverFour'] == 0 ? '' : ', ${number(f['verticesOverFour'])} vertices over 4'}',
             ),
-            _Pair('Skins', m.total('skins')),
+            _Pair('Skins', number(f['skins'])),
             _Pair(
               'Morph targets',
               '${m.total('morphTargets')}${morphs.isEmpty ? '' : ', on ${morphs.join(', ')}'}',
@@ -690,7 +693,8 @@ class _Glance extends StatelessWidget {
                     ? heading.copyWith(color: p[AwColor.disabledInk])
                     : heading,
               ),
-              Text(detail ?? '', style: caption),
+              if (detail != null || f == null)
+                Text(detail ?? '', style: caption),
             ],
           ),
         );
@@ -708,7 +712,9 @@ class _Glance extends StatelessWidget {
             fact(
               f?['restPose'] == true ? 'Size in the rest pose' : 'Size',
               f == null ? null : m.size,
-              f == null ? null : 'width × depth × height',
+              f == null || f['sizeMetres'] == null
+                  ? null
+                  : 'width × depth × height',
               14,
             ),
           ],
@@ -736,6 +742,8 @@ class _Glance extends StatelessWidget {
               f == null ? null : m.total('bones'),
               f == null || m.count('bones') == 0
                   ? null
+                  : m.count('morphTargets') == 0
+                  ? 'No morph targets'
                   : quantity(f['morphTargets'], 'morph targets'),
             ),
             const SizedBox(width: 16),

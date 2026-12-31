@@ -263,6 +263,12 @@ final class _ModelPanelState extends State<ModelPanel>
                                   size: 30,
                                   horizontalPadding: 10,
                                   toggled: mode == option,
+                                  pressedColors: live
+                                      ? null
+                                      : (
+                                          AwColor.disabledFill,
+                                          AwColor.disabledInk,
+                                        ),
                                   tooltip:
                                       reason(option) ??
                                       (option == ModelShading.both
@@ -324,12 +330,7 @@ final class _ModelPanelState extends State<ModelPanel>
                                 color: p[AwColor.undecidedFill],
                                 borderRadius: BorderRadius.circular(4),
                               ),
-                              child: Text(
-                                m.warningCount,
-                                style: awCaption.copyWith(
-                                  color: p[AwColor.undecidedInk],
-                                ),
-                              ),
+                              child: _warning(p, m.warningCount),
                             ),
                         ],
                       ),
@@ -352,6 +353,33 @@ final class _ModelPanelState extends State<ModelPanel>
       ),
     );
   }
+
+  Widget _warning(AwPalette p, String message) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(
+        Icons.warning_amber_outlined,
+        size: 12,
+        color: p[AwColor.undecidedInk],
+      ),
+      const SizedBox(width: 4),
+      Text(
+        message,
+        style: awCaption.copyWith(
+          color: p[AwColor.undecidedInk],
+          fontWeight: FontWeight.normal,
+        ),
+      ),
+    ],
+  );
+
+  static const _optionStyle = ButtonStyle(
+    minimumSize: WidgetStatePropertyAll(Size(0, 32)),
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    textStyle: WidgetStatePropertyAll(
+      TextStyle(fontSize: 13, height: 18 / 13, fontWeight: FontWeight.normal),
+    ),
+  );
 
   Widget _menu(AwPalette p) => MenuAnchor(
     childFocusNode: menuFocus,
@@ -443,8 +471,10 @@ final class _ModelPanelState extends State<ModelPanel>
         Semantics(
           checked: checked,
           child: MenuItemButton(
+            style: _optionStyle,
             leadingIcon: Icon(
               checked ? Icons.check_box : Icons.check_box_outline_blank,
+              color: p[checked ? AwColor.accent : AwColor.controlLine],
               size: 16,
             ),
             onPressed: () => change(action),
@@ -453,13 +483,23 @@ final class _ModelPanelState extends State<ModelPanel>
         ),
       Divider(height: 12, color: p[AwColor.line]),
       MenuItemButton(
+        style: _optionStyle,
         onPressed: stage.figure ? () => frame(force: true) : null,
-        trailingIcon: const Text('Shift F', style: awCaption),
+        trailingIcon: Text(
+          'Shift F',
+          style: awCaption.copyWith(
+            color: p[stage.figure ? AwColor.muted : AwColor.disabledInk],
+          ),
+        ),
         child: const Text('Frame with the figure'),
       ),
       MenuItemButton(
+        style: _optionStyle,
         onPressed: () => frame(reset: true),
-        trailingIcon: const Text('Home', style: awCaption),
+        trailingIcon: Text(
+          'Home',
+          style: awCaption.copyWith(color: p[AwColor.muted]),
+        ),
         child: const Text('Reset the camera'),
       ),
     ],
@@ -695,11 +735,9 @@ final class _ModelPanelState extends State<ModelPanel>
                                 color: p[AwColor.undecidedFill],
                                 borderRadius: BorderRadius.circular(4),
                               ),
-                              child: Text(
+                              child: _warning(
+                                p,
                                 "${drawing.failedTextures} ${drawing.failedTextures == 1 ? 'texture' : 'textures'} couldn't be shown",
-                                style: awCaption.copyWith(
-                                  color: p[AwColor.undecidedInk],
-                                ),
                               ),
                             ),
                           ),
@@ -799,14 +837,21 @@ final class _ModelPanelState extends State<ModelPanel>
           children: [
             Text(
               message.$1,
-              style: const TextStyle(fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                fontSize: 13,
+                height: 18 / 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             if (message.$2.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(message.$2),
+              const SizedBox(height: 6),
+              Text(
+                message.$2,
+                style: const TextStyle(fontSize: 13, height: 18 / 13),
+              ),
             ],
             if (message.$3) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               AwButton(
                 onPressed: () {
                   camera = null;
