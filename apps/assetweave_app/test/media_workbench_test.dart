@@ -1160,6 +1160,7 @@ final class MediaProbe {
   bool widgetThumbnails = false;
   final ticks = ManualTicks();
   Future<MediaDescription> Function(String)? description;
+  ModelDisplay Function(String)? model;
   FutureOr<ArtworkFrame> Function(ReadThumbnail)? thumbnail;
 }
 
@@ -1359,6 +1360,9 @@ final class _ProbeHost extends Fake implements CoreHost {
         barrier.entered.complete();
         await barrier.release.future;
       }
+    }
+    if (command case ReadModel(:final id) when probe.model != null) {
+      return probe.model!(id) as T;
     }
     if (command case DescribeArtwork(:final id)) {
       probe.describes.add(id);

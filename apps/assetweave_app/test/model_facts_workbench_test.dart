@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:assetweave_app/src/media/model_picture.dart';
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -10,14 +11,27 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'media_workbench_test.dart' show MediaFixture;
 
+Uint8List stageFixture({
+  double side = 1,
+  int placements = 1,
+  bool morph = false,
+}) => _model(side: side, placements: placements, scene: true, morph: morph);
+
 Uint8List _model({
   String extension = 'EXT_example',
   bool required = false,
   int placements = 10,
+  bool scene = false,
+  bool morph = false,
+  double side = 1,
 }) {
   final json = utf8.encode(
     jsonEncode({
       'asset': {'version': '2.0'},
+      if (scene)
+        'scenes': [
+          {'nodes': List.generate(placements, (i) => i)},
+        ],
       'extensionsUsed': [extension],
       if (required) 'extensionsRequired': [extension],
       'nodes': [
@@ -28,6 +42,10 @@ Uint8List _model({
           'primitives': [
             {
               'attributes': {'POSITION': 0},
+              if (morph)
+                'targets': [
+                  {'POSITION': 0},
+                ],
             },
           ],
         },
@@ -66,14 +84,21 @@ Uint8List _model({
   bytes.setRange(
     28 + padded,
     bytes.length,
-    Float32List.fromList([0, 0, 0, 1, 0, 0, 0, 1, 1]).buffer.asUint8List(),
+    Float32List.fromList([0, 0, 0, side, 0, 0, 0, side, side]).buffer
+        .asUint8List(),
   );
   return bytes;
 }
 
 void main() {
   late MediaFixture f;
-  setUp(() async => f = await MediaFixture.open());
+  setUp(() async {
+    f = await MediaFixture.open();
+    // Model reads on the widget clock cannot await the host's real isolate.
+    // These facts-only fixtures have no scene; exercise that refusal here.
+    final checked = checkModelDisplay(_model());
+    f.probe.model = (_) => checked;
+  });
   Future<ArtifactRecord> capture([String name = 'lamp.glb']) =>
       f.capture(files: [name], model: _model());
   Future<void> prepare(WidgetTester tester) async {
@@ -160,6 +185,47 @@ void main() {
     );
     expect(find.text('See all facts'), findsNothing);
   });
+  testWidgets(
+    'shows centimetres on both grids, inspector and sheet but not filmstrip',
+    (tester) async {
+      const size = '5.0 × 5.0 × 5.0 cm';
+      await tester.runAsync(() async {
+        final art = await f.capture(
+          files: ['medal.glb'],
+          model: _model(side: .05, extension: 'KHR_materials_anisotropy'),
+        );
+        final member = (await f.core.describeMedia(art.id)).members.single;
+        f.probe.thumbnail = (_) => ArtworkFrame(member);
+      });
+      await f.mount(tester);
+      await tester.pumpAndSettle();
+      expect(find.text(size), findsNWidgets(2));
+      await tester.runAsync(f.media.openCandidate);
+      await tester.pumpAndSettle();
+      expect(find.text(size), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('decision-filmstrip')),
+          matching: find.text(size),
+        ),
+        findsNothing,
+      );
+      await tester.runAsync(() async {
+        f.media.back();
+        await f.session.captureWorkbench.select(f.asset);
+        await f.session.captureWorkbench.refresh();
+      });
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(ModelPicture),
+          matching: find.text(size),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets('GLB: Do not start a hidden read', (tester) async {
     final pending = Completer<ArtworkFrame>();
     final art = (await tester.runAsync(() async {
@@ -251,10 +317,18 @@ void main() {
     expect(find.text('Part 9', skipOffstage: false), findsNothing);
     expect(find.text('Show fewer'), findsOneWidget);
   });
-  testWidgets('GLB: Read and expand the sheet', (tester) async {
+  testWidgets('opens hidden facts and expands lists independently', (
+    tester,
+  ) async {
     await prepare(tester);
     await tapAndWait(tester, 'See all facts');
     expect(find.text('1 warning for Unreal'), findsOneWidget);
+    await tester.tap(find.text('Model facts'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 warning for Unreal'), findsNothing);
+    expect(find.textContaining('1 warning'), findsWidgets);
+    await tester.tap(find.textContaining('Model facts'));
+    await tester.pumpAndSettle();
     await reveal(tester, 'Show all 10 meshes');
     expect(find.text('Part 8'), findsOneWidget);
     expect(find.text('Part 9'), findsNothing);
@@ -280,7 +354,7 @@ void main() {
     expect(find.text('EXT_example'), findsOneWidget);
     expect(f.probe.describes, hasLength(reads));
   });
-  testWidgets('GLB: Navigate without image controls', (tester) async {
+  testWidgets('arrows scroll focused facts instead of turning', (tester) async {
     await tester.runAsync(() async {
       await f.capture();
       await capture();
@@ -293,6 +367,11 @@ void main() {
     expect(find.text('Fit'), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.minus);
     expect(f.media.viewer!.zoom, isNull);
+    expect(find.text('Frame'), findsOneWidget);
+    await tester.tap(find.text('Size').last);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
     final bottom = find.text('EXT_example').hitTestable();
     expect(bottom, findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.end);
@@ -301,6 +380,8 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.home);
     await tester.pumpAndSettle();
     expect(bottom, findsNothing);
+    expect(find.text('Triangles').hitTestable(), findsOneWidget);
+    await reveal(tester, '1 warning for Unreal');
     expect(find.text('1 warning for Unreal').hitTestable(), findsOneWidget);
     await tester.runAsync(
       () => tester.sendKeyEvent(LogicalKeyboardKey.pageDown),
@@ -323,7 +404,9 @@ void main() {
       expect(find.text('Try again'), findsOneWidget);
       f.probe.description = null;
       await tapAndWait(tester, 'Try again');
-      expect(find.text('Meshes'), findsOneWidget);
+      expect(find.text('Triangles').hitTestable(), findsOneWidget);
+      await reveal(tester, 'Meshes');
+      expect(find.text('Meshes').hitTestable(), findsOneWidget);
     },
   );
   testWidgets('Page Down still navigates after a pending model read fails', (
@@ -355,9 +438,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(f.media.viewerIndex, 1);
   });
-  testWidgets('GLB: Distinguish slow, unsupported and damaged files', (
-    tester,
-  ) async {
+  test('chooses units before rounding on every surface', () {
+    String size(double width) => ModelView('glb', {
+      'facts': {
+        'sizeMetres': {'width': width, 'depth': .5, 'height': .5},
+      },
+    }, godot: false).size;
+    expect(size(.9996), '100.0 × 50.0 × 50.0 cm');
+    expect(size(1), '1.00 × 0.50 × 0.50 m');
+  });
+  test('distinguishes flat thin absent and unknown', () {
+    String size(num width, num depth, num height) => ModelView('glb', {
+      'facts': {
+        'sizeMetres': {'width': width, 'depth': depth, 'height': height},
+      },
+    }, godot: false).size;
+    expect(size(.05, 0, .00049), '5.0 × 0.0 × <0.1 cm');
+    expect(size(.05, .0005, .05), '5.0 × 0.1 × 5.0 cm');
+    expect(size(1, .0004, 0), '1.00 × 0.00 × 0.00 m');
+    expect(
+      ModelView('glb', {
+        'facts': {'vertices': 0},
+      }, godot: false).size,
+      'None',
+    );
+    expect(
+      ModelView('glb', {
+        'facts': {'vertices': 3},
+      }, godot: false).size,
+      'Not checked',
+    );
+  });
+  testWidgets('keeps verified facts on display failure only', (tester) async {
     await tester.runAsync(() => capture('lamp.fbx'));
     await f.mount(tester);
     f.probe.describeLimit = (MediaReason.decodeLimit, MediaLimit.busy);
@@ -367,7 +479,10 @@ void main() {
     expect(f.media.canSave, isTrue);
     f.probe.describeLimit = null;
     await tapAndWait(tester, 'Try again');
-    expect(find.textContaining('No facts for FBX files'), findsOneWidget);
+    expect(
+      find.textContaining('No 3D view or facts for FBX files'),
+      findsOneWidget,
+    );
     f.probe.describeLimit = (MediaReason.missingOrCorrupt, null);
     await tester.runAsync(f.media.tryAgain);
     await tester.pumpAndSettle();

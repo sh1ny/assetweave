@@ -30,9 +30,7 @@ void main() {
   late _Fixture f;
   setUp(() async => f = await _Fixture.open());
 
-  testWidgets('GLB: asset tiles open in artwork scope and rows need no read', (
-    tester,
-  ) async {
+  testWidgets('opens a slotless model and restores its tile', (tester) async {
     final art = (await tester.runAsync(() async {
       await f.capture('row.fbx', kind: 'opaque', files: ['opaque-script.html']);
       return f.capture(
@@ -61,7 +59,11 @@ void main() {
     );
     final before = f.records;
     await f.view(tester, art);
-    expect(find.textContaining('No facts for FBX files'), findsOneWidget);
+    expect(
+      find.textContaining('No 3D view or facts for FBX files'),
+      findsOneWidget,
+    );
+    expect(find.text('This file has no 3D view.'), findsOneWidget);
     expect(find.byKey(const ValueKey('decision-filmstrip')), findsNothing);
     await f.escape(tester);
     expect(_ring(art), findsOneWidget);

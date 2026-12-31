@@ -233,6 +233,14 @@ final class ReadThumbnail extends MediaCommand<ArtworkFrame> {
   }
 }
 
+final class ReadModel extends MediaCommand<ModelDisplay> {
+  const ReadModel(this.id);
+  final String id;
+
+  @override
+  Future<ModelDisplay> run(AssetWeave core) => core.readModelForViewer(id);
+}
+
 final class ReadArtworkFrame extends MediaCommand<ArtworkFrame> {
   const ReadArtworkFrame(this.id, this.member);
   final String id;

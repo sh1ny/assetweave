@@ -207,7 +207,10 @@ final class _MediaInspectorState extends State<MediaInspector> {
       if (media.modelView case final model?
           when media.viewer == null && model.facts != null) ...[
         () => const _Section('3D model'),
-        () => ModelInspector(model, media.openCandidate),
+        () => ModelInspector(model, () {
+          media.catalog.modelStage.showFacts = true;
+          return media.openCandidate();
+        }),
       ],
       () => const _Section('Provenance'),
       for (final field in facts.claims)

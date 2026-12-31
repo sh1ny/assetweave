@@ -1,5 +1,9 @@
 #include "flutter_window.h"
 
+#include <dxgi.h>
+#include <flutter/method_channel.h>
+#include <flutter/standard_method_codec.h>
+#include <wrl/client.h>
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -25,6 +29,25 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  if (::GetEnvironmentVariableW(L"ASSETWEAVE_MODEL_PROOF", nullptr, 0)) {
+    auto* engine = flutter_controller_->engine();
+    flutter::MethodChannel<> channel(
+        engine->messenger(), "assetweave/smoke",
+        &flutter::StandardMethodCodec::GetInstance());
+    channel.SetMethodCallHandler([engine](const auto&, auto result) {
+      Microsoft::WRL::ComPtr<IDXGIAdapter> adapter;
+      Microsoft::WRL::ComPtr<IDXGIAdapter1> details;
+      DXGI_ADAPTER_DESC1 desc{};
+      if (!engine->GetGraphicsAdapter(adapter.GetAddressOf()) ||
+          FAILED(adapter.As(&details)) || FAILED(details->GetDesc1(&desc))) {
+        result->Error("adapter", "Cannot identify the rendering device.");
+        return;
+      }
+      const bool software = (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0;
+      result->Success(
+          flutter::EncodableValue(software ? "software" : "hardware"));
+    });
+  }
   const HWND view = flutter_controller_->view()->GetNativeWindow();
   SetChildContent(view);
   capture_channel_ = AttachCaptureChannel(GetHandle(), view,

@@ -3,6 +3,10 @@ import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
+
+import '../packages/assetweave_core/test/fixtures/model_proof.dart';
+
 Future<void> main(List<String> arguments) async {
   if (Abi.current() != Abi.windowsX64) {
     stderr.writeln('Run this build on Windows x64.');
@@ -42,21 +46,109 @@ Future<void> main(List<String> arguments) async {
   }
 }
 
+// A runtime GLB has no constant asset path. The linker accounts for every
+// reachable feature in that case, which can leave the generic shaders enough.
+List<String> plannedShaders(Map<String, Object?> plan) {
+  final entries = plan['variants'];
+  final notes = plan['notes'];
+  if (plan['app'] != 'assetweave_app' ||
+      plan['target'] != 'openglEs,vulkan' ||
+      entries is! List<Object?> ||
+      notes is! List<Object?> ||
+      plan.containsKey('left_out') ||
+      plan.containsKey('error')) {
+    throw StateError('Invalid or incomplete Windows shader plan: $plan');
+  }
+  for (final note in notes) {
+    if (note is! String ||
+        !note.startsWith('The build cannot read the content of ') ||
+        !note.contains(
+          'every scene feature a file could hold counts as reachable',
+        )) {
+      throw StateError('Unresolved shader plan note: $note');
+    }
+  }
+  return [
+    for (final variant in entries)
+      switch (variant) {
+        {'entry': final String name} when name.isNotEmpty => name,
+        _ => throw StateError('Invalid shader variant: $variant'),
+      },
+  ];
+}
+
+Future<List<File>> _shaderReports(Uri workspace) async {
+  final reports = <File>[];
+  for (final root in [workspace, workspace.resolve('apps/assetweave_app/')]) {
+    final link = Directory.fromUri(
+      root.resolve('.dart_tool/hooks_runner/shared/scene3d/link/'),
+    );
+    if (!await link.exists()) continue;
+    await for (final dir in link.list(followLinks: false)) {
+      if (dir is! Directory) continue;
+      final report = File.fromUri(
+        dir.uri.resolve('shader_variants/shader_plan.json'),
+      );
+      if (await report.exists()) reports.add(report);
+    }
+  }
+  return reports;
+}
+
+Future<String> _zipDigest(File archive) async =>
+    (await sha256.bind(archive.openRead()).single).toString();
+
+Future<void> recordShaderProof(File archive, Map<String, Object?> plan) async {
+  await File(
+    '${archive.path}.shaders.json',
+  ).writeAsString(jsonEncode({'zip': await _zipDigest(archive), 'plan': plan}));
+}
+
+Future<List<String>> readShaderProof(File archive) async {
+  final proof = jsonDecode(
+    await File('${archive.path}.shaders.json').readAsString(),
+  ) as Map<String, Object?>;
+  if (proof['zip'] != await _zipDigest(archive)) {
+    throw StateError('Shader report belongs to a different ZIP.');
+  }
+  return plannedShaders(proof['plan']! as Map<String, Object?>);
+}
+
 Future<void> _buildRelease(Uri workspace, File archive) async {
   if (await archive.exists()) await archive.delete();
   final app = workspace.resolve('apps/assetweave_app/');
   final cli = workspace.resolve('apps/assetweave_mcp/');
   final cliBuild = workspace.resolve('build/mcp/');
   final desktopOutput = app.resolve('build/windows/x64/runner/Release/');
+  if (Platform.environment['GITHUB_ACTIONS'] == 'true' &&
+      (await _shaderReports(workspace)).isNotEmpty) {
+    throw StateError('A shader report predates this CI release build.');
+  }
 
   exitCode = await _build(
     'flutter',
-    ['build', 'windows', '--release', '--no-pub'],
+    [
+      'build',
+      'windows',
+      '--release',
+      '--no-pub',
+      '--dart-define=ASSETWEAVE_PROOF_SHA=${sha256.convert(modelProofInputs())}',
+      '--dart-define=ASSETWEAVE_NEAR_SHA=${sha256.convert(nearLimitProof())}',
+    ],
     workingDirectory: app,
     output: desktopOutput,
     runInShell: true,
   );
   if (exitCode != 0) return;
+
+  final reports = await _shaderReports(workspace);
+  if (reports.length != 1) {
+    throw StateError('Expected one shader link report, found $reports.');
+  }
+  final plan =
+      jsonDecode(await reports.single.readAsString()) as Map<String, Object?>;
+  stdout.writeln('Windows shader plan: ${jsonEncode(plan)}');
+  plannedShaders(plan);
 
   // Unlike dart compile exe, this keeps the SQLite hook's native asset.
   exitCode = await _build(
@@ -82,6 +174,7 @@ Future<void> _buildRelease(Uri workspace, File archive) async {
     license: File.fromUri(workspace.resolve('LICENSE')),
     writeNotices: (destination) => _writeNotices(workspace, destination),
   );
+  await recordShaderProof(archive, plan);
   stdout.writeln('Built ${archive.path}');
 }
 
@@ -465,6 +558,13 @@ Future<void> _writeNotices(Uri workspace, File destination) async {
     sink.writeln('Dart SDK');
     final sdk = File(Platform.resolvedExecutable).uri.resolve('../LICENSE');
     await sink.addStream(File.fromUri(sdk).openRead());
+    for (final name in ['scene3d', 'scene_text']) {
+      sink.writeln('\n$name dependencies');
+      await sink.addStream(
+        File.fromUri(locations[name]!.resolve('THIRD_PARTY_NOTICES.md'))
+            .openRead(),
+      );
+    }
     for (final name in selected.toList()..sort()) {
       final package = packages[name]!;
       if (package['source'] == 'root') continue;
@@ -525,15 +625,35 @@ void requireSmokeSuccess(int code, {required bool desktop}) {
 Future<void> _smoke(
   File executable, {
   required bool desktop,
+  List<String> variants = const [],
   required _SmokeWorkspace scratch,
   required Future<void> expired,
 }) async {
   final argument = desktop ? '--smoke' : '--self-test';
+  final proof = File.fromUri(scratch.working.uri.resolve('model-proof.json'));
+  if (desktop) {
+    await File.fromUri(scratch.working.uri.resolve('variants.json'))
+        .writeAsString(jsonEncode(variants));
+    await File.fromUri(scratch.working.uri.resolve('inputs.json'))
+        .writeAsBytes(modelProofInputs());
+    final examples = Directory('build/model-walk');
+    await examples.create(recursive: true);
+    final near = File.fromUri(scratch.working.uri.resolve('near-limit.glb'));
+    await near.writeAsBytes(nearLimitProof());
+    await near.copy(examples.uri.resolve('near-limit.glb').toFilePath());
+    for (final entry in walkExamples().entries) {
+      await File.fromUri(examples.uri.resolve('${entry.key}.glb'))
+          .writeAsBytes(entry.value);
+    }
+  }
   final child = await Process.start(
     executable.path,
     [argument],
     workingDirectory: scratch.working.path,
-    environment: scratch.environment,
+    environment: {
+      ...scratch.environment,
+      if (desktop) 'ASSETWEAVE_MODEL_PROOF': proof.path,
+    },
     includeParentEnvironment: false,
     mode: ProcessStartMode.inheritStdio,
   );
@@ -544,6 +664,72 @@ Future<void> _smoke(
     expired: expired,
   );
   requireSmokeSuccess(code, desktop: desktop);
+  if (desktop) {
+    if (!await proof.exists()) {
+      throw StateError('The extracted app reported no 3D draw.');
+    }
+    final result =
+        jsonDecode(await proof.readAsString()) as Map<String, dynamic>;
+    stdout.writeln('Extracted model proof: $result');
+    final captures = Directory('build/coin-proof');
+    await captures.create(recursive: true);
+    for (final name in ['shaded', 'wireframe', 'both', 'control']) {
+      final frame = File.fromUri(scratch.working.uri.resolve('$name.png'));
+      await frame.copy(captures.uri.resolve('$name.png').toFilePath());
+    }
+    if (jsonEncode(result['variants']) != jsonEncode(variants)) {
+      throw StateError('Extracted shader entries do not match the link plan.');
+    }
+    for (final check in [
+      'picture1to1',
+      'placementOrder',
+      'maskedChildren',
+      'paintError',
+      'propLines',
+      'skinLines',
+      'zeroSkinLines',
+      'zeroPropDisabled',
+      'coinLines',
+      'morphShaded',
+      'pictureFailures',
+      'studioLight',
+    ]) {
+      if (result[check] != true) throw StateError('No proof for $check.');
+    }
+    if (result['backend'] != 'hardware' && result['backend'] != 'software') {
+      throw StateError('No verified graphics backend.');
+    }
+    final samples = result['nearLimit'];
+    if (samples is! List || samples.length != 4) {
+      throw StateError('Missing repeated near-limit measurements.');
+    }
+    for (var i = 0; i < samples.length; i++) {
+      final sample = samples[i] as Map<String, dynamic>;
+      if (sample['opened'] != i + 1 ||
+          sample['failed'] != (i + 1) ~/ 2 ||
+          sample['closed'] != i + 1 ||
+          (sample['frames'] as int) < 2 ||
+          (sample['events'] as int) < 1) {
+        throw StateError('Incomplete near-limit cycle $i.');
+      }
+      for (final key in [
+        'readUs',
+        'importUs',
+        'paintUs',
+        'closeUs',
+        'frameGapUs',
+        'eventDelayUs',
+        'beforeRss',
+        'openRss',
+        'closedRss',
+        'peakRss',
+      ]) {
+        if (sample[key] is! int || (sample[key] as int) < 0) {
+          throw StateError('Missing near-limit measurement: $key.');
+        }
+      }
+    }
+  }
   if (!await scratch.temp.list().isEmpty) {
     throw StateError('${_name(executable)} $argument left temporary files.');
   }
@@ -665,6 +851,65 @@ Future<void> _verifyRelease(Uri workspace, File archive) async {
       Directory.fromUri(root.resolve('unpacked/')),
       expired: expired,
     );
+    final assets = bundle.uri.resolve('data/flutter_assets/');
+    final notices = utf8.decode(
+      gzip.decode(
+        await File.fromUri(assets.resolve('NOTICES.Z')).readAsBytes(),
+      ),
+    );
+    final noticeLines = const LineSplitter().convert(notices).toSet();
+    for (final package in [
+      'flutter_scene',
+      'scene3d',
+      'scene_core',
+      'scene_text',
+    ]) {
+      if (!noticeLines.contains(package)) {
+        throw StateError('No Flutter licence notice for $package.');
+      }
+    }
+    await _requireFiles(assets, [
+      'packages/scene3d/assets/dfg.bin',
+      'packages/scene3d/assets/ltc.bin',
+      'packages/flutter_scene/flutter_scene_generated/manifest.json',
+      'flutter_scene_generated/manifest.json',
+    ]);
+    final bundles = <String>{};
+    stdout.writeln('Windows ZIP bytes: ${await archive.length()}');
+    await for (final entry in bundle.list(recursive: true)) {
+      if (entry is File) {
+        final path = entry.uri.path.substring(bundle.uri.path.length);
+        stdout.writeln('Release file: $path ${await entry.length()}');
+        if (path.endsWith('.shaderbundle') && await entry.length() > 0) {
+          bundles.add(path);
+        }
+        if (path.endsWith('.glb') || path.endsWith('/inputs.json')) {
+          throw StateError('Unexpected model in release: $path');
+        }
+      }
+    }
+    const engine =
+        'data/flutter_assets/packages/flutter_scene/flutter_scene_generated/opengl_es_vulkan/';
+    for (final id in [
+      'shaderbundle.base',
+      'shaderbundle.canvas',
+      'shaderbundle.compute',
+      'shaderbundle.parallax',
+      'material.physical',
+    ]) {
+      if (!bundles.any((path) => path.startsWith('$engine$id.'))) {
+        throw StateError('Missing Windows engine shader bundle: $id');
+      }
+    }
+    final variants = await readShaderProof(archive);
+    final appBundles = bundles.where(
+      (p) => p.startsWith('data/flutter_assets/flutter_scene_generated/'),
+    );
+    if (appBundles.length != (variants.isEmpty ? 0 : 1)) {
+      throw StateError(
+        'Shader bundles disagree with the link plan: $appBundles',
+      );
+    }
     await _auditReleaseImports(bundle, expired);
     final configured = Directory.fromUri(root.resolve('configured/'));
     await _checkedTool(
@@ -678,6 +923,7 @@ Future<void> _verifyRelease(Uri workspace, File archive) async {
     await _smoke(
       File.fromUri(bundle.uri.resolve('AssetWeave.exe')),
       desktop: true,
+      variants: variants,
       scratch: await _smokeWorkspace(root.resolve('desktop/'), configured),
       expired: expired,
     );

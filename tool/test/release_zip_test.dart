@@ -28,6 +28,61 @@ void main() {
     return destination.writeAsString(contents);
   }
 
+  test('only an explicit Windows plan may omit app shader variants', () {
+    final plan = <String, Object?>{
+      'app': 'assetweave_app',
+      'target': 'openglEs,vulkan',
+      'variants': <Object?>[],
+      'notes': [
+        'The build cannot read the content of a file loaded at run time, so every scene feature a file could hold counts as reachable.',
+      ],
+    };
+    expect(plannedShaders(plan), isEmpty);
+    for (final change in [
+      {'app': 'other_app'},
+      {'target': 'metalIos'},
+      {'variants': null},
+      {
+        'left_out': ['failed'],
+      },
+      {
+        'notes': [
+          'The build cannot read wood.fmat, so the materials drawn with them use the generic variants.',
+        ],
+      },
+    ]) {
+      expect(() => plannedShaders({...plan, ...change}), throwsStateError);
+    }
+    expect(
+      plannedShaders({
+        ...plan,
+        'variants': [
+          {'entry': 'skin'},
+          {'entry': 'prop'},
+        ],
+      }),
+      ['skin', 'prop'],
+    );
+  });
+
+  test('shader evidence cannot be reused for a different ZIP', () async {
+    await archive.writeAsString('first');
+    final plan = <String, Object?>{
+      'app': 'assetweave_app',
+      'target': 'openglEs,vulkan',
+      'notes': <String>[],
+      'variants': <Object?>[],
+    };
+    await expectLater(
+      readShaderProof(archive),
+      throwsA(isA<FileSystemException>()),
+    );
+    await recordShaderProof(archive, plan);
+    expect(await readShaderProof(archive), isEmpty);
+    await archive.writeAsString('other');
+    await expectLater(readShaderProof(archive), throwsStateError);
+  });
+
   Future<void> assemble({bool includeRuntime = true}) async {
     final support = File('$system\\System32\\where.exe');
     for (final path in [

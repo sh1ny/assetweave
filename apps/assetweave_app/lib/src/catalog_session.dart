@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'capture_workbench.dart';
 import 'core_host.dart';
 import 'media/media_session.dart';
+import 'media/model_stage.dart';
 import 'preferences.dart';
 import 'setup_actions.dart';
 
@@ -82,6 +83,7 @@ final class CatalogSession extends ChangeNotifier {
   CaptureWorkbench get captureWorkbench => _capture ??= CaptureWorkbench(this);
   MediaSession? _media;
   MediaSession get mediaWorkbench => _media ??= MediaSession(this);
+  final modelStage = ModelStage();
   RecoveryCounts? recoveryCounts;
 
   bool get available => _host != null;
@@ -480,6 +482,7 @@ final class CatalogSession extends ChangeNotifier {
     if (_media?.saving case final saving?) await saving;
     if (_media?.review.pending case final pending?) await pending;
     _media?.dispose();
+    modelStage.dispose();
     await capture;
     _closed = true;
     _cancelPoll?.call();

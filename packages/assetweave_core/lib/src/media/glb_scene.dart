@@ -32,7 +32,7 @@ Matrix4 _local(_Json node) {
 }
 
 final class _Scene {
-  _Scene(this.doc);
+  _Scene(this.doc, [this.includedNodes]);
   final _Document doc;
   late final world = List<Matrix4?>.filled(doc.nodes.length, null);
   late final skins = _array(doc.root, 'skins');
@@ -42,6 +42,7 @@ final class _Scene {
   ).contains('KHR_mesh_quantization');
   final bones = <int>{};
   final usedSkins = <int>{};
+  final List<int>? includedNodes;
   final unknownVisibility = <int>{};
   final meshes = <int>{};
   final rows = <_Json>[];
@@ -50,6 +51,7 @@ final class _Scene {
   final low = Vector3.all(double.infinity),
       high = Vector3.all(double.negativeInfinity);
   var vertices = 0, triangles = 0, morphTargets = 0, maximum = 0, overFour = 0;
+  bool unsafeMorph = false;
   var knownSize = true, knownInfluences = true, knownGeometry = true;
 
   _Json measure() {
@@ -142,6 +144,7 @@ final class _Scene {
     final skin = included && node.containsKey('skin')
         ? _skin(_ref(node['skin'], skins))
         : null;
+    if (included && targets > 0 && skin == null) unsafeMorph = true;
     var v = 0, t = 0;
     for (final entry in primitives) {
       final primitive = _object(entry);
@@ -178,6 +181,7 @@ final class _Scene {
       doc.charge(targets);
       for (final (i, value) in _array(primitive, 'targets').indexed) {
         final weight = weights.isEmpty ? 0.0 : _finite(weights[i]);
+        if (weight != 0) unsafeMorph = true;
         final target = _object(value);
         if (weight == 0 || !target.containsKey('POSITION')) continue;
         final delta = _position(target['POSITION'], count: positions.count);
@@ -235,6 +239,7 @@ final class _Scene {
       _scan(positions, indices, world[nodeId]!, deltas, skin, sets);
     }
     if (included) {
+      includedNodes?.add(nodeId);
       if (overFour > priorOverFour) doc.warnings.add('influences', name);
       vertices += v;
       triangles += t;
