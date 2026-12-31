@@ -7,10 +7,18 @@ import 'package:flutter/widgets.dart' show CustomPainter, WidgetsBinding;
 import 'package:flutter_scene/scene.dart' as fs;
 import 'package:vector_math/vector_math.dart' show Vector3, Vector4;
 
+import 'model_camera.dart';
+
 enum ModelShading { shaded, wireframe, both }
 
 abstract interface class ModelDrawing {
   int get failedTextures;
+  void configure(
+    ModelCamera view,
+    Color backdrop, {
+    required bool grid,
+    required bool figure,
+  });
   void shade(ModelShading mode, Color backdrop);
   void draw(Canvas canvas, Size size, double density);
   void dispose();
@@ -148,8 +156,117 @@ final class ModelRenderer implements ModelDrawing {
     ];
   }
 
+  fs.Node? _figure, _grid;
+  final _thin = fs.UnlitMaterial()
+    ..alphaMode = fs.AlphaMode.blend
+    ..vertexColorWeight = 0;
+  final _major = fs.UnlitMaterial()
+    ..alphaMode = fs.AlphaMode.blend
+    ..vertexColorWeight = 0;
+  Color? _gridColor;
+  (ModelShading, Color)? _shading;
+
+  fs.Node _makeFigure() {
+    final body = fs.Node()..debugView = fs.DebugView.none;
+    final grey = fs.PhysicallyBasedMaterial()
+      ..baseColorFactor = fs.ColorToLinear(const Color(0xffa6acb6))
+          .toLinearRgba()
+      ..metallicFactor = 0;
+    void piece(fs.Geometry geometry, double x, double y, [double z = 0]) {
+      body.add(
+        fs.Node(mesh: fs.Mesh(geometry, grey))..position = Vector3(x, y, z),
+      );
+    }
+
+    piece(fs.CapsuleGeometry(radius: .105, height: .04), 0, 1.675);
+    piece(fs.CapsuleGeometry(radius: .155, height: .34), 0, 1.19);
+    for (final sign in [-1.0, 1.0]) {
+      piece(fs.CapsuleGeometry(radius: .052, height: .58), sign * .216, 1.08);
+      piece(fs.CapsuleGeometry(radius: .075, height: .76), sign * .096, .52);
+      piece(fs.CuboidGeometry(Vector3(.15, .1, .26)), sign * .096, .05, .05);
+    }
+    _scene.add(body);
+    return body;
+  }
+
+  fs.Node _makeGrid() {
+    final grid = fs.Node()..debugView = fs.DebugView.none;
+    for (final across in [true, false]) {
+      final end = across ? Vector3(100, 0, 0) : Vector3(0, 0, 100);
+      final geometry = fs.PolylineGeometry([-end, end], width: 1);
+      final minor = fs.Mesh(geometry, _thin), major = fs.Mesh(geometry, _major);
+      for (var i = -100; i <= 100; i++) {
+        grid.add(
+          fs.Node(mesh: i % 10 == 0 ? major : minor)
+            ..position = across
+                ? Vector3(0, 0, i.toDouble())
+                : Vector3(i.toDouble(), 0, 0),
+        );
+      }
+    }
+    _scene.add(grid);
+    return grid;
+  }
+
+  @override
+  void configure(
+    ModelCamera view,
+    Color backdrop, {
+    required bool grid,
+    required bool figure,
+  }) {
+    final scale = 10 / view.longest;
+    final d = view.distance * scale;
+    final center = view.target * scale;
+    final eye = center + view.eyeDirection * d;
+    camera
+      ..fovRadiansY = ModelCamera.fov
+      ..position = Vector3.array(eye.storage)
+      ..target = Vector3.array(center.storage)
+      ..fovNear = math.max(.0001, d * .0005)
+      ..fovFar = d + center.length + math.max(100, 4 * scale);
+    if (figure) {
+      final body = _figure ??= _makeFigure();
+      body
+        ..visible = true
+        ..position = Vector3.array((view.feet * scale).storage)
+        ..scale = Vector3.all(scale);
+    } else {
+      _figure?.visible = false;
+    }
+    if (grid) {
+      final lines = _grid ??= _makeGrid();
+      final step = view.step;
+      double origin(double x) =>
+          (x / (10 * step)).roundToDouble() * 10 * step * scale;
+      lines
+        ..visible = true
+        ..scale = Vector3.all(step * scale)
+        ..position = Vector3(
+          origin(view.target.x),
+          -view.half.y * scale,
+          origin(view.target.z),
+        );
+      if (_gridColor != backdrop) {
+        _gridColor = backdrop;
+        final (ink, minor, major) = switch (backdrop.toARGB32()) {
+          0xff000000 => (1.0, .17, .34),
+          0xff808080 => (0.0, .16, .34),
+          0xffffffff => (0.0, .13, .30),
+          _ => (1.0, .13, .28),
+        };
+        _thin.baseColorFactor = Vector4(ink, ink, ink, minor);
+        _major.baseColorFactor = Vector4(ink, ink, ink, major);
+      }
+    } else {
+      _grid?.visible = false;
+    }
+  }
+
   @override
   void shade(ModelShading mode, Color backdrop) {
+    if (_shading == (mode, backdrop)) return;
+    _shading = (mode, backdrop);
     final flat = mode == ModelShading.wireframe;
     final debug = _scene.debug;
     if (mode == ModelShading.shaded) {
@@ -201,6 +318,8 @@ final class ModelRenderer implements ModelDrawing {
   @override
   void dispose() {
     _saved.clear();
+    _grid?.debugView = null;
+    _figure?.debugView = null;
     _scene.dispose();
   }
 }

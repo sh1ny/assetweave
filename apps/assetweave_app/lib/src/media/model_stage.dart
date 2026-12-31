@@ -41,6 +41,9 @@ final class ModelStage extends ChangeNotifier {
     return null;
   }
 
+  ModelShading preferred = ModelShading.shaded;
+  bool showFacts = true, grid = true, figure = true;
+
   static const dwell = Duration(milliseconds: 300);
   static const deadline = Duration(seconds: 30);
   final _clock = Stopwatch()..start();
@@ -230,6 +233,7 @@ final class ModelStage extends ChangeNotifier {
   }
 
   void leave() {
+    if (phase == ModelPhase.idle) return;
     _clear();
     phase = ModelPhase.idle;
     notifyListeners();

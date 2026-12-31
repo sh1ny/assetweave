@@ -1,3 +1,4 @@
+import 'package:assetweave_app/src/media/model_camera.dart';
 import 'package:assetweave_app/src/media/model_renderer.dart';
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +14,19 @@ final class _Surface extends Fake implements ModelDrawing {
   int get failedTextures => 0;
   ModelShading mode = ModelShading.shaded;
   int frames = 0;
+  late double yaw;
+  late Color background;
+  @override
+  void configure(
+    ModelCamera view,
+    Color backdrop, {
+    required bool grid,
+    required bool figure,
+  }) {
+    yaw = view.yaw;
+    background = backdrop;
+  }
+
   bool closed = false;
   @override
   void draw(Canvas canvas, Size size, double density) {
@@ -141,10 +155,13 @@ void main() {
     final old = surface;
     await next(tester);
     expect(old.closed, isTrue);
+    expect(old.background, const Color(0xffffffff));
     expect(find.text('Fit'), findsWidgets);
     expect(find.text('Shaded'), findsNothing);
     await next(tester);
     expect(surface.mode, ModelShading.wireframe);
+    expect(surface.background, old.background);
+    expect(surface.yaw, isNot(old.yaw));
     expect(find.text('1.8 m'), findsOneWidget);
   });
 
