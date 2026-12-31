@@ -255,8 +255,9 @@ Future<List<Map<String, int>>> _measure(WidgetsBinding binding) async {
       final before = ProcessInfo.currentRss;
       final start = clock.elapsedMicroseconds;
       final model = await Isolate.run(_readNearLimit);
-      if (model.reason != null)
+      if (model.reason != null) {
         throw StateError('Near-limit refused: ${model.reason}');
+      }
       final read = clock.elapsedMicroseconds;
       await binding.endOfFrame;
       final begin = clock.elapsedMicroseconds;
