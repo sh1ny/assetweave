@@ -27,8 +27,8 @@ A rows cover `artwork-media` in `packages/assetweave_core/test/`. U rows cover `
 | U12 Open artwork from the asset page | Return when the opened tile is no longer loaded | overview_artwork_workbench_test.dart | keeps the scroll position when the opened tile is no longer loaded | green |
 | U13 Turn one model beside its facts | Frame the visible geometry | model_stage_test.dart | fits counted placements and scale references | red |
 | U14 Turn one model beside its facts | Use the stage without changing a review | model_stage_test.dart | dispatches stage input and skips unsafe modes | red |
-| U14a Turn one model beside its facts | Use the stage without changing a review | model_stage_test.dart | disables lines for drawn morph targets only and restores the preferred mode | red |
-| U23 Turn one model beside its facts | Draw counted children of an excluded mesh | packages/assetweave_core/test/glb_display_test.dart | uses child order and node indices, not mesh names or filtered parents | green |
+| U14a Turn one model beside its facts | Use the stage without changing a review | model_stage_test.dart | restores preferred lines only when every drawn morph mesh is skinned at zero effective rest weights | red |
+| U23 Turn one model beside its facts | Draw counted children of an excluded mesh | packages/assetweave_core/test/glb_display_test.dart | uses child order and node indices, not mesh names or filtered parents | red |
 | U15 Turn one model beside its facts | Move through pictures and models | model_stage_test.dart | shares backdrop only and resets the camera | red |
 | U16 Turn one model beside its facts | Avoid misleading output | model_stage_test.dart | reports failed textures and missing geometry separately | red |
 | U17 Turn one model beside its facts | Refuse unsafe coordinates | model_stage_test.dart | rejects zero extent and float overflow | red |
@@ -61,12 +61,12 @@ Use test-written GLBs or small credited fixtures with a clear free licence. Neve
 
 - [ ] 3.1 Write U16–U20 first. Show red CI for dwell, delayed notice, a blocked earlier open, timeout before late success, retry, partial failure, device error and leaving then reopening the page. Assert disposal counts and no overlapping imports.
 - [ ] 3.2 Implement open, camera, display mode and close only. Carry C2, C3 and C5 in the `ModelStage` doc comment. Use the proven release path and one app-level owner. Pass U18–U20, including stale errors, busy and a successful explicit GPU retry.
-- [ ] 3.3 Apply the placement mask and D3 rest pose. Check initial joints against a distinct bind pose and nonzero morph defaults. Test failed image counts, optional versus required materials, unsupported textures, finite transforms and no-triangle copy. Pass U16–U17 and carry C4 in the stage spec with the nested-placement case.
+- [ ] 3.3 Apply the placement mask and D3 rest pose. Check initial joints against a distinct bind pose and nonzero morph defaults. Test failed image counts, optional versus required materials, unsupported textures, finite transforms and no-triangle copy. Pass U16–U17 and carry C4 in the stage spec with the nested-placement case. Extend the release proof with an excluded collision parent and two counted children that share a name but have different positions. Open it with its placement mask. Check in the imported scene that both children keep their meshes and positions in file order and that the parent has no mesh. Keep U23 red until this and the mapped core test pass in CI.
 
 ## 4. Match the approved viewer and units
 
-- [ ] 4.1 Write U5–U8, U13–U15 and U21–U22 first. Replace obsolete facts-only assertions, keeping picture, warning and navigation coverage. Show red CI on the intended states.
-- [ ] 4.2 Build the stage, figure, head tag, adaptive grid and frame maths. Check 0.6 m, coin, wall, narrow and wide views, zoom bounds, four backdrops, restored materials, eligible modes and no idle turns. Pass U13–U14.
+- [ ] 4.1 Write U5–U8, U13–U15, U14a and U21–U22 first. Replace obsolete facts-only assertions, keeping picture, warning and navigation coverage. Show red CI on the intended states.
+- [ ] 4.2 Build the stage, figure, head tag, adaptive grid and frame maths. Check 0.6 m, coin, wall, narrow and wide views, zoom bounds, four backdrops, restored materials, eligible modes and no idle turns. Pass U13, U14 and U14a.
 - [ ] 4.3 Integrate both scopes, bar, menu, footer, keys, review actions, focus, reduced motion, announcements, tags and all cards. Confirm U1–U12 and U15–U20, including hidden warnings, See all facts, Escape order, image shortcuts and a changed open record.
 - [ ] 4.4 Update shared size formatting. Pass U21–U22 for 0.9996 m, 1 m, zero, positive below 0.05 cm, exactly 0.05 cm, thin metre sides, None and Not checked. Check both grids, inspector, facts and no filmstrip size. Rerun MCP metre assertions.
 - [ ] 4.5 Extend Windows `model_screens.dart` and `tool/model_pairs.ps1` in CI. Retain unaffected facts screens and replace obsolete viewer references. Produce one native-size pair per approved state, theme and size, planned left and built right. Check all 66 reference names or their owner-approved replacements, and cover new cards. Mark any test surface as such, never as GPU evidence. Review and fix or list every difference before the owner walk and before ready.

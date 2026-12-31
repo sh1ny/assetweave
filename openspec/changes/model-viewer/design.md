@@ -47,11 +47,11 @@ Refuse before import if the longest side is zero, or if any normalized or source
 
 ### D3: Draw only what the viewer can explain
 
-- **Choice:** Recommend all three modes where safe, pending owner approval and linked release proof. Resolve S2 before building. The delta spells out this recommendation. If the owner chooses differently, update the binding reference, W cycle and disabled states before implementation.
+- **Choice:** Offer all three modes where safe. The owner chose to keep lines on characters at rest, subject to the checks below.
 - **Rejected:** Writing a separate edge renderer or changing the package. Both add a second rendering path to maintain for a debug view.
 - **Reversal cost:** low
 - **Important:** yes, visible behaviour
-- **Chosen by:** agent (recommendation only)
+- **Chosen by:** user
 
 Source answers to the design note's nine questions:
 
@@ -67,7 +67,11 @@ Source answers to the design note's nine questions:
 
 For Wireframe, save original primitive material references and substitute an opaque, untextured `UnlitMaterial` in the backdrop colour with vertex tint off. Keep depth writes and use linear tone mapping at unit exposure for the flat pass. Restore materials and settings for Both and Shaded. Test all four backdrop colours. Without pixel proof this is feasible, not proven. For cutouts or blending disable Wireframe only. If the skin path or depth result cannot be trusted, disable both line modes. Explain disabled choices in tooltips and semantics. Retain the preference for the next eligible model. If a promised case fails, stop for the owner. Alternatives: Shaded and Both only, with the same edge restrictions, or wait with today's facts-only page.
 
-**Amendment, 2026-12-31.** [Windows CI](https://github.com/sh1ny/assetweave/actions/runs/52847042788) drew the shaded prop with a nonzero default morph. At zero weight, the prop with a morph target showed no lines in either mode, while the skinned control passed both checks. The cause is unknown. Under the owner's rule for unsafe modes, disable Wireframe and Both for the whole model if any counted mesh has morph targets, regardless of weight. Check after excluding higher LODs and collision meshes. Keep Shaded available, explain the restriction in tooltips and semantics, skip disabled modes with W and restore the preference on the next eligible model.
+**Owner amendment, 2026-12-31: “Characters at rest keep them”.** [Windows CI](https://github.com/sh1ny/assetweave/actions/runs/52847042788) drew the shaded prop with a nonzero default morph. At zero weight, the skinned control passed both line checks, but the prop with a morph target drew no lines. The cause is unknown.
+
+Keep Wireframe and Both available only if every drawn mesh with morph targets is skinned and all its effective rest weights are zero. Otherwise disable both modes for the whole model. In the checked parse, use the included node indices, each node's skin and mesh references, and the mesh primitives' targets (`packages/assetweave_core/lib/src/media/glb_display.dart:110-172,313-358`). Node weights override mesh defaults. Absent weights default to zero. Excluded LOD and collision meshes do not count. Keep the existing skinning, depth, cutout and blending restrictions. For the morph restriction, use “Lines can't be shown on a model with morph targets” in the tooltip and accessible description. W skips disabled modes and the next eligible model restores the preference.
+
+The `ready-character` and `artwork-character` references keep both buttons available because `guard_v5.glb` is a skinned character shown at rest. The fixture for those pairs must use skinned morph meshes with zero weights.
 
 ### D4: Keep a single owner of drawing and errors
 
@@ -93,7 +97,7 @@ Use the reader's transformed rest bounds, not clip-wide culling bounds. Fit all 
 | S2 | Pending amendments | Three guarded modes, defer tile fix, limits and failure cards per proposal | Silent errors or unbounded work | low | yes | agent |
 | D1 | Engine | Pinned app adapter | Separate host | medium | yes | user / agent |
 | D2 | Admission | Verified buffer and budget | Trust prior facts | medium | yes | agent |
-| D3 | Lines | Flat fill with guarded overlay, no lines on models with drawn morph targets | Separate edge renderer | low | yes | agent |
+| D3 | Lines | Flat fill with guarded overlay. Every drawn mesh with morph targets must be skinned at zero effective rest weights for lines to be available. | Separate edge renderer | low | yes | user |
 | D4 | Surface | Guarded render | Startup handler alone | medium | yes | agent |
 
 ## Assumptions

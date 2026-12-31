@@ -75,7 +75,7 @@ One click on an Artwork tile, or Enter or Space on the focused tile, SHALL open 
 
 The app SHALL match the binding design note, mockup and screenshots at `docs/design/model-viewer/` in `ff3c70e` for layout, colours, type, icons, words, states, input, motion and accessibility, except for individual owner-approved amendments. It SHALL show the counted placements at rest, without playing clips, and keep the original available.
 
-The app SHALL match placements by order, not by name, and never hide a mesh's children when it leaves out that mesh.
+The app SHALL match placements by order, not by name. Leaving out a mesh SHALL NOT by itself hide its children.
 
 #### Scenario: Draw counted children of an excluded mesh
 - **WHEN** an excluded collision mesh has two counted children with the same name
@@ -90,7 +90,8 @@ The app SHALL match placements by order, not by name, and never hide a mesh's ch
 - **WHEN** the stage has focus
 - **THEN** arrows turn 15°, Shift+arrows pan 32 px, drag turns, right, middle or Shift+drag pans, wheel or + and − zoom 25%, F frames, Home resets and W cycles Shaded, Wireframe, Both, then Shaded
 - **AND** W skips disabled modes. Both line modes stay disabled with a reason for unproven skinning or depth, and Wireframe stays disabled for alpha cutouts or blending. Shaded remains usable
-- **AND** if any drawn mesh has morph targets, even at zero weight, Wireframe and Both are disabled for the whole model. Their tooltip and accessible description say "Lines can't be shown on a model with shape changes". Excluded meshes do not count, and the next eligible model restores the preferred mode
+- **AND** subject to those restrictions, Wireframe and Both remain available when every drawn mesh with morph targets is skinned and all its effective rest weights are zero. Node weights override mesh defaults. Excluded LOD and collision meshes do not count
+- **AND** any other drawn mesh with morph targets disables both line modes for the whole model. Their tooltip and accessible description say "Lines can't be shown on a model with morph targets". The next eligible model restores the preferred mode
 - **AND** the View menu closes first on Esc, review keys keep their meanings and 1 and G do nothing
 - **AND** hiding facts shows their warning count on the toggle and gives the stage the full width
 
