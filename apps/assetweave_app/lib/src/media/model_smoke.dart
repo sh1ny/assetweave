@@ -146,6 +146,8 @@ Future<bool> _lines(
       controlOnly = 0,
       changed = 0;
   final quadrants = <int>{};
+  final skin = name == 'skin' || name == 'zeroSkin';
+  final lastWire = [0, 0], lastBoth = [0, 0];
   bool lit(Uint8List pixels, int i) =>
       pixels[i] > 60 && pixels[i + 1] > 60 && pixels[i + 2] > 60;
   for (var i = 0; i < wire.length; i += 4) {
@@ -156,8 +158,19 @@ Future<bool> _lines(
       if (wire[i] < 6 && wire[i + 1] < 6 && wire[i + 2] < 6) flatCount++;
     }
     if ((shaded[i] - restored[i]).abs() > 4) changed++;
-    if (both[i + 2] > both[i] + 20 && both[i + 2] > shaded[i + 2] + 15) blue++;
+    final overlay =
+        both[i + 2] > both[i] + 20 && both[i + 2] > shaded[i + 2] + 15;
+    if (overlay) blue++;
     final bright = lit(wire, i);
+    // At 45 degrees and distance 16, +/-2.2, 4.8 projects to
+    // (85,35) and (170,35). The grid ends at least 17 px below.
+    if (skin && (y - 35).abs() <= 12) {
+      final side = x < 128 ? 0 : 1;
+      if ((x - (side == 0 ? 85 : 170)).abs() <= 13) {
+        if (bright) lastWire[side]++;
+        if (overlay) lastBoth[side]++;
+      }
+    }
     if (bright) {
       white++;
       quadrants.add((x < 128 ? 0 : 1) + (y < 128 ? 0 : 2));
@@ -175,6 +188,8 @@ Future<bool> _lines(
     'wire': white,
     'both': blue,
     'quadrants': quadrants.length,
+    if (skin) 'lastWire': lastWire,
+    if (skin) 'lastBoth': lastBoth,
     if (coin)
       'strip': {
         'shared': shared,
@@ -188,6 +203,8 @@ Future<bool> _lines(
       white > 100 &&
       blue > 100 &&
       quadrants.length == 4 &&
+      (!skin ||
+          (lastWire.every((n) => n > 3) && lastBoth.every((n) => n > 3))) &&
       (!coin || (shared > 0 && rearOnly == 0 && controlOnly == 0)) &&
       changed < shadedCount ~/ 20;
 }

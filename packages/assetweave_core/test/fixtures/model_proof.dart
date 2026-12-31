@@ -41,12 +41,14 @@ Uint8List _shape(String name) {
   }
 
   if (skin) {
-    // One skin, one draw, 96 independently translated triangles. Without
-    // skinning all the triangles occupy the same point in the bottom left.
-    for (var i = 0; i < 96; i++) {
-      vertex(-.48, -.48, 0, i);
-      vertex(-.42, -.48, 0, i);
-      vertex(-.45, -.39, 0, i);
+    // The last two joints move their triangles above the entire grid.
+    // The unposed triangles all overlap at the origin.
+    for (var i = 0; i < 512; i++) {
+      final halfWidth = i < 510 ? .012 : .05;
+      final halfHeight = i < 510 ? .018 : .045;
+      vertex(-halfWidth, -halfHeight, 0, i);
+      vertex(halfWidth, -halfHeight, 0, i);
+      vertex(0, halfHeight, 0, i);
       indices.addAll([3 * i, 3 * i + 1, 3 * i + 2]);
     }
   } else {
@@ -102,10 +104,10 @@ Uint8List _shape(String name) {
     'TEXCOORD_0': model.accessor(Float32List(count * 2), 'VEC2', count),
     if (skin) ...{
       'JOINTS_0': model.accessor(
-        Uint8List.fromList(joints),
+        Uint16List.fromList(joints),
         'VEC4',
         count,
-        component: 5121,
+        component: 5123,
       ),
       'WEIGHTS_0': model.accessor(
         Float32List.fromList([
@@ -157,16 +159,20 @@ Uint8List _shape(String name) {
         'translation': [3, 0, 0],
       },
       if (skin) ...[
-        {'children': List.generate(96, (i) => 5 + i)},
-        for (var i = 0; i < 96; i++)
+        {'children': List.generate(512, (i) => 5 + i)},
+        for (var i = 0; i < 510; i++)
           {
-            'translation': [(i % 12) / 12, (i ~/ 12) / 8, 0],
+            'translation': [(i % 30 - 14.5) * .03, (i ~/ 30 - 8) * .046, 0],
+          },
+        for (final x in [-.22, .22])
+          {
+            'translation': [x, .48, 0],
           },
       ],
     ],
     if (skin)
       'skins': [
-        {'joints': List.generate(96, (i) => 5 + i)},
+        {'joints': List.generate(512, (i) => 5 + i)},
       ],
     'meshes': [
       {
