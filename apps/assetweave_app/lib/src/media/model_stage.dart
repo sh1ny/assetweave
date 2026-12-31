@@ -73,12 +73,15 @@ final class ModelStage extends ChangeNotifier {
       return;
     }
     _pending = null;
-    if (_sticky && !_retry) {
-      _finish(ModelPhase.unavailable);
-      return;
-    }
     _running = true;
     final token = _generation;
+    _beginDeadline(token);
+    phase = ModelPhase.opening;
+    notifyListeners();
+    unawaited(_open(token, read));
+  }
+
+  void _beginDeadline(int token) {
     _start = _clock.elapsed;
     _timeout = Timer(deadline, () => _expire(token));
     _notice = Timer(dwell, () {
@@ -87,9 +90,6 @@ final class ModelStage extends ChangeNotifier {
         notifyListeners();
       }
     });
-    phase = ModelPhase.opening;
-    notifyListeners();
-    unawaited(_open(token, read));
   }
 
   bool _current(int token) {
@@ -120,6 +120,10 @@ final class ModelStage extends ChangeNotifier {
           ModelRefusal.limit => ModelPhase.limit,
           ModelRefusal.unsupported => ModelPhase.unsupported,
         });
+        return;
+      }
+      if (_sticky && !_retry) {
+        _finish(ModelPhase.unavailable);
         return;
       }
       await WidgetsBinding.instance.endOfFrame;
@@ -173,6 +177,7 @@ final class ModelStage extends ChangeNotifier {
     source.dispose();
     _running = true;
     final token = _generation;
+    if (_start == null) _beginDeadline(token);
     phase = ModelPhase.opening;
     notifyListeners();
     unawaited(_diagnose(token));

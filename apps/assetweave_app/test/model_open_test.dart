@@ -138,7 +138,7 @@ void main() {
     stage.probe = () async {};
     stage.importModel = (_) async => throw const FormatException('file');
     stage.enter(() async => model, retry: true);
-    await tester.pump();
+    await tester.pump(Duration.zero);
     await tester.pump();
     expect(stage.phase, ModelPhase.failed);
     final next = Drawing();
