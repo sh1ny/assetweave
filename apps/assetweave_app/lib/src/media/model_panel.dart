@@ -373,154 +373,153 @@ final class _ModelPanelState extends State<ModelPanel>
     ],
   );
 
-  static const _optionStyle = ButtonStyle(
-    minimumSize: WidgetStatePropertyAll(Size(0, 32)),
-    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    textStyle: WidgetStatePropertyAll(
-      TextStyle(fontSize: 13, height: 18 / 13, fontWeight: FontWeight.normal),
-    ),
-  );
-
-  Widget _menu(AwPalette p) => MenuAnchor(
-    childFocusNode: menuFocus,
-    alignmentOffset: const Offset(0, 10),
-    onOpen: () => setState(() => expanded = true),
-    onClose: () {
-      if (mounted) {
-        setState(() => expanded = false);
-        widget.focus.requestFocus();
-      }
-    },
-    style: MenuStyle(
-      backgroundColor: WidgetStatePropertyAll(p[AwColor.surface]),
-      minimumSize: const WidgetStatePropertyAll(Size(264, 0)),
-      shadowColor: WidgetStatePropertyAll(p[AwColor.shadow]),
-      shape: WidgetStatePropertyAll(
-        RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-          side: BorderSide(color: p[AwColor.line]),
+  Widget _menu(AwPalette p) {
+    final optionStyle = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size(0, 32)),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      textStyle: WidgetStatePropertyAll(Theme.of(context).textTheme.bodySmall),
+    );
+    return MenuAnchor(
+      childFocusNode: menuFocus,
+      alignmentOffset: const Offset(0, 10),
+      onOpen: () => setState(() => expanded = true),
+      onClose: () {
+        if (mounted) {
+          setState(() => expanded = false);
+          widget.focus.requestFocus();
+        }
+      },
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(p[AwColor.surface]),
+        minimumSize: const WidgetStatePropertyAll(Size(264, 0)),
+        shadowColor: WidgetStatePropertyAll(p[AwColor.shadow]),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+            side: BorderSide(color: p[AwColor.line]),
+          ),
         ),
       ),
-    ),
-    menuChildren: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
-        child: Text(
-          'Backdrop',
-          style: awCaption.copyWith(color: p[AwColor.muted]),
+      menuChildren: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
+          child: Text(
+            'Backdrop',
+            style: awCaption.copyWith(color: p[AwColor.muted]),
+          ),
         ),
-      ),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final (choice, color, title) in [
-              (
-                Theme.of(context).brightness == Brightness.dark
-                    ? StageBackdrop.darkChecker
-                    : StageBackdrop.lightChecker,
-                _neutral,
-                'Neutral',
-              ),
-              (StageBackdrop.black, Colors.black, 'Black'),
-              (StageBackdrop.midGrey, _grey, 'Grey'),
-              (StageBackdrop.white, Colors.white, 'White'),
-            ])
-              SizedBox(
-                width: 59,
-                child: Builder(
-                  builder: (context) => AwButton(
-                    quiet: true,
-                    size: 46,
-                    horizontalPadding: 0,
-                    toggled: color == backdrop,
-                    onPressed: () {
-                      MenuController.maybeOf(context)?.close();
-                      unawaited(widget.media.catalog.chooseBackdrop(choice));
-                    },
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: 16,
-                          height: 16,
-                          decoration: BoxDecoration(
-                            color: color,
-                            border: Border.all(color: p[AwColor.controlLine]),
-                            borderRadius: BorderRadius.circular(3),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (choice, color, title) in [
+                (
+                  Theme.of(context).brightness == Brightness.dark
+                      ? StageBackdrop.darkChecker
+                      : StageBackdrop.lightChecker,
+                  _neutral,
+                  'Neutral',
+                ),
+                (StageBackdrop.black, Colors.black, 'Black'),
+                (StageBackdrop.midGrey, _grey, 'Grey'),
+                (StageBackdrop.white, Colors.white, 'White'),
+              ])
+                SizedBox(
+                  width: 59,
+                  child: Builder(
+                    builder: (context) => AwButton(
+                      quiet: true,
+                      size: 46,
+                      horizontalPadding: 0,
+                      toggled: color == backdrop,
+                      onPressed: () {
+                        MenuController.maybeOf(context)?.close();
+                        unawaited(widget.media.catalog.chooseBackdrop(choice));
+                      },
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            width: 16,
+                            height: 16,
+                            decoration: BoxDecoration(
+                              color: color,
+                              border: Border.all(color: p[AwColor.controlLine]),
+                              borderRadius: BorderRadius.circular(3),
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(title, style: awCaption),
-                        ),
-                      ],
+                          const SizedBox(height: 4),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(title, style: awCaption),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
+            ],
+          ),
+        ),
+        for (final (title, checked, action) in [
+          ('Ground grid', stage.grid, () => stage.grid = !stage.grid),
+          ('1.8 m figure', stage.figure, () => stage.figure = !stage.figure),
+        ])
+          Semantics(
+            checked: checked,
+            child: MenuItemButton(
+              style: optionStyle,
+              leadingIcon: Icon(
+                checked ? Icons.check_box : Icons.check_box_outline_blank,
+                color: p[checked ? AwColor.accent : AwColor.controlLine],
+                size: 16,
               ),
+              onPressed: () => change(action),
+              child: Text(title),
+            ),
+          ),
+        Divider(height: 12, color: p[AwColor.line]),
+        MenuItemButton(
+          style: optionStyle,
+          onPressed: stage.figure ? () => frame(force: true) : null,
+          trailingIcon: Text(
+            'Shift F',
+            style: awCaption.copyWith(
+              color: p[stage.figure ? AwColor.muted : AwColor.disabledInk],
+            ),
+          ),
+          child: const Text('Frame with the figure'),
+        ),
+        MenuItemButton(
+          style: optionStyle,
+          onPressed: () => frame(reset: true),
+          trailingIcon: Text(
+            'Home',
+            style: awCaption.copyWith(color: p[AwColor.muted]),
+          ),
+          child: const Text('Reset the camera'),
+        ),
+      ],
+      builder: (context, controller, _) => AwButton(
+        quiet: true,
+        size: 32,
+        focusNode: menuFocus,
+        expanded: expanded,
+        onPressed: live
+            ? () => controller.isOpen ? controller.close() : controller.open()
+            : null,
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('View', style: awCaption),
+            SizedBox(width: 6),
+            Icon(Icons.expand_more, size: 14),
           ],
         ),
       ),
-      for (final (title, checked, action) in [
-        ('Ground grid', stage.grid, () => stage.grid = !stage.grid),
-        ('1.8 m figure', stage.figure, () => stage.figure = !stage.figure),
-      ])
-        Semantics(
-          checked: checked,
-          child: MenuItemButton(
-            style: _optionStyle,
-            leadingIcon: Icon(
-              checked ? Icons.check_box : Icons.check_box_outline_blank,
-              color: p[checked ? AwColor.accent : AwColor.controlLine],
-              size: 16,
-            ),
-            onPressed: () => change(action),
-            child: Text(title),
-          ),
-        ),
-      Divider(height: 12, color: p[AwColor.line]),
-      MenuItemButton(
-        style: _optionStyle,
-        onPressed: stage.figure ? () => frame(force: true) : null,
-        trailingIcon: Text(
-          'Shift F',
-          style: awCaption.copyWith(
-            color: p[stage.figure ? AwColor.muted : AwColor.disabledInk],
-          ),
-        ),
-        child: const Text('Frame with the figure'),
-      ),
-      MenuItemButton(
-        style: _optionStyle,
-        onPressed: () => frame(reset: true),
-        trailingIcon: Text(
-          'Home',
-          style: awCaption.copyWith(color: p[AwColor.muted]),
-        ),
-        child: const Text('Reset the camera'),
-      ),
-    ],
-    builder: (context, controller, _) => AwButton(
-      quiet: true,
-      size: 32,
-      focusNode: menuFocus,
-      expanded: expanded,
-      onPressed: live
-          ? () => controller.isOpen ? controller.close() : controller.open()
-          : null,
-      child: const Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('View', style: awCaption),
-          SizedBox(width: 6),
-          Icon(Icons.expand_more, size: 14),
-        ],
-      ),
-    ),
-  );
+    );
+  }
 
   bool panning = false;
   int? pointer;
@@ -690,10 +689,10 @@ final class _ModelPanelState extends State<ModelPanel>
                         ),
                       ),
                     if (live) ...[
-                      if (head != null)
+                      if (head != null && size.width >= 48 && size.height >= 26)
                         Positioned(
-                          left: head.dx,
-                          top: head.dy - 8,
+                          left: head.dx.clamp(24.0, size.width - 24),
+                          top: (head.dy - 8).clamp(26.0, size.height),
                           child: const FractionalTranslation(
                             translation: Offset(-.5, -1),
                             child: IgnorePointer(
