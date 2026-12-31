@@ -72,7 +72,11 @@ void main() {
     await release.parent.create();
     await File.fromUri(tool.resolve('release.dart')).copy(release.path);
     const inputs = 'packages/assetweave_core/test/fixtures/';
-    for (final name in ['glb.dart', 'model_proof.dart']) {
+    for (final name in [
+      'glb.dart',
+      'display_models.dart',
+      'model_proof.dart',
+    ]) {
       final copy = File.fromUri(fixture.uri.resolve('$inputs$name'));
       await copy.parent.create(recursive: true);
       await File.fromUri(tool.resolve('../$inputs$name')).copy(copy.path);
