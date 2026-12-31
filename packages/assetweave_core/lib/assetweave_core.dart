@@ -119,6 +119,7 @@ export 'src/media/glb.dart'
     show
         ModelDisplay,
         ModelRefusal,
+        checkModelDisplay,
         isOptionalAnisotropy,
         modelFormat,
         unrealModelExtensions;

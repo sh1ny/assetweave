@@ -18,6 +18,7 @@ Uint8List modelProofInputs() => utf8.encode(
       'morph',
       'zeroProp',
       'zeroSkin',
+      'nested',
     ])
       name: base64Encode(_shape(name)),
   }),
@@ -211,6 +212,30 @@ Uint8List _shape(String name) {
       ],
     },
   });
+  if (name == 'nested') {
+    model.fields['scenes'] = [
+      {
+        'nodes': [0],
+      },
+    ];
+    model.fields['nodes'] = [
+      {
+        'name': 'UCX_Box',
+        'mesh': 0,
+        'children': [2, 1],
+      },
+      {
+        'name': 'same',
+        'mesh': 0,
+        'translation': [2, 0, 0],
+      },
+      {
+        'name': 'same',
+        'mesh': 0,
+        'translation': [-3, 0, 0],
+      },
+    ];
+  }
   final bytes = model.build();
   final result = inspectGlb(bytes);
   if (result['status'] != 'ready') {

@@ -290,6 +290,18 @@ Future<void> runModelSmoke(WidgetsBinding binding, File report) async {
       }
     }
     result['studioLight'] = result['propLines'] == true;
+    final nested = checkModelDisplay(base64Decode(inputs['nested'] as String));
+    if (nested.reason != null) {
+      throw StateError('Nested proof refused: ${nested.reason}');
+    }
+    final masked = await ModelRenderer.fromDisplay(nested);
+    try {
+      result['maskedChildren'] =
+          listEquals(masked.childPlacements([]), [(0.0, false)]) &&
+          listEquals(masked.childPlacements([0]), [(-3.0, true), (2.0, true)]);
+    } finally {
+      masked.dispose();
+    }
   } catch (error, stack) {
     result['failure'] = '$error\n$stack';
   } finally {
