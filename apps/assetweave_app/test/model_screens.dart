@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:assetweave_app/src/media/media_commands.dart';
 import 'package:assetweave_app/src/media/media_session.dart';
+import 'package:assetweave_app/src/media/model_renderer.dart';
 import 'package:assetweave_app/src/media/model_sheet.dart';
 import 'package:assetweave_app/src/preferences.dart';
 import 'package:assetweave_app/src/workbench.dart';
@@ -13,6 +15,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'media_workbench_test.dart' show MediaFixture;
+import 'model_screen_surface.dart';
 
 typedef _Row = Map<String, Object?>;
 const _guard = [
@@ -24,6 +27,7 @@ const _guard = [
   'guard_v2.glb',
   'guard_v1.glb',
   'guard_v0.glb',
+  'guard_clips.glb',
   'guard.blend',
   'guard_concept.png',
 ];
@@ -39,23 +43,61 @@ const _states = {
   'grid-states': 0,
   'asset': 0,
   'project': 0,
-  'viewer-prop': 1,
-  'viewer-prop-warnings': 0,
-  'viewer-character': 0,
-  'viewer-character-all-clips': 0,
-  'viewer-warnings': 2,
-  'viewer-unreadable': 3,
-  'viewer-too-large': 4,
-  'viewer-reading': 5,
-  'viewer-timeout': 6,
-  'viewer-fbx': 1,
-  'viewer-blend': 8,
-  'artwork-character': 0,
   'compact-1024-grid-states': 0,
-  'compact-1024-viewer-character': 0,
-  'compact-1024-viewer-warnings': 2,
-  'wide-1920-artwork-character': 0,
+  'ready-prop': 1,
+  'ready-prop-both': 1,
+  'ready-prop-wireframe': 1,
+  'ready-prop-warnings': 0,
+  'facts-hidden': 0,
+  'view-menu': 1,
+  'ready-character': 0,
+  'loading': 0,
+  'facts-reading': 5,
+  'no-3d-on-this-pc': 0,
+  'viewer-failed': 2,
+  'textures-missing': 1,
+  'no-geometry': 8,
+  'unreadable': 3,
+  'too-large': 4,
+  'timeout': 6,
+  'fbx': 1,
+  'blend': 9,
+  'artwork-character': 0,
+  'picture': 4,
+  'large-wall': 0,
+  'small-coin': 0,
+  'small-coin-with-figure': 0,
+  'facts-scrolled': 1,
+  'focus-on-model': 1,
+  'backdrop-grey': 1,
+  'backdrop-black': 1,
+  'backdrop-white': 1,
+  'compact-1024-ready-prop': 1,
+  'compact-1024-ready-character': 0,
+  'compact-1024-view-menu': 1,
+  'compact-1024-facts-hidden': 0,
+  'compact-1024-no-3d-on-this-pc': 0,
+  'wide-1920-ready-character': 0,
+  'wide-1920-ready-prop-both': 1,
+  'display-limit': 0,
+  'unsupported': 2,
+  'busy': 0,
+  'no-bone-count': 8,
 };
+bool _cratePage(String state) =>
+    state == 'grid' ||
+    state.contains('prop') ||
+    state.contains('view-menu') ||
+    state.contains('facts-hidden') ||
+    state.startsWith('backdrop-') ||
+    const {
+      'picture',
+      'facts-scrolled',
+      'focus-on-model',
+      'textures-missing',
+    }.contains(state);
+bool _overview(String state) =>
+    state.contains('grid') || state == 'asset' || state == 'project';
 const _clips =
     'Idle 4.00|Idle_LookAround 6.17|Idle_Tired 5.33|Walk_Fwd 1.07|Walk_Back 1.13|Walk_Left 1.07|Walk_Right 1.07|Jog_Fwd 0.80|Jog_Back 0.83|Jog_Left 0.80|Jog_Right 0.80|Sprint 0.60|Turn_90_L 0.93|Turn_90_R 0.93|Turn_180 1.20|Crouch_Idle 3.33|Crouch_Walk 1.27|Crouch_Enter 0.50|Crouch_Exit 0.53|Jump_Start 0.40|Jump_Loop 0.67|Jump_Land 0.57|Attack_Light_1 0.90|Attack_Light_2 0.97|Attack_Heavy 1.43|Attack_Shove 1.10|Block_Enter 0.33|Block_Loop 2.00|Block_Hit 0.50|Hit_Front 0.60|Hit_Back 0.63|Stagger 1.37|Death_Front 2.10|Death_Back 2.23|Draw_Weapon 0.83|Sheathe_Weapon 0.90|Salute 1.80|Talk_1 3.67|Talk_2 4.13|Sit_Down 1.50|Sit_Loop 4.00|Stand_Up 1.40';
 
@@ -272,8 +314,15 @@ Future<void> _fonts() async {
 }
 
 Future<void> _seed(MediaFixture f, String state, int index) async {
-  final crate = state == 'grid' || state.contains('prop');
-  final names = crate ? _crate : _guard;
+  final crate = _cratePage(state);
+  final coin = state.contains('coin'), wall = state == 'large-wall';
+  final names = coin
+      ? ['coin_v2.glb']
+      : wall
+      ? ['wall_v1.glb']
+      : crate
+      ? _crate
+      : _guard;
   Future<void> choose(SlotRecord slot, ArtifactRecord art) async {
     final candidate = art.candidateId!;
     await f.core.reviewCandidate(
@@ -333,9 +382,25 @@ Future<void> _seed(MediaFixture f, String state, int index) async {
     waiting.complete(const ArtworkFrame(null));
   });
   for (final (i, name) in names.indexed) {
-    final time = (crate
-        ? [1548, 1512, 1430, 1102, 1020]
-        : [1602, 1601, 1520, 1441, 1405, 1337, 1258, 1210, 1144, 1030])[i];
+    final time = coin
+        ? 1620
+        : wall
+        ? 1631
+        : (crate
+              ? [1548, 1512, 1430, 1102, 1020]
+              : [
+                  1602,
+                  1601,
+                  1520,
+                  1441,
+                  1405,
+                  1337,
+                  1258,
+                  1210,
+                  1158,
+                  1144,
+                  1030,
+                ])[i];
     final art = await f.capture(
       files: [name],
       model: [i],
@@ -353,9 +418,13 @@ Future<void> _seed(MediaFixture f, String state, int index) async {
         ),
       );
     }
-    final bytes = crate
+    final bytes = coin
+        ? 2.1
+        : wall
+        ? 14.2
+        : crate
         ? [6.6, 6.4, 6.1, 5.9, 1.0][i]
-        : [28.7, 31.0, 19.2, 11.8, 31.6, 27.9, 30.1, 8.2, 30.4, 1.0][i];
+        : [28.7, 31.0, 19.2, 11.8, 31.6, 27.9, 30.1, 8.2, 1.9, 30.4, 1.0][i];
     final member = ContentMember(
       ordinal: 0,
       sourceName: name,
@@ -388,6 +457,72 @@ Future<void> _seed(MediaFixture f, String state, int index) async {
       'crate_concept.png' => null,
       _ => _model(crate, i),
     };
+    if (coin || wall || name == 'guard_clips.glb') {
+      final facts = model!['facts']! as _Row;
+      final empty = !coin && !wall;
+      facts.addAll({
+        'sizeMetres': empty
+            ? null
+            : coin
+            ? {'width': .05, 'height': .05, 'depth': .003}
+            : {'width': 40, 'height': 5, 'depth': 2.2},
+        'vertices': empty
+            ? 0
+            : coin
+            ? 812
+            : 5376,
+        'triangles': empty
+            ? 0
+            : coin
+            ? 1354
+            : 2688,
+        'bones': empty && state != 'no-bone-count' ? 64 : 0,
+        'morphTargets': 0,
+        'skins': 0,
+        if (!empty) 'clips': <_Row>[],
+        'materials': <String>[
+          if (coin) 'coin_gold',
+          if (wall) ...['wall_stone', 'wall_cap'],
+        ],
+        'textures': <_Row>[
+          if (!empty)
+            for (final slot in [
+              'Base colour',
+              'Normal',
+              'Metal, rough, AO',
+              'Emissive',
+            ])
+              {
+                'name': '${coin ? 'coin_gold' : 'wall_stone'}_$slot',
+                'width': coin ? 1024 : 4096,
+                'height': coin ? 1024 : 4096,
+                'slots': [slot],
+              },
+        ],
+        'meshes': <_Row>[
+          for (final (part, t, v) in [
+            if (coin) ('Coin', 1354, 812),
+            if (wall) ...[
+              ('Wall_Blocks', 2280, 4560),
+              ('Wall_Towers', 408, 816),
+            ],
+          ])
+            {
+              'name': part,
+              'role': '',
+              'triangles': t,
+              'vertices': v,
+              'morphTargets': 0,
+            },
+        ],
+        'extensions': <_Row>[],
+        'names': <String, Object?>{
+          'sockets': [if (empty) 'SOCKET_WeaponR'],
+          'collision': [],
+          'lods': [],
+        },
+      });
+    }
     data[art.id] = MediaDescription(
       art.snapshot,
       damaged ? MediaIntegrity.unavailable : MediaIntegrity.verified,
@@ -473,8 +608,12 @@ Future<void> _seed(MediaFixture f, String state, int index) async {
           .id,
     );
     await f.media.readFacts();
-    if (state.contains('viewer-')) {
+    if (!_overview(state)) {
       await f.media.openCandidate();
+      if (state == 'picture')
+        f.media.frame = await f.probe.thumbnail!(
+          ReadThumbnail(ids[index], 80, 80),
+        );
       f.media.chooseInspector(MediaInspectorTab.facts);
     }
   }
@@ -484,13 +623,24 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(_fonts);
   for (final state in _states.keys) {
-    final crate = state == 'grid' || state.contains('prop');
+    final crate = _cratePage(state);
+    final coin = state.contains('coin'), wall = state == 'large-wall';
     testWidgets('capture $state', (tester) async {
       final f = (await tester.runAsync(
         () => MediaFixture.open(
           projectName: 'Quarry',
-          assetName: crate ? 'Supply crate' : 'Guard',
-          slotName: crate ? 'World prop' : 'Body',
+          assetName: coin
+              ? 'Coin'
+              : wall
+              ? 'Outer wall'
+              : crate
+              ? 'Supply crate'
+              : 'Guard',
+          slotName: coin
+              ? 'Loot prop'
+              : crate || wall
+              ? 'World prop'
+              : 'Body',
           otherName: crate ? 'Detail' : 'Sidearm',
         ),
       ))!;
@@ -503,8 +653,54 @@ void main() {
           ? const Size(1024, 720)
           : const Size(1440, 900);
       await tester.runAsync(() => _seed(f, state, _states[state]!));
+      final stage = f.session.modelStage;
+      stage.showFacts = !state.contains('facts-hidden');
+      stage.preferred = state.endsWith('both')
+          ? ModelShading.both
+          : state.endsWith('wireframe')
+          ? ModelShading.wireframe
+          : ModelShading.shaded;
+      f.session.backdrop = switch (state) {
+        'backdrop-black' => StageBackdrop.black,
+        'backdrop-white' => StageBackdrop.white,
+        'backdrop-grey' => StageBackdrop.midGrey,
+        _ => null,
+      };
+      f.probe.model = (_) => switch (state) {
+        'display-limit' => const ModelDisplay.refused(ModelRefusal.limit),
+        'unsupported' => const ModelDisplay.refused(ModelRefusal.unsupported),
+        'no-geometry' ||
+        'no-bone-count' => const ModelDisplay.refused(ModelRefusal.empty),
+        _ => screenGeometry(state, !crate && !coin && !wall),
+      };
+      final hold = Completer<ModelDisplay>();
+      final loading = Completer<ModelDrawing>();
+      if (state == 'busy') {
+        stage.enter(() => hold.future, retry: true);
+        await tester.pump(Duration.zero);
+        stage.leave();
+      }
+      stage.probe = () async {
+        if (state.endsWith('no-3d-on-this-pc'))
+          throw StateError('Test device unavailable');
+      };
+      stage.importModel = (_) async {
+        if (state == 'viewer-failed')
+          throw StateError('Injected import failure');
+        if (state == 'loading') return loading.future;
+        return ScreenSurface(state);
+      };
+      final manager = FocusManager.instance;
+      final oldStrategy = manager.highlightStrategy;
+      addTearDown(() => manager.highlightStrategy = oldStrategy);
+      manager.highlightStrategy = state == 'focus-on-model'
+          ? FocusHighlightStrategy.alwaysTraditional
+          : FocusHighlightStrategy.alwaysTouch;
       final boundary = GlobalKey();
       for (final theme in [ThemeChoice.dark, ThemeChoice.light]) {
+        if (theme == ThemeChoice.dark && state == 'focus-on-model' ||
+            theme == ThemeChoice.light && state.startsWith('backdrop-'))
+          continue;
         f.session.theme = theme;
         await tester.pumpWidget(
           RepaintBoundary(
@@ -515,21 +711,26 @@ void main() {
         await tester.pumpAndSettle();
         await f.probe.ticks.firePending(const Duration(seconds: 1));
         await tester.pumpAndSettle();
-        if (theme == ThemeChoice.dark && state.endsWith('all-clips')) {
-          final more = find.text('Show all 42 clips', skipOffstage: false);
-          await tester.ensureVisible(more);
-          await tester.pumpAndSettle();
-          await tester.tap(more);
-          await tester.pumpAndSettle();
-          await tester.ensureVisible(
-            find
+        await tester.pump(const Duration(milliseconds: 301));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 301));
+        await tester.pumpAndSettle();
+        if (theme == ThemeChoice.dark) {
+          if (state.endsWith('view-menu')) await tester.tap(find.text('View'));
+          if (state == 'small-coin-with-figure') {
+            await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+            await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+            await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+          }
+          if (state == 'facts-scrolled') {
+            final sheet = find
                 .descendant(
                   of: find.byType(ModelSheet),
-                  matching: find.text('Clips', skipOffstage: false),
-                  skipOffstage: false,
+                  matching: find.byType(Scrollable),
                 )
-                .last,
-          );
+                .first;
+            tester.state<ScrollableState>(sheet).position.jumpTo(310);
+          }
           await tester.pumpAndSettle();
         }
         // decodeImageFromPixels completes outside the fake widget clock.
@@ -558,7 +759,14 @@ void main() {
             );
             final out = Directory(Platform.environment['MODEL_SCREENS']!)
               ..createSync(recursive: true);
-            await File('${out.path}/${theme.name}-$state.png')
+            final suffix = state.replaceFirst(
+              RegExp(r'^(compact-1024-|wide-1920-)'),
+              '',
+            );
+            final name = _overview(state)
+                ? '${theme.name}-$state'
+                : state.replaceFirst(suffix, '${theme.name}-$suffix');
+            await File('${out.path}/$name.png')
                 .writeAsBytes(bytes!.buffer.asUint8List());
           } finally {
             image.dispose();
@@ -566,6 +774,9 @@ void main() {
         });
       }
       await tester.pumpWidget(const SizedBox.shrink());
+      hold.complete(const ModelDisplay.refused(ModelRefusal.empty));
+      loading.complete(ScreenSurface(state));
+      await tester.pump();
     });
   }
 }

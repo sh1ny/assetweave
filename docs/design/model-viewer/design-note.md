@@ -1,6 +1,6 @@
 # 3D model viewer design note
 
-This note covers how the viewer page shows one captured GLB as a model you can turn, with its facts beside it. The owner approved it on 2026-12-30 (item 772). The look is now binding, and the build must match it. How to draw Wireframe alone is still open.
+This note covers how the viewer page shows one captured GLB as a model you can turn, with its facts beside it. The owner approved it on 2026-12-30 (item 772). The look is binding, with the amendments below.
 
 | File | What it is |
 |---|---|
@@ -24,7 +24,7 @@ Not included: bundles, higher file limits, thumbnails, Unreal export, model comp
 | Textures that can't be shown | The model is drawn, with a notice |
 | Size of small models | In centimetres when the longest side is under 1 m. See "Size of a model". |
 | Clip playback | The next change, not this one. The place for its bar is kept, see "A character with clips". |
-| Wireframe alone | Not settled. The planner checks first whether flutter_scene can draw it. If it can't, the owner decides what happens. |
+| Wireframe alone | Available on opaque models, subject to the morph rule below. |
 
 ## Layout
 
@@ -136,6 +136,24 @@ Timing rules:
 - One model opens at a time. If you leave, AssetWeave drops the result.
 - After 30 s without a result, the page shows the "couldn't open" card. The 30 s is a proposal. The slowest measured open was 2.98 s.
 - When 3D can't start, every model shows that card until "Try again" works or the app restarts.
+
+### Owner-approved amendment, 2026-12-30
+
+These cards keep the facts column. None has a retry button.
+
+| State | Words |
+|---|---|
+| A previous open hasn't finished | **3D is still busy with another model.** |
+| The model passes inspection but exceeds a drawing limit | **This model is too large to show in 3D** The facts still work. The original is kept. |
+| The viewer can't draw the geometry, weights or textures faithfully | **This model can't be shown in 3D** The facts still work. The original is kept. |
+
+Wait for the previous open to finish before starting the next read and its 30 s deadline. On the empty card, omit the bone count if the facts don't give one. For a cutout or translucent model, disable Wireframe and explain: "Wireframe can't show cutouts or transparency". Both remains available unless the morph rule applies.
+
+### Owner-approved amendment, 2026-12-31
+
+If a drawn mesh has morph targets, it must have a skin and all its rest weights must be zero for lines to work. A node's weights take precedence over the mesh defaults. If any drawn mesh fails this check, disable Wireframe and Both for the model. The tooltip and accessible description say "Lines can't be shown on a model with morph targets". W skips disabled modes. Restore the preferred mode on the next model that supports it.
+
+The approved character has a skin and zero rest weights. The two `viewer-failed` pictures show the layout and wording of an import failure. The extra weights in `guard_v4.glb` itself would stop the viewer before import and show the unsupported card instead.
 
 ## Moving between candidates
 

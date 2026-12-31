@@ -49,6 +49,9 @@ final class _ModelPanelState extends State<ModelPanel>
   VoidCallback? tick;
   ModelCamera? camera;
   bool expanded = false;
+  Timer? _reading;
+  bool _readingNotice = false;
+  bool get openingNotice => _readingNotice || stage.notice;
   bool get candidate => position.candidateId != null;
   bool get live => stage.phase == ModelPhase.ready;
   bool get fullCard =>
@@ -72,11 +75,17 @@ final class _ModelPanelState extends State<ModelPanel>
         );
         widget.focus.requestFocus();
       });
+    } else if (!fullCard) {
+      _reading = Timer(
+        ModelStage.dwell,
+        () => setState(() => _readingNotice = true),
+      );
     }
   }
 
   @override
   void dispose() {
+    _reading?.cancel();
     motion.dispose();
     factsFocus.dispose();
     menuFocus.dispose();
@@ -468,7 +477,7 @@ final class _ModelPanelState extends State<ModelPanel>
         message?.$1 ??
         (live
             ? 'Model ready'
-            : stage.notice
+            : openingNotice
             ? 'Opening the model…'
             : '');
     return Semantics(
@@ -591,7 +600,7 @@ final class _ModelPanelState extends State<ModelPanel>
                           ),
                         ),
                       ),
-                    if (stage.notice)
+                    if (openingNotice)
                       Center(
                         child: Container(
                           padding: const EdgeInsets.symmetric(

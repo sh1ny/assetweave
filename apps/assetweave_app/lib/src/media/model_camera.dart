@@ -23,7 +23,7 @@ final class ModelCamera {
     math.cos(yaw) * math.cos(pitch),
   );
   Vector3 get right => Vector3(math.cos(yaw), 0, -math.sin(yaw));
-  Vector3 get up => eyeDirection.crossed(right);
+  Vector3 get up => eyeDirection.cross(right);
   double get height => 2 * distance * tangent;
   double get step => math
       .pow(10, (math.log(height / 6) / math.ln10).floor().clamp(-3, 1))
