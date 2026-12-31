@@ -73,9 +73,9 @@ Use test-written GLBs or small credited fixtures with a clear free licence. Neve
 
 ## 5. Check the integrated draft
 
-- [ ] 5.1 Check CI analysis, tests, ZIP verification, offline launch and all review pairs. Record phase and memory observations separately from correctness tests. Verify release instrumentation can report the near-limit frame gap and repeated open, failure and close counters without collecting model data.
-- [ ] 5.2 [user] At a time you choose, take the single 15-minute walk in design.md using the CI ZIP. Judge live parts, edges, scale, texture appearance and input response, then accept or reject each listed visual difference. No Blender image matching or private uploads.
-- [ ] 5.3 Record the owner's result, hardware-only gaps and frame-gap decision in the draft. Stop above the agreed limit or on unresolved differences. Verify all rows green, strict OpenSpec validation and the approved scope before archive.
+- [x] 5.1 Check CI analysis, tests, ZIP verification, offline launch and all review pairs. Record phase and memory observations separately from correctness tests. Verify release instrumentation can report the near-limit frame gap and repeated open, failure and close counters without collecting model data.
+- [x] 5.2 [user] At a time you choose, take the single 15-minute walk in design.md using the CI ZIP. Judge live parts, edges, scale, texture appearance and input response, then accept or reject each listed visual difference. No Blender image matching or private uploads.
+- [x] 5.3 Record the owner's result, hardware-only gaps and frame-gap decision in the draft. Stop above the agreed limit or on unresolved differences. Verify all rows green, strict OpenSpec validation and the approved scope before archive.
 
 ## Size estimate
 
