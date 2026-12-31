@@ -28,13 +28,13 @@ A rows cover `artwork-media` in `packages/assetweave_core/test/`. U rows cover `
 | U13 Turn one model beside its facts | Frame the visible geometry | model_stage_test.dart | fits counted placements and scale references | red |
 | U14 Turn one model beside its facts | Use the stage without changing a review | model_stage_test.dart | dispatches stage input and skips unsafe modes | red |
 | U14a Turn one model beside its facts | Use the stage without changing a review | model_stage_test.dart | restores preferred lines only when every drawn morph mesh is skinned at zero effective rest weights | red |
-| U23 Turn one model beside its facts | Draw counted children of an excluded mesh | packages/assetweave_core/test/glb_display_test.dart | uses child order and node indices, not mesh names or filtered parents | red |
+| U23 Turn one model beside its facts | Draw counted children of an excluded mesh | packages/assetweave_core/test/glb_display_test.dart | uses child order and node indices, not mesh names or filtered parents | green |
 | U15 Turn one model beside its facts | Move through pictures and models | model_stage_test.dart | shares backdrop only and resets the camera | red |
-| U16 Turn one model beside its facts | Avoid misleading output | model_stage_test.dart | reports failed textures and missing geometry separately | red |
-| U17 Turn one model beside its facts | Refuse unsafe coordinates | model_stage_test.dart | rejects zero extent and float overflow | red |
-| U18 Keep the page usable when 3D fails | Skip transient candidates | model_open_test.dart | dwells before entry and disposes stale scenes | red |
-| U19 Keep the page usable when 3D fails | Wait behind a stale import | model_open_test.dart | waits without timing out the replacement | red |
-| U20 Keep the page usable when 3D fails | Retry a reported failure | model_open_test.dart | separates sticky GPU and per-file retries | red |
+| U16 Turn one model beside its facts | Avoid misleading output | model_stage_test.dart | reports failed textures and missing geometry separately | green |
+| U17 Turn one model beside its facts | Refuse unsafe coordinates | model_stage_test.dart | rejects zero extent and float overflow | green |
+| U18 Keep the page usable when 3D fails | Skip transient candidates | model_open_test.dart | dwells before entry and disposes stale scenes | green |
+| U19 Keep the page usable when 3D fails | Wait behind a stale import | model_open_test.dart | waits without timing out the replacement | green |
+| U20 Keep the page usable when 3D fails | Retry a reported failure | model_open_test.dart | separates sticky GPU and per-file retries | green |
 | U21 Show small sizes in centimetres | Round only after choosing units | model_facts_workbench_test.dart | chooses units before rounding on every surface | red |
 | U22 Show small sizes in centimetres | Keep a thin side distinct from zero | model_facts_workbench_test.dart | distinguishes flat thin absent and unknown | red |
 
@@ -59,9 +59,9 @@ Use test-written GLBs or small credited fixtures with a clear free licence. Neve
 
 ## 3. Own one model and its lifetime
 
-- [ ] 3.1 Write U16–U20 first. Show red CI for dwell, delayed notice, a blocked earlier open, timeout before late success, retry, partial failure, device error and leaving then reopening the page. Assert disposal counts and no overlapping imports.
-- [ ] 3.2 Implement open, camera, display mode and close only. Carry C2, C3 and C5 in the `ModelStage` doc comment. Use the proven release path and one app-level owner. Pass U18–U20, including stale errors, busy and a successful explicit GPU retry.
-- [ ] 3.3 Apply the placement mask and D3 rest pose. Check initial joints against a distinct bind pose and nonzero morph defaults. Test failed image counts, optional versus required materials, unsupported textures, finite transforms and no-triangle copy. Pass U16–U17 and carry C4 in the stage spec with the nested-placement case. Extend the release proof with an excluded collision parent and two counted children that share a name but have different positions. Open it with its placement mask. Check in the imported scene that both children keep their meshes and positions in file order and that the parent has no mesh. Keep U23 red until this and the mapped core test pass in CI.
+- [x] 3.1 Write U16–U20 first. Show red CI for dwell, delayed notice, a blocked earlier open, timeout before late success, retry, partial failure, device error and leaving then reopening the page. Assert disposal counts and no overlapping imports.
+- [x] 3.2 Implement open, camera, display mode and close only. Carry C2, C3 and C5 in the `ModelStage` doc comment. Use the proven release path and one app-level owner. Pass U18–U20, including stale errors, busy and a successful explicit GPU retry.
+- [x] 3.3 Apply the placement mask and D3 rest pose. Check initial joints against a distinct bind pose and nonzero morph defaults. Test failed image counts, optional versus required materials, unsupported textures, finite transforms and no-triangle copy. Pass U16–U17 and carry C4 in the stage spec with the nested-placement case. Extend the release proof with an excluded collision parent and two counted children that share a name but have different positions. Open it with its placement mask. Check in the imported scene that both children keep their meshes and positions in file order and that the parent has no mesh. Keep U23 red until this and the mapped core test pass in CI.
 
 ## 4. Match the approved viewer and units
 
