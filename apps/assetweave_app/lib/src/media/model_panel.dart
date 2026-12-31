@@ -204,137 +204,151 @@ final class _ModelPanelState extends State<ModelPanel>
       height: 44,
       color: p[AwColor.chrome],
       padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Row(
-        children: [
-          if (fullCard)
-            Expanded(
-              child: Text(
-                m.status == 'timeout'
-                    ? 'The 3D view opens after the facts are read.'
-                    : 'This file has no 3D view.',
-                style: awCaption.copyWith(color: p[AwColor.muted]),
-              ),
-            )
-          else ...[
-            AwButton(
-              quiet: true,
-              size: 32,
-              tooltip: 'Frame the model (F)',
-              onPressed: live ? () => frame() : null,
-              child: const Text('Frame', style: awCaption),
-            ),
-            for (final closer in [false, true]) ...[
-              const SizedBox(width: 8),
-              AwButton(
-                icon: true,
-                label: closer ? 'Zoom in' : 'Zoom out',
-                onPressed: live
-                    ? () => change(() => camera!.zoom(closer))
-                    : null,
-                child: Icon(closer ? Icons.add : Icons.remove),
-              ),
-            ],
-            const SizedBox(width: 8),
-            Semantics(
-              container: true,
-              label: 'Shading',
-              explicitChildNodes: true,
-              child: Container(
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: edge),
-                ),
-                child: Row(
-                  children: [
-                    for (final option in ModelShading.values) ...[
-                      if (option.index != 0)
-                        Container(width: 1, height: 30, color: edge),
-                      Semantics(
-                        hint: reason(option),
-                        child: AwButton(
-                          quiet: true,
-                          size: 30,
-                          horizontalPadding: 10,
-                          toggled: mode == option,
-                          tooltip:
-                              reason(option) ??
-                              (option == ModelShading.both
-                                  ? 'Wireframe over shaded'
-                                  : null),
-                          onPressed: live && reason(option) == null
-                              ? () => change(() => stage.preferred = option)
-                              : null,
-                          child: Text(
-                            _modes[option.index],
-                            style: awCaption.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
+      child: LayoutBuilder(
+        builder: (context, box) => FittedBox(
+          fit: BoxFit.scaleDown,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: box.maxWidth),
+            child: IntrinsicWidth(
+              child: Row(
+                children: [
+                  if (fullCard)
+                    Expanded(
+                      child: Text(
+                        m.status == 'timeout'
+                            ? 'The 3D view opens after the facts are read.'
+                            : 'This file has no 3D view.',
+                        style: awCaption.copyWith(color: p[AwColor.muted]),
+                      ),
+                    )
+                  else ...[
+                    AwButton(
+                      quiet: true,
+                      size: 32,
+                      tooltip: 'Frame the model (F)',
+                      onPressed: live ? () => frame() : null,
+                      child: const Text('Frame', style: awCaption),
+                    ),
+                    for (final closer in [false, true]) ...[
+                      const SizedBox(width: 8),
+                      AwButton(
+                        icon: true,
+                        label: closer ? 'Zoom in' : 'Zoom out',
+                        onPressed: live
+                            ? () => change(() => camera!.zoom(closer))
+                            : null,
+                        child: Icon(closer ? Icons.add : Icons.remove),
                       ),
                     ],
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            _menu(p),
-            const Spacer(),
-          ],
-          if (candidate)
-            AwButton(
-              key: const ValueKey('compare-open-review'),
-              quiet: true,
-              size: 32,
-              tooltip: 'Compare (C)',
-              onPressed: () =>
-                  unawaited(widget.media.compare.open(fromReview: true)),
-              child: const Text('Compare…', style: awCaption),
-            ),
-          if (!fullCard) ...[
-            const SizedBox(width: 8),
-            AwButton(
-              quiet: true,
-              size: 32,
-              toggled: stage.showFacts,
-              onPressed: () => change(() => stage.showFacts = !stage.showFacts),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('Model facts', style: awCaption),
-                  if (!stage.showFacts && m.warnings.isNotEmpty)
-                    Container(
-                      margin: const EdgeInsets.only(left: 4),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: p[AwColor.undecidedFill],
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        m.warningCount,
-                        style: awCaption.copyWith(
-                          color: p[AwColor.undecidedInk],
+                    const SizedBox(width: 8),
+                    Semantics(
+                      container: true,
+                      label: 'Shading',
+                      explicitChildNodes: true,
+                      child: Container(
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: edge),
+                        ),
+                        child: Row(
+                          children: [
+                            for (final option in ModelShading.values) ...[
+                              if (option.index != 0)
+                                Container(width: 1, height: 30, color: edge),
+                              Semantics(
+                                hint: reason(option),
+                                child: AwButton(
+                                  quiet: true,
+                                  size: 30,
+                                  horizontalPadding: 10,
+                                  toggled: mode == option,
+                                  tooltip:
+                                      reason(option) ??
+                                      (option == ModelShading.both
+                                          ? 'Wireframe over shaded'
+                                          : null),
+                                  onPressed: live && reason(option) == null
+                                      ? () => change(
+                                          () => stage.preferred = option,
+                                        )
+                                      : null,
+                                  child: Text(
+                                    _modes[option.index],
+                                    style: awCaption.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ),
+                    const SizedBox(width: 8),
+                    _menu(p),
+                    const Spacer(),
+                  ],
+                  if (candidate)
+                    AwButton(
+                      key: const ValueKey('compare-open-review'),
+                      quiet: true,
+                      size: 32,
+                      tooltip: 'Compare (C)',
+                      onPressed: () => unawaited(
+                        widget.media.compare.open(fromReview: true),
+                      ),
+                      child: const Text('Compare…', style: awCaption),
+                    ),
+                  if (!fullCard) ...[
+                    const SizedBox(width: 8),
+                    AwButton(
+                      quiet: true,
+                      size: 32,
+                      toggled: stage.showFacts,
+                      onPressed: () =>
+                          change(() => stage.showFacts = !stage.showFacts),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('Model facts', style: awCaption),
+                          if (!stage.showFacts && m.warnings.isNotEmpty)
+                            Container(
+                              margin: const EdgeInsets.only(left: 4),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: p[AwColor.undecidedFill],
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                m.warningCount,
+                                style: awCaption.copyWith(
+                                  color: p[AwColor.undecidedInk],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 8),
+                  Text(
+                    [
+                      m.label,
+                      if (member != null)
+                        '${(member.member.byteCount / 1048576).toStringAsFixed(1)} MiB',
+                    ].join(' · '),
+                    style: awCaption,
+                  ),
                 ],
               ),
             ),
-          ],
-          const SizedBox(width: 8),
-          Text(
-            [
-              m.label,
-              if (member != null)
-                '${(member.member.byteCount / 1048576).toStringAsFixed(1)} MiB',
-            ].join(' · '),
-            style: awCaption,
           ),
-        ],
+        ),
       ),
     );
   }
@@ -410,7 +424,10 @@ final class _ModelPanelState extends State<ModelPanel>
                           ),
                         ),
                         const SizedBox(height: 4),
-                        Text(title, style: awCaption),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(title, style: awCaption),
+                        ),
                       ],
                     ),
                   ),

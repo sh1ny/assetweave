@@ -92,7 +92,13 @@ Uint8List _model({
 
 void main() {
   late MediaFixture f;
-  setUp(() async => f = await MediaFixture.open());
+  setUp(() async {
+    f = await MediaFixture.open();
+    // Model reads on the widget clock cannot await the host's real isolate.
+    // These facts-only fixtures have no scene; exercise that refusal here.
+    final checked = checkModelDisplay(_model());
+    f.probe.model = (_) => checked;
+  });
   Future<ArtifactRecord> capture([String name = 'lamp.glb']) =>
       f.capture(files: [name], model: _model());
   Future<void> prepare(WidgetTester tester) async {

@@ -540,12 +540,14 @@ class _ModelSheetState extends State<ModelSheet> {
             children: [
               Row(
                 children: [
-                  Text(name, style: _heading),
+                  Flexible(flex: 2, child: Text(name, style: _heading)),
                   const SizedBox(width: 8),
-                  Text(
-                    count,
-                    style: awCaption.copyWith(
-                      color: AwPalette.of(context)[AwColor.muted],
+                  Flexible(
+                    child: Text(
+                      count,
+                      style: awCaption.copyWith(
+                        color: AwPalette.of(context)[AwColor.muted],
+                      ),
                     ),
                   ),
                 ],

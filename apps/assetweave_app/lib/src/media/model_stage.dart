@@ -242,6 +242,7 @@ final class ModelStage extends ChangeNotifier {
   @override
   void dispose() {
     _clear();
+    phase = ModelPhase.idle;
     super.dispose();
   }
 }

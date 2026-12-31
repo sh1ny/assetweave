@@ -4,6 +4,7 @@ import 'package:assetweave_core/assetweave_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show Tooltip;
 
 import 'media_workbench_test.dart' show MediaFixture;
 import 'model_facts_workbench_test.dart' show stageFixture;
@@ -175,7 +176,11 @@ void main() {
       await next(tester);
       expect(surface.mode, ModelShading.shaded);
       expect(
-        find.byTooltip("Lines can't be shown on a model with morph targets"),
+        find.byWidgetPredicate(
+          (w) =>
+              w is Tooltip &&
+              w.message == "Lines can't be shown on a model with morph targets",
+        ),
         findsNWidgets(2),
       );
       await next(tester);
@@ -190,7 +195,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('View'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('White'));
+    await tester.runAsync(() => tester.tap(find.text('White')));
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pumpAndSettle();
