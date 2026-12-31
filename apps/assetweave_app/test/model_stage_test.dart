@@ -79,6 +79,48 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  test(
+    'fits every corner in narrow and wide views and caps zoom in metres',
+    () {
+      for (final side in [.05, .6, 40.0]) {
+        final view = ModelCamera(checkModelDisplay(stageFixture(side: side)));
+        for (final size in [const Size(320, 640), const Size(1260, 480)]) {
+          view.viewport = size;
+          view.frame(figure: true);
+          expect(view.head, side < .6 ? isNull : isNotNull);
+          final h = view.half;
+          for (var i = 0; i < 8; i++) {
+            final point = h.clone();
+            if (i.isOdd) point.x *= -1;
+            if ((i & 2) != 0) point.y *= -1;
+            if ((i & 4) != 0) point.z *= -1;
+            point.sub(view.target);
+            final span =
+                (view.distance - view.eyeDirection.dot(point)) *
+                ModelCamera.tangent;
+            expect(
+              view.right.dot(point).abs(),
+              lessThan(span * size.aspectRatio),
+            );
+            expect(view.up.dot(point).abs(), lessThan(span));
+          }
+          view.frame(figure: true, force: true);
+          expect(view.head, isNotNull);
+          final both = view.distance;
+          for (var i = 0; i < 100; i++) {
+            view.zoom(true);
+          }
+          expect(view.distance, closeTo(.05 * side, 1e-6));
+          for (var i = 0; i < 100; i++) {
+            view.zoom(false);
+          }
+          expect(view.distance, greaterThanOrEqualTo(both));
+          expect(view.distance, view.farLimit);
+        }
+      }
+    },
+  );
+
   testWidgets('fits counted placements and scale references', (tester) async {
     await prepare(tester, [
       stageFixture(side: 40),

@@ -179,6 +179,47 @@ void main() {
     );
     expect(find.text('See all facts'), findsNothing);
   });
+  testWidgets(
+    'shows centimetres on both grids, inspector and sheet but not filmstrip',
+    (tester) async {
+      const size = '5.0 × 5.0 × 5.0 cm';
+      await tester.runAsync(() async {
+        final art = await f.capture(
+          files: ['medal.glb'],
+          model: _model(side: .05, extension: 'KHR_materials_anisotropy'),
+        );
+        final member = (await f.core.describeMedia(art.id)).members.single;
+        f.probe.thumbnail = (_) => ArtworkFrame(member);
+      });
+      await f.mount(tester);
+      await tester.pumpAndSettle();
+      expect(find.text(size), findsNWidgets(2));
+      await tester.runAsync(f.media.openCandidate);
+      await tester.pumpAndSettle();
+      expect(find.text(size), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('decision-filmstrip')),
+          matching: find.text(size),
+        ),
+        findsNothing,
+      );
+      await tester.runAsync(() async {
+        f.media.back();
+        await f.session.captureWorkbench.select(f.asset);
+        await f.session.captureWorkbench.refresh();
+      });
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(ModelPicture),
+          matching: find.text(size),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets('GLB: Do not start a hidden read', (tester) async {
     final pending = Completer<ArtworkFrame>();
     final art = (await tester.runAsync(() async {

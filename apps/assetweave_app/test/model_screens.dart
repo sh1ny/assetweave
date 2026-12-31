@@ -610,10 +610,11 @@ Future<void> _seed(MediaFixture f, String state, int index) async {
     await f.media.readFacts();
     if (!_overview(state)) {
       await f.media.openCandidate();
-      if (state == 'picture')
+      if (state == 'picture') {
         f.media.frame = await f.probe.thumbnail!(
           ReadThumbnail(ids[index], 80, 80),
         );
+      }
       f.media.chooseInspector(MediaInspectorTab.facts);
     }
   }
@@ -681,12 +682,14 @@ void main() {
         stage.leave();
       }
       stage.probe = () async {
-        if (state.endsWith('no-3d-on-this-pc'))
+        if (state.endsWith('no-3d-on-this-pc')) {
           throw StateError('Test device unavailable');
+        }
       };
       stage.importModel = (_) async {
-        if (state == 'viewer-failed')
+        if (state == 'viewer-failed') {
           throw StateError('Injected import failure');
+        }
         if (state == 'loading') return loading.future;
         return ScreenSurface(state);
       };
@@ -699,8 +702,9 @@ void main() {
       final boundary = GlobalKey();
       for (final theme in [ThemeChoice.dark, ThemeChoice.light]) {
         if (theme == ThemeChoice.dark && state == 'focus-on-model' ||
-            theme == ThemeChoice.light && state.startsWith('backdrop-'))
+            theme == ThemeChoice.light && state.startsWith('backdrop-')) {
           continue;
+        }
         f.session.theme = theme;
         await tester.pumpWidget(
           RepaintBoundary(

@@ -1,9 +1,9 @@
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:assetweave_app/src/media/model_camera.dart';
 import 'package:assetweave_app/src/media/model_renderer.dart';
 import 'package:assetweave_core/assetweave_core.dart';
-import 'package:flutter/services.dart';
 import 'package:vector_math/vector_math_64.dart' show Vector3;
 
 import '../../../packages/assetweave_core/test/fixtures/glb.dart'
@@ -78,8 +78,9 @@ ModelDisplay screenGeometry(String state, bool guard) {
     ],
   });
   final result = checkModelDisplay(model.build());
-  if (result.reason != null || result.unsafeMorph)
+  if (result.reason != null || result.unsafeMorph) {
     throw StateError('Unexpected screen geometry: ${result.reason}');
+  }
   return result;
 }
 
@@ -198,8 +199,9 @@ final class ScreenSurface implements ModelDrawing {
       ([2, 3, 7, 6], 0xffbc925f),
     ]) {
       final path = Path()..addPolygon([for (final i in face) corners[i]], true);
-      if (mode != ModelShading.wireframe)
+      if (mode != ModelShading.wireframe) {
         canvas.drawPath(path, fill..color = Color(color));
+      }
       if (mode != ModelShading.shaded) {
         final edge = Paint()
           ..style = PaintingStyle.stroke
