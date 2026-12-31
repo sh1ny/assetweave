@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,14 +6,15 @@ import 'package:assetweave_core/src/coordination_lock.dart';
 import 'package:assetweave_core/src/export/windows_export_fs.dart';
 import 'package:assetweave_core/src/store/startup_wait.dart';
 
-final _input = StreamIterator(
-  stdin.transform(utf8.decoder).transform(const LineSplitter()),
-);
-
+/// Prints [event] and waits for the test to send `go`.
+///
+/// Read stdin only with `readLineSync()`. On Windows, cancelling a stdin
+/// subscription can leave the process running after `main` has finished:
+/// https://github.com/dart-lang/sdk/issues/65207
 Future<void> barrier(String event) async {
   stdout.writeln(event);
   await stdout.flush();
-  if (!await _input.moveNext() || _input.current != 'go') {
+  if (stdin.readLineSync() != 'go') {
     throw StateError('Expected barrier release: $event');
   }
 }
@@ -75,7 +75,6 @@ Future<void> main(List<String> args) async {
       await barrier('leased');
     } finally {
       await lock.close();
-      await _input.cancel();
     }
     return;
   }
@@ -122,6 +121,5 @@ Future<void> main(List<String> args) async {
     stdout.writeln(jsonEncode(result));
   } finally {
     core.close();
-    await _input.cancel();
   }
 }
