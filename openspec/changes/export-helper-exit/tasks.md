@@ -21,9 +21,9 @@ The change has no spec scenarios (`skip_specs: true`). These rows cover the brie
 
 ## 1. Fix the helper
 
-- [ ] 1.1 In `packages/assetweave_core/test/fixtures/export_process.dart`, make `barrier` read with `stdin.readLineSync()` and throw when the line is not `go`. Remove `_input`, both `await _input.cancel()` calls and the `dart:async` import. Keep `core.close()` and `await lock.close()` in their `finally` blocks. Verify: `git grep -nE "_input|dart:async|stdin\.(transform|listen)" -- packages/assetweave_core/test/fixtures/export_process.dart` finds nothing, and `dart format` changes nothing.
-- [ ] 1.2 Write C1 as a doc comment on `barrier`: read stdin only with `readLineSync()`, because cancelling a stdin subscription on Windows can leave the process running after `main` has finished, with a link to dart-lang/sdk#65207. Verify: the comment is on `barrier`.
-- [ ] 1.3 Open a draft pull request from `bugfix/export-helper-exit` so that CI runs. Verify: the Windows CI job is green on the pull request's head, including `export_process_test.dart`. A red test is investigated, never rerun to get green.
+- [x] 1.1 In `packages/assetweave_core/test/fixtures/export_process.dart`, make `barrier` read with `stdin.readLineSync()` and throw when the line is not `go`. Remove `_input`, both `await _input.cancel()` calls and the `dart:async` import. Keep `core.close()` and `await lock.close()` in their `finally` blocks. Verify: `git grep -nE "_input|dart:async|stdin\.(transform|listen)" -- packages/assetweave_core/test/fixtures/export_process.dart` finds nothing, and `dart format` changes nothing.
+- [x] 1.2 Write C1 as a doc comment on `barrier`: read stdin only with `readLineSync()`, because cancelling a stdin subscription on Windows can leave the process running after `main` has finished, with a link to dart-lang/sdk#65207. Verify: the comment is on `barrier`.
+- [x] 1.3 Open a draft pull request from `bugfix/export-helper-exit` so that CI runs. Verify: the Windows CI job is green on the pull request's head, including `export_process_test.dart`. A red test is investigated, never rerun to get green.
 
 ## 2. Show in CI that the helper always exits
 
