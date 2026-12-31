@@ -89,7 +89,7 @@ The app SHALL match placements by order, not by name. Leaving out a mesh SHALL N
 #### Scenario: Use the stage without changing a review
 - **WHEN** the stage has focus
 - **THEN** arrows turn 15°, Shift+arrows pan 32 px, drag turns, right, middle or Shift+drag pans, wheel or + and − zoom 25%, F frames, Home resets and W cycles Shaded, Wireframe, Both, then Shaded
-- **AND** W skips disabled modes. Both line modes stay disabled with a reason for unproven skinning or depth, and Wireframe stays disabled for alpha cutouts or blending. Shaded remains usable
+- **AND** W skips disabled modes. Wireframe stays disabled with a reason for alpha cutouts or blending. Shaded remains usable
 - **AND** subject to those restrictions, Wireframe and Both remain available when every drawn mesh with morph targets is skinned and all its effective rest weights are zero. Node weights override mesh defaults. Excluded LOD and collision meshes do not count
 - **AND** any other drawn mesh with morph targets disables both line modes for the whole model. Their tooltip and accessible description say "Lines can't be shown on a model with morph targets". The next eligible model restores the preferred mode
 - **AND** the View menu closes first on Esc, review keys keep their meanings and 1 and G do nothing
