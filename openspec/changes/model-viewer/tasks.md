@@ -17,26 +17,26 @@ A rows cover `artwork-media` in `packages/assetweave_core/test/`. U rows cover `
 | U2 Open and navigate scoped artwork without changing decisions | Inspect a hidden input from another project | media_workbench_test.dart | follows a hidden cross-project input and restores its origin | green |
 | U3 Open and navigate scoped artwork without changing decisions | Validate the serialized navigation state | media_workbench_test.dart | round-trips valid media navigation and discards invalid keys | green |
 | U4 Inspect a model in place | Explain the anisotropy declaration | model_facts_workbench_test.dart | anisotropy in tiles and Extensions, required: false / true | green |
-| U5 Inspect a model in place | Read and expand the sheet | model_facts_workbench_test.dart | opens hidden facts and expands lists independently | red |
-| U6 Inspect a model in place | Navigate without image controls | model_facts_workbench_test.dart | arrows scroll focused facts instead of turning | red |
-| U7 Inspect a model in place | Distinguish slow, unsupported and damaged files | model_facts_workbench_test.dart | keeps verified facts on display failure only | red |
-| U8 Open artwork from the asset page | Open artwork without a slot and return | overview_artwork_workbench_test.dart | opens a slotless model and restores its tile | red |
+| U5 Inspect a model in place | Read and expand the sheet | model_facts_workbench_test.dart | opens hidden facts and expands lists independently | green |
+| U6 Inspect a model in place | Navigate without image controls | model_facts_workbench_test.dart | arrows scroll focused facts instead of turning | green |
+| U7 Inspect a model in place | Distinguish slow, unsupported and damaged files | model_facts_workbench_test.dart | keeps verified facts on display failure only | green |
+| U8 Open artwork from the asset page | Open artwork without a slot and return | overview_artwork_workbench_test.dart | opens a slotless model and restores its tile | green |
 | U9 Open artwork from the asset page | Open artwork by keyboard | overview_artwork_workbench_test.dart | moves through the artwork grid by keyboard and opens a tile | green |
 | U10 Open artwork from the asset page | Leave the asset while its viewer is open | overview_artwork_workbench_test.dart | closes the artwork viewer when another page opens | green |
 | U11 Open artwork from the asset page | Refresh the open artwork after an outside change | overview_artwork_workbench_test.dart | refreshes the open artwork and returns to its moved tile | green |
 | U12 Open artwork from the asset page | Return when the opened tile is no longer loaded | overview_artwork_workbench_test.dart | keeps the scroll position when the opened tile is no longer loaded | green |
-| U13 Turn one model beside its facts | Frame the visible geometry | model_stage_test.dart | fits counted placements and scale references | red |
-| U14 Turn one model beside its facts | Use the stage without changing a review | model_stage_test.dart | dispatches stage input and skips unsafe modes | red |
-| U14a Turn one model beside its facts | Use the stage without changing a review | model_stage_test.dart | restores preferred lines only when every drawn morph mesh is skinned at zero effective rest weights | red |
+| U13 Turn one model beside its facts | Frame the visible geometry | model_stage_test.dart | fits counted placements and scale references | green |
+| U14 Turn one model beside its facts | Use the stage without changing a review | model_stage_test.dart | dispatches stage input and skips unsafe modes | green |
+| U14a Turn one model beside its facts | Use the stage without changing a review | model_stage_test.dart | restores preferred lines only when every drawn morph mesh is skinned at zero effective rest weights | green |
 | U23 Turn one model beside its facts | Draw counted children of an excluded mesh | packages/assetweave_core/test/glb_display_test.dart | uses child order and node indices, not mesh names or filtered parents | green |
-| U15 Turn one model beside its facts | Move through pictures and models | model_stage_test.dart | shares backdrop only and resets the camera | red |
+| U15 Turn one model beside its facts | Move through pictures and models | model_stage_test.dart | shares backdrop only and resets the camera | green |
 | U16 Turn one model beside its facts | Avoid misleading output | model_stage_test.dart | reports failed textures and missing geometry separately | green |
 | U17 Turn one model beside its facts | Refuse unsafe coordinates | model_stage_test.dart | rejects zero extent and float overflow | green |
 | U18 Keep the page usable when 3D fails | Skip transient candidates | model_open_test.dart | dwells before entry and disposes stale scenes | green |
 | U19 Keep the page usable when 3D fails | Wait behind a stale import | model_open_test.dart | waits without timing out the replacement | green |
 | U20 Keep the page usable when 3D fails | Retry a reported failure | model_open_test.dart | separates sticky GPU and per-file retries | green |
-| U21 Show small sizes in centimetres | Round only after choosing units | model_facts_workbench_test.dart | chooses units before rounding on every surface | red |
-| U22 Show small sizes in centimetres | Keep a thin side distinct from zero | model_facts_workbench_test.dart | distinguishes flat thin absent and unknown | red |
+| U21 Show small sizes in centimetres | Round only after choosing units | model_facts_workbench_test.dart | chooses units before rounding on every surface | green |
+| U22 Show small sizes in centimetres | Keep a thin side distinct from zero | model_facts_workbench_test.dart | distinguishes flat thin absent and unknown | green |
 
 ## Build conditions
 
@@ -65,11 +65,11 @@ Use test-written GLBs or small credited fixtures with a clear free licence. Neve
 
 ## 4. Match the approved viewer and units
 
-- [ ] 4.1 Write U5–U8, U13–U15, U14a and U21–U22 first. Replace obsolete facts-only assertions, keeping picture, warning and navigation coverage. Show red CI on the intended states.
-- [ ] 4.2 Build the stage, figure, head tag, adaptive grid and frame maths. Check 0.6 m, coin, wall, narrow and wide views, zoom bounds, four backdrops, restored materials, eligible modes and no idle turns. Pass U13, U14 and U14a. Make `zeroSkinLines` a mandatory release check. Replace the `zeroPropLines` pixel result with a mandatory check that the checked prop disables Wireframe and Both through the app's rule. Keep U14a red until both pass in CI. Raise both skinned proof fixtures to 512 joints, the admission limit. Check for Wireframe and Both edges at the triangles moved by the last joints, so lines that follow only the first part's bones fail. Stop for the owner if this fails.
-- [ ] 4.3 Integrate both scopes, bar, menu, footer, keys, review actions, focus, reduced motion, announcements, tags and all cards. Confirm U1–U12 and U15–U20, including hidden warnings, See all facts, Escape order, image shortcuts and a changed open record.
-- [ ] 4.4 Update shared size formatting. Pass U21–U22 for 0.9996 m, 1 m, zero, positive below 0.05 cm, exactly 0.05 cm, thin metre sides, None and Not checked. Check both grids, inspector, facts and no filmstrip size. Rerun MCP metre assertions.
-- [ ] 4.5 Extend Windows `model_screens.dart` and `tool/model_pairs.ps1` in CI. Retain unaffected facts screens and replace obsolete viewer references. Produce one native-size pair per approved state, theme and size, planned left and built right. Check all 66 reference names or their owner-approved replacements, and cover new cards. Mark any test surface as such, never as GPU evidence. Review and fix or list every difference before the owner walk and before ready.
+- [x] 4.1 Write U5–U8, U13–U15, U14a and U21–U22 first. Replace obsolete facts-only assertions, keeping picture, warning and navigation coverage. Show red CI on the intended states.
+- [x] 4.2 Build the stage, figure, head tag, adaptive grid and frame maths. Check 0.6 m, coin, wall, narrow and wide views, zoom bounds, four backdrops, restored materials, eligible modes and no idle turns. Pass U13, U14 and U14a. Make `zeroSkinLines` a mandatory release check. Replace the `zeroPropLines` pixel result with a mandatory check that the checked prop disables Wireframe and Both through the app's rule. Keep U14a red until both pass in CI. Raise both skinned proof fixtures to 512 joints, the admission limit. Check for Wireframe and Both edges at the triangles moved by the last joints, so lines that follow only the first part's bones fail. Stop for the owner if this fails.
+- [x] 4.3 Integrate both scopes, bar, menu, footer, keys, review actions, focus, reduced motion, announcements, tags and all cards. Confirm U1–U12 and U15–U20, including hidden warnings, See all facts, Escape order, image shortcuts and a changed open record.
+- [x] 4.4 Update shared size formatting. Pass U21–U22 for 0.9996 m, 1 m, zero, positive below 0.05 cm, exactly 0.05 cm, thin metre sides, None and Not checked. Check both grids, inspector, facts and no filmstrip size. Rerun MCP metre assertions.
+- [x] 4.5 Extend Windows `model_screens.dart` and `tool/model_pairs.ps1` in CI. Retain unaffected facts screens and replace obsolete viewer references. Produce one native-size pair per approved state, theme and size, planned left and built right. Check all 66 reference names or their owner-approved replacements, and cover new cards. Mark any test surface as such, never as GPU evidence. Review and fix or list every difference before the owner walk and before ready.
 
 ## 5. Check the integrated draft
 
