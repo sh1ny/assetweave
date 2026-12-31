@@ -45,6 +45,93 @@ void main() {
     expect((await f.core.readMediaOriginal(id, 0)).bytes, bytes);
   }
 
+  test('checks effective morph weights on every included placement', () {
+    bool blocked({
+      int meshWeight = 0,
+      int? override,
+      String? second,
+      bool plain = false,
+    }) {
+      final model = ModelFixture();
+      final pos = model.accessor(
+        Float32List.fromList([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+        'VEC3',
+        3,
+        extra: {
+          'min': [0, 0, 0],
+          'max': [1, 1, 0],
+        },
+      );
+      final joints = model.accessor(Uint8List(12), 'VEC4', 3, component: 5121);
+      final weights = model.accessor(
+        Float32List.fromList([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]),
+        'VEC4',
+        3,
+      );
+      model.fields.addAll({
+        'scenes': [
+          {
+            'nodes': [0, 1, if (second != null) 2],
+          },
+        ],
+        'nodes': [
+          {
+            'mesh': 0,
+            'skin': 0,
+            if (override != null) 'weights': [override],
+          },
+          <String, Object?>{},
+          if (second != null) {'name': second, 'mesh': plain ? 1 : 0},
+        ],
+        'skins': [
+          {
+            'joints': [1],
+          },
+        ],
+        'meshes': [
+          {
+            'weights': [meshWeight],
+            'primitives': [
+              {
+                'attributes': {
+                  'POSITION': pos,
+                  'JOINTS_0': joints,
+                  'WEIGHTS_0': weights,
+                },
+                'targets': [
+                  {'POSITION': pos},
+                ],
+              },
+            ],
+          },
+          if (plain)
+            {
+              'primitives': [
+                {
+                  'attributes': {'POSITION': pos},
+                },
+              ],
+            },
+        ],
+      });
+      final checked = checkModelDisplay(model.build());
+      expect(checked.reason, isNull);
+      try {
+        return (checked as dynamic).unsafeMorph as bool;
+      } on NoSuchMethodError {
+        fail('The checked placement has no morph line decision.');
+      }
+    }
+
+    expect(blocked(meshWeight: 1, override: 0), isFalse);
+    expect(blocked(override: 1), isTrue);
+    expect(blocked(meshWeight: 1), isTrue);
+    expect(blocked(second: 'shared'), isTrue);
+    expect(blocked(second: 'LOD1_head'), isFalse);
+    expect(blocked(second: 'UCX_head'), isFalse);
+    expect(blocked(second: 'tool', plain: true), isFalse);
+  });
+
   test('sends the checked buffer without changing description', () async {
     final bytes = propModel().build();
     final id = await capture(bytes);
