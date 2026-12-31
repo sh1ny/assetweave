@@ -380,6 +380,8 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.home);
     await tester.pumpAndSettle();
     expect(bottom, findsNothing);
+    expect(find.text('Triangles').hitTestable(), findsOneWidget);
+    await reveal(tester, '1 warning for Unreal');
     expect(find.text('1 warning for Unreal').hitTestable(), findsOneWidget);
     await tester.runAsync(
       () => tester.sendKeyEvent(LogicalKeyboardKey.pageDown),
@@ -402,7 +404,9 @@ void main() {
       expect(find.text('Try again'), findsOneWidget);
       f.probe.description = null;
       await tapAndWait(tester, 'Try again');
-      expect(find.text('Meshes'), findsOneWidget);
+      expect(find.text('Triangles').hitTestable(), findsOneWidget);
+      await reveal(tester, 'Meshes');
+      expect(find.text('Meshes').hitTestable(), findsOneWidget);
     },
   );
   testWidgets('Page Down still navigates after a pending model read fails', (
