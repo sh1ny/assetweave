@@ -35,7 +35,17 @@ final class ModelCamera {
       : '1 mm';
   double get farLimit =>
       math.max(50 * longest, 10 / math.min(1.0, viewport.aspectRatio));
+  bool _framed = true;
+  bool _forceFigure = false;
+
+  void resize(Size size, {required bool figure}) {
+    viewport = size;
+    if (_framed) frame(figure: figure, force: _forceFigure);
+  }
+
   void frame({required bool figure, bool force = false, bool reset = false}) {
+    _framed = true;
+    _forceFigure = force;
     if (reset) {
       yaw = -math.pi / 6;
       pitch = math.pi / 10;
@@ -80,12 +90,14 @@ final class ModelCamera {
   }
 
   void pan(Offset delta) {
+    _framed = false;
     final metres = height / viewport.height;
     target.addScaled(right, -delta.dx * metres);
     target.addScaled(up, delta.dy * metres);
   }
 
   void zoom(bool closer) {
+    _framed = false;
     distance = (distance * (closer ? .8 : 1.25)).clamp(.05 * longest, farLimit);
   }
 

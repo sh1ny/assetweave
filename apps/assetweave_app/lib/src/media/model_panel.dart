@@ -67,13 +67,16 @@ final class _ModelPanelState extends State<ModelPanel>
   void initState() {
     super.initState();
     if (widget.model.facts != null) {
+      // The description replaces the loading panel. Only restore focus
+      // if the old stage still owned it, never from an inspector editor.
+      final restoreStage = widget.focus.hasPrimaryFocus;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !identical(position, widget.media.viewer)) return;
         stage.enter(
           () => widget.media.readModel(position),
           elapsed: position.entered.elapsed,
         );
-        widget.focus.requestFocus();
+        if (restoreStage) widget.focus.requestFocus();
       });
     } else if (!fullCard) {
       _reading = Timer(
@@ -565,13 +568,13 @@ final class _ModelPanelState extends State<ModelPanel>
             const SingleActivator(LogicalKeyboardKey.equal, shift: true): () =>
                 change(() => view.zoom(true)),
             for (final (key, x, y) in [
-              (LogicalKeyboardKey.arrowLeft, -1.0, 0.0),
-              (LogicalKeyboardKey.arrowRight, 1.0, 0.0),
-              (LogicalKeyboardKey.arrowUp, 0.0, -1.0),
-              (LogicalKeyboardKey.arrowDown, 0.0, 1.0),
+              (LogicalKeyboardKey.arrowLeft, 1.0, 0.0),
+              (LogicalKeyboardKey.arrowRight, -1.0, 0.0),
+              (LogicalKeyboardKey.arrowUp, 0.0, 1.0),
+              (LogicalKeyboardKey.arrowDown, 0.0, -1.0),
             ]) ...{
               SingleActivator(key): () =>
-                  change(() => view.turn(x * math.pi / 12, -y * math.pi / 12)),
+                  change(() => view.turn(x * math.pi / 12, y * math.pi / 12)),
               SingleActivator(key, shift: true): () =>
                   change(() => view.pan(Offset(x, y) * 32)),
             },
@@ -587,8 +590,8 @@ final class _ModelPanelState extends State<ModelPanel>
                 if (size.isEmpty) return const SizedBox.shrink();
                 if (message != null) return _card(p, message);
                 if (view != null && view.viewport != size) {
-                  view.viewport = size;
-                  view.frame(figure: stage.figure);
+                  motion.stop();
+                  view.resize(size, figure: stage.figure);
                 }
                 final head = stage.figure ? view?.head : null;
                 final clips = widget.model.facts == null

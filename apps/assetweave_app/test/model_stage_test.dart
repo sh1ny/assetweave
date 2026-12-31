@@ -152,11 +152,15 @@ void main() {
   testWidgets('a late model read leaves an inspector correction focused', (
     tester,
   ) async {
+    final bytes = stageFixture();
+    f.probe.model = (_) => checkModelDisplay(bytes);
+    f.session.modelStage.probe = () async {};
+    f.session.modelStage.importModel = (_) async => surface = _Surface();
     late MediaDescription ready;
     await tester.runAsync(() async {
       final art = await f.capture(
         files: ['part.glb'],
-        model: stageFixture(),
+        model: bytes,
         claims: [
           const ProvenanceClaim.known('model', ClaimSource('capture'), 'First'),
         ],
@@ -186,8 +190,11 @@ void main() {
       pending.complete(ready);
       await opening;
     });
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(dwell);
+    await tester.pump();
     expect(editor.hasPrimaryFocus, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('arrow turns and shifted pans follow the picture directions', (
