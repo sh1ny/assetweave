@@ -133,6 +133,7 @@ Future<void> _buildRelease(Uri workspace, File archive) async {
       '--release',
       '--no-pub',
       '--dart-define=ASSETWEAVE_PROOF_SHA=${sha256.convert(modelProofInputs())}',
+      '--dart-define=ASSETWEAVE_NEAR_SHA=${sha256.convert(nearLimitProof())}',
     ],
     workingDirectory: app,
     output: desktopOutput,
@@ -635,6 +636,15 @@ Future<void> _smoke(
         .writeAsString(jsonEncode(variants));
     await File.fromUri(scratch.working.uri.resolve('inputs.json'))
         .writeAsBytes(modelProofInputs());
+    final examples = Directory('build/model-walk');
+    await examples.create(recursive: true);
+    final near = File.fromUri(scratch.working.uri.resolve('near-limit.glb'));
+    await near.writeAsBytes(nearLimitProof());
+    await near.copy(examples.uri.resolve('near-limit.glb').toFilePath());
+    for (final entry in walkExamples().entries) {
+      await File.fromUri(examples.uri.resolve('${entry.key}.glb'))
+          .writeAsBytes(entry.value);
+    }
   }
   final child = await Process.start(
     executable.path,

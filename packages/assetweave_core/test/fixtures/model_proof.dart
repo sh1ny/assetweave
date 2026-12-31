@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:assetweave_core/src/media/glb.dart' show inspectGlb;
 
+import 'display_models.dart';
 import 'glb.dart';
 
 // The release receives only a digest. The verifier regenerates these bytes
@@ -23,6 +24,19 @@ Uint8List modelProofInputs() => utf8.encode(
       name: base64Encode(_shape(name)),
   }),
 );
+
+// Same geometry as the budget test, with reserved BIN space to exercise
+// verification and transfer near the member limit, not just the draw caps.
+Uint8List nearLimitProof() {
+  final model = propModel(vertices: 512000, triangles: 500000);
+  model.view(Uint8List(11 * 1000000));
+  return model.build();
+}
+
+Map<String, Uint8List> walkExamples() => {
+  for (final name in ['coin', 'wall', 'skin', 'zeroSkin', 'zeroProp'])
+    name: _shape(name),
+};
 
 Uint8List _shape(String name) {
   final model = ModelFixture();
@@ -218,6 +232,19 @@ Uint8List _shape(String name) {
       ],
     },
   });
+  if (name == 'wall') {
+    model.fields['nodes'] = [
+      {
+        'mesh': 0,
+        'scale': [40, 5, 13.75],
+      },
+    ];
+    model.fields['scenes'] = [
+      {
+        'nodes': [0],
+      },
+    ];
+  }
   if (name == 'nested') {
     model.fields['scenes'] = [
       {

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -13,6 +15,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_scene/gpu.dart' as gpu;
 
 import 'media_stage.dart';
+import 'model_camera.dart';
 import 'model_renderer.dart';
 import 'model_stage.dart';
 
@@ -210,6 +213,110 @@ Future<bool> _lines(
       changed < shadedCount ~/ 20;
 }
 
+Future<ModelDisplay> _readNearLimit() async {
+  const expected = String.fromEnvironment('ASSETWEAVE_NEAR_SHA');
+  final file = await File('near-limit.glb').open();
+  try {
+    final bytes = await file.read((32 << 20) + 1);
+    if (bytes.length > 32 << 20 ||
+        sha256.convert(bytes).toString() != expected) {
+      throw StateError('Unexpected near-limit input.');
+    }
+    return checkModelDisplay(bytes);
+  } finally {
+    await file.close();
+  }
+}
+
+// Smoke mode only. A queued input surrogate measures page event-loop
+// responsiveness, not OS delivery or physical pointer-to-screen latency.
+Future<List<Map<String, int>>> _measure(WidgetsBinding binding) async {
+  final samples = <Map<String, int>>[];
+  var opened = 0, failed = 0, closed = 0;
+  for (var i = 0; i < 4; i++) {
+    final clock = Stopwatch()..start();
+    var last = 0, gap = 0, frames = 0, events = 0, delay = 0;
+    late int request;
+    void tick(Duration _) {
+      final now = clock.elapsedMicroseconds;
+      if (frames > 0) gap = math.max(gap, now - last);
+      last = now;
+      frames++;
+      Timer.run(() {
+        delay = math.max(delay, clock.elapsedMicroseconds - now);
+        events++;
+      });
+      request = binding.scheduleFrameCallback(tick);
+    }
+
+    request = binding.scheduleFrameCallback(tick);
+    try {
+      await binding.endOfFrame;
+      final before = ProcessInfo.currentRss;
+      final start = clock.elapsedMicroseconds;
+      final model = await Isolate.run(_readNearLimit);
+      if (model.reason != null)
+        throw StateError('Near-limit refused: ${model.reason}');
+      final read = clock.elapsedMicroseconds;
+      await binding.endOfFrame;
+      final begin = clock.elapsedMicroseconds;
+      final renderer = await ModelRenderer.fromDisplay(model);
+      opened++;
+      final imported = clock.elapsedMicroseconds;
+      late int painted, openRss;
+      try {
+        final view = ModelCamera(model)
+          ..viewport = _size
+          ..frame(figure: true);
+        renderer.configure(view, _black, grid: true, figure: true);
+        renderer.shade(ModelShading.shaded, _black);
+        final key = GlobalKey();
+        final fault = StateError('Controlled paint failure');
+        final error = await _paint(key, (canvas, size) {
+          renderer.draw(canvas, size, 1);
+          if (i.isOdd) throw fault;
+        });
+        if (i.isOdd && identical(error, fault)) {
+          failed++;
+        } else if (error != null || i.isOdd) {
+          throw error ?? StateError('Paint failure was not reported.');
+        } else {
+          await _read(key);
+        }
+        painted = clock.elapsedMicroseconds;
+        openRss = ProcessInfo.currentRss;
+      } finally {
+        runApp(const SizedBox.shrink());
+        await binding.endOfFrame;
+        renderer.dispose();
+        closed++;
+      }
+      final end = clock.elapsedMicroseconds;
+      await binding.endOfFrame;
+      samples.add({
+        'opened': opened,
+        'failed': failed,
+        'closed': closed,
+        'frames': frames,
+        'events': events,
+        'frameGapUs': gap,
+        'eventDelayUs': delay,
+        'readUs': read - start,
+        'importUs': imported - begin,
+        'paintUs': painted - imported,
+        'closeUs': end - painted,
+        'beforeRss': before,
+        'openRss': openRss,
+        'closedRss': ProcessInfo.currentRss,
+        'peakRss': ProcessInfo.maxRss,
+      });
+    } finally {
+      binding.cancelFrameCallbackWithId(request);
+    }
+  }
+  return samples;
+}
+
 Future<void> runModelSmoke(WidgetsBinding binding, File report) async {
   // Only test inputs generated and inspected by this exact release build
   // may enter the probe. Never open an arbitrary model in smoke mode.
@@ -339,6 +446,7 @@ Future<void> runModelSmoke(WidgetsBinding binding, File report) async {
     } finally {
       masked.dispose();
     }
+    result['nearLimit'] = await _measure(binding);
   } catch (error, stack) {
     result['failure'] = '$error\n$stack';
   } finally {

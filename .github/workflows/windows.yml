@@ -91,6 +91,12 @@ jobs:
           name: coin-proof
           path: build/coin-proof/*.png
           if-no-files-found: error
+      - name: Upload generated model walk inputs separately
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: model-walk
+          path: build/model-walk/*.glb
+          if-no-files-found: error
       - name: Label the verified ZIP
         id: release-zip
         env:
