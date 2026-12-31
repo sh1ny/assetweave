@@ -45,6 +45,70 @@ void main() {
     expect((await f.core.readMediaOriginal(id, 0)).bytes, bytes);
   }
 
+  test('refuses animated, conflicting and mislabelled embedded pictures', () {
+    ModelRefusal? check(String type, List<int> bytes) {
+      final model = propModel();
+      final images = model.fields['images']! as List;
+      images[0] = {
+        'mimeType': 'image/$type',
+        'bufferView': model.view(Uint8List.fromList(bytes)),
+      };
+      return checkModelDisplay(model.build()).reason;
+    }
+
+    final png = squarePng(1).take(33).toList();
+    expect(check('png', png), isNull);
+    for (final tag in ['acTL', 'IHDR']) {
+      expect(
+        check('png', [...png, 0, 0, 0, 0, ...tag.codeUnits, 0, 0, 0, 0]),
+        ModelRefusal.unsupported,
+        reason: tag,
+      );
+    }
+    expect(check('jpeg', png), ModelRefusal.unsupported);
+
+    const sof = [255, 192, 0, 11, 8, 0, 1, 0, 1, 1, 1, 17, 0];
+    expect(check('jpeg', [255, 216, ...sof]), isNull);
+    expect(check('jpeg', [255, 216, ...sof, ...sof]), ModelRefusal.unsupported);
+
+    List<int> webp({int flags = 0, int widthMinusOne = 0}) => [
+      ...'RIFF'.codeUnits,
+      36,
+      0,
+      0,
+      0,
+      ...'WEBPVP8X'.codeUnits,
+      10,
+      0,
+      0,
+      0,
+      flags,
+      0,
+      0,
+      0,
+      widthMinusOne,
+      0,
+      0,
+      0,
+      0,
+      0,
+      ...'VP8L'.codeUnits,
+      5,
+      0,
+      0,
+      0,
+      47,
+      0,
+      0,
+      0,
+      0,
+      0,
+    ];
+    expect(check('webp', webp()), isNull);
+    expect(check('webp', webp(flags: 2)), ModelRefusal.unsupported);
+    expect(check('webp', webp(widthMinusOne: 1)), ModelRefusal.unsupported);
+  });
+
   test('checks effective morph weights on every included placement', () {
     bool blocked({
       int meshWeight = 0,

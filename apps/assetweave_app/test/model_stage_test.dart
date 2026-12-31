@@ -299,6 +299,43 @@ void main() {
     expect(c.distance, closeTo(initial, 1e-8));
   });
 
+  for (final full in [false, true]) {
+    testWidgets(
+      'model review announces Compare with ${full ? 4 : 0} other marks',
+      (tester) async {
+        await prepare(tester, [null, null, null, null, stageFixture()]);
+        final selected = f.media.viewer!.candidateId!;
+        final marks = [
+          if (full)
+            for (final row in f.media.items)
+              if (row.candidate.id != selected) row.candidate.id,
+        ];
+        for (final id in marks) {
+          await f.media.compare.toggle(id);
+        }
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+        await tester.pumpAndSettle();
+        final message = full
+            ? 'Compare shows up to 4 candidates. Remove one first.'
+            : 'Mark one or more alternatives in the filmstrip with X, then compare.';
+        expect(find.text(message), findsOneWidget);
+        expect(
+          find.ancestor(
+            of: find.text(message),
+            matching: find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.liveRegion == true,
+            ),
+          ),
+          findsWidgets,
+        );
+        expect(f.media.compare.active, isFalse);
+        expect(f.media.viewer!.candidateId, selected);
+        expect(f.media.compare.ids, marks);
+      },
+    );
+  }
+
   testWidgets('dispatches stage input and skips unsafe modes', (tester) async {
     await prepare(tester, [stageFixture(morph: true)]);
     expect(find.text('Wireframe'), findsOneWidget);
