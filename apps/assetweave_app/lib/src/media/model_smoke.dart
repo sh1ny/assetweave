@@ -281,6 +281,121 @@ Future<void> _showPixels(
   }
 }
 
+// FrameTiming arrives in batches, sometimes in the next cycle. Match the
+// engine's raw vsync stamps, not receipt time or adjusted animation time.
+final class _FrameTrace {
+  _FrameTrace(this.binding, this.sample, this.clock) {
+    request = binding.scheduleFrameCallback(tick);
+    heartbeat = Timer.periodic(const Duration(milliseconds: 16), (_) {
+      final now = clock.elapsedMicroseconds;
+      event(now - previousEvent - 16000);
+      previousEvent = now;
+    });
+  }
+
+  final WidgetsBinding binding;
+  final Map<String, Object?> sample;
+  final Stopwatch clock;
+  final phases = <String, int>{};
+  final gaps = <(int, int, int, int)>[];
+  final residency = <(int, int)>[];
+  bool sampling = false;
+
+  // Import exposes no upload callback. Track changes in process-local
+  // graphics memory without waiting on the adapter in the import path.
+  Future<void> sampleGpu() async {
+    if (sampling) return;
+    sampling = true;
+    try {
+      final memory = await _memory();
+      if (memory['localGpu'] case final int bytes) {
+        if (residency.isEmpty || (residency.last.$2 - bytes).abs() >= 4 << 20) {
+          residency.add((clock.elapsedMicroseconds, bytes));
+        }
+      }
+    } finally {
+      sampling = false;
+    }
+  }
+
+  late int request;
+  late final Timer heartbeat;
+  int previousEvent = 0, events = 0, delay = 0, delayedAt = 0;
+  int frames = 0, last = 0, stamp = 0;
+  var worst = (0, 0, 0, 0);
+
+  void phase(String name) => phases[name] = clock.elapsedMicroseconds;
+
+  void event(int elapsed) {
+    if (elapsed > delay) {
+      delay = elapsed;
+      delayedAt = clock.elapsedMicroseconds;
+    }
+  }
+
+  void tick(Duration _) {
+    final now = clock.elapsedMicroseconds;
+    final vsync = binding.currentSystemFrameTimeStamp.inMicroseconds;
+    if (frames > 0) {
+      final gap = (now - last, last, stamp, vsync);
+      if (gap.$1 > worst.$1) worst = gap;
+      if (gap.$1 >= 100000) gaps.add(gap);
+    }
+    frames++;
+    last = now;
+    stamp = vsync;
+    Timer.run(() {
+      event(clock.elapsedMicroseconds - now);
+      events++;
+    });
+    request = binding.scheduleFrameCallback(tick);
+  }
+
+  void stop() {
+    binding.cancelFrameCallbackWithId(request);
+    heartbeat.cancel();
+    if (gaps.isEmpty && frames > 1) gaps.add(worst);
+    sample.addAll({
+      'elapsedUs': clock.elapsedMicroseconds,
+      'frames': frames,
+      'events': events,
+      'frameGapUs': worst.$1,
+      'eventDelayUs': delay,
+      'eventDelayEndUs': delayedAt,
+      'phasesUs': phases,
+      if (residency.isNotEmpty)
+        'localGpuBytesAtUs': {
+          for (final (at, bytes) in residency) '$at': bytes,
+        },
+    });
+  }
+
+  void correlate(List<ui.FrameTiming> timings) {
+    final details = <Map<String, Object>>[];
+    for (final (duration, start, from, to) in gaps) {
+      var build = 0, raster = 0, vsyncDelay = 0, count = 0;
+      for (final frame in timings) {
+        final time = frame.timestampInMicroseconds(ui.FramePhase.vsyncStart);
+        if (time < from || time > to) continue;
+        count++;
+        build = math.max(build, frame.buildDuration.inMicroseconds);
+        raster = math.max(raster, frame.rasterDuration.inMicroseconds);
+        vsyncDelay = math.max(vsyncDelay, frame.vsyncOverhead.inMicroseconds);
+      }
+      details.add({
+        'startUs': start,
+        'durationUs': duration,
+        'vsyncDeltaUs': to - from,
+        'timings': count,
+        'maxBuildUs': build,
+        'maxRasterUs': raster,
+        'maxVsyncDelayUs': vsyncDelay,
+      });
+    }
+    sample['gaps'] = details;
+  }
+}
+
 Future<void> _pictureCycle(
   WidgetsBinding binding,
   CoreHost host,
@@ -288,7 +403,9 @@ Future<void> _pictureCycle(
   MemberMedia member,
   Stopwatch clock,
   Map<String, Object?> sample,
+  _FrameTrace trace,
 ) async {
+  trace.phase('thumbnail');
   final start = clock.elapsedMicroseconds;
   final thumb = await host.media(ReadThumbnail(id, 200, 200));
   final decoded = clock.elapsedMicroseconds;
@@ -296,9 +413,11 @@ Future<void> _pictureCycle(
   if (thumb.member?.detail == MediaLimit.busy) {
     sample['deadline'] = 'thumbnail';
   } else {
+    trace.phase('thumbnailPaint');
     await _showPixels(binding, thumb.pixels!);
     sample['thumbnailPaintUs'] = clock.elapsedMicroseconds - decoded;
   }
+  trace.phase('frameRead');
   final begin = clock.elapsedMicroseconds;
   final frame = await host.media(ReadArtworkFrame(id, member));
   final read = clock.elapsedMicroseconds;
@@ -311,9 +430,11 @@ Future<void> _pictureCycle(
   if (pixels.width != member.width || pixels.height != member.height) {
     throw StateError('Full frame was resized');
   }
+  trace.phase('fit');
   await _showPixels(binding, pixels);
   final fit = clock.elapsedMicroseconds;
   sample['paintUs'] = fit - read;
+  trace.phase('oneToOne');
   await _showPixels(binding, pixels, actual: true);
   sample['oneToOneUs'] = clock.elapsedMicroseconds - fit;
   sample['painted'] = true;
@@ -326,7 +447,9 @@ Future<void> _modelCycle(
   Map<String, Object?> sample,
   ModelStage stage,
   bool fault,
+  _FrameTrace trace,
 ) async {
+  trace.phase('dwell');
   final start = clock.elapsedMicroseconds;
   final ready = Completer<void>();
   stage.addListener(() {
@@ -337,16 +460,23 @@ Future<void> _modelCycle(
       ready.complete();
     }
   });
+  stage.probe = () async {
+    trace.phase('probe');
+    await ModelRenderer.probe();
+  };
   stage.importModel = (model) async {
+    trace.phase('import');
     final begin = clock.elapsedMicroseconds;
     final renderer = await ModelRenderer.fromDisplay(model);
     sample['importUs'] = clock.elapsedMicroseconds - begin;
     return renderer;
   };
   stage.enter(() async {
+    trace.phase('read');
     final begin = clock.elapsedMicroseconds;
     final display = await host.media(ReadModel(id));
     sample['readUs'] = clock.elapsedMicroseconds - begin;
+    trace.phase('waitAfterRead');
     if (display.reason != null) sample['refusal'] = display.reason!.name;
     return display;
   });
@@ -363,6 +493,7 @@ Future<void> _modelCycle(
     throw StateError('Model open: ${stage.phase}, $sample');
   }
   final imported = clock.elapsedMicroseconds;
+  trace.phase('configure');
   if (drawing.failedTextures != 0) throw StateError('Texture decode failed');
   final view = ModelCamera(stage.display!)
     ..viewport = _size
@@ -370,10 +501,12 @@ Future<void> _modelCycle(
   drawing.configure(view, _black, grid: false, figure: false);
   drawing.shade(ModelShading.shaded, _black);
   final key = GlobalKey();
-  final error = await _paint(
-    key,
-    (canvas, size) => drawing.draw(canvas, size, 1),
-  );
+  trace.phase('waitFirstPaint');
+  final error = await _paint(key, (canvas, size) {
+    trace.phase('draw');
+    drawing.draw(canvas, size, 1);
+    trace.phase('submitted');
+  });
   stage.painted(drawing, error);
   if (error != null) throw error;
   if (stage.phase != ModelPhase.ready) {
@@ -383,6 +516,7 @@ Future<void> _modelCycle(
   final painted = clock.elapsedMicroseconds;
   sample['paintUs'] = painted - imported;
   sample['openUs'] = painted - start;
+  trace.phase('readback');
   final pixels = await _read(key);
   var visible = 0;
   for (var i = 0; i < pixels.length; i += 4) {
@@ -392,6 +526,7 @@ Future<void> _modelCycle(
   sample['visiblePixels'] = visible;
   sample['painted'] = true;
   if (fault) {
+    trace.phase('controlledFailure');
     final failure = StateError('Controlled paint failure');
     final reported = await _paint(GlobalKey(), (canvas, size) {
       drawing.draw(canvas, size, 1);
@@ -408,6 +543,36 @@ Future<void> _measure(
   CoreHost host,
   Map<String, Object?> result,
   File report,
+) async {
+  final timings = <ui.FrameTiming>[];
+  final traces = <_FrameTrace>[];
+  binding.addTimingsCallback(timings.addAll);
+  try {
+    final idle = <String, Object?>{};
+    result['idle'] = idle;
+    runApp(const SizedBox.shrink());
+    await binding.endOfFrame;
+    final rest = _FrameTrace(binding, idle, Stopwatch()..start());
+    traces.add(rest);
+    await Future<void>.delayed(const Duration(seconds: 4));
+    rest.stop();
+    await _cycles(binding, host, result, report, traces);
+    // Let the last release-mode timings batch arrive without delaying reopens.
+    await Future<void>.delayed(const Duration(seconds: 2));
+  } finally {
+    binding.removeTimingsCallback(timings.addAll);
+    for (final trace in traces) {
+      trace.correlate(timings);
+    }
+  }
+}
+
+Future<void> _cycles(
+  WidgetsBinding binding,
+  CoreHost host,
+  Map<String, Object?> result,
+  File report,
+  List<_FrameTrace> traces,
 ) async {
   final project = await host.create(CreateProjectInput(name: 'Generated'));
   final asset = await host.workspace(
@@ -443,32 +608,20 @@ Future<void> _measure(
       };
       samples.add(sample);
       final clock = Stopwatch()..start();
-      var last = 0, gap = 0, frames = 0, events = 0, delay = 0;
-      late int request;
-      void tick(Duration _) {
-        final now = clock.elapsedMicroseconds;
-        if (frames > 0) gap = math.max(gap, now - last);
-        last = now;
-        frames++;
-        Timer.run(() {
-          delay = math.max(delay, clock.elapsedMicroseconds - now);
-          events++;
-        });
-        request = binding.scheduleFrameCallback(tick);
-      }
-
       final stage = ModelStage();
-      var previousEvent = clock.elapsedMicroseconds;
-      const interval = Duration(milliseconds: 16);
-      final heartbeat = Timer.periodic(interval, (_) {
-        final now = clock.elapsedMicroseconds;
-        delay = math.max(delay, now - previousEvent - interval.inMicroseconds);
-        previousEvent = now;
-      });
-      request = binding.scheduleFrameCallback(tick);
+      final trace = _FrameTrace(binding, sample, clock);
+      traces.add(trace);
+      final gpuTimer = model
+          ? Timer.periodic(
+              const Duration(milliseconds: 200),
+              (_) => unawaited(trace.sampleGpu()),
+            )
+          : null;
       try {
+        trace.phase('waitFrame');
         await binding.endOfFrame;
         sample['before'] = await _memory();
+        trace.phase('describe');
         final start = clock.elapsedMicroseconds;
         final member = (await host.media(DescribeArtwork(art.id)))
             .members
@@ -481,26 +634,33 @@ Future<void> _measure(
           if (member.model?['status'] != 'ready') {
             throw StateError('Missing model facts');
           }
-          await _modelCycle(host, art.id, clock, sample, stage, i.isOdd);
+          await _modelCycle(host, art.id, clock, sample, stage, i.isOdd, trace);
         } else {
-          await _pictureCycle(binding, host, art.id, member, clock, sample);
+          await _pictureCycle(
+            binding,
+            host,
+            art.id,
+            member,
+            clock,
+            sample,
+            trace,
+          );
         }
         sample['open'] = await _memory();
         sample['openRss'] = ProcessInfo.currentRss;
       } finally {
         final closing = clock.elapsedMicroseconds;
+        trace.phase('unmount');
         runApp(const SizedBox.shrink());
         await binding.endOfFrame;
+        trace.phase('dispose');
         stage.dispose();
+        trace.phase('waitAfterDispose');
         await binding.endOfFrame;
         sample['closeUs'] = clock.elapsedMicroseconds - closing;
-        binding.cancelFrameCallbackWithId(request);
-        heartbeat.cancel();
+        gpuTimer?.cancel();
+        trace.stop();
         sample.addAll({
-          'frames': frames,
-          'events': events,
-          'frameGapUs': gap,
-          'eventDelayUs': delay,
           'closedRss': ProcessInfo.currentRss,
           'peakRss': ProcessInfo.maxRss,
           'closed': await _memory(),
@@ -534,8 +694,7 @@ Future<void> runModelSmoke(
   await report.create(exclusive: true);
   try {
     result['picture1to1'] = await _picture(binding);
-    result['backend'] = await const MethodChannel('assetweave/smoke')
-        .invokeMethod<String>('adapter');
+    result['device'] = await _channel.invokeMapMethod<String, Object>('device');
     final fault = StateError('deliberate paint failure');
     result['paintError'] = identical(
       await _paint(GlobalKey(), (_, _) => throw fault),

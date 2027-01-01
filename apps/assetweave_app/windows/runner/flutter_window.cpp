@@ -8,6 +8,7 @@
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "utils.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -45,6 +46,20 @@ bool FlutterWindow::OnCreate() {
         return;
       }
       const bool software = (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0;
+      if (call.method_name() == "device") {
+        using Value = flutter::EncodableValue;
+        flutter::EncodableMap device{
+            {Value("name"), Value(Utf8FromUtf16(desc.Description))},
+            {Value("vendor"), Value(static_cast<int64_t>(desc.VendorId))},
+            {Value("device"), Value(static_cast<int64_t>(desc.DeviceId))},
+            {Value("dedicatedBytes"),
+             Value(static_cast<int64_t>(desc.DedicatedVideoMemory))},
+            {Value("softwareFlag"), Value(software)},
+            {Value("priorityClass"),
+             Value(static_cast<int64_t>(GetPriorityClass(GetCurrentProcess())))}};
+        result->Success(Value(device));
+        return;
+      }
       if (call.method_name() == "memory") {
         flutter::EncodableMap sample;
         PROCESS_MEMORY_COUNTERS_EX memory{};
@@ -72,8 +87,7 @@ bool FlutterWindow::OnCreate() {
         result->Success(flutter::EncodableValue(sample));
         return;
       }
-      result->Success(
-          flutter::EncodableValue(software ? "software" : "hardware"));
+      result->NotImplemented();
     });
   }
   const HWND view = flutter_controller_->view()->GetNativeWindow();

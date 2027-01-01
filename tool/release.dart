@@ -675,7 +675,9 @@ Future<void> _smoke(
     }
     final result =
         jsonDecode(await proof.readAsString()) as Map<String, dynamic>;
-    stdout.writeln('Extracted model proof: $result');
+    stdout.writeln(
+      'Extracted model proof: device=${result['device']}, idle=${result['idle']}',
+    );
     final captures = Directory('build/coin-proof');
     await captures.create(recursive: true);
     for (final name in ['shaded', 'wireframe', 'both', 'control']) {
@@ -701,8 +703,12 @@ Future<void> _smoke(
     ]) {
       if (result[check] != true) throw StateError('No proof for $check.');
     }
-    if (result['backend'] != 'hardware' && result['backend'] != 'software') {
-      throw StateError('No verified graphics backend.');
+    final device = result['device'] as Map<String, dynamic>;
+    if (device['vendor'] is! int ||
+        device['dedicatedBytes'] is! int ||
+        device['name'] is! String ||
+        result['idle'] is! Map) {
+      throw StateError('Missing rendering device or idle trace.');
     }
     for (final name in largeProofs.keys) {
       final samples = result[name];
@@ -711,6 +717,7 @@ Future<void> _smoke(
         throw StateError('Missing repeated measurements for $name.');
       }
       for (final sample in samples.cast<Map<String, dynamic>>()) {
+        stdout.writeln('Cycle $name: ${jsonEncode(sample)}');
         // Deadlines are findings for the owner, not CI timing assertions.
         if (sample['deadline'] != null) {
           stdout.writeln('Deadline for $name: $sample');
