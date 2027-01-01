@@ -417,8 +417,9 @@ Future<void> _measure(
     final name = entry.key;
     final model = name.endsWith('.glb');
     final file = File(name).absolute;
-    if (await file.length() > memberLimit)
+    if (await file.length() > memberLimit) {
       throw StateError('Unexpected $name size');
+    }
     final receipt = await host.capture(
       CaptureInput(
         operationId: CaptureInput.newOperationId(),
@@ -430,8 +431,9 @@ Future<void> _measure(
       ),
     );
     final art = receipt.artifact!;
-    if (art.members.single.sha256 != entry.value)
+    if (art.members.single.sha256 != entry.value) {
       throw StateError('Unexpected $name digest');
+    }
     final samples = <Map<String, Object?>>[];
     result[name] = samples;
     for (var i = 0; i < (model ? 4 : 2); i++) {
@@ -476,8 +478,9 @@ Future<void> _measure(
             member.model?['status'] == 'timeout') {
           sample['deadline'] = 'description';
         } else if (model) {
-          if (member.model?['status'] != 'ready')
+          if (member.model?['status'] != 'ready') {
             throw StateError('Missing model facts');
+          }
           await _modelCycle(host, art.id, clock, sample, stage, i.isOdd);
         } else {
           await _pictureCycle(binding, host, art.id, member, clock, sample);
