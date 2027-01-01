@@ -703,6 +703,7 @@ Future<void> _smoke(
     ]) {
       if (result[check] != true) throw StateError('No proof for $check.');
     }
+    if (result['failure'] case final String error) throw StateError(error);
     final integrated = result['integrated'];
     if (integrated is! Map ||
         integrated['columns'] != 4 ||

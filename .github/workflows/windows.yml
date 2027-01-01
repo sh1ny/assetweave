@@ -16,7 +16,7 @@ jobs:
   windows:
     name: Windows x64
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       FLUTTER_SUPPRESS_ANALYTICS: 'true'
     defaults:

@@ -12,10 +12,18 @@ import 'package:flutter/rendering.dart' show RenderRepaintBoundary, RenderImage;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_scene/gpu.dart' as gpu;
+import 'package:material_ui/material_ui.dart' show Material, MaterialApp;
 
+import '../catalog_session.dart';
 import '../core_host.dart';
+import '../decision_commands.dart';
+import '../preferences.dart';
+import '../setup_actions.dart';
+import '../theme.dart';
 import '../workspace_commands.dart';
+import 'compare_view.dart';
 import 'media_commands.dart';
+import 'media_session.dart';
 import 'media_stage.dart';
 import 'model_camera.dart';
 import 'model_renderer.dart';
@@ -281,11 +289,27 @@ Future<void> _showPixels(
   }
 }
 
+void startFrameProof(
+  WidgetsBinding binding,
+  String? flag, {
+  void Function(String)? write,
+  Stopwatch? clock,
+}) {
+  if (flag != '1') return;
+  _FrameTrace(
+    binding,
+    {},
+    clock ?? (Stopwatch()..start()),
+    write: write ?? (line) => stderr.writeln(line),
+  );
+}
+
 // FrameTiming arrives in batches, sometimes in the next cycle. Match the
 // engine's raw vsync stamps, not receipt time or adjusted animation time.
 final class _FrameTrace {
-  _FrameTrace(this.binding, this.sample, this.clock) {
+  _FrameTrace(this.binding, this.sample, this.clock, {this.write}) {
     request = binding.scheduleFrameCallback(tick);
+    if (write != null) return;
     heartbeat = Timer.periodic(const Duration(milliseconds: 16), (_) {
       final now = clock.elapsedMicroseconds;
       event(now - previousEvent - 16000);
@@ -296,6 +320,8 @@ final class _FrameTrace {
   final WidgetsBinding binding;
   final Map<String, Object?> sample;
   final Stopwatch clock;
+  final void Function(String)? write;
+  int emittedAt = 0, emittedFrames = 0;
   final phases = <String, int>{};
   final gaps = <(int, int, int, int)>[];
   final residency = <(int, int)>[];
@@ -339,11 +365,28 @@ final class _FrameTrace {
     if (frames > 0) {
       final gap = (now - last, last, stamp, vsync);
       if (gap.$1 > worst.$1) worst = gap;
-      if (gap.$1 >= 100000) gaps.add(gap);
+      if (write == null && gap.$1 >= 100000) gaps.add(gap);
     }
     frames++;
     last = now;
     stamp = vsync;
+    if (write case final send?) {
+      final finished = now >= const Duration(minutes: 15).inMicroseconds;
+      if (finished || now - emittedAt >= Duration.microsecondsPerSecond) {
+        try {
+          send('$now,${frames - emittedFrames},${worst.$1}');
+        } on IOException {
+          return;
+        } on StateError {
+          return;
+        }
+        emittedAt = now;
+        emittedFrames = frames;
+        worst = (0, 0, 0, 0);
+      }
+      if (!finished) request = binding.scheduleFrameCallback(tick);
+      return;
+    }
     Timer.run(() {
       event(clock.elapsedMicroseconds - now);
       events++;
@@ -541,6 +584,7 @@ Future<void> _modelCycle(
 Future<void> _measure(
   WidgetsBinding binding,
   CoreHost host,
+  CatalogSession session,
   Map<String, Object?> result,
   File report,
 ) async {
@@ -556,7 +600,7 @@ Future<void> _measure(
     traces.add(rest);
     await Future<void>.delayed(const Duration(seconds: 4));
     rest.stop();
-    await _cycles(binding, host, result, report, traces);
+    await _cycles(binding, host, session, result, report, traces);
     // Let the last release-mode timings batch arrive without delaying reopens.
     await Future<void>.delayed(const Duration(seconds: 2));
   } finally {
@@ -570,6 +614,7 @@ Future<void> _measure(
 Future<void> _cycles(
   WidgetsBinding binding,
   CoreHost host,
+  CatalogSession session,
   Map<String, Object?> result,
   File report,
   List<_FrameTrace> traces,
@@ -578,6 +623,7 @@ Future<void> _cycles(
   final asset = await host.workspace(
     CreateWorkspaceAsset(project.id, CreateCatalogInput(name: 'Release')),
   );
+  final ids = <String, String>{};
   for (final entry in _inputs.entries) {
     final name = entry.key;
     final model = name.endsWith('.glb');
@@ -599,6 +645,7 @@ Future<void> _cycles(
     if (art.members.single.sha256 != entry.value) {
       throw StateError('Unexpected $name digest');
     }
+    ids[name] = art.id;
     final samples = <Map<String, Object?>>[];
     result[name] = samples;
     for (var i = 0; i < (model ? 4 : 2); i++) {
@@ -669,12 +716,240 @@ Future<void> _cycles(
       }
     }
   }
+
+  final sample = <String, Object?>{};
+  result['integrated'] = sample;
+  final clock = Stopwatch()..start();
+  final trace = _FrameTrace(binding, sample, clock);
+  traces.add(trace);
+  final stage = ModelStage();
+  final game = await Directory.systemTemp.createTemp('assetweave-game-');
+  final gpuTimer = Timer.periodic(
+    const Duration(milliseconds: 200),
+    (_) => unawaited(trace.sampleGpu()),
+  );
+  try {
+    await binding.endOfFrame;
+    sample['before'] = await _memory();
+    await _modelCycle(
+      host,
+      ids['near-limit.glb']!,
+      clock,
+      sample,
+      stage,
+      false,
+      trace,
+    );
+    sample['modelPainted'] = stage.phase == ModelPhase.ready;
+    trace.phase('twoDecodes');
+    await _readTogether(host, ids, sample);
+    trace.phase('prepareComparison');
+    final slot = await host.workspace(
+      CreateWorkspaceSlot(asset.id, CreateCatalogInput(name: 'Pictures')),
+    );
+    for (var i = 0; i < 4; i++) {
+      final name = i == 0 ? 'wide.png' : 'maximum.png';
+      final receipt = await host.capture(
+        CaptureInput(
+          operationId: CaptureInput.newOperationId(),
+          projectId: project.id,
+          assetId: asset.id,
+          slotId: slot.id,
+          kind: 'still',
+          name: 'Picture $i',
+          sources: [FileSource(File(name).absolute.path)],
+        ),
+      );
+      if (receipt.artifact!.members.single.sha256 != _inputs[name]) {
+        throw StateError('Unexpected comparison input');
+      }
+    }
+    await File.fromUri(game.uri.resolve('project.godot')).writeAsString(
+      'config_version=5\n[application]\nconfig/name="Generated"\n',
+    );
+    await session.setup(
+      SetupAction.saveLink(project.id, game.path, 'art', null),
+    );
+    session.select(project);
+    final capture = session.captureWorkbench;
+    await capture.refresh();
+    await capture.select(asset, slot);
+    final media = session.mediaWorkbench;
+    await media.refresh();
+    for (final row in media.items) {
+      await media.compare.toggle(row.candidate.id);
+    }
+    trace.phase('compare');
+    final start = clock.elapsedMicroseconds;
+    await media.compare.open(fromReview: false);
+    await media.compare.loading;
+    media.compare.setZoom(1);
+    final focus = FocusNode();
+    try {
+      sample['columns'] = await _paintComparison(binding, media, focus);
+      sample['compareUs'] = clock.elapsedMicroseconds - start;
+      sample['compareMemory'] = await _memory();
+      trace.phase('editedFile');
+      final edited = clock.elapsedMicroseconds;
+      await _changedFile(host, game, slot, media.items, sample);
+      sample['editedUs'] = clock.elapsedMicroseconds - edited;
+      sample['open'] = await _memory();
+      sample['openRss'] = ProcessInfo.currentRss;
+    } finally {
+      trace.phase('closeComparison');
+      runApp(const SizedBox.shrink());
+      await binding.endOfFrame;
+      focus.dispose();
+      media.back();
+    }
+  } finally {
+    trace.phase('closeModel');
+    stage.dispose();
+    await binding.endOfFrame;
+    gpuTimer.cancel();
+    trace.stop();
+    sample['closed'] = await _memory();
+    sample['closedRss'] = ProcessInfo.currentRss;
+    sample['peakRss'] = ProcessInfo.maxRss;
+    await game.delete(recursive: true);
+  }
+}
+
+// Keep the maximum scene resident while both media workers return full frames.
+Future<void> _readTogether(
+  CoreHost host,
+  Map<String, String> ids,
+  Map<String, Object?> sample,
+) async {
+  final reads = <ReadArtworkFrame>[];
+  for (final name in ['wide.png', 'maximum.png']) {
+    final id = ids[name]!;
+    final description = await host.media(DescribeArtwork(id));
+    reads.add(ReadArtworkFrame(id, description.members.single));
+  }
+  final watch = Stopwatch()..start();
+  final frames = await Future.wait(reads.map((read) => host.media(read)));
+  sample['twoDecodesUs'] = watch.elapsedMicroseconds;
+  sample['decodeMemory'] = await _memory();
+  sample['concurrentPictures'] = frames
+      .where(
+        (frame) =>
+            frame.pixels != null &&
+            frame.pixels!.width == frame.member!.width &&
+            frame.pixels!.height == frame.member!.height,
+      )
+      .length;
+}
+
+Future<int> _paintComparison(
+  WidgetsBinding binding,
+  MediaSession media,
+  FocusNode focus,
+) async {
+  final key = GlobalKey();
+  const size = Size(1440, 900);
+  final compare = media.compare;
+  if (!compare.active ||
+      compare.columns.length != 4 ||
+      compare.columns.any((column) => column.frame?.pixels == null)) {
+    throw StateError('Could not decode all four comparison frames');
+  }
+  runApp(
+    MaterialApp(
+      theme: workbenchTheme(Brightness.dark),
+      home: MediaQuery(
+        data: const MediaQueryData(size: size),
+        child: OverflowBox(
+          minWidth: size.width,
+          maxWidth: size.width,
+          minHeight: size.height,
+          maxHeight: size.height,
+          child: RepaintBoundary(
+            key: key,
+            child: Material(
+              child: CompareView(
+                media: media,
+                backdrop: StageBackdrop.black,
+                stageFocus: focus,
+                feedback: const [],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  final columns = <double>{};
+  var decodedCount = 0;
+  void inspect(Element element) {
+    if (element.widget is MediaImage) {
+      final image = element.findRenderObject()! as RenderImage;
+      final decoded = image.image;
+      if (decoded == null) return;
+      decodedCount++;
+      if (image.size ==
+          Size(decoded.width.toDouble(), decoded.height.toDouble())) {
+        columns.add(image.localToGlobal(Offset.zero).dx + image.size.width / 2);
+      }
+    } else {
+      element.visitChildren(inspect);
+    }
+  }
+
+  do {
+    await binding.endOfFrame;
+    columns.clear();
+    decodedCount = 0;
+    key.currentContext?.visitChildElements(inspect);
+  } while (decodedCount < 4);
+  await _read(key);
+  return columns.length;
+}
+
+Future<void> _changedFile(
+  CoreHost host,
+  Directory game,
+  SlotRecord slot,
+  List<CandidateArtwork> rows,
+  Map<String, Object?> sample,
+) async {
+  Future<SelectionResult> choose(CandidateRecord candidate) async {
+    final state = await host.decision(ReadSlotDecision(slot.id));
+    return host.decision(
+      SelectCandidate(
+        slot.id,
+        SelectCandidateInput(
+          expectedSlotRevision: state.slot.revision,
+          nextCandidateId: candidate.id,
+          expectedCandidateRevision: candidate.revision,
+        ),
+      ),
+    );
+  }
+
+  final first = await choose(rows.first.candidate);
+  if (first.export?.status != ExportAttemptStatus.written) {
+    throw StateError('Initial export failed: ${first.export?.status}');
+  }
+  final file = File.fromUri(game.uri.resolve('art/release/pictures.png'));
+  final output = await file.open(mode: FileMode.append);
+  try {
+    await output.truncate(32 << 20);
+  } finally {
+    await output.close();
+  }
+  final second = await choose(rows.last.candidate);
+  sample['blocked'] =
+      second.export?.status == ExportAttemptStatus.blockedModified;
+  final preview = await host.decision(ReadModifiedExportPreview(slot.id));
+  sample['editedBytes'] = preview?.byteCount;
 }
 
 Future<void> runModelSmoke(
   WidgetsBinding binding,
   File report,
   CoreHost host,
+  CatalogSession session,
 ) async {
   // Only test inputs generated and inspected by this exact release build
   // may enter the probe. Never open an arbitrary model in smoke mode.
@@ -803,7 +1078,7 @@ Future<void> runModelSmoke(
     } finally {
       masked.dispose();
     }
-    await _measure(binding, host, result, report);
+    await _measure(binding, host, session, result, report);
   } catch (error, stack) {
     result['failure'] = '$error\n$stack';
   } finally {

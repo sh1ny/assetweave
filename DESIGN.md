@@ -2380,6 +2380,7 @@ AssetWeave-<ver>-windows-x64/
     from separate working directories outside the bundle. Desktop smoke opens
     a temp library, waits for a rasterized workbench frame, and cleans up before
     exiting.
+  - `ASSETWEAVE_FRAME_PROOF=1` requests continuous frames for 15 minutes (extra load) and writes elapsed microseconds, frame count and longest gap in microseconds to stderr each second.
   - Check packaged native imports with `llvm-objdump -p`. Keep any required
     VC++ DLLs next to the executable that uses them. Check the MCP's loaded
     SQLite and runtime paths while it waits on stdio.
