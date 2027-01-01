@@ -159,6 +159,7 @@ export 'src/projects.dart'
 export 'src/windows_library_probe.dart'
     show
         CreateFileFunction,
+        libraryFreeBytes,
         openWithReason,
         regularLocalFileExists,
         replaceRegularLocalFile;

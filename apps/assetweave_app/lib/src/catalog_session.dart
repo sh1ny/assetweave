@@ -29,6 +29,8 @@ final class CatalogSession extends ChangeNotifier {
     this.clock = DateTime.now,
     this.schedule = scheduleTimer,
     this.deferLibraryCheck = false,
+    this.countBytes,
+    this.freeBytes,
     String? requestedPath,
   }) : libraryPath = requestedPath;
 
@@ -40,6 +42,8 @@ final class CatalogSession extends ChangeNotifier {
   final Clock clock;
   final Schedule schedule;
   final bool deferLibraryCheck;
+  final Future<int?> Function(String)? countBytes;
+  final Future<int?> Function(String)? freeBytes;
 
   CoreHost? _host;
   LibraryPreferences? _preferences;
