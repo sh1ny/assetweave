@@ -1627,9 +1627,9 @@ final class _WorkbenchState extends State<_Workbench> {
                             horizontal: 8,
                             vertical: 6,
                           ),
-                          textStyle: awCaption.copyWith(
-                            color: palette[AwColor.text],
-                          ),
+                          textStyle: Theme.of(context).textTheme.bodySmall!
+                              .merge(awCaption)
+                              .copyWith(color: palette[AwColor.text]),
                           decoration: BoxDecoration(
                             color: palette[AwColor.raised],
                             border: Border.all(
