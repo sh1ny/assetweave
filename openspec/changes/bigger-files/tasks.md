@@ -47,7 +47,7 @@
 | game-artwork-export → Preserve modifications in the game folder | Preserve the file actually displaced by a competing rename | `packages/assetweave_core/test/export_process_test.dart` | preserves a competing rename at the native call boundary | green |
 | game-artwork-export → Preserve modifications in the game folder | Clear while game files are edited | `packages/assetweave_core/test/export_test.dart` | keeps edited files under both clear policies | green |
 | game-artwork-export → Preserve modifications in the game folder | Reuse an unchanged kept file | `packages/assetweave_core/test/export_test.dart` | uses kept owned hashes when selecting again | green |
-| game-artwork-export → Preserve modifications in the game folder | Do not grant blind overwrite consent | `apps/assetweave_app/test/export_host_test.dart` | Large files: Do not grant blind overwrite consent | red |
+| game-artwork-export → Preserve modifications in the game folder | Do not grant blind overwrite consent | `apps/assetweave_app/test/export_host_test.dart` | Large files: Do not grant blind overwrite consent | green |
 | game-artwork-export → Transfer large selections with bounded memory | Replace an unmodified large selection | `packages/assetweave_core/test/export_test.dart` | Large files: Replace an unmodified large selection | red |
 | game-artwork-export → Transfer large selections with bounded memory | Stop a failed write | `packages/assetweave_core/test/export_test.dart` | Large files: Stop a failed write | red |
 | library-storage → Preserve art when allowing larger files | Upgrade a populated library | `packages/assetweave_core/test/capture_schema_test.dart` | Large files: Upgrade a populated library | green |
@@ -55,7 +55,7 @@
 | mcp-stdio → Read exact originals and bounded display previews over MCP | Describe and read byte-exact image data | `apps/assetweave_mcp/test/stdio_test.dart` | reads exact originals and bounded previews in tool and resource forms | green |
 | mcp-stdio → Read exact originals and bounded display previews over MCP | Preserve precedence and original access for unavailable previews | `apps/assetweave_mcp/test/stdio_test.dart` | checks preview existence eligibility and size in order | green |
 | mcp-stdio → Read exact originals and bounded display previews over MCP | Report the decoded limit details in media descriptions | `apps/assetweave_mcp/test/stdio_test.dart` | reports path-free decode-limit details and dimensions | green |
-| mcp-stdio → Read exact originals and bounded display previews over MCP | Return facts instead of a large payload | `apps/assetweave_mcp/test/stdio_test.dart` | Large files: Return facts instead of a large payload | red |
+| mcp-stdio → Read exact originals and bounded display previews over MCP | Return facts instead of a large payload | `apps/assetweave_mcp/test/stdio_test.dart` | Large files: Return facts instead of a large payload | green |
 | mcp-stdio → Discover templates and read original and preview resources | Read the two resource forms | `apps/assetweave_mcp/test/stdio_test.dart` | reads exact originals and bounded previews in tool and resource forms | green |
 | mcp-stdio → Discover templates and read original and preview resources | Return resource refusal or unavailability in the proper channel | `apps/assetweave_mcp/test/stdio_test.dart` | separates JSON-RPC resource errors from unavailable previews | green |
 
@@ -75,9 +75,9 @@ For each group, push the failing assertions before implementation. Link the inte
 
 ## 2. Bound agent replies and edited-file previews
 
-- [ ] 2.1 Show red CI for the large original and blind overwrite rows. Cover the inline limit and one byte over on both routes, slow stdout, concurrent reads, missing ordinal, damaged sibling and path privacy. Check refusal before whole-file allocation with counted reads.
-- [ ] 2.2 Implement D3's verified metadata response, discovery text and preview advice. Verify C3 in the MCP delta and run all MCP rows plus the shared flush-slot tests. Update the byte-read instructions and check a real console exchange.
-- [ ] 2.3 Separate modified preview bytes from streamed hash limits. Verify C4 in the export delta. Run all Preserve modifications rows, including a changed game file over the byte limit, an oversized raster and stale consent. Check current dialog wording and document the unchanged restriction.
+- [x] 2.1 Show red CI for the large original and blind overwrite rows. Cover the inline limit and one byte over on both routes, slow stdout, concurrent reads, missing ordinal, damaged sibling and path privacy. Check refusal before whole-file allocation with counted reads.
+- [x] 2.2 Implement D3's verified metadata response, discovery text and preview advice. Verify C3 in the MCP delta and run all MCP rows plus the shared flush-slot tests. Update the byte-read instructions and check a real console exchange.
+- [x] 2.3 Separate modified preview bytes from streamed hash limits. Verify C4 in the export delta. Run all Preserve modifications rows, including a changed game file over the byte limit, an oversized raster and stale consent. Check current dialog wording and document the unchanged restriction.
 
 ## 3. Finish streaming file transfers
 
