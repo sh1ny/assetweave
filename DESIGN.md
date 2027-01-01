@@ -2576,19 +2576,20 @@ the whole artwork.
 | B22 | `index.html` title and theme colour | The window title "AssetWeave — <project>", and the window's dark/light frame. |
 | B23 | Password field for the pairing code | **Dropped.** |
 
-## Appendix D — Package pins (verified 2026-12-14)
+## Appendix D — Package pins (verified 2026-12-14; `sqlite3` and `image` updated 2026-12-29)
 
 Checked on 2026-12-14 against pub.dev, the Flutter release feed, the Godot
-releases, and each package's changelog.
+releases, and each package's changelog; `sqlite3` and `image` were rechecked on
+2026-12-29.
 
 | Package | Pin | Used by | Note |
 |---|---|---|---|
 | Flutter | 3.50.3 (Dart 3.14.3) | app, CI | ADR-022. SDK Material is deprecated; import `material_ui`. The Windows build path now includes the architecture (§22). |
 | `material_ui` | 1.13.0 | app | replaces the SDK Material import; Flutter 3.50.3 meets its SDK constraints. 1.13 adds Material 3 Expressive support and fixes several widgets, with no breaking change |
-| `sqlite3` | 3.9.3 | core | build hook, bundles SQLite 3.54.0; FTS5 on; DQS off (single-quote string literals). 3.9.2 fixes native finalizers running twice when an isolate is killed while closing (ADR-016 and the decode pool kill isolates). 3.9.3 updates SQLCipher to 4.21.0. Re-check the hook options for FTS5 and DQS. |
+| `sqlite3` | 3.9.4 | core | build hook, bundles SQLite 3.55.0; FTS5 on; DQS off (single-quote string literals). 3.9.2 fixes native finalizers running twice when an isolate is killed while closing (ADR-016 and the decode pool kill isolates). 3.9.3 updates SQLCipher to 4.21.0. 3.9.4 updates SQLite to 3.55.0. Re-check the hook options for FTS5 and DQS. |
 | `dart_mcp` | 0.5.2 (exact) | mcp | held. 0.6.0-beta.0 is breaking (Map channels, `MCPServerInitialization`, final capabilities field, `-32602` for unknown resources); take it in the adapter (ADR-005) once stable and re-test MCP-8 then |
 | `mcp_dart` (fallback) | 2.4.4 | — | the fallback named in ADR-005 |
-| `image` | 4.13.1 | core | decode only. 4.12 adds `maxPixels` to every decoder; 4.13 checks PNG zlib checksums and fixes GIF compositing: re-test before writing our own compositor (ADR-009) |
+| `image` | 4.15.1 | core | decode only. 4.12 adds `maxPixels` to every decoder; 4.13 checks PNG zlib checksums and fixes GIF compositing; 4.15 requires archive 4.8.3 and adds decode and encode fixes and resource limits; 4.14 weights `Interpolation.average` by alpha, changing thumbnail colours at transparent edges: re-test before writing our own compositor (ADR-009) |
 | `crypto` / `convert` | 3.0.8 / 3.1.2 | core | streaming SHA-256 (content, cursor query hash). No HMAC since ADR-024; 3.0.8 fixes chunked HMAC digests, should it come back. |
 | `uuid` | 4.7.0 | core | v4 + validation |
 | NFKC | `unorm_dart` 0.3.4 | core | Unicode 18.0 data; test vectors pin behaviour |
