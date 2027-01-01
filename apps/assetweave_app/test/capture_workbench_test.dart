@@ -146,6 +146,37 @@ void main() {
           .onPressed !=
       null;
 
+  for (final (phase, label, total, fraction, value) in [
+    (CapturePhase.reading, 'Read', 100, 0.23, '23'),
+    (CapturePhase.copying, 'Copy', 100, 0.76, '76'),
+    (CapturePhase.reading, 'Read', null, 0.0, ''),
+  ]) {
+    testWidgets('Capture progress: $label with total $total', (tester) async {
+      await tester.runAsync(() async {
+        add([first]);
+        await captures.refresh();
+      });
+      captures.running = captures.showProgress = true;
+      addTearDown(() => captures.running = false);
+      captures.fraction = fraction;
+      captures.progress = (
+        phase: phase,
+        bytes: 0,
+        totalBytes: total,
+        memberOrdinal: 0,
+        memberBytes: 0,
+        memberTotal: total,
+      );
+      await showForm(tester, []);
+      final node = tester.getSemantics(
+        find.bySemanticsLabel('Capture progress, $label'),
+      );
+      expect(node.label, 'Capture progress, $label');
+      expect(node.value, value);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('Large files: Check a batch', (tester) async {
     probe.free = 200 << 20;
     await showForm(tester, [

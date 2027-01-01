@@ -680,7 +680,16 @@ final class ArtworkCaptureFormState extends State<ArtworkCaptureForm> {
               label == null ? 'Copying into the library' : 'Copying $label',
             CapturePhase.saving => 'Saving artwork',
           };
-    final percentage = (_capture.fraction * 100).round();
+    final progressLabel = 'Capture progress, ${_phaseName(phase)}';
+    final known = (progress?.totalBytes ?? 0) > 0;
+    final bar = LinearProgressIndicator(
+      minHeight: 4,
+      value: _capture.fraction,
+      semanticsLabel: progressLabel,
+      semanticsValue: known ? '${(_capture.fraction * 100).round()}' : null,
+      color: palette[AwColor.accent],
+      backgroundColor: palette[AwColor.unreviewedFill],
+    );
     final waiting = _capture.waiting && label != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -711,14 +720,16 @@ final class ArtworkCaptureFormState extends State<ArtworkCaptureForm> {
           ],
         ),
         const SizedBox(height: 5),
-        LinearProgressIndicator(
-          minHeight: 4,
-          value: _capture.fraction,
-          semanticsLabel: 'Capture progress',
-          semanticsValue: '${_phaseName(phase)}, $percentage percent',
-          color: palette[AwColor.accent],
-          backgroundColor: palette[AwColor.unreviewedFill],
-        ),
+        // Without a total the indicator would announce its visual fallback as 0%.
+        if (known)
+          bar
+        else
+          Semantics(
+            container: true,
+            excludeSemantics: true,
+            label: progressLabel,
+            child: bar,
+          ),
         const SizedBox(height: 5),
         Wrap(
           spacing: 12,
