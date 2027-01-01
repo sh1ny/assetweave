@@ -34,11 +34,11 @@
 | artwork-media → Limit texture expansion before drawing | Admit ten 4K textures | `packages/assetweave_core/test/glb_budget_test.dart` | Large files: Admit ten 4K textures | green |
 | artwork-media → Limit texture expansion before drawing | Refuse before graphics allocation | `packages/assetweave_core/test/glb_budget_test.dart` | Large files: Refuse before graphics allocation | green |
 | artwork-media → Limit texture expansion before drawing | Refuse repeated encoded pictures | `packages/assetweave_core/test/glb_budget_test.dart` | Large files: Refuse repeated encoded pictures | green |
-| desktop-workbench → Show library size and remaining room | Check a batch | `apps/assetweave_app/test/capture_workbench_test.dart` | Large files: Check a batch | red |
-| desktop-workbench → Show library size and remaining room | Show a known shortage | `apps/assetweave_app/test/capture_workbench_test.dart` | Large files: block only known shortages | red |
-| desktop-workbench → Show library size and remaining room | Allow a save with incomplete size information | `apps/assetweave_app/test/capture_workbench_test.dart` | Large files: notice without disabling save | red |
-| desktop-workbench → Show library size and remaining room | Refresh the library size | `apps/assetweave_app/test/capture_workbench_test.dart` | Large files: count after app and agent captures | red |
-| desktop-workbench → Show library size and remaining room | Retry after the drive fills | `apps/assetweave_app/test/capture_workbench_test.dart` | Large files: Retry after the drive fills | red |
+| desktop-workbench → Show library size and remaining room | Check a batch | `apps/assetweave_app/test/capture_workbench_test.dart` | Large files: Check a batch | green |
+| desktop-workbench → Show library size and remaining room | Show a known shortage | `apps/assetweave_app/test/capture_workbench_test.dart` | Large files: block only known shortages | green |
+| desktop-workbench → Show library size and remaining room | Allow a save with incomplete size information | `apps/assetweave_app/test/capture_workbench_test.dart` | Large files: notice without disabling save | green |
+| desktop-workbench → Show library size and remaining room | Refresh the library size | `apps/assetweave_app/test/capture_workbench_test.dart` | Large files: count after app and agent captures | green |
+| desktop-workbench → Show library size and remaining room | Retry after the drive fills | `apps/assetweave_app/test/capture_workbench_test.dart` | Large files: Retry after the drive fills | green |
 | desktop-workbench → Save large originals without loading them into the window | Save at the limit | `apps/assetweave_app/test/media_save_test.dart` | Large files: Save at the limit | green |
 | desktop-workbench → Save large originals without loading them into the window | Fail after writing starts | `apps/assetweave_app/test/media_save_test.dart` | Large files: Fail after writing starts | green |
 | game-artwork-export → Preserve modifications in the game folder | Block an edit and authorize a retry | `packages/assetweave_core/test/export_test.dart` | blocks edited bytes and rechecks overwrite authority | green |
@@ -94,10 +94,10 @@ For each group, push the failing assertions before implementation. Link the inte
 
 ## 5. Show disk use and the revised limits
 
-- [ ] 5.1 Show red CI for all five disk readout scenarios and approved A states. Cover the 400 ms recount delay, failed counts with and without a previous value, stale probes, links, hidden files, an orphan, staging, an agent capture and separate-batch progress.
-- [ ] 5.2 Implement D2's status and action bars. Verify all refresh triggers, one-decimal units and rounding, "Needs at least", unknown space with capture on, known shortage with both actions off, Try again without a new copy while short, and exact saved counts and names through the real app host.
-- [ ] 5.3 Apply the approved Opus drawing and exact existing-layout copy. Run widget, keyboard, semantics, light, dark and compact checks. Verify alignment, no clipping, accessible status and all displayed values against the shared limits. Update current user help and current ROADMAP limit references, not historical parity notes or accepted ADRs.
-- [ ] 5.4 Produce CI side-by-sides for every changed screen and state at matching size, theme and comparable data, planned left and built right. Include capture, validation, disk states and viewer refusals. Link them in the draft before the owner walk and before ready. Fix differences or list each for owner approval. Do not commit CI pictures.
+- [x] 5.1 Show red CI for all five disk readout scenarios and approved A states. Cover the 400 ms recount delay, failed counts with and without a previous value, stale probes, links, hidden files, an orphan, staging, an agent capture and separate-batch progress.
+- [x] 5.2 Implement D2's status and action bars. Verify all refresh triggers, one-decimal units and rounding, "Needs at least", unknown space with capture on, known shortage with both actions off, Try again without a new copy while short, and exact saved counts and names through the real app host.
+- [x] 5.3 Apply the approved Opus drawing and exact existing-layout copy. Run widget, keyboard, semantics, light, dark and compact checks. Verify alignment, no clipping, accessible status and all displayed values against the shared limits. Update current user help and current ROADMAP limit references, not historical parity notes or accepted ADRs.
+- [x] 5.4 Produce CI side-by-sides for every changed screen and state at matching size, theme and comparable data, planned left and built right. Include capture, validation, disk states and viewer refusals. Link them in the draft before the owner walk and before ready. Fix differences or list each for owner approval. Do not commit CI pictures.
 
 ## 6. Check the integrated draft
 
