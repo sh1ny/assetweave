@@ -2,22 +2,32 @@
 
 ### Requirement: Show library size and remaining room
 
-The app SHALL show the library's logical file bytes, free bytes available to this user and when it checked. Before saving, it SHALL compare the remaining selection plus 8 MiB per outstanding capture with available bytes. It SHALL keep the draft when the check fails.
+The status bar SHALL show the library's logical size and available drive space. The form SHALL compare the sum of remaining file lengths with available bytes, without a margin. It SHALL allow capture when free space is unknown and keep the draft on failure.
+
+#### Scenario: Refresh the library size
+- **WHEN** the library opens or a desktop or agent capture completes
+- **THEN** the status bar counts again, showing "Counting again…" only after 400 ms on a recount
+- **AND** a failed count shows unknown size or the last successful size with its time or date, never a partial total
 
 #### Scenario: Check a batch
 - **WHEN** the user adds two 100 MiB files as separate saves
-- **THEN** the estimate is 216 MiB and the user can proceed with that much room
-- **AND** after the first succeeds only the unsaved file and its margin count toward retry
+- **THEN** the estimate shows "Needs 200.0 MiB" and the user can proceed with that much room
+- **AND** after the first succeeds only the remaining 100.0 MiB counts toward retry
 
-#### Scenario: Show a shortage or unknown value
-- **WHEN** the estimate exceeds free space or available space or source size is unknown for a new save
-- **THEN** the app shows the shortage or which check failed, prevents that save and allows another check
-- **AND** an incomplete folder scan shows unknown usage rather than a partial or zero total and does not itself block saving
+#### Scenario: Show a known shortage
+- **WHEN** the known file lengths exceed available bytes
+- **THEN** the app shows how much more is needed, disables both capture actions and sends Ctrl+Enter to Check again
+- **AND** a check that still finds too little room refreshes the numbers and check time, while enough space clears the warning and enables capture
+
+#### Scenario: Allow a save with incomplete size information
+- **WHEN** free space is unknown
+- **THEN** the form shows "Free space unknown" and a neutral notice, and both otherwise valid capture actions stay enabled
+- **AND** a missing file length changes "Needs" to "Needs at least" without blocking on that fact alone
 
 #### Scenario: Retry after the drive fills
 - **WHEN** the core reports that the drive filled during copy or registration
-- **THEN** the app shows that message, keeps the draft and does not say the library is busy or that nothing changed
-- **AND** an unchanged retry reuses the operation ID and reaches the core even when the estimate exceeds free space
+- **THEN** the app focuses the full-drive notice, lists prior successes, keeps unsaved rows marked "Not saved" and offers Try again
+- **AND** an unchanged retry rechecks space and reuses the operation ID. A shortage permits receipt or orphan recovery only, prevents new copies and refreshes the notice if still blocked
 
 ### Requirement: Save large originals without loading them into the window
 

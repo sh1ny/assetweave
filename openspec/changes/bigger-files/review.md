@@ -2,11 +2,14 @@
 
 ## Metadata
 
-- **Round:** 2 (confirmation only)
-- **Prior round:** Round 1, APPROVE_WITH_CHANGES: no Critical findings, four Moderate findings and eight Required Changes.
-- **Reviewer:** cross-model, Claude Opus 5.6 (`claude-opus-5-6`) through the Claude Agent SDK, read-only. The requester states that Astra authored the design, so the author and reviewer are from different model families.
-- **Reviewed:** the prior `review.md`; `design.md` D1, D2, D4 and Risks; the changed passages in the `artwork-capture`, `desktop-workbench` and `artwork-media` delta specs.
-- **Not checked:** source code and unrelated plan text. Nothing was executed. The recount of 220 private headers is the planner's result, not independently verified.
+- **Round:** 3, a scoped review requested by the owner after item 790 was answered on 2027-01-01
+- **Prior round:** Round 2, APPROVE_WITH_CHANGES. All eight edits were confirmed applied.
+- **Reviewer:** cross-model, Claude Opus 5.6 (`claude-opus-5-6`) through the Claude Agent SDK, read-only
+- **Reviewed:**
+  - **Plan:** `proposal.md` S1/S2; `design.md` D2, C2/C6, and the affected diagrams, state, failure and display rules; `tasks.md` map and groups 4/5; the `artwork-capture`, `content-store` and `desktop-workbench` deltas; `design-note.md`; the prior `review.md`.
+  - **Main contracts:** `content-store` and `artwork-capture` specs, the capture parts of `desktop-workbench`, and the matching parts of `DESIGN.md` and `ROADMAP.md`.
+  - **Source:** `core/capture/capture_service.dart`; `core/content/{content_store,windows_content_fs,member_transfer,content_recovery}.dart`; `core/mutation/mutation.dart`; `core/store/transaction.dart`; `core/{errors,coordination_lock}.dart`; the capture flow in `app/capture_workbench.dart`.
+- **Not checked:** `mockup.html`, the screenshots and unrelated plan text. Nothing was executed.
 
 ## Findings
 
@@ -16,56 +19,55 @@ None.
 
 ### Moderate
 
-All prior findings are fixed. The repairs introduce no new blockers.
+None. The corrections agree with the approved answers A, A and A, and with the existing code paths:
 
-- **M1. Drive-full message and retry: fixed** (changes 1–3).
-  - `design.md:66` translates SQLite FULL before `protectStorage`, returns `INCOMPLETE_CAPTURE` without an ordinal or reason, and has the app show the core message. It keeps the draft and retries with the same operation ID.
-  - `specs/artwork-capture/spec.md:45` requires the path-free result to say that the library drive filled up.
-  - `specs/desktop-workbench/spec.md:17-20` forbids the "busy" and "nothing changed" messages. It also lets an unchanged retry reach the core when the estimate exceeds free space.
-- **M2. Unworkable migration checks: fixed** (changes 4–5).
-  - `design.md:48` now relies on a failed row rolling back the whole upgrade. The row comparison and `PRAGMA foreign_key_check` are in the populated upgrade test.
-  - The instruction to reject a claimed v8 is gone from D1.
-- **M3. Repeated encoded textures: fixed** (changes 6–7).
-  - `specs/artwork-media/spec.md:80` sets the 134,217,728-byte encoded limit and the counting rule. Lines 90–92 add the testable refusal scenario.
-  - `design.md:99` uses the same rule and limit before import.
-  - The planner's recount reports a maximum of 101,900,047 bytes, with none of the 220 models over the limit. `design.md:29` records this. On that result, no model needs to go to the owner under this rule.
-- **M4. Release gate that missed the deadline: fixed** (change 8).
-  - `design.md:235` opens captured files through the core display, description, thumbnail and frame reads. It rules out `checkModelDisplay` alone and applies the 30-second open deadline.
-  - It also names the only parts that may be built before the gate.
+- **Unknown space:** `design.md:62`, both affected specs and the drawing let app and agent captures continue. Only the app shows the neutral notice.
+- **Known shortage:** App and core both compare exact file lengths with no margin. The core probes after hashing and after the orphan branch, but before creating a stage. This fits `capture_service.dart:347-365`.
+- **Removal:** `design.md:68-70` limits removal to a full drive or quota failure before rename.
+  - Ownership starts only after exclusive directory creation, and a failed marker write is covered.
+  - Known names, no-follow checks and non-recursive deletion protect sources, other stages, orphans and published art.
+  - After rename, nothing is removed.
+- **Failed removal:** The original error reaches the caller, and recovery reports what remains. A later copy gets a fresh artifact ID, so it cannot reuse or overwrite the old stage.
+- **Same-ID retry:** A receipt or orphan resolves before the core probe, without another copy. If SQLite is full, the transaction rolls back and the orphan stays. The operation lock and fingerprint check still prevent duplicates.
+- **Test map:** All five disk readout scenarios and every new capture and stage scenario have a row. Groups 4 and 5 cover the failure points, including a second SQLite FULL.
 
 ### Suggestions
 
-None new. The Round 1 suggestions remain non-blocking and were not reopened.
+These are non-blocking. Handle them during apply without editing the reviewed plan.
+
+1. **Old retention wording.** `DESIGN.md:194` says staging is "never auto-deleted", and `ROADMAP.md:572` (CS-7) says the same. Task 4.4 covers the first only in general terms. Task 5.3 updates only limit references in the roadmap. Suggested text:
+   - `DESIGN.md:194`, last cell: "Orphans are never auto-deleted. Staging is kept, except that a full-drive or quota failure removes only the failing attempt's own unpublished stage."
+   - `ROADMAP.md:572`, CS-7: "*changed (bigger-files):* Incomplete staging is kept as evidence. Only a full-drive or quota failure before publication removes the failing attempt's own stage."
+2. **Other status results while space is short.** `design.md:72` covers committed, orphan and absent results, but not the rest. Suggested rule: "For in-progress, unavailable or a status error, show the existing notice for that result and do not resubmit."
+3. **Shortage found partway through a batch.** Another program can use the space after some files are saved, so the core refuses the next file before copying. `design.md:221` already requires the saved names, but the drawing's shortage notice has no place for them. Suggested rule: "If the core finds a shortage after earlier saves in the batch, use the drawn 'filled up after N of M artworks' notice."
+
+**What can we delete?** Nothing in these corrections.
+
+- **Status check before a short retry:** It looks redundant because the core checks again. It is needed for batches: the first file might fit when the whole remainder does not, and the drawing says to copy nothing in that case.
+- **Separate app and core checks:** Both are needed. The app covers the whole list, while the core covers agents and late changes.
+- **Simpler alternatives:** The plan uses the Windows free-space call and existing file operations. It adds no table, job, lock, cache or setting, and I see no simpler standard solution that meets the approved behaviour.
 
 ## Verdict
 
-VERDICT: APPROVE_WITH_CHANGES
+VERDICT: APPROVE
 
-This confirms the eight repairs only. It is not owner approval. The owner decisions and the Opus disk drawing remain pending.
+This covers only the scoped corrections and what they touch. The release proof and the one-second stop rule still apply.
 
 ## Required Changes
 
-All eight Round 1 edits are present as written. No further changes are required.
+None.
 
-1. **`design.md`, D2, SQLite FULL translation and app message:** applied, line 66.
-2. **`specs/artwork-capture/spec.md`, "Lose free space after the check":** applied, line 45.
-3. **`specs/desktop-workbench/spec.md`, "Retry after the drive fills":** applied, lines 17–20.
-4. **`design.md`, D1, rollback and populated upgrade test:** applied, line 48.
-5. **`design.md`, D1, deletion of the claimed-v8 check:** applied, absent from D1.
-6. **`specs/artwork-media/spec.md`, encoded limit and new scenario:** applied, lines 80 and 90–92.
-7. **`design.md`, D4, encoded-byte counting rule:** applied, line 99.
-8. **`design.md`, Risks / Trade-offs, core-read measurement and pre-gate scope:** applied, line 235.
-
-CHANGES_APPLIED: yes
+CHANGES_APPLIED: n/a
 
 ## Rebuttals
 
-None. M1–M4 were fixed as cited above, with no rebuttals to accept.
+None.
 
 <!-- specwright-design-progress -->
-<!-- eyJ2ZXJzaW9uIjoxLCJyb3VuZCI6Miwic2NvcGVfcm91bmQiOjIsImV4dGVuZGVkIjpmYWxzZSwibG9nIjpbeyJyb3VuZCI6MiwicmVwYWlycyI6Ik0xIHByb3BhZ2F0ZSBkaXNrLWZ1bGwgZmFpbHVyZXMgYW5kIHByZXNlcnZlIHJldHJ5OyBNMiB0ZXN0IHRoZSB0cmFuc2FjdGlvbmFsIG1pZ3JhdGlvbiB3aXRob3V0IHJ1bnRpbWUgc2NoZW1hIGluc3BlY3Rpb247IE0zIGNvdW50IHJlcGVhdGVkIGVuY29kZWQgcGljdHVyZXMgYW5kIHJlY291bnQgaGVhZGVyczsgTTQgbWVhc3VyZSByZWFsIGNhcHR1cmVkIGZpbGVzIHRocm91Z2ggcHJvZHVjdGlvbiBkZWFkbGluZXMuIn1dfQ== -->
+<!-- eyJ2ZXJzaW9uIjoxLCJyb3VuZCI6Mywic2NvcGVfcm91bmQiOjMsImV4dGVuZGVkIjpmYWxzZSwibG9nIjpbeyJyb3VuZCI6MiwicmVwYWlycyI6Ik0xIHByb3BhZ2F0ZSBkaXNrLWZ1bGwgZmFpbHVyZXMgYW5kIHByZXNlcnZlIHJldHJ5OyBNMiB0ZXN0IHRoZSB0cmFuc2FjdGlvbmFsIG1pZ3JhdGlvbiB3aXRob3V0IHJ1bnRpbWUgc2NoZW1hIGluc3BlY3Rpb247IE0zIGNvdW50IHJlcGVhdGVkIGVuY29kZWQgcGljdHVyZXMgYW5kIHJlY291bnQgaGVhZGVyczsgTTQgbWVhc3VyZSByZWFsIGNhcHR1cmVkIGZpbGVzIHRocm91Z2ggcHJvZHVjdGlvbiBkZWFkbGluZXMuIn0seyJyb3VuZCI6MywicmVwYWlycyI6Ik93bmVyIGFuc3dlcnMgNzkwOiBvbmx5IGFwcHJvdmVkIGRyYXdpbmcsIG5vLW1hcmdpbiBjaGVja3MsIHNhdmUgd2l0aCB1bmtub3duIGZyZWUgc3BhY2UsIG5hcnJvdyBzdGFnZSByZW1vdmFsLCBuby1jb3B5IHNhbWUtSUQgcmVjb3ZlcnkgYW5kIGRpcmVjdGx5IGFmZmVjdGVkIGNvbnRyYWN0cyJ9XX0= -->
 
 ## Review progress
 
-- Validated round: 2 (scope round 2)
+- Validated round: 3 (scope round 3)
 - Repairs before round 2: "M1 propagate disk-full failures and preserve retry; M2 test the transactional migration without runtime schema inspection; M3 count repeated encoded pictures and recount headers; M4 measure real captured files through production deadlines."
+- Repairs before round 3: "Owner answers 790: only approved drawing, no-margin checks, save with unknown free space, narrow stage removal, no-copy same-ID recovery and directly affected contracts"

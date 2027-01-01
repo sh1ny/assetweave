@@ -1,6 +1,6 @@
 # Disk use and free space design note
 
-This note covers how AssetWeave shows the size of a library and how it warns before a capture that won't fit on the drive. It belongs to the change `bigger-files`. It is waiting for the owner's approval. Once approved, the look and the words are binding.
+This note covers how AssetWeave shows the size of a library and how it warns before a capture that won't fit on the drive. It belongs to the change `bigger-files`. The owner approved it on 2027-01-01 with answers A, A and A. The look and the words are binding.
 
 | File | What it is |
 |---|---|

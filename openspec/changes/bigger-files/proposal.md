@@ -21,6 +21,7 @@ None.
 
 - `library-storage`: upgrade without changing artwork or history.
 - `artwork-capture`: raise the member limit and check free space.
+- `content-store`: remove only the current unpublished stage on a full-drive or quota failure.
 - `desktop-workbench`: report disk use and stream Save original as.
 - `artwork-media`: bound picture and model work.
 - `game-artwork-export`: stream larger originals without expanding overwrite consent.
@@ -38,15 +39,15 @@ DECISION_MAKING: important
 ### S1: Full-size originals
 
 - **Choice:** Keep exact originals and support the measured models and pictures together. Check one release on the owner's PC.
-- **Rejected:** Smaller source copies lose detail. Bundles, clip playback, Unreal support, deletion, compression, the stale retry tile and suggested .bin names are separate work.
+- **Rejected:** Smaller source copies lose detail. Bundles, clip playback, Unreal support, deleting or compressing originals, general cleanup, the stale retry tile and suggested .bin names are separate work.
 - **Reversal cost:** high
 - **Important:** yes, stored data and visible behaviour
 - **Chosen by:** user
 
-### S2: Limits and refusals, pending owner approval
+### S2: Approved limits and disk behaviour
 
-- **Choice:** Recommend the limits above, verified metadata above the 32 MiB agent limit, unchanged modified-game preview limits and no new capture when space is unknown. Keep the one-second pause limit. See design for alternatives. Plan approval does not authorize the build.
+- **Choice:** The owner approved the plan, build and Opus drawing on 2027-01-01. Use the limits above, verified metadata above the 32 MiB agent limit and unchanged modified-game preview limits. Warn but allow saving when free space is unknown. Block a new copy when space is known to be short. If the drive fills or a quota stops the save, remove only this attempt's unpublished stage. Stop the build for the owner if a pause exceeds one second.
 - **Rejected:** Raising every limit together would allow huge replies and unbounded extra work on changed game files. Expanding batches is unnecessary for individual files.
 - **Reversal cost:** high once a larger member exists
 - **Important:** yes, visible behaviour and protocol
-- **Chosen by:** agent, recommendations only
+- **Chosen by:** user

@@ -10,7 +10,13 @@
 | artwork-capture → Bound and verify the file copy | Detect a change between passes | `packages/assetweave_core/test/capture_test.dart` | rejects a same-size edit or overrun between the two file passes | green |
 | artwork-capture → Bound and verify the file copy | Do not blame a source for a staging error | `packages/assetweave_core/test/capture_sources_test.dart` | stage-side failure is not a source failure | green |
 | artwork-capture → Check available space before staging new artwork | Have just enough space | `packages/assetweave_core/test/capture_test.dart` | Large files: Have just enough space | red |
+| artwork-capture → Check available space before staging new artwork | Retry without space for another copy | `packages/assetweave_core/test/capture_recovery_test.dart` | Large files: recover without a new copy | red |
+| content-store → Exclusively stage content by artifact | Stage two artifacts with equal bytes | `packages/assetweave_core/test/content_store_test.dart` | stages equal bytes separately and records ordered digests | green |
+| content-store → Exclusively stage content by artifact | Existing staging is evidence | `packages/assetweave_core/test/content_store_test.dart` | refuses to overwrite an existing stage, member or manifest | green |
+| content-store → Exclusively stage content by artifact | Remove just this interrupted copy | `packages/assetweave_core/test/content_store_test.dart` | Large files: discard only the current unpublished stage | red |
+| content-store → Exclusively stage content by artifact | Leave evidence when removal fails | `packages/assetweave_core/test/capture_recovery_test.dart` | Large files: preserve leftovers and retry with a fresh stage | red |
 | artwork-capture → Check available space before staging new artwork | Refuse before copying | `packages/assetweave_core/test/capture_test.dart` | Large files: Refuse before copying | red |
+| artwork-capture → Check available space before staging new artwork | Continue when Windows gives no free space | `apps/assetweave_mcp/test/stdio_test.dart` | Large files: continue when free space is unknown | red |
 | artwork-capture → Check available space before staging new artwork | Lose free space after the check | `packages/assetweave_core/test/capture_recovery_test.dart` | Large files: Lose free space after the check | red |
 | artwork-media → Bound decode work and report the limit | Accept an image at the size boundary | `packages/assetweave_core/test/media_test.dart` | enforces the inclusive axis and frame pixel caps | green |
 | artwork-media → Bound decode work and report the limit | Distinguish size, frames and aggregate limits | `packages/assetweave_core/test/media_test.dart` | exposes each structural limit and known dimensions | red |
@@ -29,7 +35,9 @@
 | artwork-media → Limit texture expansion before drawing | Refuse before graphics allocation | `packages/assetweave_core/test/glb_budget_test.dart` | Large files: Refuse before graphics allocation | red |
 | artwork-media → Limit texture expansion before drawing | Refuse repeated encoded pictures | `packages/assetweave_core/test/glb_budget_test.dart` | Large files: Refuse repeated encoded pictures | red |
 | desktop-workbench → Show library size and remaining room | Check a batch | `apps/assetweave_app/test/capture_workbench_test.dart` | Large files: Check a batch | red |
-| desktop-workbench → Show library size and remaining room | Show a shortage or unknown value | `apps/assetweave_app/test/capture_workbench_test.dart` | Large files: Show a shortage or unknown value | red |
+| desktop-workbench → Show library size and remaining room | Show a known shortage | `apps/assetweave_app/test/capture_workbench_test.dart` | Large files: block only known shortages | red |
+| desktop-workbench → Show library size and remaining room | Allow a save with incomplete size information | `apps/assetweave_app/test/capture_workbench_test.dart` | Large files: notice without disabling save | red |
+| desktop-workbench → Show library size and remaining room | Refresh the library size | `apps/assetweave_app/test/capture_workbench_test.dart` | Large files: count after app and agent captures | red |
 | desktop-workbench → Show library size and remaining room | Retry after the drive fills | `apps/assetweave_app/test/capture_workbench_test.dart` | Large files: Retry after the drive fills | red |
 | desktop-workbench → Save large originals without loading them into the window | Save at the limit | `apps/assetweave_app/test/media_save_test.dart` | Large files: Save at the limit | red |
 | desktop-workbench → Save large originals without loading them into the window | Fail after writing starts | `apps/assetweave_app/test/media_save_test.dart` | Large files: Fail after writing starts | red |
@@ -53,7 +61,7 @@
 
 ## Build conditions
 
-Wait for the owner to approve the recommendations, Opus disk drawing, plan and build separately. Record the approved drawing path and commit with the build instructions before implementation. Stop on any conflict with the reviewed behaviour. A fresh worker builds on medium effort. No local builds, tests, analysis, golden captures or timing runs. Use Windows CI on pull requests and main. Open a draft PR with the first failing test. Use generated fixtures only, never private files, names or screenshots. Never ship large fixtures or put them in Git.
+The owner approved the plan, build and binding Opus drawing at `docs/design/bigger-files/` (`eb860deb43`, answers A, A and A) on 2027-01-01. A fresh worker builds on medium effort. Stop for the owner on design drift or any pause over one second. No local builds, tests, analysis, golden captures or timing runs. Use Windows CI on pull requests and main. Open a draft PR with the first failing test. Use generated fixtures only, never private files, names or screenshots. Never ship large fixtures or put them in Git.
 
 For each group, push the failing assertions before implementation. Link the intended failure and passing runs in the draft. Change red rows to green only after CI passes. Rerun carried green rows with their group. Use event barriers, injected clocks through every layer, and confirmed worker exit. A real timeout only guards a hung test. Record speed separately. A slow runner must never turn a correctness test red. No retries for green. Tests read self-contained fixtures or shipped inputs, never prose. Commit by group apart from the red proof commits.
 
@@ -79,14 +87,15 @@ For each group, push the failing assertions before implementation. Link the inte
 
 ## 4. Check room and preserve interrupted work
 
-- [ ] 4.1 Show red CI for the three new capture space rows through desktop and console. Inject exact space, one byte short, quota, unavailable probe, competing saves, full copy, flush, rename and SQLite FULL. Never fill a runner's real drive.
-- [ ] 4.2 Implement D2's shared check after hashing and the Windows probe. Exercise a real temporary directory and verify C2 in the capture delta. Check that submitting without progress observers uses the same total. Run the capture rows for preflight, invalid input, changed source, stage failures and stalls.
-- [ ] 4.3 Preserve path-free disk errors through the storage and registration wrappers. Verify interruption before and after publication, orphan recovery, replay without a second copy, same-ID retry and no duplicate receipts. Check warning text in agent output. Update capture and recovery guidance.
+- [ ] 4.1 Show red CI for the new space and stage rules through desktop and console. Inject exact space, one byte short, quota, unavailable probe, competing saves, full drive at marker, member, manifest, flush, rename or registration, and failed removal. Never fill a runner's real drive.
+- [ ] 4.2 Implement D2's shared probe after hashing. Verify C2 in the capture delta. Check exact file bytes with no margin and with or without progress observers. An unavailable probe must allow both app and agent saves. Run the preflight, invalid input, changed source and stall rows.
+- [ ] 4.3 Preserve path-free full-drive and quota errors through storage and registration. Verify C6 in the content-store delta. Run all stage rows. Confirm safe removal only before rename, no change to sources, prior or concurrent stages or published art, and retained evidence if removal fails. Confirm other errors keep incomplete staging.
+- [ ] 4.4 Run recovery rows for a fresh stage after failed removal, a same-ID retry when space is short, an orphan whose registration fills SQLite again, and successful registration without recopying or duplicate receipts. Check agent errors and update capture, store and recovery guidance.
 
 ## 5. Show disk use and the revised limits
 
-- [ ] 5.1 Show red CI for all three disk readout scenarios, changed limit copy and the binding drawing's states. Cover stale probes, unavailable sizes, links, hidden files, an orphan, staging, an external capture and separate-batch progress.
-- [ ] 5.2 Implement the dated folder total and per-action estimates from D2. Verify the disk rows through the real app host, including an unchanged retry when little space remains, unknown usage versus unknown free space, and a fresh check after editing the selection.
+- [ ] 5.1 Show red CI for all five disk readout scenarios and approved A states. Cover the 400 ms recount delay, failed counts with and without a previous value, stale probes, links, hidden files, an orphan, staging, an agent capture and separate-batch progress.
+- [ ] 5.2 Implement D2's status and action bars. Verify all refresh triggers, one-decimal units and rounding, "Needs at least", unknown space with capture on, known shortage with both actions off, Try again without a new copy while short, and exact saved counts and names through the real app host.
 - [ ] 5.3 Apply the approved Opus drawing and exact existing-layout copy. Run widget, keyboard, semantics, light, dark and compact checks. Verify alignment, no clipping, accessible status and all displayed values against the shared limits. Update current user help and current ROADMAP limit references, not historical parity notes or accepted ADRs.
 - [ ] 5.4 Produce CI side-by-sides for every changed screen and state at matching size, theme and comparable data, planned left and built right. Include capture, validation, disk states and viewer refusals. Link them in the draft before the owner walk and before ready. Fix differences or list each for owner approval. Do not commit CI pictures.
 
@@ -98,7 +107,7 @@ For each group, push the failing assertions before implementation. Link the inte
 
 ## Size estimate
 
-21 tasks in six groups. Six modified capabilities, none new. Allow 130 KB handwritten product and CI changes, 145 KB tests, 0 KB generated code, 75 KB planning files, 60 KB design and user documentation and 40 KB diff overhead. Total 450 KB, about 145,000 pre-ship prompt tokens. No split at this size. Stop at 1.5 times the estimate or a plan limit. If needed, propose disk visibility and preflight first, then larger PNG previews, then larger members with model, transfer and agent protections. Each PR must leave main usable.
+22 tasks in six groups. Seven modified capabilities, none new. Allow 140 KB handwritten product and CI changes, 160 KB tests, 0 KB generated code, 90 KB planning files, 80 KB design and user documentation and 40 KB diff overhead. Total 510 KB, about 160,000 pre-ship prompt tokens. The drawing contributes about 60 KB of review diff including binary markers. Its 70 screenshots occupy about 6.1 MiB on disk. No split at this size. Stop at 1.5 times the estimate or a plan limit. If needed, propose disk visibility and preflight first, then larger PNG previews, then larger members with model, transfer and agent protections. Each PR must leave main usable.
 
 ## Workflow follow-up
 

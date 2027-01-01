@@ -23,24 +23,33 @@ Capture SHALL read only the supplied regular files. It SHALL pre-hash every memb
 - **THEN** capture returns `INCOMPLETE_CAPTURE` with `reason: changed` and the failing `memberOrdinal`, leaves incomplete staging, and publishes nothing for the operation
 
 #### Scenario: Do not blame a source for a staging error
-- **WHEN** an error opening, writing or flushing a staging file prevents preserving a member
+- **WHEN** an error other than a full drive or exhausted quota prevents opening, writing or flushing a staged member
 - **THEN** capture returns path-free `INCOMPLETE_CAPTURE` without `memberOrdinal` or `reason`, registers nothing, and retains any incomplete staging
 
 ## ADDED Requirements
 
 ### Requirement: Check available space before staging new artwork
 
-Desktop and agent captures SHALL check the library drive's available bytes after hashing and before staging. Require the exact content bytes plus 8 MiB for overhead. A replay or orphan registration SHALL NOT require space for another copy.
+Desktop and agent captures SHALL compare available bytes on the library drive with the exact sum of file lengths after hashing and before staging, with no margin. Unknown free space SHALL NOT block saving. A replay or orphan registration SHALL NOT require space for another copy.
 
 #### Scenario: Have just enough space
 - **WHEN** available space equals the requirement
 - **THEN** the new capture can proceed and publishes only fully verified files
 
 #### Scenario: Refuse before copying
-- **WHEN** space is one byte short or cannot be read
-- **THEN** the result is path-free `INCOMPLETE_CAPTURE` with no source ordinal, stage, receipt or catalog change and distinguishes insufficient from unknown space
+- **WHEN** known space is one byte short
+- **THEN** the result is path-free `INCOMPLETE_CAPTURE` with no source ordinal, stage, receipt or catalog change
+
+#### Scenario: Continue when Windows gives no free space
+- **WHEN** the drive probe fails during an otherwise valid desktop or agent capture and the writes succeed
+- **THEN** capture returns the committed receipt and the stored bytes match the source
 
 #### Scenario: Lose free space after the check
-- **WHEN** a disk-full error interrupts copy or registration
+- **WHEN** a disk-full or quota error interrupts staging, publication or registration
 - **THEN** the result is path-free `INCOMPLETE_CAPTURE` without `memberOrdinal` or `reason` and says the library drive filled up, no partial capture is registered and earlier captures survive
-- **AND** recovery can report the incomplete stage or the complete published orphan, and a matching retry can register an orphan without copying it again
+- **AND** before publication the store attempts to remove only this attempt's stage, while after publication it preserves the complete orphan
+
+#### Scenario: Retry without space for another copy
+- **WHEN** a matching retry finds a receipt or a verified published orphan but free space is less than the source size
+- **THEN** it returns the receipt or registers the orphan without another copy
+- **AND** if the database fills during registration, the caller gets the full-drive failure and the same orphan survives for another retry
