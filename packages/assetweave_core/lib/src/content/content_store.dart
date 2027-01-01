@@ -18,6 +18,11 @@ import 'windows_content_fs.dart';
 
 export 'content_manifest.dart' show ContentManifest, ContentMember;
 
+final class _DestinationFailure implements Exception {
+  const _DestinationFailure(this.error);
+  final FileSystemException error;
+}
+
 const _manifestName = 'manifest.json';
 const _markerName = 'operation.json';
 const _markerLimit = 1024;
@@ -229,9 +234,26 @@ final class ContentStore {
     String artifactId,
     ContentMember member,
     void Function(Uint8List, int) write,
-  ) => _read(() {
-    _readMember(_publishedDirectory(artifactId), member, consume: write);
-  });
+  ) {
+    // Don't report a full destination as damaged source content.
+    try {
+      _read(
+        () => _readMember(
+          _publishedDirectory(artifactId),
+          member,
+          consume: (buffer, count) {
+            try {
+              write(buffer, count);
+            } on FileSystemException catch (error) {
+              throw _DestinationFailure(error);
+            }
+          },
+        ),
+      );
+    } on _DestinationFailure catch (failure) {
+      throw failure.error;
+    }
+  }
 
   /// Checks each member against one previously validated manifest. Keep only
   /// the requested member's bytes, and never return them on partial success.

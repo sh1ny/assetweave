@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:isolate';
-import 'dart:typed_data';
 
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -486,7 +485,6 @@ final class IsolateCoreHost implements CoreHost, SetupHost {
           member,
           MediaPixels(width, height, data.materialize().asUint8List()),
         ),
-      final TransferableTypedData data => data.materialize().asUint8List(),
       _ => value,
     } as T;
   }
@@ -582,7 +580,6 @@ Future<void> _serve(
               confirmation,
               TransferableTypedData.fromList([bytes]),
             ),
-          Uint8List() => TransferableTypedData.fromList([value]),
           _ => value,
         },
       );

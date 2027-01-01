@@ -256,7 +256,11 @@ final class _DiskSession {
     final staged = exportTemp(path, intent);
     final identity = _stagedIdentity = scope.stage(
       staged,
-      (write) => store.copyRegisteredMember(artwork.artifactId, member, write),
+      (write) => fs.stageMember(
+        (consume) =>
+            store.copyRegisteredMember(artwork.artifactId, member, consume),
+        write,
+      ),
     );
     if (guard == null) return null;
     final backup = exportBackupFolder(path, intent);

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:assetweave_core/assetweave_core.dart';
 
@@ -314,11 +313,12 @@ final class VerifyOriginals extends MediaCommand<ArtifactRecord> {
   Future<ArtifactRecord> run(AssetWeave core) => core.verifyArtworkForSave(id);
 }
 
-final class ReadOriginalForSave extends MediaCommand<Uint8List> {
-  const ReadOriginalForSave(this.id, this.member);
+final class StageOriginal extends MediaCommand<void> {
+  const StageOriginal(this.id, this.member, this.directory);
   final String id;
   final ContentMember member;
+  final String directory;
   @override
-  Future<Uint8List> run(AssetWeave core) =>
-      core.readArtworkMemberForSave(id, member);
+  Future<void> run(AssetWeave core) =>
+      core.stageArtworkMemberForSave(id, member, directory);
 }

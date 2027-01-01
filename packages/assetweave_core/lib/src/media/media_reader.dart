@@ -1,9 +1,12 @@
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:path/path.dart' as p;
+
 import '../capture/artifact_catalog.dart';
 import '../content/content_manifest.dart' show memberCountLimit, memberLimit;
 import '../content/content_store.dart';
+import '../content/windows_content_fs.dart' show writeNewOriginal;
 import '../errors.dart';
 import 'glb.dart';
 import 'media_runtime.dart';
@@ -241,13 +244,31 @@ final class MediaReader {
     );
   }
 
-  Future<Uint8List> readForSave(String id, ContentMember expected) async {
+  Future<void> stageForSave(
+    String id,
+    ContentMember expected,
+    String directory,
+  ) async {
     final member = _ordinal(
       _artifacts.readRegistration(id).$3,
       expected.ordinal,
     );
-    if (member.sha256 != expected.sha256) throw unavailableArtwork;
-    return _readMember(_root, id, member);
+    if (member.sha256 != expected.sha256 ||
+        member.byteCount != expected.byteCount) {
+      throw unavailableArtwork;
+    }
+    if (!p.windows.basename(directory).startsWith('.assetweave-original-') ||
+        !directory.startsWith(r'\\?\')) {
+      throw const FormatException('Expected a private save directory.');
+    }
+    final root = _root;
+    await Isolate.run(() {
+      // The app pins the directory and supplies the canonical DOS path.
+      writeNewOriginal(
+        p.windows.join(directory.substring(4), 'original'),
+        (write) => ContentStore(root).copyRegisteredMember(id, member, write),
+      );
+    }, debugName: 'AssetWeave original save');
   }
 
   Future<bool> _ordered(

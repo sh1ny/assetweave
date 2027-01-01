@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:assetweave_app/src/core_host.dart';
 import 'package:assetweave_app/src/media/media_commands.dart';
@@ -82,16 +81,25 @@ void main() {
     return art;
   }
 
+  late IsolateCoreHost host;
+  setUp(() async {
+    host = await IsolateCoreHost.open(ref: ref);
+    addTearDown(host.close);
+  });
+
   Future<int?> save(
     ArtifactRecord art,
     OriginalDestination? dest, {
-    Future<Uint8List> Function(ContentMember)? read,
+    void Function(ContentMember, String)? beforeWrite,
   }) => saveOriginalFiles(
     libraryPath: ref.path,
     artwork: art,
     choose: (_, _) async => dest,
-    verify: () => core.verifyArtworkForSave(art.id),
-    read: read ?? (member) => core.readArtworkMemberForSave(art.id, member),
+    verify: () => host.media(VerifyOriginals(art.id)),
+    stage: (member, directory) {
+      beforeWrite?.call(member, directory);
+      return host.media(StageOriginal(art.id, member, directory));
+    },
   );
 
   File out(String leaf) => File.fromUri(output.uri.resolve(leaf));
@@ -102,30 +110,11 @@ void main() {
       const size = 128 << 20;
       final art = await capture(['opaque.bin'], length: size);
       final target = out('export.bin');
-      final host = await IsolateCoreHost.open(ref: ref);
-      addTearDown(host.close);
-      var largest = 0;
-      final result = await saveOriginalFiles(
-        libraryPath: ref.path,
-        artwork: art,
-        choose: (_, _) async => OriginalDestination(target.path),
-        verify: () => host.media(VerifyOriginals(art.id)),
-        read: (member) async {
-          final bytes = await host.media(ReadOriginalForSave(art.id, member));
-          largest = bytes.length;
-          return bytes;
-        },
-      );
-      expect(result, 1);
+      expect(await save(art, OriginalDestination(target.path)), 1);
       expect(target.lengthSync(), size);
       expect(
         (await sha256.bind(target.openRead()).single).toString(),
         art.members.single.sha256,
-      );
-      expect(
-        largest,
-        lessThanOrEqualTo(64 << 10),
-        reason: 'Largest response delivered to the window',
       );
     },
     timeout: const Timeout(Duration(minutes: 5)),
@@ -138,7 +127,7 @@ void main() {
       save(
         art,
         OriginalDestination(output.path),
-        read: (member) async {
+        beforeWrite: (member, _) {
           if (member.ordinal == 1) {
             final stored = File.fromUri(
               Directory(ref.path).uri.resolve('artwork/${art.id}/0001.bin'),
@@ -151,7 +140,6 @@ void main() {
               file.closeSync();
             }
           }
-          return core.readArtworkMemberForSave(art.id, member);
         },
       ),
       throwsA(
@@ -227,24 +215,27 @@ void main() {
         save(
           art,
           approved,
-          read: (_) async => throw const AssetWeaveError(
-            AssetWeaveErrorCode.contentUnavailable,
-            'Damaged.',
-          ),
+          beforeWrite: (_, directory) {
+            File('$directory\\original').writeAsStringSync('collision');
+          },
         ),
         throwsA(isA<OriginalSaveError>()),
       );
       expect(target.readAsStringSync(), 'keep');
+      final stage = output.listSync().whereType<Directory>().single;
+      expect(
+        File.fromUri(stage.uri.resolve('original')).readAsStringSync(),
+        'collision',
+      );
       final different = out('different.bin')..writeAsStringSync('new entry');
       final backup = out('backup.bin');
       await expectLater(
         save(
           art,
           approved,
-          read: (member) async {
+          beforeWrite: (member, _) {
             target.renameSync(backup.path);
             different.renameSync(target.path);
-            return core.readArtworkMemberForSave(art.id, member);
           },
         ),
         throwsA(isA<OriginalSaveError>()),
@@ -331,11 +322,10 @@ void main() {
       save(
         art,
         OriginalDestination(output.path),
-        read: (member) async {
+        beforeWrite: (member, _) {
           if (member.ordinal == 2) {
             out('three.png').writeAsStringSync('new file');
           }
-          return core.readArtworkMemberForSave(art.id, member);
         },
       ),
       throwsA(

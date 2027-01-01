@@ -972,7 +972,8 @@ final class MediaSession extends ChangeNotifier {
           artwork: art,
           choose: choose,
           verify: () => host.media(VerifyOriginals(id)),
-          read: (member) => host.media(ReadOriginalForSave(id, member)),
+          stage: (member, directory) =>
+              host.media(StageOriginal(id, member, directory)),
         );
       });
       if (shown() && count != null) {

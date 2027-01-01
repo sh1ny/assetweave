@@ -162,6 +162,26 @@ void writeNewContentFile(String path, Uint8List bytes) => using((arena) {
   }
 });
 
+/// The caller pins the private directory through publication. Never remove an
+/// existing entry if exclusive creation failed.
+void writeNewOriginal(
+  String path,
+  void Function(void Function(Uint8List, int)) fill,
+) => using((arena) {
+  final file = _NewContentFile(path, arena);
+  var ready = false;
+  try {
+    fill(file.write);
+    file.flush();
+    ready = true;
+  } finally {
+    file.close();
+    if (!ready) {
+      DeleteFile(windowsNativePath(path, arena));
+    }
+  }
+});
+
 // ffi 2.2.0's using retains the arena until the returned Future completes,
 // after the copy and the handle close have both finished.
 Future<T> writeNewContentStream<T>(
@@ -201,9 +221,10 @@ final class _NewContentFile {
   final HANDLE _file;
   late final Uint8List _buffer = _native.asTypedList(_chunkSize);
 
-  void write(List<int> bytes) {
-    for (var start = 0; start < bytes.length;) {
-      final count = math.min(bytes.length - start, _buffer.length);
+  void write(List<int> bytes, [int? length]) {
+    final end = length ?? bytes.length;
+    for (var start = 0; start < end;) {
+      final count = math.min(end - start, _buffer.length);
       _buffer.setRange(0, count, bytes, start);
       var offset = 0;
       while (offset < count) {

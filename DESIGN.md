@@ -1799,7 +1799,9 @@ dimensions when known. A refused verification request checks no integrity.
   it uses nearest-neighbour. A GIF shows its first frame and frame count, with
   no stepping or playback. A sequence steps through captured files.
 - **Save original** verifies the whole artwork, then verifies each member
-  again before publication. A single file replaces an existing entry only
+  again as it streams into a private file beside the destination. The
+  window receives no file bytes. A failed write or digest check leaves
+  the previous file intact. A single file replaces an existing entry only
   with confirmation from the native dialog for that entry. A sequence keeps
   its captured filenames and never overwrites. Unsafe names, duplicate
   targets, occupied entries, and destinations in the library are refused
@@ -2207,7 +2209,9 @@ when the user chooses to repair them.
 5. Commit a `writing` record and path claims before game-file writes.
    Pin ordinary directory components by handle, then stream one verified
    member into an exclusive sibling `<path>.<intentId>.aw-tmp` and flush
-   it. Install a missing target with a no-replace rename. Replace existing
+   it. Both export and Save original as handle up to 128 MiB in 64 KiB
+   chunks, even when the app cannot preview the file. Install a missing
+   target with a no-replace rename. Replace existing
    files only on NTFS or ReFS with stable file IDs, using a no-write-sharing
    guard and `ReplaceFileW`. Do not fall back on failure.
 6. Before replacing, checkpoint the observed file identity and SHA-256,

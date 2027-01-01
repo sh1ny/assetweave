@@ -3,6 +3,8 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:assetweave_core/src/export/windows_export_fs.dart';
@@ -16,6 +18,39 @@ import 'package:win32/win32.dart';
 
 import 'fixtures/capture_fixture.dart';
 import 'fixtures/export_fixture.dart';
+
+class _MeteredWrites extends WindowsExportFs {
+  const _MeteredWrites(this.report, {this.fail = false});
+  final SendPort report;
+  final bool fail;
+
+  @override
+  void stageMember(
+    void Function(void Function(Uint8List, int)) copy,
+    void Function(Uint8List, int) write,
+  ) {
+    var total = 0, largest = 0, active = 0, peak = 0;
+    try {
+      copy((bytes, count) {
+        active++;
+        if (active > peak) peak = active;
+        if (bytes.length > largest) largest = bytes.length;
+        if (fail && total > 0) {
+          throw const FileSystemException(
+            'Write failed',
+            '',
+            OSError('Disk full', ERROR_DISK_FULL),
+          );
+        }
+        write(bytes, count);
+        total += count;
+        active--;
+      });
+    } finally {
+      report.send((total, largest, peak));
+    }
+  }
+}
 
 class _UnsupportedReplacement extends WindowsExportFs {
   const _UnsupportedReplacement();
@@ -316,12 +351,27 @@ void main() {
   }
 
   test('Large files: Replace an unmodified large selection', () async {
-    final agent = await f.connect(channel: Channel.agent);
+    final reports = ReceivePort();
+    addTearDown(reports.close);
+    final measurements = reports.take(6).toList();
+    Future<AssetWeave> metered(Channel channel) async {
+      final owner = await AssetWeave.open(
+        f.ref,
+        channel: channel,
+        clock: () => captureTime,
+        exportFileSystem: _MeteredWrites(reports.sendPort),
+      );
+      addTearDown(owner.close);
+      return owner;
+    }
+
+    final app = await metered(Channel.app);
+    final agent = await metered(Channel.agent);
     for (final count in [1, 2]) {
       final first = await largeSelection(10 * count, count);
       final second = await largeSelection(10 * count + 1, count);
       for (final candidate in [first, second]) {
-        final owner = candidate == first ? f.core : agent;
+        final owner = candidate == first ? app : agent;
         final result = await owner.selectCandidate(
           f.slot,
           SelectCandidateInput(
@@ -345,6 +395,10 @@ void main() {
         }
       }
     }
+    expect(await measurements, [
+      for (final count in [1, 1, 2, 2, 2, 2])
+        ((128 << 20) ~/ count, 64 << 10, 1),
+    ]);
   }, timeout: captureHangGuard);
 
   test('Large files: Stop a failed write', () async {
@@ -353,6 +407,21 @@ void main() {
       'new.bin',
     ], raw: List.filled((2 << 16) + 1, 42));
     await f.select(first);
+    final reports = ReceivePort();
+    addTearDown(reports.close);
+    final filling = await AssetWeave.open(
+      f.ref,
+      channel: Channel.app,
+      clock: () => captureTime,
+      exportFileSystem: _MeteredWrites(reports.sendPort, fail: true),
+    );
+    addTearDown(filling.close);
+    final failed = await f.select(next, on: filling);
+    expect(failed.export!.status.wireName, 'failed');
+    expect(await reports.first, (64 << 10, 64 << 10, 1));
+    expect(f.core.getSlotDecision(f.slot).selected?.candidate.id, next.id);
+    expect(f.file(bin).readAsBytesSync(), model);
+    expect(attempts().last['status'], 'failed');
     final source = f.capture.published(next.artifactId);
     final handle = source.openSync(mode: FileMode.append);
     try {
@@ -361,11 +430,14 @@ void main() {
     } finally {
       handle.closeSync();
     }
-    final failed = await f.select(next);
-    expect(failed.export!.status.wireName, 'failed');
+    expect((await f.core.retryExport(f.slot)).status.wireName, 'failed');
     expect(f.core.getSlotDecision(f.slot).selected?.candidate.id, next.id);
     expect(f.file(bin).readAsBytesSync(), model);
     expect(attempts().last['status'], 'failed');
+    source.writeAsBytesSync(List.filled((2 << 16) + 1, 42));
+    expect((await f.core.retryExport(f.slot)).status.wireName, 'written');
+    expect(f.file(bin).readAsBytesSync(), List.filled((2 << 16) + 1, 42));
+    expect(attempts().last['status'], 'written');
   });
 
   test('exports known model suffixes to both folder types', () async {

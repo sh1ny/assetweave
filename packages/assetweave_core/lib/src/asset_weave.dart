@@ -18,6 +18,7 @@ import 'content/content_recovery.dart';
 import 'decisions/decision_catalog.dart';
 import 'decisions/decision_inputs.dart';
 import 'decisions/decision_records.dart';
+import 'errors.dart';
 import 'export/export_claims.dart';
 import 'export/export_records.dart';
 import 'export/export_service.dart';
@@ -561,10 +562,19 @@ final class AssetWeave {
   Future<ArtifactRecord> verifyArtworkForSave(String artifactId) =>
       _media.verifyForSave(artifactId);
 
-  Future<Uint8List> readArtworkMemberForSave(
+  Future<void> stageArtworkMemberForSave(
     String artifactId,
     ContentMember member,
-  ) => _media.readForSave(artifactId, member);
+    String directory,
+  ) {
+    if (_channel != Channel.app) {
+      throw const AssetWeaveError(
+        AssetWeaveErrorCode.invalidRequest,
+        'Save original as is available only in the app.',
+      );
+    }
+    return _media.stageForSave(artifactId, member, directory);
+  }
 
   QueryPage<ArtifactSummary> listArtifacts(
     String assetId, {
