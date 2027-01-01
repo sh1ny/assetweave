@@ -632,18 +632,20 @@ final class ArtworkCaptureFormState extends State<ArtworkCaptureForm> {
                             const SizedBox(width: 6),
                           ],
                           Flexible(
-                            child: Text(
-                              _draft.spaceLine(_capture.catalog.disk!),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: awCaption.copyWith(
-                                color:
-                                    palette[_short
-                                        ? AwColor.errorInk
-                                        : AwColor.muted],
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                _draft.spaceLine(_capture.catalog.disk!),
+                                maxLines: 1,
+                                style: awCaption.copyWith(
+                                  color:
+                                      palette[_short
+                                          ? AwColor.errorInk
+                                          : AwColor.muted],
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
                               ),
                             ),
                           ),

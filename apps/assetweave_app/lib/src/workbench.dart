@@ -1600,33 +1600,69 @@ final class _WorkbenchState extends State<_Workbench> {
       child: Row(
         children: [
           Expanded(
-            child: Row(
-              children: [
-                Flexible(
-                  child: Text(
-                    _session.libraryPath ?? '',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: awMono.copyWith(color: palette[AwColor.subtle]),
-                  ),
-                ),
-                if (_session.available &&
-                    _session.state != CatalogState.opening &&
-                    _session.disk != null) ...[
-                  const SizedBox(width: 16),
-                  Tooltip(
-                    message: _session.disk!.tooltip,
+            child: LayoutBuilder(
+              builder: (context, bounds) => Row(
+                children: [
+                  Flexible(
                     child: Text(
-                      _session.disk!.label,
+                      _session.libraryPath ?? '',
                       maxLines: 1,
-                      style: awCaption.copyWith(
-                        color: palette[AwColor.subtle],
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
+                      overflow: TextOverflow.ellipsis,
+                      style: awMono.copyWith(color: palette[AwColor.subtle]),
                     ),
                   ),
+                  if (_session.available &&
+                      _session.state != CatalogState.opening &&
+                      _session.disk != null) ...[
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: bounds.maxWidth),
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 16),
+                        child: Tooltip(
+                          message: _session.disk!.tooltip,
+                          preferBelow: false,
+                          verticalOffset: 12,
+                          constraints: const BoxConstraints(maxWidth: 360),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 6,
+                          ),
+                          textStyle: awCaption.copyWith(
+                            color: palette[AwColor.text],
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette[AwColor.raised],
+                            border: Border.all(
+                              color: palette[AwColor.placeholderLine],
+                            ),
+                            borderRadius: BorderRadius.circular(4),
+                            boxShadow: [
+                              BoxShadow(
+                                color: palette[AwColor.shadow],
+                                offset: const Offset(0, 6),
+                                blurRadius: 16,
+                              ),
+                            ],
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              _session.disk!.label,
+                              maxLines: 1,
+                              style: awCaption.copyWith(
+                                color: palette[AwColor.subtle],
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
           const SizedBox(width: 16),

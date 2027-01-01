@@ -154,6 +154,11 @@ Future<void> _seed(MediaFixture f, String state) async {
   );
   await capture.refresh();
   final draft = capture.draft!;
+  if (!state.startsWith('validation')) {
+    draft.slotId = f.other.id;
+    draft.notes = 'For the harbour scene.';
+    draft.prompt = 'Tall dock crane, painted steel, one hook.';
+  }
   if (state.startsWith('validation')) {
     capture.setKind(ArtworkKind.png);
     await capture.submit();
@@ -176,14 +181,14 @@ Future<void> _seed(MediaFixture f, String state) async {
     capture.running = capture.showProgress = true;
     capture.batchCount = 5;
     capture.batchPosition = 3;
-    capture.fraction = 0.46;
+    capture.fraction = 0.56;
     capture.progress = (
       phase: CapturePhase.copying,
-      bytes: 46 * _m,
-      totalBytes: 100 * _m,
+      bytes: 61 * _m,
+      totalBytes: draft.members.first.file.byteCount,
       memberOrdinal: 0,
-      memberBytes: 46 * _m,
-      memberTotal: 100 * _m,
+      memberBytes: 61 * _m,
+      memberTotal: draft.members.first.file.byteCount,
     );
     addTearDown(() => capture.running = false);
   }
