@@ -703,6 +703,23 @@ Future<void> _smoke(
     ]) {
       if (result[check] != true) throw StateError('No proof for $check.');
     }
+    final integrated = result['integrated'];
+    if (integrated is! Map ||
+        integrated['columns'] != 4 ||
+        integrated['editedBytes'] != (32 << 20) ||
+        integrated['blocked'] != true ||
+        integrated['concurrentPictures'] != 2 ||
+        integrated['modelPainted'] != true ||
+        integrated['compareUs'] is! int ||
+        integrated['editedUs'] is! int ||
+        integrated['frameGapUs'] is! int ||
+        integrated['eventDelayUs'] is! int ||
+        integrated['closedRss'] is! int) {
+      throw StateError(
+        'Missing combined load, four-column or changed-file proof: $integrated',
+      );
+    }
+    stdout.writeln('Integrated proof: ${jsonEncode(integrated)}');
     final device = result['device'] as Map<String, dynamic>;
     if (device['vendor'] is! int ||
         device['dedicatedBytes'] is! int ||
