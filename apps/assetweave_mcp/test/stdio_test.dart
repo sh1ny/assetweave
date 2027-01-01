@@ -2725,7 +2725,12 @@ void main() {
         client.write(
           '${jsonEncode(_request('tools/call', 50, _call('media_original', args)))}\n',
         );
+        // Drain the first frame even if a regression fills the OS pipe.
+        // The gate still holds the server inside flush while the next calls arrive.
+        final first = client.read();
         await gates.expectEvent('flushing');
+        final response = await first;
+        expect(response['id'], 50);
         client.write(
           '${jsonEncode(_request('resources/read', 51, {'uri': _resource(art.id, 0, 'original')}))}\n',
         );
@@ -2738,10 +2743,7 @@ void main() {
         final output = {
           for (final reply in await completion) reply['id']: reply,
         };
-        expect(
-          _originalText(output[50]!['result']! as Json),
-          contains('sha256'),
-        );
+        expect(_originalText(response['result']! as Json), contains('sha256'));
         expect(
           _resourceError(output[51]!),
           allOf(

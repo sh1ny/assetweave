@@ -128,20 +128,28 @@ final class MediaAddress {
   Future<MediaWirePayload> read(AssetWeave core, MediaVariant variant) async {
     final originalUri = uri(MediaVariant.original);
     if (variant == MediaVariant.original) {
-      final result = await core.readMediaOriginal(artifactId, ordinal);
-      return MediaWirePayload(
-        {
-          'label': _originalLabel,
-          'artifactId': artifactId,
-          'ordinal': ordinal,
-          'sha256': result.member.sha256,
-          'byteCount': result.member.byteCount,
-          'encoding': 'base64',
-          'resourceUri': originalUri,
-        },
-        base64.encode(result.bytes),
-        _originalType,
+      final (member, bytes) = await core.readInlineOriginal(
+        artifactId,
+        ordinal,
       );
+      final facts = <String, Object?>{
+        'artifactId': artifactId,
+        'ordinal': ordinal,
+        'sha256': member.sha256,
+        'byteCount': member.byteCount,
+        'resourceUri': originalUri,
+      };
+      if (bytes == null) {
+        facts.addAll({
+          'status': 'unavailable',
+          'reason': 'too-large',
+          'label': 'This file exceeds 32 MiB. Use Save original as… in AssetWeave to get the file.',
+        });
+        return MediaWirePayload(facts);
+      }
+      facts['label'] = _originalLabel;
+      facts['encoding'] = 'base64';
+      return MediaWirePayload(facts, base64.encode(bytes), _originalType);
     }
     final result = await core.readMediaPreview(artifactId, ordinal);
     final member = result.member;
@@ -161,9 +169,14 @@ final class MediaAddress {
     return MediaWirePayload({
       'status': 'unavailable',
       'label': _previewLabel,
-      'reason': member.reason == MediaReason.tooLarge
-          ? 'Verified preview exceeds the $mediaPreviewByteLimit-byte MCP display limit; use the exact original resource.'
-          : member.reason!.wireName,
+      'reason': switch (member.reason!) {
+        MediaReason.tooLarge
+            when member.member.byteCount > inlineOriginalByteLimit =>
+          'Verified preview exceeds the $mediaPreviewByteLimit-byte MCP display limit. Use Save original as… in AssetWeave to get the file.',
+        MediaReason.tooLarge =>
+          'Verified preview exceeds the $mediaPreviewByteLimit-byte MCP display limit; use the exact original resource.',
+        final reason => reason.wireName,
+      },
       'detail': ?member.detail?.name,
       'originalUri': originalUri,
     });

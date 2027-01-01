@@ -300,7 +300,7 @@ prototype returned `browserLink` (ADR-007).
 | Context excerpts / nested lists / alternatives | 512 code points / 5 / 50 | Context | truncation flags |
 | Lineage gap description in steps | 512 chars | Traversal | `truncated` flag |
 | MCP preview | 256 KiB, PNG or GIF only | MCP adapter | `status: unavailable` (success) |
-| MCP original | 32 MiB, base64 | MCP adapter | n/a (member cap) |
+| MCP original | 32 MiB, base64 | Whole-artwork verification | Verified count and digest without bytes |
 | MCP stdin message | 4 MiB per JSON-RPC message (new) | MCP adapter | JSON-RPC error, message dropped |
 | SQLite busy wait | 5 s busy timeout | Store | `SERVICE_UNAVAILABLE` "The library is busy; nothing was changed." |
 | Change watcher | Polls `data_version` every 500 ms while the window is visible, every 5 s while minimised | App shell | n/a |
@@ -2009,8 +2009,12 @@ template stays in M5.
 
 ### 18.4 Byte reads
 
-- **Originals** verify the descriptor and all captured members. Intact bytes
-  are returned with the preserved count and SHA-256, with a 32 MiB cap.
+- **Originals** verify the descriptor and all captured members. The tool and
+  resource return exact bytes up to 32 MiB. For larger members the tool
+  returns `status: unavailable`, `reason: too-large`, the artifact ID,
+  ordinal, byte count, SHA-256, original URI and a label. The resource
+  returns the same JSON label without a blob. Use **Save original as…** in
+  AssetWeave to get the file.
   A damaged member fails the read with `CONTENT_UNAVAILABLE`. The tool and
   resource share one response slot until stdout flush completes. A competing
   original gets retryable `SERVICE_UNAVAILABLE` before reading any bytes.
@@ -2405,8 +2409,8 @@ Clip and playback expectations belong to M5.
 | `eight-cell-grid.png` (8×4) | available still |
 | `irregular-atlas.png` (7×5) | available still |
 | `sequence-0/1/2.png` (2×2) | available in capture order |
-| `bounded-sequence-0..4.png` (2048²) | members 0–3 available; member 4 `decode-limit` / `aggregate` |
-| `over-pixel-budget.png` (2049²) | `decode-limit` / `size` |
+| `bounded-sequence-0..4.png` (2048²) | all five available; adding a sixth exceeds the aggregate limit |
+| `over-pixel-budget.png` (2049²) | available still |
 | `corrupt.png` | `invalid-image` |
 | `variable-disposal.gif` | displays frame 1 of 3; `encoded` at ordinal 0 |
 | `zero-delay.gif` | displays frame 1 of 3; `unconfigured` |
@@ -2512,8 +2516,8 @@ renames applied, except where §18.2 specifies a version 1 response.
 | `media_correct_clip` | | Append a playback correction with expectedRevision; current selection follows it but historical references remain pinned. |
 | `media_clip_history` | ✔ | Page exact retained playback revisions. |
 | `media_playback_revision` | ✔ | Read immutable playback geometry and revision-scoped member preview links. |
-| `media_original` | ✔ | Get the complete exact preserved member bytes as base64 with verified SHA-256 and byte count (up to 32 MiB); not a preview. Prefer the original resource URI for attachment. |
-| `media_preview` | ✔ | Get at most 256 KiB of an eligible verified display image as base64; oversized/unsupported previews are explicitly unavailable. Exact original always has separate access. |
+| `media_original` | ✔ | Read the verified SHA-256 and byte count. The tool and original resource include exact bytes through 32 MiB. For larger files, use Save original as… in the app. |
+| `media_preview` | ✔ | Get an eligible verified PNG or GIF up to 256 KiB as base64. The original resource includes bytes up to 32 MiB. |
 | `media_revision_preview` † | ✔ | Read a bounded display preview through an exact immutable playback revision, never silently the current clip. The original artifact bytes have a separate resource. |
 
 **Decisions (7)**

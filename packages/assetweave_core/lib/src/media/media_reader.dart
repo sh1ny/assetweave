@@ -2,7 +2,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import '../capture/artifact_catalog.dart';
-import '../content/content_manifest.dart' show memberCountLimit;
+import '../content/content_manifest.dart' show memberCountLimit, memberLimit;
 import '../content/content_store.dart';
 import '../errors.dart';
 import 'glb.dart';
@@ -207,14 +207,24 @@ final class MediaReader {
   }
 
   Future<ArtworkOriginal> original(String id, int ordinal) async {
+    final (member, bytes) = await boundedOriginal(id, ordinal, memberLimit);
+    return ArtworkOriginal(member, bytes!);
+  }
+
+  Future<(ContentMember, Uint8List?)> boundedOriginal(
+    String id,
+    int ordinal,
+    int byteLimit,
+  ) async {
     final registered = _artifacts.readRegistration(id);
     final member = _ordinal(registered.$3, ordinal);
     final bytes = await _verifyArtwork(
       _root,
       registered,
       originalOrdinal: ordinal,
+      originalByteLimit: byteLimit,
     );
-    return ArtworkOriginal(member, bytes!);
+    return (member, bytes);
   }
 
   /// Save uses the whole-artwork check once, then opens and hashes each member
@@ -343,13 +353,18 @@ Future<Uint8List?> _verifyArtwork(
   String root,
   RegisteredArtwork registered, {
   int? originalOrdinal,
+  int originalByteLimit = memberLimit,
   bool descriptorOnly = false,
 }) => Isolate.run(() {
   final store = ContentStore(root);
   final verified = verifiedArtworkManifest(store, registered);
   return descriptorOnly
       ? null
-      : store.verifyPublished(verified, originalOrdinal: originalOrdinal);
+      : store.verifyPublished(
+          verified,
+          originalOrdinal: originalOrdinal,
+          originalByteLimit: originalByteLimit,
+        );
 }, debugName: 'AssetWeave artwork verification');
 
 Future<Uint8List> _readMember(String root, String id, ContentMember member) =>

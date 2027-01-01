@@ -12,6 +12,7 @@ const mediaGifPixels = 16777216;
 const mediaArtworkPixels = 20971520;
 const mediaPngPixels = mediaArtworkPixels;
 const mediaPreviewByteLimit = 262144;
+const inlineOriginalByteLimit = 32 << 20;
 
 enum MediaFormat {
   png('image/png'),

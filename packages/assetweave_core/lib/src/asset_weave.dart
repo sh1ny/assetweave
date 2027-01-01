@@ -536,6 +536,13 @@ final class AssetWeave {
   Future<ArtworkOriginal> readMediaOriginal(String artifactId, int ordinal) =>
       _media.original(artifactId, ordinal);
 
+  /// A null payload means the whole artwork verified but the member exceeds
+  /// the inline reply limit. Missing or damaged artwork still throws.
+  Future<(ContentMember, Uint8List?)> readInlineOriginal(
+    String artifactId,
+    int ordinal,
+  ) => _media.boundedOriginal(artifactId, ordinal, inlineOriginalByteLimit);
+
   Future<ArtworkFrame> readMediaThumbnail(
     String artifactId, {
     required int maxWidth,

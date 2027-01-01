@@ -431,6 +431,56 @@ void main() {
     expect(reasons, isEmpty);
   });
 
+  test(
+    'verifies every chunk above the inline cap without retaining a member',
+    () async {
+      const cap = 32 << 20;
+      final file = source.openSync(mode: FileMode.append);
+      try {
+        file.truncateSync(cap + 1);
+      } finally {
+        file.closeSync();
+      }
+      final manifest = await publish(_a);
+      var total = 0, chunks = 0, largest = 0;
+      final original = store.verifyPublished(
+        manifest,
+        originalOrdinal: 0,
+        originalByteLimit: cap,
+        onChunk: (buffer, count) {
+          chunks++;
+          total += count;
+          if (buffer.length > largest) {
+            largest = buffer.length;
+          }
+        },
+      );
+      expect(original, isNull);
+      expect(total, cap + 1);
+      expect(chunks, greaterThan(1));
+      expect(largest, lessThanOrEqualTo(64 << 10));
+      final changed = published(
+        _a,
+        '0000.bin',
+      ).openSync(mode: FileMode.writeOnlyAppend);
+      try {
+        changed.setPositionSync(cap);
+        changed.writeByteSync(9);
+      } finally {
+        changed.closeSync();
+      }
+      expect(
+        () => store.verifyPublished(
+          manifest,
+          originalOrdinal: 0,
+          originalByteLimit: cap,
+        ),
+        _unavailable,
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
+
   test('refuses linked, absent and corrupted originals', () async {
     await publish(_a);
     final bin = published(_a, '0000.bin');

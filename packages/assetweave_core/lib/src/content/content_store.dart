@@ -238,6 +238,8 @@ final class ContentStore {
   Uint8List? verifyPublished(
     ContentManifest manifest, {
     int? originalOrdinal,
+    int originalByteLimit = memberLimit,
+    void Function(Uint8List, int)? onChunk,
   }) => _read(() {
     final directory = _publishedDirectory(manifest.artifactId);
     if (originalOrdinal != null &&
@@ -249,7 +251,10 @@ final class ContentStore {
       final bytes = _readMember(
         directory,
         member,
-        keepBytes: member.ordinal == originalOrdinal,
+        keepBytes:
+            member.ordinal == originalOrdinal &&
+            member.byteCount <= originalByteLimit,
+        consume: onChunk,
       );
       if (bytes != null) original = bytes;
     }
