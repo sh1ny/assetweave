@@ -114,6 +114,7 @@ export 'src/library.dart'
         LibraryPreviewKind,
         LibraryRef,
         PlatformPaths;
+export 'src/library_usage.dart' show countLibraryBytes, readLibrarySpace;
 export 'src/library_security.dart'
     show LibraryLocation, LibraryLocationRule, LibraryRuleState;
 export 'src/media/glb.dart'
@@ -131,6 +132,7 @@ export 'src/media/media_types.dart'
         ArtworkPreview,
         MediaDescription,
         MediaFormat,
+        mediaGifPixels,
         MediaIntegrity,
         MediaLimit,
         MediaPixels,
@@ -159,7 +161,6 @@ export 'src/projects.dart'
 export 'src/windows_library_probe.dart'
     show
         CreateFileFunction,
-        libraryFreeBytes,
         openWithReason,
         regularLocalFileExists,
         replaceRegularLocalFile;

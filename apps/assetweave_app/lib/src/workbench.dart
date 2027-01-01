@@ -1600,11 +1600,33 @@ final class _WorkbenchState extends State<_Workbench> {
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              _session.libraryPath ?? '',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: awMono.copyWith(color: palette[AwColor.subtle]),
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    _session.libraryPath ?? '',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: awMono.copyWith(color: palette[AwColor.subtle]),
+                  ),
+                ),
+                if (_session.available &&
+                    _session.state != CatalogState.opening &&
+                    _session.disk != null) ...[
+                  const SizedBox(width: 16),
+                  Tooltip(
+                    message: _session.disk!.tooltip,
+                    child: Text(
+                      _session.disk!.label,
+                      maxLines: 1,
+                      style: awCaption.copyWith(
+                        color: palette[AwColor.subtle],
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
           const SizedBox(width: 16),

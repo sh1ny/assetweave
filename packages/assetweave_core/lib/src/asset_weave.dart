@@ -133,7 +133,18 @@ final class AssetWeave {
   final ExportService _exports;
 
   LibraryLocation get location => _library.location;
-  int? get libraryFreeBytes => _capture.availableBytes;
+
+  /// Receipts are append-only. A changed tail means another capture committed,
+  /// including one outside the current project or the visible catalog page.
+  String? get lastCaptureId => protectStorage(
+    () =>
+        _library.database
+                .select(
+                  'SELECT artifact_id FROM capture_receipts ORDER BY rowid DESC LIMIT 1',
+                )
+                .firstOrNull?['artifact_id']
+            as String?,
+  );
 
   int get watermark => protectStorage(() => _library.watermark);
 

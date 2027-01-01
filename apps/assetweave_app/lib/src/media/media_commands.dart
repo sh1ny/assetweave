@@ -306,6 +306,14 @@ final class ReadAssertion extends MediaCommand<ProvenanceRecord> {
   ProvenanceRecord run(AssetWeave core) => core.getProvenanceClaim(id);
 }
 
+final class ReadCaptureStatus extends MediaCommand<CaptureStatus> {
+  const ReadCaptureStatus(this.operation);
+  final String operation;
+  @override
+  Future<CaptureStatus> run(AssetWeave core) async =>
+      (await core.captureOperation(operation)).status;
+}
+
 final class VerifyOriginals extends MediaCommand<ArtifactRecord> {
   const VerifyOriginals(this.id);
   final String id;

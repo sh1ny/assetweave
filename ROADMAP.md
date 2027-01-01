@@ -585,7 +585,7 @@ rows, apart from the open questions in Appendix D.
 | ID | Behaviour | Ref | M |
 |---|---|---|---|
 | CAP-1 | Metadata: `operationId`, `projectId`, `assetId`, `kind`, `name`, optional `notes` and `slotId`, up to 128 claims and 128 artifact-level inputs, and 1–128 ordered members. Requests and gaps wait for M6. | `contracts/capture.ts` | M3 |
-| CAP-2 | Limits: 32 MiB per member, 128 MiB in total, 128 members, 256 KiB of metadata. | `capture.ts:5-11` | M3 |
+| CAP-2 | Limits: 128 MiB per member, 128 MiB in total, 128 members, 256 KiB of metadata. | `capture.ts:5-11` | M3 |
 | CAP-3 | *changed:* a source read that stalls for more than 120 seconds aborts capture without accepting late bytes. | `:10` | M3 |
 | CAP-4 | `png-sequence` needs at least 2 members; every other kind exactly 1. | `:41-46` | M3 |
 | CAP-5 | `sourceName` is trimmed and 1–200 characters, with no `\ / :`, no control characters, and not dots only. Member names are distinct. | `:14-16` | M3 |
@@ -627,7 +627,7 @@ rows, apart from the open questions in Appendix D.
 |---|---|---|---|
 | MED-1 | Format inference: PNG magic, then GIF magic, then media type or extension, otherwise opaque (`unsupported`, no decode). | `media.service.ts:16-22` | M3 |
 | MED-2 | Only PNG and GIF can be previewed. A preview is the exact original bytes; nothing is re-encoded. | `02` §3.3 | M3 |
-| MED-3 | Limits: 8192 px per axis, 4,194,304 px per frame, 64 frames, and 16,777,216 decoded pixels per capture, accumulated over the ordered members. | `contracts/media.ts` | M3 |
+| MED-3 | Limits: 8,192 px per axis, 20,971,520 pixels per PNG and per artwork in capture order. A GIF can have up to 64 frames, 4,194,304 pixels per frame and 16,777,216 pixels in total. | `contracts/media.ts` | M3 |
 | MED-4 | Pixel budgets are checked from the headers (IHDR, GIF logical screen) before any allocation. | new (sharp did this internally) | M3 |
 | MED-5 | The decode is strict: corrupt data in later frames, CRC errors, and LZW errors make the image `invalid-image`. | `failOn:'error'` | M3 |
 | MED-6 | GIF grammar parser: header, logical screen bounds, GCE (delay, disposal), plain text consuming a GCE, application and other extensions, frame rectangle inside the screen, trailer last, at least 1 frame. | `gif-controls.ts` | backlog (M5) |
@@ -642,7 +642,7 @@ rows, apart from the open questions in Appendix D.
 | MED-15 | An unavailable preview never blocks access to the original. | M3 tests | M3 |
 | MED-16 | The app never renders original bytes as anything but an image, and never renders opaque content. | `opaque-script.html` | M3 |
 | MED-17 | The MCP preview is at most 256 KiB, of type `image/png` or `image/gif` only. When it is too large, the result is `unavailable` with the prototype's message. Kept in v1 (Appendix D, answer 8): an agent that needs the pixels reads the original, up to 32 MiB. | `client.ts:212-216` | M3 |
-| MED-18 | The MCP original is at most 32 MiB, base64-encoded, and its digest is verified. | — | M3 |
+| MED-18 | MCP verifies the original and returns its size and digest. Up to 32 MiB it also returns the bytes as base64. Use Save original as… in the app for larger originals. | — | M3 |
 | MED-19..22 | Fixture behaviours: every row of the fixture table (DESIGN Appendix A) produces the same result. The `over-pixel-budget.png` reason is fixed as `decode-limit`. | `tests/fixtures/media` | M3 |
 
 ### Playback and clips (PB)

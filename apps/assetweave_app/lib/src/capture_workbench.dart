@@ -8,6 +8,8 @@ import 'capture_draft.dart';
 import 'capture_io.dart';
 import 'catalog_session.dart';
 import 'core_host.dart';
+import 'disk_readout.dart';
+import 'media/media_commands.dart';
 import 'export_workbench.dart';
 import 'workspace_commands.dart';
 
@@ -512,6 +514,7 @@ final class CaptureWorkbench extends ChangeNotifier {
     }
     destination = target;
     draft = _drafts[target.key];
+    if (draft != null) unawaited(catalog.disk?.check());
     if (draft == null) _unseen.remove(target.asset.id);
   }
 
@@ -523,6 +526,8 @@ final class CaptureWorkbench extends ChangeNotifier {
       () => CaptureDraft(target),
     );
     current.append(selection);
+    if (current.members.length == selection.files.length)
+      unawaited(catalog.disk?.check());
     _signal();
     unawaited(refresh());
     unawaited(_loadProducers(target.asset.id));
@@ -567,10 +572,14 @@ final class CaptureWorkbench extends ChangeNotifier {
   });
   void rename(int ordinal, String value) =>
       _edit((draft) => draft.members[ordinal].label = value);
-  void remove(int ordinal) => _edit((draft) => draft.members.removeAt(ordinal));
+  void remove(int ordinal) => _edit((draft) {
+    draft.members.removeAt(ordinal);
+    unawaited(catalog.disk?.check());
+  });
   void move(int ordinal, int delta) => _edit((draft) {
     final moved = draft.members.removeAt(ordinal);
     draft.members.insert(ordinal + delta, moved);
+    unawaited(catalog.disk?.check());
   });
 
   void toggleInput({
@@ -638,6 +647,58 @@ final class CaptureWorkbench extends ChangeNotifier {
     ),
   );
 
+  Future<void> checkSpace() async {
+    final current = draft;
+    final disk = catalog.disk;
+    if (current == null || disk == null || running) return;
+    await disk.check();
+    if (current != draft || running || closing) return;
+    current.checkedAt = current.short(disk)
+        ? checkedTime(catalog.clock())
+        : null;
+    _signal();
+  }
+
+  void _alreadyRunning(CaptureDraft current) {
+    current.notice = CaptureNotice(
+      'This capture is already running.',
+      'The artwork appears on ${current.destination.asset.name} when it finishes; you don’t need to capture it again.',
+      kind: CaptureNoticeKind.neutral,
+      actions: const [CaptureAction.back],
+    );
+  }
+
+  Future<bool> _canSave(CaptureDraft current) async {
+    final disk = catalog.disk;
+    if (disk == null) throw const CoreHostLost();
+    await disk.check();
+    if (!current.short(disk)) return true;
+    final id = current.retryId;
+    if (id != null) {
+      current.driveFull = false;
+      final status = await catalog.withHost(
+        (host) => host.media(ReadCaptureStatus(id)),
+      );
+      switch (status) {
+        case CaptureStatus.committed:
+        case CaptureStatus.orphan:
+          return true;
+        case CaptureStatus.inProgress:
+          _alreadyRunning(current);
+          return false;
+        case CaptureStatus.unavailable:
+          _unavailable(current);
+          return false;
+        case CaptureStatus.absent:
+          current.driveFull = true;
+          break;
+      }
+    }
+    current.driveFull = current.driveFull || current.savedInBatch > 0;
+    current.checkedAt = checkedTime(catalog.clock());
+    return false;
+  }
+
   Future<void> submit({bool separate = false, bool asNew = false}) {
     final current = draft;
     if (current == null || running || closing) return Future<void>.value();
@@ -672,6 +733,9 @@ final class CaptureWorkbench extends ChangeNotifier {
   Future<void> _submit(CaptureDraft current) async {
     try {
       do {
+        if (!await _canSave(current) || _paused || closing) break;
+        current.driveFull = false;
+        current.checkedAt = null;
         _attemptBytes = current.separate
             ? current.members.first.file.byteCount ?? 0
             : current.totalBytes;
@@ -683,12 +747,7 @@ final class CaptureWorkbench extends ChangeNotifier {
           (host) => host.capture(command, onProgress: _onProgress),
         );
         if (result.status == CaptureStatus.inProgress) {
-          current.notice = CaptureNotice(
-            'This capture is already running.',
-            'The artwork appears on ${current.destination.asset.name} when it finishes; you don’t need to capture it again.',
-            kind: CaptureNoticeKind.neutral,
-            actions: const [CaptureAction.back],
-          );
+          _alreadyRunning(current);
           break;
         }
         if (result.status != CaptureStatus.committed) {
@@ -697,9 +756,10 @@ final class CaptureWorkbench extends ChangeNotifier {
         }
         final saved = result.artifact!;
         locallySaved = saved.id;
+        catalog.captured(saved.id);
         if (current.separate) {
           current.members.removeAt(0);
-          current.savedInBatch++;
+          current.savedNames.add(saved.name);
           current.retryId = null;
           if (current.members.isNotEmpty) {
             if (_paused || closing) break;
@@ -737,7 +797,22 @@ final class CaptureWorkbench extends ChangeNotifier {
     } on CoreBusy {
       _busy(current);
     } on AssetWeaveError catch (error) {
-      _failed(current, error);
+      if (error.spaceFailure != null) {
+        await catalog.disk?.check();
+        current.driveFull =
+            error.spaceFailure == CaptureSpaceFailure.full ||
+            current.savedInBatch > 0;
+        if (!current.driveFull &&
+            (catalog.disk == null || !current.short(catalog.disk!))) {
+          current.notice = const CaptureNotice(
+            'Not enough space on the library drive.',
+            'Your files and details are still here. Check the drive, then try again.',
+            actions: [CaptureAction.retry],
+          );
+        }
+      } else {
+        _failed(current, error);
+      }
     } finally {
       _reveal?.call();
       _wait?.call();

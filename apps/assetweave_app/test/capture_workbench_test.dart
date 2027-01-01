@@ -8,6 +8,7 @@ import 'package:assetweave_app/src/catalog_session.dart';
 import 'package:assetweave_app/src/controls.dart';
 import 'package:assetweave_app/src/core_host.dart';
 import 'package:assetweave_app/src/decision_commands.dart';
+import 'package:assetweave_app/src/disk_readout.dart';
 import 'package:assetweave_app/src/media/media_commands.dart';
 import 'package:assetweave_app/src/workbench.dart';
 import 'package:assetweave_app/src/workspace_commands.dart';
@@ -280,6 +281,94 @@ void main() {
     );
     await tester.pumpWidget(const SizedBox());
   });
+
+  test(
+    'Large files: count hidden, staged and orphaned bytes but not links',
+    () async {
+      final folder = Directory.fromUri(root.uri.resolve('count/'))
+        ..createSync();
+      for (final name in [
+        'catalog.db',
+        'catalog.db-wal',
+        'artwork/orphan/file',
+        'staging/job/tmp',
+        'hidden',
+      ]) {
+        File.fromUri(folder.uri.resolve(name))
+          ..createSync(recursive: true)
+          ..writeAsBytesSync([1, 2, 3]);
+      }
+      expect(
+        (await Process.run('attrib', [
+          '+h',
+          File.fromUri(folder.uri.resolve('hidden')).path,
+        ])).exitCode,
+        0,
+      );
+      final link = Link.fromUri(folder.uri.resolve('outside'));
+      await link.create(root.path);
+      try {
+        expect(await countLibraryBytes(folder.path), 15);
+        expect(await countLibraryBytes(link.path), isNull);
+      } finally {
+        await link.delete();
+      }
+    },
+  );
+
+  test(
+    'Large files: incomplete counts, stale space reads and earlier dates',
+    () async {
+      final old = Completer<int?>();
+      var reads = 0;
+      final disk = DiskReadout(
+        session.libraryPath!,
+        () => time,
+        ticks.schedule,
+        () {},
+        count: (_) => probe.count(),
+        probe: (_) => ++reads == 1 ? old.future : Future.value(1025),
+      );
+      addTearDown(disk.close);
+      expect(disk.label, 'Counting library size… · Free space unknown');
+      probe.used = null;
+      await disk.recount();
+      expect(disk.label, 'Library size unknown · Free space unknown');
+      final pending = disk.check();
+      await disk.check();
+      old.complete(0);
+      await pending;
+      expect(disk.label, 'Library size unknown · 1.0 KiB free');
+      expect(diskSize(1025, DiskRounding.up), '1.1 KiB');
+      expect(diskSize(1 << 40), '1.0 TiB');
+      probe.used = 1 << 30;
+      await disk.recount();
+      time = time.add(const Duration(days: 1));
+      probe.used = null;
+      await disk.recount();
+      expect(disk.label, 'Library 1.0 GiB at 4 Dec · 1.0 KiB free');
+    },
+  );
+
+  test(
+    'Large files: recover a committed save even if the rest no longer fits',
+    () async {
+      add([first, second]);
+      probe.loseReply = true;
+      await captures.submit(separate: true);
+      final operation = captures.draft!.retryId;
+      expect(core.listArtifacts(asset.id).items.single.name, 'first');
+      probe.free = 0;
+      await captures.submit();
+      expect(probe.requests, [operation, operation]);
+      expect(captures.draft!.members.single.label, second.name);
+      expect(
+        captures.draft!.spaceNotice(session.disk!)!.title,
+        contains('after 1 of 2 artworks'),
+      );
+      expect(core.listArtifacts(asset.id).items.single.name, 'first');
+    },
+  );
 
   test('editing placement does not change the draft row', () async {
     add([first]);

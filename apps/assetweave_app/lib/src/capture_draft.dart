@@ -1,6 +1,7 @@
 import 'package:assetweave_core/assetweave_core.dart';
 
 import 'capture_io.dart';
+import 'disk_readout.dart';
 
 const _artworkNameLimit = 200;
 
@@ -35,7 +36,7 @@ enum CaptureField { name, notes, prompt, model, producer }
 
 enum CaptureNoticeKind { neutral, error, warning, success }
 
-enum CaptureAction { retry, asNew, remove, add, back, clear }
+enum CaptureAction { retry, asNew, remove, add, back, clear, check }
 
 final class CaptureNotice {
   const CaptureNotice(
@@ -108,7 +109,10 @@ final class CaptureDraft {
   String producer = '';
   String? retryId;
   bool separate = false;
-  int savedInBatch = 0;
+  final savedNames = <String>[];
+  int get savedInBatch => savedNames.length;
+  bool driveFull = false;
+  String? checkedAt;
   CaptureNotice? notice;
   bool _nameEdited = false;
 
@@ -130,6 +134,8 @@ final class CaptureDraft {
   void edited() {
     retryId = null;
     notice = null;
+    driveFull = false;
+    checkedAt = null;
     issues.clear();
   }
 
@@ -164,7 +170,9 @@ final class CaptureDraft {
     skipped = const [];
     retryId = null;
     separate = false;
-    savedInBatch = 0;
+    savedNames.clear();
+    driveFull = false;
+    checkedAt = null;
     _nameEdited = false;
     name = notes = prompt = '';
   }
@@ -221,7 +229,7 @@ final class CaptureDraft {
       final label = member.label.trim();
       if (size != null && size > memberLimit) {
         issues['members.$index'] =
-            '${formatCaptureBytes(size)}, over the 32 MiB limit for one file. Remove it.';
+            '${formatCaptureBytes(size)}, over the ${formatCaptureBytes(memberLimit)} limit for one file. Remove it.';
       } else if (size == 0) {
         issues['members.$index'] = '${member.label} is empty. Remove it.';
       } else if (!batch && !labels.add(label)) {
@@ -277,6 +285,72 @@ String? _nameIssue(String name) {
     return 'Use $_artworkNameLimit characters or fewer. This name has ${value.length}.';
   }
   return null;
+}
+
+extension CaptureSpace on CaptureDraft {
+  int missing(DiskReadout disk) =>
+      disk.free == null ? 0 : totalBytes - disk.free!;
+  bool short(DiskReadout disk) => missing(disk) > 0;
+  String get need =>
+      '${members.any((item) => item.file.byteCount == null) ? 'at least ' : ''}${diskSize(totalBytes, DiskRounding.up)}';
+
+  String spaceLine(DiskReadout disk) => short(disk)
+      ? '${diskSize(missing(disk), DiskRounding.up)} more needed'
+      : 'Needs $need · ${disk.remaining}';
+
+  CaptureNotice? spaceNotice(DiskReadout disk) {
+    if (members.isEmpty) return null;
+    final n = members.length;
+    final drive = disk.drive;
+    final checked = checkedAt == null ? '' : ' Checked at $checkedAt.';
+    if (driveFull) {
+      final next = disk.free == null
+          ? 'Free up space on the drive, then try again.'
+          : short(disk)
+          ? 'Free up ${diskSize(missing(disk), DiskRounding.up)} more, then try again.'
+          : 'There is enough space now. Try again.';
+      final count = savedInBatch;
+      if (count == 0) {
+        return CaptureNotice(
+          'Drive $drive filled up, so nothing was captured',
+          'Nothing was added to the library. Your files and details are still here. $next$checked',
+          actions: const [CaptureAction.retry],
+        );
+      }
+      final names = count == 1
+          ? savedNames.first
+          : count > 5
+          ? '${savedNames.take(3).join(', ')} and ${count - 3} more'
+          : '${savedNames.take(count - 1).join(', ')} and ${savedNames.last}';
+      final rows = n == 1 ? 'The file below is' : 'The $n files below are';
+      final retry = n == 1 ? 'this file' : 'these $n';
+      return CaptureNotice(
+        'Drive $drive filled up after $count of ${count + n} artworks',
+        'Saved to ${destination.asset.name}: $names. $rows not saved, and your details are still here. $next It saves only $retry.$checked',
+        actions: [CaptureAction.retry, if (count > 5) CaptureAction.back],
+      );
+    }
+    if (short(disk)) {
+      final subject = n == 1 ? 'This file needs' : 'These $n files need';
+      final more = diskSize(missing(disk), DiskRounding.up);
+      final end = n == 1
+          ? '. Your file'
+          : ', or remove files from the list. Your files';
+      return CaptureNotice(
+        "Drive $drive doesn't have enough space",
+        '$subject $need, and ${diskSize(disk.free!, DiskRounding.down)} is free. Free up $more more$end and details are still here.$checked',
+        actions: const [CaptureAction.check],
+      );
+    }
+    if (disk.free == null) {
+      return CaptureNotice(
+        'The free space on drive $drive is unknown',
+        'You can still capture. If the drive fills up, the artwork being saved is not added, and your files and details stay here.',
+        kind: CaptureNoticeKind.neutral,
+      );
+    }
+    return null;
+  }
 }
 
 String formatCaptureBytes(int size) {

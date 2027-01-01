@@ -37,7 +37,10 @@ Future<void> main(List<String> arguments) async {
   final workbench = await WorkbenchWindow.configure(
     setMinimized: setup.setMinimized,
     closeSession: setup.closeSession,
-    onFocus: () => unawaited(setup.refreshConnection()),
+    onFocus: () {
+      unawaited(setup.refreshConnection());
+      unawaited(setup.catalog?.disk?.check());
+    },
     interceptClose: () => setup.interceptClose?.call() ?? false,
     releaseOwnership: () async {
       try {

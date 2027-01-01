@@ -44,6 +44,13 @@ final class ArtworkCaptureFormState extends State<ArtworkCaptureForm> {
   CaptureWorkbench get _capture => widget.capture;
   CaptureDraft get _draft => widget.draft;
   bool get _enabled => !_capture.running && !_capture.closing;
+  final _check = FocusNode(debugLabel: 'Check again');
+  bool get _short =>
+      _capture.catalog.disk != null && _draft.short(_capture.catalog.disk!);
+  CaptureNotice? get _space {
+    final disk = _capture.catalog.disk;
+    return disk == null || _capture.running ? null : _draft.spaceNotice(disk);
+  }
 
   @override
   void initState() {
@@ -80,8 +87,16 @@ final class ArtworkCaptureFormState extends State<ArtworkCaptureForm> {
 
   void focusFiles() => _add.requestFocus();
 
-  Future<void> submit({bool separately = false, bool asNew = false}) async {
+  Future<void> submit({
+    bool separately = false,
+    bool asNew = false,
+    bool retry = false,
+  }) async {
     if (!_enabled) return;
+    if (_short && !retry) {
+      _check.requestFocus();
+      return;
+    }
     if (!_capture.catalog.available && _draft.retryId != null) {
       await _capture.catalog.open();
     }
@@ -145,6 +160,7 @@ final class ArtworkCaptureFormState extends State<ArtworkCaptureForm> {
     for (final focus in [
       _add,
       _alert,
+      _check,
       _kind,
       _slot,
       _made,
@@ -185,6 +201,13 @@ final class ArtworkCaptureFormState extends State<ArtworkCaptureForm> {
                       ),
                       const SizedBox(height: 12),
                     ],
+                    if (_space case final space?) ...[
+                      Focus(
+                        focusNode: _draft.notice == null ? _alert : null,
+                        child: _notice(space),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     if (_draft.notice case final notice?) ...[
                       Focus(focusNode: _alert, child: _notice(notice)),
                       const SizedBox(height: 12),
@@ -198,7 +221,7 @@ final class ArtworkCaptureFormState extends State<ArtworkCaptureForm> {
                     ],
                     _section(
                       'Files',
-                      '${_draft.members.length} files · ${formatCaptureBytes(_draft.totalBytes)} of 128 MiB',
+                      '${_draft.members.length} ${_draft.members.length == 1 ? 'file' : 'files'} · ${formatCaptureBytes(_draft.totalBytes)} of 128 MiB',
                     ),
                     const SizedBox(height: 5),
                     _files(),
@@ -410,8 +433,9 @@ final class ArtworkCaptureFormState extends State<ArtworkCaptureForm> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       if (_draft.issues['members'] case final issue?) _issue(context, issue),
-      if (_draft.canChooseSequence &&
-          _draft.issues.containsKey('members') &&
+      if (_draft.members.length > 1 &&
+          !_draft.separate &&
+          (_draft.canChooseSequence || _draft.totalBytes > captureByteLimit) &&
           !_capture.running) ...[
         const Text(
           'Use PNG sequence for frames of one animation, or capture each file as its own artwork with the same details.',
@@ -426,7 +450,9 @@ final class ArtworkCaptureFormState extends State<ArtworkCaptureForm> {
               child: const Text('Use PNG sequence'),
             ),
             AwButton(
-              onPressed: () => unawaited(submit(separately: true)),
+              onPressed: _short
+                  ? null
+                  : () => unawaited(submit(separately: true)),
               child: Text('Capture ${_draft.members.length} separately'),
             ),
           ],
@@ -495,7 +521,7 @@ final class ArtworkCaptureFormState extends State<ArtworkCaptureForm> {
       ),
       const SizedBox(height: 5),
       const Text(
-        'Up to 128 files, 32 MiB each, 128 MiB in total.',
+        'Up to 128 files, 128 MiB each, 128 MiB in total.',
         style: awCaption,
       ),
       if (_draft.members.length > 1)
@@ -504,6 +530,7 @@ final class ArtworkCaptureFormState extends State<ArtworkCaptureForm> {
   );
 
   String? _memberStatus(int index) {
+    if (_draft.driveFull && !_capture.running) return 'Not saved';
     if (!_capture.showProgress) return null;
     final value = _capture.progress;
     final ordinal = value?.memberOrdinal;
@@ -521,7 +548,7 @@ final class ArtworkCaptureFormState extends State<ArtworkCaptureForm> {
 
   Widget _notice(CaptureNotice notice) => CapturePanel(
     title: notice.title,
-    message: _draft.savedInBatch == 0
+    message: _draft.savedInBatch == 0 || notice != _draft.notice
         ? notice.body
         : '${_draft.savedInBatch} saved. ${notice.body}',
     kind: notice.kind,
@@ -529,10 +556,16 @@ final class ArtworkCaptureFormState extends State<ArtworkCaptureForm> {
       for (final action in notice.actions)
         AwButton(
           size: 28,
+          focusNode:
+              action == CaptureAction.check ||
+                  (action == CaptureAction.retry && _short && _draft.driveFull)
+              ? _check
+              : null,
           onPressed: !_enabled
               ? null
               : switch (action) {
-                  CaptureAction.retry => () => unawaited(submit()),
+                  CaptureAction.check => () => unawaited(_capture.checkSpace()),
+                  CaptureAction.retry => () => unawaited(submit(retry: true)),
                   CaptureAction.asNew => () => unawaited(submit(asNew: true)),
                   CaptureAction.remove => () => _capture.remove(
                     notice.memberOrdinal!,
@@ -542,6 +575,7 @@ final class ArtworkCaptureFormState extends State<ArtworkCaptureForm> {
                   CaptureAction.clear => _capture.clearRetained,
                 },
           child: Text(switch (action) {
+            CaptureAction.check => 'Check again',
             CaptureAction.retry =>
               notice.reason == CaptureFailureReason.changed
                   ? 'Capture again'
@@ -572,7 +606,7 @@ final class ArtworkCaptureFormState extends State<ArtworkCaptureForm> {
               children: [
                 AwButton(
                   primary: true,
-                  onPressed: _enabled && _capture.catalog.available
+                  onPressed: _enabled && _capture.catalog.available && !_short
                       ? () => unawaited(submit())
                       : null,
                   child: const Text('Capture'),
@@ -582,7 +616,42 @@ final class ArtworkCaptureFormState extends State<ArtworkCaptureForm> {
                   onPressed: _enabled ? widget.onCancel : null,
                   child: const Text('Cancel'),
                 ),
-                const Spacer(),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: ExcludeSemantics(
+                    child: Row(
+                      children: [
+                        if (_draft.members.isNotEmpty &&
+                            _capture.catalog.disk != null) ...[
+                          if (_short) ...[
+                            Icon(
+                              Icons.error_outline,
+                              size: 16,
+                              color: palette[AwColor.errorInk],
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          Flexible(
+                            child: Text(
+                              _draft.spaceLine(_capture.catalog.disk!),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: awCaption.copyWith(
+                                color:
+                                    palette[_short
+                                        ? AwColor.errorInk
+                                        : AwColor.muted],
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
                 Text(
                   'Ctrl+Enter  ·  Esc',
                   style: awMono.copyWith(color: palette[AwColor.muted]),
