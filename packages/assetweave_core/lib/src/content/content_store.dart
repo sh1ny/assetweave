@@ -6,7 +6,13 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:win32/win32.dart'
-    show ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND;
+    show
+        ERROR_FILE_NOT_FOUND,
+        ERROR_PATH_NOT_FOUND,
+        ERROR_DISK_FULL,
+        ERROR_HANDLE_DISK_FULL,
+        ERROR_DISK_QUOTA_EXCEEDED,
+        ERROR_NOT_ENOUGH_QUOTA;
 
 import '../errors.dart';
 import '../windows_library_probe.dart';
@@ -45,6 +51,7 @@ final class ContentStage {
   final ContentStore _owner;
   final String artifactId;
   final String operationId;
+  final _created = <String, ContentFileId>{};
 }
 
 /// The caller that created the on-disk reservation can publish or release it.
@@ -80,13 +87,53 @@ final class ContentStore {
     _requireId(operationId);
     final directory = p.join(_root('staging', create: true), artifactId);
     createContentDirectory(directory);
-    writeNewContentFile(
-      p.join(directory, _markerName),
-      utf8.encode(jsonEncode({'operationId': operationId})),
-      beforeFlush: beforeFlush,
-    );
-    return ContentStage._(this, artifactId, operationId);
+    final stage = ContentStage._(this, artifactId, operationId);
+    try {
+      writeNewContentFile(
+        p.join(directory, _markerName),
+        utf8.encode(jsonEncode({'operationId': operationId})),
+        created: (id) => stage._created[_markerName] = id,
+        beforeFlush: beforeFlush,
+      );
+    } on FileSystemException catch (error) {
+      if (_isFull(error)) discardInterrupted(stage);
+      rethrow;
+    }
+    return stage;
   });
+
+  /// Called under the capture lease after all writes close. Check every
+  /// remaining file before removing any, preserving the operation marker last.
+  void discardInterrupted(ContentStage stage) {
+    try {
+      final directory = _stageDirectory(stage);
+      final files = <String>[];
+      String? marker, manifest;
+      for (final entry in Directory(directory).listSync(followLinks: false)) {
+        final name = p.basename(entry.path);
+        final id = stage._created[name];
+        if (id == null || entry is! File) return;
+        requireOwnedFile(entry.path, id);
+        if (name == _markerName) {
+          marker = entry.path;
+        } else if (name == _manifestName) {
+          manifest = entry.path;
+        } else {
+          files.add(entry.path);
+        }
+      }
+      for (final path in files) {
+        deleteContentFile(path);
+      }
+      if (manifest != null) deleteContentFile(manifest);
+      if (marker != null) deleteContentFile(marker);
+      removeContentDirectory(directory);
+    } on FileSystemException {
+      // Preserve remaining evidence and the original full-drive failure.
+    } on FormatException {
+      // The stage or its parent is no longer safe to use.
+    }
+  }
 
   Future<ContentMember> writeMember(
     ContentStage stage,
@@ -98,35 +145,40 @@ final class ContentStore {
   }) async {
     try {
       final destination = p.join(_stageDirectory(stage), expected.storedName);
-      return await writeNewContentStream(destination, (write) async {
-        final copied = await hashMember(
-          source,
-          ordinal: expected.ordinal,
-          maxBytes: math.min(
-            remainingBytes,
-            math.min(expected.byteCount, memberLimit),
-          ),
-          waitForRead: waitForRead,
-          write: write,
-          overrun:
-              expected.byteCount <= remainingBytes &&
-                  expected.byteCount <= memberLimit
-              ? CaptureFailureReason.changed
-              : CaptureFailureReason.tooLarge,
-          empty: CaptureFailureReason.changed,
-          onBytes: onBytes,
-        );
-        if (copied.byteCount != expected.byteCount ||
-            copied.sha256 != expected.sha256) {
-          throw AssetWeaveError.incompleteSource(
-            expected.ordinal,
-            CaptureFailureReason.changed,
+      return await writeNewContentStream(
+        destination,
+        (write) async {
+          final copied = await hashMember(
+            source,
+            ordinal: expected.ordinal,
+            maxBytes: math.min(
+              remainingBytes,
+              math.min(expected.byteCount, memberLimit),
+            ),
+            waitForRead: waitForRead,
+            write: write,
+            overrun:
+                expected.byteCount <= remainingBytes &&
+                    expected.byteCount <= memberLimit
+                ? CaptureFailureReason.changed
+                : CaptureFailureReason.tooLarge,
+            empty: CaptureFailureReason.changed,
+            onBytes: onBytes,
           );
-        }
-        return expected;
-      }, beforeFlush: beforeFlush);
-    } on FileSystemException {
-      throw incompleteCapture;
+          if (copied.byteCount != expected.byteCount ||
+              copied.sha256 != expected.sha256) {
+            throw AssetWeaveError.incompleteSource(
+              expected.ordinal,
+              CaptureFailureReason.changed,
+            );
+          }
+          return expected;
+        },
+        beforeFlush: beforeFlush,
+        created: (id) => stage._created[expected.storedName] = id,
+      );
+    } on FileSystemException catch (error) {
+      throw _isFull(error) ? libraryDriveFull : incompleteCapture;
     } on FormatException {
       throw incompleteCapture;
     }
@@ -145,6 +197,7 @@ final class ContentStore {
         metadata: metadata,
         members: members,
       ),
+      created: (id) => stage._created[_manifestName] = id,
       beforeFlush: beforeFlush,
     );
   });
@@ -576,10 +629,21 @@ Uint8List _readSmall(String path, int maxLength) =>
 T _read<T>(T Function() run) => _protect(run, _contentUnavailable);
 T _write<T>(T Function() run) => _protect(run, incompleteCapture);
 
+bool _isFull(FileSystemException error) => switch (error.osError?.errorCode) {
+  ERROR_DISK_FULL ||
+  ERROR_HANDLE_DISK_FULL ||
+  ERROR_DISK_QUOTA_EXCEEDED ||
+  ERROR_NOT_ENOUGH_QUOTA => true,
+  _ => false,
+};
+
 T _protect<T>(T Function() run, AssetWeaveError error) {
   try {
     return run();
-  } on FileSystemException {
+  } on FileSystemException catch (cause) {
+    if (identical(error, incompleteCapture) && _isFull(cause)) {
+      throw libraryDriveFull;
+    }
     throw error;
   } on FormatException {
     throw error;

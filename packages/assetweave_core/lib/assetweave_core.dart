@@ -93,6 +93,7 @@ export 'src/errors.dart'
         AssetWeaveError,
         AssetWeaveErrorCode,
         CaptureFailureReason,
+        CaptureSpaceFailure,
         CaptureStopped,
         ValidationIssue;
 export 'src/export/export_records.dart';

@@ -569,7 +569,7 @@ rows, apart from the open questions in Appendix D.
 | CS-4 | Publication is reserved exclusively per artifact (prototype: `.reserve-<id>` directory). Publishing never replaces an existing target. | `:105-123,171-197` | M3 |
 | CS-5 | Publish re-reads and validates the manifest and every member (ordinal, stored name, regular file, single link, size) before the atomic rename. | `:171-197` | M3 |
 | CS-6 | *changed (improvement):* the parent directory is fsynced after publish. | `02` §8.10 | M3 |
-| CS-7 | Incomplete staging is never deleted automatically and is kept as evidence. | `:116,198` | M3 |
+| CS-7 | If the drive fills or a quota runs out, the active capture tries to remove only its own unpublished copy. Recovery keeps any remaining files as evidence. | `:116,198` | M3 |
 | CS-8 | Releasing a reservation removes only the reservation. | `:199-207` | M3 |
 | CS-9 | Reading a descriptor checks the real directory, the size bound (384 KiB), the schema, the id match, the recomputed fingerprint, and the member names. | `:208-222` | M3 |
 | CS-10 | Verifying a member checks a regular file, a single link, the exact size, and a streamed SHA-256. | `:224-247` | M3 |

@@ -438,6 +438,95 @@ void main() {
     },
   );
 
+  test('a partial write cannot remove a competing capture', () async {
+    final writing = Completer<void>();
+    final release = Completer<void>();
+    var pass = 0;
+    final competing = f.service(
+      await f.connect(),
+      openSource: (_) async* {
+        yield 'artwork'.codeUnits;
+        if (++pass == 2) {
+          writing.complete();
+          await release.future;
+        }
+      },
+    );
+    final result = competing.capture(f.input(operation: 2));
+    try {
+      await writing.future;
+      final service = f.service(
+        await f.connect(),
+        freeBytes: (_) => 7,
+        openSource: (_) =>
+            Stream.fromIterable(['art'.codeUnits, 'work'.codeUnits]),
+      );
+      await expectLater(
+        service.capture(
+          f.input(),
+          control: CaptureControl(
+            onProgress: (progress) {
+              if (progress.phase == CapturePhase.copying &&
+                  progress.memberBytes == 3) {
+                outOfSpace('member', ERROR_DISK_FULL);
+              }
+            },
+          ),
+        ),
+        full,
+      );
+      final report = await ContentStore(f.ref.path).reconcile();
+      expect(report.incompleteStaging.single.operationId, operationId(2));
+    } finally {
+      release.complete();
+      final saved = await result;
+      expect(f.published(saved.artifactId!).readAsStringSync(), 'artwork');
+    }
+  }, timeout: captureHangGuard);
+
+  test(
+    'a sharing violation leaves the stage and the drive failure intact',
+    () async {
+      late HANDLE held;
+      final store = ContentStore(
+        f.ref.path,
+        move: (from, _) {
+          final path = p.join(from, '0000.bin');
+          held = using(
+            (arena) => CreateFile(
+              PCWSTR(path.toNativeUtf16(allocator: arena)),
+              GENERIC_READ,
+              FILE_SHARE_READ,
+              null,
+              OPEN_EXISTING,
+              FILE_FLAG_OPEN_REPARSE_POINT,
+              null,
+            ).value,
+          );
+          expect(held.isValid, isTrue);
+          outOfSpace(from);
+        },
+      );
+      final service = f.service(await f.connect(), store: store);
+      try {
+        await expectLater(service.capture(f.input()), full);
+      } finally {
+        CloseHandle(held);
+      }
+      final stage = (await store.reconcile()).incompleteStaging.single;
+      expect(stage.operationId, operationId(1));
+      expect(
+        File(p.join(f.ref.path, 'staging', stage.name, '0000.bin'))
+            .readAsStringSync(),
+        'artwork',
+      );
+      expect(
+        (await service.status(operationId(1))).status,
+        CaptureStatus.absent,
+      );
+    },
+  );
+
   test('Large files: recover without a new copy', () async {
     final library = await f.connect();
     final db = library.database;

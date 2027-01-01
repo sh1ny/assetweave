@@ -68,6 +68,13 @@ void flushContentDirectory(String path) => using((arena) {
   }
 });
 
+typedef ContentFileId = (int, int, int);
+ContentFileId _id(BY_HANDLE_FILE_INFORMATION info) =>
+    (info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow);
+
+void requireOwnedFile(String path, ContentFileId expected) =>
+    _readContent<void>(path, (_, _) {}, expected: expected);
+
 T readContentFile<T>(
   String path,
   T Function(int length, void Function(void Function(Uint8List, int)) read)
@@ -94,6 +101,7 @@ T _readContent<T>(
   T Function(int length, void Function(void Function(Uint8List, int)) read)
   use, {
   int? prefixLength,
+  ContentFileId? expected,
   CreateFileFunction createFile = CreateFile,
 }) => using((arena) {
   final handle = _handle(
@@ -116,6 +124,9 @@ T _readContent<T>(
                 (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) !=
             0 ||
         info.nNumberOfLinks != 1 ||
+        (expected != null &&
+            (_id(info) != expected ||
+                (expected.$2 == 0 && expected.$3 == 0))) ||
         GetFileType(handle).value != FILE_TYPE_DISK) {
       throw FileSystemException('Not a regular single-link file', path);
     }
@@ -155,10 +166,12 @@ T _readContent<T>(
 void writeNewContentFile(
   String path,
   Uint8List bytes, {
+  required void Function(ContentFileId) created,
   void Function(String)? beforeFlush,
 }) => using((arena) {
   final file = _NewContentFile(path, arena);
   try {
+    created(_id(_information(file._file, arena, path)));
     file.write(bytes);
     beforeFlush?.call(path);
     file.flush();
@@ -192,10 +205,12 @@ void writeNewOriginal(
 Future<T> writeNewContentStream<T>(
   String path,
   Future<T> Function(void Function(List<int>)) fill, {
+  required void Function(ContentFileId) created,
   void Function(String)? beforeFlush,
 }) => using((arena) async {
   final file = _NewContentFile(path, arena);
   try {
+    created(_id(_information(file._file, arena, path)));
     final result = await fill(file.write);
     beforeFlush?.call(path);
     file.flush();

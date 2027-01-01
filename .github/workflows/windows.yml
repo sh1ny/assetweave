@@ -46,19 +46,6 @@ jobs:
         run: mise exec -- dart format --output=none --set-exit-if-changed packages apps tool
       - name: Analyze the workspace
         run: mise exec -- dart analyze --fatal-infos
-      - name: Check drive failures across the desktop, console and core
-        run: |
-          Push-Location apps/assetweave_app
-          mise exec -- flutter test --no-pub --timeout 5m --name 'Large files: stop the desktop' test/capture_workbench_test.dart
-          $app = $LASTEXITCODE
-          Pop-Location
-          Push-Location apps/assetweave_mcp
-          mise exec -- dart test --name 'Large files: continue when free' test/stdio_test.dart
-          $console = $LASTEXITCODE
-          Pop-Location
-          Push-Location packages/assetweave_core
-          mise exec -- dart test --name 'Large files:' test/capture_test.dart test/capture_recovery_test.dart test/content_store_test.dart
-          if ($app -or $console -or $LASTEXITCODE) { exit 1 }
       - name: Test build tools and package boundaries
         run: mise exec -- dart test tool/test
       - name: Test the core

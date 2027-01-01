@@ -7,11 +7,16 @@ bool isSqliteBusy(SqliteException error) =>
     error.resultCode == SqlError.SQLITE_LOCKED;
 
 /// Keep native diagnostics and internal failures off the core interface.
-T protectStorage<T>(T Function() action) {
+T protectStorage<T>(T Function() action, {AssetWeaveError? onFull}) {
   try {
     return action();
   } on AssetWeaveError {
     rethrow;
+  } on SqliteException catch (error) {
+    if (error.resultCode == SqlError.SQLITE_FULL && onFull != null) {
+      throw onFull;
+    }
+    throw internalStorageError;
   } catch (_) {
     throw internalStorageError;
   }

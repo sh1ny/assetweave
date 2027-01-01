@@ -64,6 +64,7 @@ final class MutationEngine {
     required MutationChange<T> Function(MutationContext context, R? observed)
     write,
     ProjectMutationProjection<T>? project,
+    AssetWeaveError? onFull,
   }) {
     final instruction = authorityInstruction?.trim();
     if (requiresAuthority && (instruction == null || instruction.isEmpty)) {
@@ -135,6 +136,7 @@ final class MutationEngine {
         project?.call(context, change);
         return change.result;
       }),
+      onFull: onFull,
     );
   }
 }

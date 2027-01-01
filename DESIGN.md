@@ -192,7 +192,7 @@ flowchart LR
 | Decisions history | Decisions | `candidate_reviews`, `slot_selections`, `asset_stage_decisions` | history, context, search | immutable |
 | Artifacts + members | Capture | `artifacts`, `content_members`, `capture_receipts` | everyone | immutable |
 | Artwork bytes | Content store | `artwork/<id>/NNNN.bin` + `manifest.json` | Media, MCP originals, Export | immutable once published |
-| Staging / orphans | Content store | `staging/`, unregistered `artwork/` dirs | Recovery report | never auto-deleted |
+| Staging / orphans | Content store | `staging/`, unregistered `artwork/` dirs | Recovery report | Only the active capture can remove its own unfinished copy when space runs out. |
 | Capture in-progress | Capture | OS lock on `locks/capture-<operationId>.lock` | Capture (receipt state) | lifetime of the capturing process |
 | App pending capture (backlog, ADR-023) | App shell | `app_pending_captures` | App shell | cleared on commit or "start new" |
 | Clips + playback revisions | Playback | tables | Media, Decisions, Lineage | pointer mutable, revisions immutable |
@@ -1684,6 +1684,12 @@ Operations:
   fingerprints. The scan verifies the manifest against those facts and
   checks file safety, presence, and size. It does not hash members.
 
+If the drive fills or the user reaches a disk quota before publication,
+the active capture closes its files and tries to remove only its own
+unfinished copy. An unexpected file, link or changed file identity stops
+removal. Other failures leave the stage in place. Recovery never removes
+leftovers, earlier attempts or published artwork.
+
 Every path operation first runs the cheap security checks (ADR-010).
 
 ### 13.2 Capture (CAP-1..36)
@@ -1706,8 +1712,10 @@ Every path operation first runs the cheap security checks (ADR-010).
    not verify. A genuine I/O failure reading a plausible orphan stops the
    scan rather than proving absence.
 4. For a new operation, check catalog references. Hash all sources before
-   staging, then asynchronously copy and check each member against its
-   pre-hash. On Windows, compare volume, file identity, size and last-write
+   staging. Compare the total byte count with the space Windows reports
+   for the caller. A known shortage stops the copy. An exact fit or an
+   unknown value allows it. Copy each member and check its hash again.
+   On Windows, compare volume, file identity, size and last-write
    time on the same handle before and after each pass and between passes.
    Read regular disk files through a no-follow handle. Allow locally readable,
    hydrated cloud files; refuse other reparse points and partial or unavailable
@@ -1718,6 +1726,8 @@ Every path operation first runs the cheap security checks (ADR-010).
    reading the preserved members. A mismatch returns `CONFLICT`. A match
    requires the members to verify. Return the committed receipt unchanged,
    or flush the artwork parent and register the preserved orphan ID.
+   Neither needs space for a second copy. If the catalog fills during
+   registration, the orphan stays available for another unchanged retry.
 6. Publish before writing catalog records. In one `mutate()`, check the
    asset/project and references again, write the artifact, members and
    initial visibility revision, record claims and artifact-level inputs,

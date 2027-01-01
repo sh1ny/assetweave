@@ -12,6 +12,19 @@ enum AssetWeaveErrorCode {
   final String wireName;
 }
 
+enum CaptureSpaceFailure { shortage, full }
+
+const insufficientSpace = AssetWeaveError(
+  AssetWeaveErrorCode.incompleteCapture,
+  'Not enough space on the library drive.',
+  spaceFailure: CaptureSpaceFailure.shortage,
+);
+const libraryDriveFull = AssetWeaveError(
+  AssetWeaveErrorCode.incompleteCapture,
+  'The library drive filled up. Check the capture before trying again.',
+  spaceFailure: CaptureSpaceFailure.full,
+);
+
 enum CaptureFailureReason {
   changed('changed'),
   unreadable('unreadable'),
@@ -48,6 +61,7 @@ final class AssetWeaveError implements Exception {
     this.alternativesQuery,
     this.watermark,
     this.captureFailure,
+    this.spaceFailure,
     this.retryable = false,
     this.ambiguousCapture = false,
   });
@@ -86,6 +100,7 @@ final class AssetWeaveError implements Exception {
   final ({int memberOrdinal, CaptureFailureReason reason})? captureFailure;
   final bool retryable;
   final bool ambiguousCapture;
+  final CaptureSpaceFailure? spaceFailure;
 
   Map<String, Object?> toJson() => {
     'code': code.wireName,
