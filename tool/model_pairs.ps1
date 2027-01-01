@@ -1,5 +1,24 @@
+param([switch]$Storage)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
+if ($Storage) {
+    $references = @{}
+    foreach ($file in Get-ChildItem 'docs/design/bigger-files/screenshots' -Filter '*.png' -File) {
+        if ($file.Name -notmatch 'free-unknown-b|all-lines') { $references.Add($file.Name, $file) }
+    }
+    foreach ($theme in 'dark','light') {
+        foreach ($form in 'validation','validation-split') {
+            $references.Add("$theme-$form.png", (Get-Item "docs/design/capture/screenshots/$theme-$form.png"))
+        }
+        foreach ($card in 'viewer-budget','viewer-too-large','viewer-gif') {
+            $base = if ($card -eq 'viewer-gif') { 'viewer-budget' } else { $card }
+            $references.Add("$theme-$card.png", (Get-Item "docs/design/media-viewer/screenshots/$theme-$base.png"))
+        }
+    }
+    $built = @(Get-ChildItem 'build/storage-screens' -Filter '*.png' -File)
+    if ($built.Count -ne $references.Count) { throw "Expected $($references.Count) storage pairs; found $($built.Count)." }
+    $target = New-Item 'build/storage-pairs' -ItemType Directory -Force
+} else {
 $viewer = @(Get-ChildItem 'docs/design/model-viewer/screenshots' -Filter '*.png' -File)
 $facts = @(Get-ChildItem 'docs/design/glb-facts/screenshots' -Filter '*.png' -File |
     Where-Object Name -Match '^(dark|light)-(asset|project|grid|grid-states|compact-1024-grid-states)\.png$')
@@ -16,6 +35,7 @@ foreach ($theme in 'dark', 'light') {
 }
 if ($viewer.Count -ne 66 -or $facts.Count -ne 10 -or $built.Count -ne $references.Count) { throw 'Expected 66 approved viewer, 10 retained facts and 8 amended screens.' }
 $target = New-Item 'build/model-pairs' -ItemType Directory -Force
+}
 foreach ($file in $built) {
     $left = $right = $pair = $graphics = $null
     try {

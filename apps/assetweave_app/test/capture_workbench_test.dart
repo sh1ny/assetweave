@@ -359,6 +359,7 @@ void main() {
       final operation = captures.draft!.retryId;
       expect(core.listArtifacts(asset.id).items.single.name, 'first');
       probe.free = 0;
+      await session.open();
       await captures.submit();
       expect(probe.requests, [operation, operation]);
       expect(captures.draft!.members.single.label, second.name);

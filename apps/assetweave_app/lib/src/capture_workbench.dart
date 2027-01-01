@@ -526,8 +526,9 @@ final class CaptureWorkbench extends ChangeNotifier {
       () => CaptureDraft(target),
     );
     current.append(selection);
-    if (current.members.length == selection.files.length)
+    if (current.members.length == selection.files.length) {
       unawaited(catalog.disk?.check());
+    }
     _signal();
     unawaited(refresh());
     unawaited(_loadProducers(target.asset.id));

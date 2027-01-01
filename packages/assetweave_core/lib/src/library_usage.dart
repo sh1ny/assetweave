@@ -21,8 +21,9 @@ Future<int?> countLibraryBytes(String path) => Isolate.run(() async {
           windowsNativePath(entry.path, arena),
           GetFileExInfoStandard,
           data,
-        ).value)
+        ).value) {
           return null;
+        }
         final info = data.ref;
         if (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0) return 0;
         if (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0) return -1;

@@ -46,6 +46,19 @@ jobs:
         run: mise exec -- dart format --output=none --set-exit-if-changed packages apps tool
       - name: Analyze the workspace
         run: mise exec -- dart analyze --fatal-infos
+      - name: Render capture, storage and preview limits
+        working-directory: apps/assetweave_app
+        env:
+          STORAGE_SCREENS: ${{ github.workspace }}/build/storage-screens
+        run: mise exec -- flutter test --no-pub --timeout 5m test/storage_screens.dart
+      - name: Compare storage screens at natural size
+        run: ./tool/model_pairs.ps1 -Storage
+      - name: Upload storage screen pairs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: storage-screen-pairs
+          path: build/storage-pairs/*.png
+          if-no-files-found: error
       - name: Test build tools and package boundaries
         run: mise exec -- dart test tool/test
       - name: Test the core

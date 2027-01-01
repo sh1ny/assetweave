@@ -286,7 +286,7 @@ _Row _model(bool crate, int i) {
   };
 }
 
-Future<void> _fonts() async {
+Future<void> loadScreenFonts() async {
   for (final family in [
     'Segoe UI Variable Text',
     'Segoe UI Variable Display',
@@ -623,7 +623,7 @@ Future<void> _seed(MediaFixture f, String state, int index) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(_fonts);
+  setUpAll(loadScreenFonts);
   for (final state in _states.keys) {
     final crate = _cratePage(state);
     final coin = state.contains('coin'), wall = state == 'large-wall';

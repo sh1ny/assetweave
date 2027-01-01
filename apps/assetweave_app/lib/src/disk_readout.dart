@@ -78,13 +78,15 @@ final class DiskReadout {
       return "AssetWeave couldn't count the library folder, and Windows didn't report the free space on drive $drive.";
     }
     if (_failed) {
-      if (used == null)
+      if (used == null) {
         return "AssetWeave couldn't count the library folder. It counts again after the next capture or when you reopen the app.";
+      }
       final reason = 'The last count failed, so this is the size at $_stamp.';
       return '$reason AssetWeave counts again after the next capture or when you reopen the app.';
     }
-    if (free == null)
+    if (free == null) {
       return "Windows didn't report the free space on drive $drive.";
+    }
     return 'The library size covers artwork, files still being saved and the database. Drive $drive has $remaining.';
   }
 
