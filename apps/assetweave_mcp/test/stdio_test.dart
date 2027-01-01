@@ -2372,6 +2372,100 @@ void main() {
   );
 
   test(
+    'Large files: Return facts instead of a large payload',
+    () async {
+      final library = childPath(directory, 'media-delivery');
+      final app = await openApp(library);
+      final (asset, _) = _captureTarget(app);
+      const cap = 32 << 20;
+      final atLimit = Uint8List(cap)..last = 123;
+      final large = testPng(2, 2, padding: cap + 1 - testPng(2, 2).length - 12);
+      expect(large.length, cap + 1);
+      final art = await _mediaCapture(app, directory, asset, [
+        ('private-name.png', large),
+        ('sibling.png', atLimit),
+      ]);
+      final client = await start(options: ['--library', library]);
+      await client.initialize();
+      Future<Json> tool(int ordinal) => client.tool('media_original', {
+        'artifactId': art.id,
+        'ordinal': ordinal,
+      });
+      Future<List<Json>> resource(int ordinal) async {
+        final reply = await client.request('resources/read', {
+          'uri': _resource(art.id, ordinal, 'original'),
+        });
+        return (reply['contents']! as List<Object?>).cast<Json>();
+      }
+
+      final uri = _resource(art.id, 0, 'original');
+      final facts = {
+        'status': 'unavailable',
+        'reason': 'too-large',
+        'artifactId': art.id,
+        'ordinal': 0,
+        'resourceUri': uri,
+        'byteCount': cap + 1,
+        'sha256': art.members.first.sha256,
+        'label': 'This file exceeds 32 MiB. Use Save original as… in AssetWeave to get the file.',
+      };
+      final above = await tool(0);
+      expect(
+        ((above['structuredContent']! as Json)['data']! as Json).containsKey(
+          'dataBase64',
+        ),
+        isFalse,
+      );
+      expect(_data(above), facts);
+      final only = (await resource(0)).single;
+      expect(only.keys, unorderedEquals(['mimeType', 'text', 'uri']));
+      expect(only['mimeType'], 'application/json');
+      expect(jsonDecode(only['text']! as String), facts);
+      expect(
+        _data(
+          await client.tool('media_preview', {
+            'artifactId': art.id,
+            'ordinal': 0,
+          }),
+        )['reason'],
+        'Verified preview exceeds the 262144-byte MCP display limit. Use Save original as… in AssetWeave to get the file.',
+      );
+      void exact(String encoded) {
+        final bytes = base64Decode(encoded);
+        expect(bytes.length, cap);
+        expect(bytes.last, 123);
+        expect(bytes.indexWhere((v) => v != 0), cap - 1);
+      }
+
+      final inline = await tool(1);
+      exact(
+        ((inline['structuredContent']! as Json)['data']! as Json)['dataBase64']!
+            as String,
+      );
+      expect(_originalText(inline)['sha256'], art.members.last.sha256);
+      exact(
+        (await resource(1)).singleWhere((c) => c.containsKey('blob'))['blob']!
+            as String,
+      );
+      File(childPath(Directory(library), 'artwork/${art.id}/0001.bin'))
+          .deleteSync();
+      for (final (ordinal, code) in [
+        (2, 'NOT_FOUND'),
+        (0, 'CONTENT_UNAVAILABLE'),
+      ]) {
+        expect(_error(await tool(ordinal))['code'], code);
+        client.write(
+          '${jsonEncode(_request('resources/read', 90 + ordinal, {'uri': _resource(art.id, ordinal, 'original')}))}\n',
+        );
+        expect(_resourceError(await client.read())['code'], code);
+      }
+      expect(await client.finish(), isEmpty);
+    },
+    timeout: hangGuard,
+    skip: !Platform.isWindows,
+  );
+
+  test(
     'checks preview existence eligibility and size in order',
     () async {
       final library = childPath(directory, 'media-limits');
@@ -2608,49 +2702,59 @@ void main() {
     skip: !Platform.isWindows,
   );
 
-  test(
-    'refuses a second original while stdout has not drained',
-    () async {
-      final library = childPath(directory, 'media-contended');
-      final app = await openApp(library);
-      final (asset, _) = _captureTarget(app);
-      final art = await _mediaCapture(app, directory, asset, [
-        ('icon.png', _mediaFixture('sequence-0.png')),
-      ]);
-      final (client, gates) = await startGatedFixture(
-        library,
-        fixture: 'media',
-      );
-      gates.send('hold flush');
-      await gates.expectEvent('armed');
-      final args = {'artifactId': art.id, 'ordinal': 0};
-      client.write(
-        '${jsonEncode(_request('tools/call', 50, _call('media_original', args)))}\n',
-      );
-      await gates.expectEvent('flushing');
-      client.write(
-        '${jsonEncode(_request('resources/read', 51, {'uri': _resource(art.id, 0, 'original')}))}\n',
-      );
-      client.write(
-        '${jsonEncode(_request('tools/call', 52, _call('catalog_asset', {'assetId': asset.id})))}\n',
-      );
-      final completion = client.finish();
-      await gates.expectEvent('eof');
-      gates.send('release flush');
-      final output = {for (final reply in await completion) reply['id']: reply};
-      expect(_originalText(output[50]!['result']! as Json), contains('sha256'));
-      expect(
-        _resourceError(output[51]!),
-        allOf(
-          containsPair('code', 'SERVICE_UNAVAILABLE'),
-          containsPair('retryable', true),
-        ),
-      );
-      expect(_data(output[52]!['result']! as Json), asset.toJson());
-    },
-    timeout: hangGuard,
-    skip: !Platform.isWindows,
-  );
+  for (final large in [false, true]) {
+    test(
+      'refuses a second original while stdout has not drained (large: $large)',
+      () async {
+        final library = childPath(directory, 'media-contended');
+        final app = await openApp(library);
+        final (asset, _) = _captureTarget(app);
+        final art = await _mediaCapture(app, directory, asset, [
+          (
+            'icon.png',
+            large ? Uint8List((32 << 20) + 1) : _mediaFixture('sequence-0.png'),
+          ),
+        ]);
+        final (client, gates) = await startGatedFixture(
+          library,
+          fixture: 'media',
+        );
+        gates.send('hold flush');
+        await gates.expectEvent('armed');
+        final args = {'artifactId': art.id, 'ordinal': 0};
+        client.write(
+          '${jsonEncode(_request('tools/call', 50, _call('media_original', args)))}\n',
+        );
+        await gates.expectEvent('flushing');
+        client.write(
+          '${jsonEncode(_request('resources/read', 51, {'uri': _resource(art.id, 0, 'original')}))}\n',
+        );
+        client.write(
+          '${jsonEncode(_request('tools/call', 52, _call('catalog_asset', {'assetId': asset.id})))}\n',
+        );
+        final completion = client.finish();
+        await gates.expectEvent('eof');
+        gates.send('release flush');
+        final output = {
+          for (final reply in await completion) reply['id']: reply,
+        };
+        expect(
+          _originalText(output[50]!['result']! as Json),
+          contains('sha256'),
+        );
+        expect(
+          _resourceError(output[51]!),
+          allOf(
+            containsPair('code', 'SERVICE_UNAVAILABLE'),
+            containsPair('retryable', true),
+          ),
+        );
+        expect(_data(output[52]!['result']! as Json), asset.toJson());
+      },
+      timeout: hangGuard,
+      skip: !Platform.isWindows,
+    );
+  }
 
   test(
     'ignores requests without an ID that cannot send an original reply',
