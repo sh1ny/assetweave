@@ -172,6 +172,7 @@ void main() {
   test('enforces the inclusive member and aggregate byte limits', () async {
     final library = await f.connect();
     final chunk = Uint8List(64 * 1024);
+    const total = 128 << 20;
     var extra = false;
     final service = f.service(
       library,
@@ -180,7 +181,8 @@ void main() {
           yield [0];
           return;
         }
-        for (var sent = 0; sent < memberLimit; sent += chunk.length) {
+        final length = p.basename(name) == 'whole.bin' ? total : total ~/ 4;
+        for (var sent = 0; sent < length; sent += chunk.length) {
           yield chunk;
         }
         if (extra) yield [0];
@@ -200,9 +202,10 @@ void main() {
       sourceFailure('too-large', 4),
     );
     expect(f.hasStaging, isFalse);
+    final whole = FileSource(p.join(f.root.path, 'whole.bin'));
     extra = true;
     await expectLater(
-      service.capture(f.input(sources: [files.first])),
+      service.capture(f.input(sources: [whole])),
       sourceFailure('too-large', 0),
     );
     expect(f.hasStaging, isFalse);
@@ -210,16 +213,21 @@ void main() {
     final saved = await service.capture(
       f.input(kind: 'png-sequence', sources: files),
     );
-    expect(saved.artifact!.members.map((m) => m.byteCount), [
-      memberLimit,
-      memberLimit,
-      memberLimit,
-      memberLimit,
-    ]);
     expect(
-      f.published(saved.artifactId!, '0003.bin').lengthSync(),
-      memberLimit,
+      saved.artifact!.members.map((m) => m.byteCount),
+      List.filled(4, total ~/ 4),
     );
+    for (var i = 0; i < 4; i++) {
+      expect(
+        f.published(saved.artifactId!, '000$i.bin').lengthSync(),
+        total ~/ 4,
+      );
+    }
+    final single = await service.capture(
+      f.input(operation: 2, sources: [whole]),
+    );
+    expect(single.artifact!.members.single.byteCount, total);
+    expect(f.published(single.artifactId!).lengthSync(), total);
   }, timeout: captureHangGuard);
 
   test(

@@ -13,6 +13,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
 import 'fixtures/dart_process.dart';
+import 'fixtures/legacy_catalog.dart';
 
 const _hangGuard = Timeout(Duration(minutes: 5));
 final _unavailable = isA<AssetWeaveError>().having(
@@ -44,6 +45,35 @@ void main() {
       db.close();
     }
   }
+
+  test('Large files: Protect both versions', () async {
+    (await Library.open(root.path, migrations: throughSeven)).close();
+    final legacy = await _child('legacy', catalog.path);
+    await legacy.expectReady('ready 7');
+    await expectLater(
+      Library.open(root.path).then((value) => value.close()),
+      throwsA(_unavailable),
+    );
+    await legacy.close();
+    final old = await Library.open(root.path, migrations: throughSeven);
+    expect(old.database.userVersion, 7);
+    old.close();
+    final current = await Library.open(root.path);
+    expect(current.database.userVersion, 8);
+    current.close();
+    final bytes = catalog.readAsBytesSync();
+    await expectLater(
+      Library.open(root.path, migrations: throughSeven),
+      throwsA(
+        _unavailable.having(
+          (e) => e.message,
+          'message',
+          'This library was created by a newer AssetWeave.',
+        ),
+      ),
+    );
+    expect(catalog.readAsBytesSync(), bytes);
+  }, timeout: _hangGuard);
 
   test('An idle legacy process prevents an upgrade until it exits', () async {
     (await Library.open(root.path, migrations: [schemaV1])).close();

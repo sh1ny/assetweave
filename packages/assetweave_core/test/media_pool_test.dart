@@ -124,7 +124,7 @@ void main() {
           return held;
         },
       );
-      final (_, core, id) = await _open(runtime, count: 5, bounded: true);
+      final (_, core, id) = await _open(runtime, count: 6, bounded: true);
       final first = core.describeMedia(id);
       await entered.future;
       clock.expire(1);
@@ -132,7 +132,7 @@ void main() {
       expect(out.members.first.reason, isNull);
       expect(
         out.members.skip(1).map((m) => m.detail),
-        List.filled(4, MediaLimit.busy),
+        List.filled(5, MediaLimit.busy),
       );
       held.exit.complete();
       expect(
@@ -140,6 +140,7 @@ void main() {
         MediaLimit.aggregate,
       );
     },
+    timeout: captureHangGuard,
   );
 
   test('thumbnail stops on a busy earlier member', () async {

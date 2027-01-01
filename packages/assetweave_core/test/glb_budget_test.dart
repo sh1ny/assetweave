@@ -56,6 +56,48 @@ measure(String name, ModelFixture model) {
 }
 
 void main() {
+  test('Large files: Admit ten 4K textures', () {
+    final model = propModel();
+    addPictures(model, List.filled(10, 4096));
+    final display = checkModelDisplay(model.build());
+    expect(display.reason, isNull);
+    expect(display.textureImages, List.generate(10, (i) => i));
+  });
+
+  test('Large files: Refuse before graphics allocation', () {
+    for (final sizes in [
+      [...List.filled(10, 4096), 1],
+      [4097, 1, 1, 1],
+    ]) {
+      final model = propModel();
+      addPictures(model, sizes);
+      final bytes = model.build();
+      expect(inspectGlb(bytes)['status'], 'ready');
+      expect(checkModelDisplay(bytes).reason, ModelRefusal.limit);
+    }
+  });
+
+  test('Large files: Refuse repeated encoded pictures', () {
+    final model = propModel();
+    final index = model.view(testPng(1, 1, padding: 1 << 20));
+    model.fields['images'] = [
+      {'bufferView': index, 'mimeType': 'image/png'},
+    ];
+    final textures = List.generate(127, (_) => {'source': 0});
+    model.fields['textures'] = textures;
+    expect(checkModelDisplay(model.build()).reason, isNull);
+    textures.add({'source': 0});
+    final bytes = model.build();
+    expect(inspectGlb(bytes)['status'], 'ready');
+    expect(checkModelDisplay(bytes).reason, ModelRefusal.limit);
+    textures.removeLast();
+    model.fields['images'] = [
+      for (var i = 0; i < 2; i++)
+        {'bufferView': index, 'mimeType': 'image/png'},
+    ];
+    expect(checkModelDisplay(model.build()).reason, ModelRefusal.limit);
+  });
+
   test('guard_v5 fits with four skinned draws and shared ORM slots', () {
     final guard = guardModel();
     final counts = measure('guard_v5', guard);

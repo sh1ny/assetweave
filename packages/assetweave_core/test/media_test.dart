@@ -10,9 +10,13 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import 'fixtures/capture_fixture.dart';
+import 'fixtures/display_models.dart';
 
-Uint8List mediaFixture(String name) =>
-    File(p.join('test', 'fixtures', 'media', name)).readAsBytesSync();
+Uint8List mediaFixture(String name) => switch (name) {
+  'bounded-sequence-5.png' => testPng(2048, 2048, padding: 17),
+  'too-large.png' => testPng(5121, 4096),
+  _ => File(p.join('test', 'fixtures', 'media', name)).readAsBytesSync(),
+};
 
 const _bounded = [
   'bounded-sequence-0.png',
@@ -20,6 +24,7 @@ const _bounded = [
   'bounded-sequence-2.png',
   'bounded-sequence-3.png',
   'bounded-sequence-4.png',
+  'bounded-sequence-5.png',
 ];
 
 void main() {
@@ -159,7 +164,15 @@ void main() {
   });
 
   test('exposes each structural limit and known dimensions', () async {
-    final oversized = await capture(['over-pixel-budget.png']);
+    final oldBoundary = await capture(
+      ['formerly-large.png'],
+      data: [squarePng(2049)],
+    );
+    expect(
+      (await f.core.describeMedia(oldBoundary)).members.single.reason,
+      isNull,
+    );
+    final oversized = await capture(['too-large.png']);
     final thumb = await f.core.readMediaThumbnail(
       oversized,
       maxWidth: 30,
@@ -168,8 +181,8 @@ void main() {
     expect(_limit(thumb.member!), (
       MediaReason.decodeLimit,
       MediaLimit.size,
-      2049,
-      2049,
+      5121,
+      4096,
     ));
     expect(thumb.pixels, isNull);
     const name = 'excess-frames.gif';
@@ -187,6 +200,38 @@ void main() {
       mediaFixture(name),
     );
   });
+
+  test(
+    'Large files: Display a full-size still and bound the next member',
+    () async {
+      final id = await capture(
+        ['first.png', 'second.png'],
+        data: [testPng(5472, 3072), testPng(5472, 3072, padding: 1)],
+      );
+      final members = (await f.core.describeMedia(id)).members;
+      expect(members.first.reason, isNull);
+      expect(members.last.detail, MediaLimit.aggregate);
+      final thumb = await f.core.readMediaThumbnail(
+        id,
+        maxWidth: 200,
+        maxHeight: 200,
+      );
+      expect(thumb.pixels?.width, 200);
+      final frame = await f.core.readMediaFrame(id, members.first);
+      expect((frame.pixels?.width, frame.pixels?.height), (5472, 3072));
+      final limit = await capture(
+        ['limit.png'],
+        data: [testPng(5120, 4096, split: 1)],
+      );
+      expect((await f.core.describeMedia(limit)).members.single.reason, isNull);
+      final over = await capture(['too-large.png']);
+      expect(
+        (await f.core.describeMedia(over)).members.single.detail,
+        MediaLimit.size,
+      );
+    },
+    timeout: captureHangGuard,
+  );
 
   test('charges every GIF frame at logical screen size', () async {
     final id = await capture(
@@ -206,12 +251,10 @@ void main() {
     final result = await f.core.describeMedia(id);
     expect(result.integrity, MediaIntegrity.verified);
     expect(result.members.map((m) => m.member.sourceName), _bounded);
-    expect(result.members.take(4).map((m) => m.reason), [
-      null,
-      null,
-      null,
-      null,
-    ]);
+    expect(
+      result.members.take(5).map((m) => m.reason),
+      List<MediaReason?>.filled(5, null),
+    );
     expect(_limit(result.members.last), (
       MediaReason.decodeLimit,
       MediaLimit.aggregate,
@@ -364,7 +407,7 @@ void main() {
     for (final (name, reason) in [
       ('opaque-script.html', MediaReason.unsupported),
       ('corrupt.png', MediaReason.invalidImage),
-      ('over-pixel-budget.png', MediaReason.decodeLimit),
+      ('too-large.png', MediaReason.decodeLimit),
     ]) {
       final id = await capture([name]);
       final preview = await f.core.readMediaPreview(id, 0);
