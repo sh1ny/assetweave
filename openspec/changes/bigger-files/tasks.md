@@ -39,8 +39,8 @@
 | desktop-workbench → Show library size and remaining room | Allow a save with incomplete size information | `apps/assetweave_app/test/capture_workbench_test.dart` | Large files: notice without disabling save | red |
 | desktop-workbench → Show library size and remaining room | Refresh the library size | `apps/assetweave_app/test/capture_workbench_test.dart` | Large files: count after app and agent captures | red |
 | desktop-workbench → Show library size and remaining room | Retry after the drive fills | `apps/assetweave_app/test/capture_workbench_test.dart` | Large files: Retry after the drive fills | red |
-| desktop-workbench → Save large originals without loading them into the window | Save at the limit | `apps/assetweave_app/test/media_save_test.dart` | Large files: Save at the limit | red |
-| desktop-workbench → Save large originals without loading them into the window | Fail after writing starts | `apps/assetweave_app/test/media_save_test.dart` | Large files: Fail after writing starts | red |
+| desktop-workbench → Save large originals without loading them into the window | Save at the limit | `apps/assetweave_app/test/media_save_test.dart` | Large files: Save at the limit | green |
+| desktop-workbench → Save large originals without loading them into the window | Fail after writing starts | `apps/assetweave_app/test/media_save_test.dart` | Large files: Fail after writing starts | green |
 | game-artwork-export → Preserve modifications in the game folder | Block an edit and authorize a retry | `packages/assetweave_core/test/export_test.dart` | blocks edited bytes and rechecks overwrite authority | green |
 | game-artwork-export → Preserve modifications in the game folder | Read a preview without adopting the game file | `apps/assetweave_app/test/export_host_test.dart` | reads blocked bytes through the app isolate without catalog writes | green |
 | game-artwork-export → Preserve modifications in the game folder | Refuse stale preview consent | `packages/assetweave_core/test/export_test.dart` | does not replace a second edit using a stale preview | green |
@@ -48,8 +48,8 @@
 | game-artwork-export → Preserve modifications in the game folder | Clear while game files are edited | `packages/assetweave_core/test/export_test.dart` | keeps edited files under both clear policies | green |
 | game-artwork-export → Preserve modifications in the game folder | Reuse an unchanged kept file | `packages/assetweave_core/test/export_test.dart` | uses kept owned hashes when selecting again | green |
 | game-artwork-export → Preserve modifications in the game folder | Do not grant blind overwrite consent | `apps/assetweave_app/test/export_host_test.dart` | Large files: Do not grant blind overwrite consent | green |
-| game-artwork-export → Transfer large selections with bounded memory | Replace an unmodified large selection | `packages/assetweave_core/test/export_test.dart` | Large files: Replace an unmodified large selection | red |
-| game-artwork-export → Transfer large selections with bounded memory | Stop a failed write | `packages/assetweave_core/test/export_test.dart` | Large files: Stop a failed write | red |
+| game-artwork-export → Transfer large selections with bounded memory | Replace an unmodified large selection | `packages/assetweave_core/test/export_test.dart` | Large files: Replace an unmodified large selection | green |
+| game-artwork-export → Transfer large selections with bounded memory | Stop a failed write | `packages/assetweave_core/test/export_test.dart` | Large files: Stop a failed write | green |
 | library-storage → Preserve art when allowing larger files | Upgrade a populated library | `packages/assetweave_core/test/capture_schema_test.dart` | Large files: Upgrade a populated library | green |
 | library-storage → Preserve art when allowing larger files | Protect both versions | `packages/assetweave_core/test/coordination_test.dart` | Large files: Protect both versions | green |
 | mcp-stdio → Read exact originals and bounded display previews over MCP | Describe and read byte-exact image data | `apps/assetweave_mcp/test/stdio_test.dart` | reads exact originals and bounded previews in tool and resource forms | green |
@@ -81,9 +81,9 @@ For each group, push the failing assertions before implementation. Link the inte
 
 ## 3. Finish streaming file transfers
 
-- [ ] 3.1 Add boundary tests for both Save original as rows and both transfer rows. Show in CI that the current save returns a whole file to the window. Measure the largest buffer and the number of chunks in flight. Record passing export cases as regression coverage.
-- [ ] 3.2 Replace the whole-member save command with D3's temporary-file transfer. Verify bytes on disk, fixed chunks, final digest failure, collisions, links, cancellation, retained prior targets and exact partial sequence counts through the desktop host.
-- [ ] 3.3 Verify app and agent exports at the member and split total limits. Run the mapped export tests with a changed final chunk and simulated disk full. Confirm selection, retry journal and previous files survive. Update export and save guidance.
+- [x] 3.1 Add boundary tests for both Save original as rows and both transfer rows. Show in CI that the current save returns a whole file to the window. Measure the largest buffer and the number of chunks in flight. Record passing export cases as regression coverage.
+- [x] 3.2 Replace the whole-member save command with D3's temporary-file transfer. Verify bytes on disk, fixed chunks, final digest failure, collisions, links, cancellation, retained prior targets and exact partial sequence counts through the desktop host.
+- [x] 3.3 Verify app and agent exports at the member and split total limits. Run the mapped export tests with a changed final chunk and simulated disk full. Confirm selection, retry journal and previous files survive. Update export and save guidance.
 
 ## 4. Check room and preserve interrupted work
 
