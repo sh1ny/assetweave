@@ -9,15 +9,15 @@
 | artwork-capture → Bound and verify the file copy | Refuse a missing, empty, non-file, oversized or stalled source | `packages/assetweave_core/test/capture_test.dart` | reports source limits, unavailable files and deadline by ordinal | green |
 | artwork-capture → Bound and verify the file copy | Detect a change between passes | `packages/assetweave_core/test/capture_test.dart` | rejects a same-size edit or overrun between the two file passes | green |
 | artwork-capture → Bound and verify the file copy | Do not blame a source for a staging error | `packages/assetweave_core/test/capture_sources_test.dart` | stage-side failure is not a source failure | green |
-| artwork-capture → Check available space before staging new artwork | Have just enough space | `packages/assetweave_core/test/capture_test.dart` | Large files: Have just enough space | red |
-| artwork-capture → Check available space before staging new artwork | Retry without space for another copy | `packages/assetweave_core/test/capture_recovery_test.dart` | Large files: recover without a new copy | red |
+| artwork-capture → Check available space before staging new artwork | Have just enough space | `packages/assetweave_core/test/capture_test.dart` | Large files: Have just enough space | green |
+| artwork-capture → Check available space before staging new artwork | Retry without space for another copy | `packages/assetweave_core/test/capture_recovery_test.dart` | Large files: recover without a new copy | green |
 | content-store → Exclusively stage content by artifact | Stage two artifacts with equal bytes | `packages/assetweave_core/test/content_store_test.dart` | stages equal bytes separately and records ordered digests | green |
 | content-store → Exclusively stage content by artifact | Existing staging is evidence | `packages/assetweave_core/test/content_store_test.dart` | refuses to overwrite an existing stage, member or manifest | green |
-| content-store → Exclusively stage content by artifact | Remove just this interrupted copy | `packages/assetweave_core/test/content_store_test.dart` | Large files: discard only the current unpublished stage | red |
-| content-store → Exclusively stage content by artifact | Leave evidence when removal fails | `packages/assetweave_core/test/capture_recovery_test.dart` | Large files: preserve leftovers and retry with a fresh stage | red |
-| artwork-capture → Check available space before staging new artwork | Refuse before copying | `packages/assetweave_core/test/capture_test.dart` | Large files: Refuse before copying | red |
-| artwork-capture → Check available space before staging new artwork | Continue when Windows gives no free space | `apps/assetweave_mcp/test/stdio_test.dart` | Large files: continue when free space is unknown | red |
-| artwork-capture → Check available space before staging new artwork | Lose free space after the check | `packages/assetweave_core/test/capture_recovery_test.dart` | Large files: Lose free space after the check | red |
+| content-store → Exclusively stage content by artifact | Remove just this interrupted copy | `packages/assetweave_core/test/content_store_test.dart` | Large files: discard only the current unpublished stage | green |
+| content-store → Exclusively stage content by artifact | Leave evidence when removal fails | `packages/assetweave_core/test/capture_recovery_test.dart` | Large files: preserve leftovers and retry with a fresh stage | green |
+| artwork-capture → Check available space before staging new artwork | Refuse before copying | `packages/assetweave_core/test/capture_test.dart` | Large files: Refuse before copying | green |
+| artwork-capture → Check available space before staging new artwork | Continue when Windows gives no free space | `apps/assetweave_mcp/test/stdio_test.dart` | Large files: continue when free space is unknown | green |
+| artwork-capture → Check available space before staging new artwork | Lose free space after the check | `packages/assetweave_core/test/capture_recovery_test.dart` | Large files: Lose free space after the check | green |
 | artwork-media → Bound decode work and report the limit | Accept an image at the size boundary | `packages/assetweave_core/test/media_test.dart` | enforces the inclusive axis and frame pixel caps | green |
 | artwork-media → Bound decode work and report the limit | Distinguish size, frames and aggregate limits | `packages/assetweave_core/test/media_test.dart` | exposes each structural limit and known dimensions | green |
 | artwork-media → Bound decode work and report the limit | Charge the GIF logical screen for every encoded frame | `packages/assetweave_core/test/media_test.dart` | charges every GIF frame at logical screen size | green |
@@ -87,10 +87,10 @@ For each group, push the failing assertions before implementation. Link the inte
 
 ## 4. Check room and preserve interrupted work
 
-- [ ] 4.1 Show red CI for the new space and stage rules through desktop and console. Inject exact space, one byte short, quota, unavailable probe, competing saves, full drive at marker, member, manifest, flush, rename or registration, and failed removal. Never fill a runner's real drive.
-- [ ] 4.2 Implement D2's shared probe after hashing. Verify C2 in the capture delta. Check exact file bytes with no margin and with or without progress observers. An unavailable probe must allow both app and agent saves. Run the preflight, invalid input, changed source and stall rows.
-- [ ] 4.3 Preserve path-free full-drive and quota errors through storage and registration. Verify C6 in the content-store delta. Run all stage rows. Confirm safe removal only before rename, no change to sources, prior or concurrent stages or published art, and retained evidence if removal fails. Confirm other errors keep incomplete staging.
-- [ ] 4.4 Run recovery rows for a fresh stage after failed removal, a same-ID retry when space is short, an orphan whose registration fills SQLite again, and successful registration without recopying or duplicate receipts. Check agent errors and update capture, store and recovery guidance.
+- [x] 4.1 Show red CI for the new space and stage rules through desktop and console. Inject exact space, one byte short, quota, unavailable probe, competing saves, full drive at marker, member, manifest, flush, rename or registration, and failed removal. Never fill a runner's real drive.
+- [x] 4.2 Implement D2's shared probe after hashing. Verify C2 in the capture delta. Check exact file bytes with no margin and with or without progress observers. An unavailable probe must allow both app and agent saves. Run the preflight, invalid input, changed source and stall rows.
+- [x] 4.3 Preserve path-free full-drive and quota errors through storage and registration. Verify C6 in the content-store delta. Run all stage rows. Confirm safe removal only before rename, no change to sources, prior or concurrent stages or published art, and retained evidence if removal fails. Confirm other errors keep incomplete staging.
+- [x] 4.4 Run recovery rows for a fresh stage after failed removal, a same-ID retry when space is short, an orphan whose registration fills SQLite again, and successful registration without recopying or duplicate receipts. Check agent errors and update capture, store and recovery guidance.
 
 ## 5. Show disk use and the revised limits
 
