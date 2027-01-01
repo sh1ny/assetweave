@@ -2234,6 +2234,9 @@ or if an agent, reject-and-replace, Undo or retry caused the block, the
 warning's "Overwrite…" opens the dialog. Only "Overwrite with …" confirms
 replacement. Consent covers the previewed attempt and observed files only.
 Another edit invalidates it. The selection stays saved either way.
+The app cannot confirm if a modified file exceeds 32 MiB, or if the game
+preview cannot decode or exceeds 16,777,216 pixels. Keep the game file or
+choose a different target. Exporting an unmodified file needs no preview.
 
 **Target changes.** A new target or export root invalidates older feedback
 only when the resolved plan changes. A successful export can clean an
