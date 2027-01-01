@@ -15,6 +15,7 @@ import '../library.dart';
 import '../mutation/mutation.dart';
 import '../pagination.dart';
 import '../projects.dart' show isProjectId;
+import '../windows_library_probe.dart' show libraryFreeBytes;
 import 'artifact_catalog.dart';
 import 'capture_input.dart';
 import 'capture_lineage.dart';
@@ -164,14 +165,18 @@ final class CaptureService {
     this._openSource,
     this.readerPool,
     this.openLease = openCaptureLease,
+    int? Function(String)? freeBytes,
     this.waitForRead = waitForCaptureRead,
     Future<void> Function()? yieldProbe,
     this.afterPublish,
   }) : _store = store ?? ContentStore(_library.location.path),
+       _freeBytes = freeBytes ?? libraryFreeBytes,
        _yieldProbe = yieldProbe ?? _yieldEvent;
 
   final Library _library;
   final MutationEngine _mutation;
+  final int? Function(String) _freeBytes;
+  int? get availableBytes => _freeBytes(_library.location.path);
   final ContentStore _store;
   final Stream<List<int>> Function(String)? _openSource;
   final CaptureReaderPool? readerPool;
@@ -348,21 +353,55 @@ final class CaptureService {
     if (orphan == null) artifacts.checkReferences(metadata);
     final members = await _hashSources(sources, reads);
     reads.control?._seal();
-    final total = reads.observing
-        ? members.fold<int>(0, (sum, member) => sum + member.byteCount)
-        : null;
+    final total = members.fold<int>(0, (sum, member) => sum + member.byteCount);
 
     if (orphan != null) {
       final (manifest, preserved) = orphan;
       _matchFingerprint(operationId, descriptor, members, manifest.fingerprint);
-      reads.progress(CapturePhase.saving, bytes: total ?? 0, totalBytes: total);
+      reads.progress(CapturePhase.saving, bytes: total, totalBytes: total);
       _store.verifyPublished(manifest);
       _store.flushPublishedParent();
       return _register(manifest, preserved);
     }
 
+    final available = availableBytes;
+    if (available != null && total > available) throw insufficientSpace;
     reads.progress(CapturePhase.copying, totalBytes: total);
     final stage = _store.stage(const Uuid().v4(), operationId);
+    ContentReservation? reservation;
+    final ContentManifest manifest;
+    try {
+      await _copy(stage, sources, members, reads, total);
+      _store.writeManifest(stage, metadata: descriptor, members: members);
+      reservation = _store.reserve(stage.artifactId);
+      manifest = _store.publish(stage, reservation);
+    } on AssetWeaveError catch (error) {
+      if (reservation?.wasMoved != true) {
+        if (reservation != null) {
+          try {
+            _store.release(reservation);
+          } on AssetWeaveError {
+            // Reconciliation reports the hold; keep the original failure.
+          }
+        }
+        if (error.spaceFailure == CaptureSpaceFailure.full) {
+          _store.discardInterrupted(stage);
+        }
+      }
+      rethrow;
+    }
+    final checkpoint = afterPublish;
+    if (checkpoint != null) await checkpoint(manifest);
+    return _register(manifest, metadata);
+  }
+
+  Future<void> _copy(
+    ContentStage stage,
+    List<PreparedSource> sources,
+    List<ContentMember> members,
+    _CaptureReads reads,
+    int total,
+  ) async {
     var remaining = captureByteLimit;
     var copied = 0;
     for (final (index, member) in members.indexed) {
@@ -394,18 +433,6 @@ final class CaptureService {
       copied += member.byteCount;
     }
     reads.progress(CapturePhase.saving, bytes: copied, totalBytes: total);
-    _store.writeManifest(stage, metadata: descriptor, members: members);
-    final reservation = _store.reserve(stage.artifactId);
-    final ContentManifest manifest;
-    try {
-      manifest = _store.publish(stage, reservation);
-    } on AssetWeaveError {
-      if (!reservation.wasMoved) _store.release(reservation);
-      rethrow;
-    }
-    final checkpoint = afterPublish;
-    if (checkpoint != null) await checkpoint(manifest);
-    return _register(manifest, metadata);
   }
 
   Future<CaptureReceipt> _replay(
@@ -517,6 +544,7 @@ final class CaptureService {
     final artifactId = manifest.artifactId;
     final operationId = manifest.operationId;
     return _mutation.mutate<CaptureReceipt, Never>(
+      onFull: libraryDriveFull,
       targetType: 'artifact',
       targetId: artifactId,
       write: (context, _) {

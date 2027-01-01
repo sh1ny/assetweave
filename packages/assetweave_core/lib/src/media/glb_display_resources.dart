@@ -6,6 +6,8 @@ extension _DisplayResources on _Display {
     final textures = _array(root, 'textures');
     final samplers = _array(root, 'samplers');
     final sizes = <(int, int)?>[];
+    final lengths = <int>[];
+    var encoded = 0;
     for (final value in images) {
       final image = _object(value);
       if (image.containsKey('uri')) {
@@ -16,10 +18,15 @@ extension _DisplayResources on _Display {
           throw _invalid;
         }
         sizes.add(null);
+        lengths.add(0);
         continue;
       }
       final view = _object(doc.views[_ref(image['bufferView'], doc.views)]);
       final data = doc.data(view)!;
+      // Charge each embedded image before walking its header, even if its
+      // view overlaps another one or no material uses it.
+      lengths.add(data.lengthInBytes);
+      _check('encoded pictures', encoded += data.lengthInBytes, memberLimit);
       final dimensions = doc._dimensions(data);
       if (dimensions == null) {
         throw _invalid;
@@ -55,6 +62,7 @@ extension _DisplayResources on _Display {
     }
     var pixels = 0;
     final sources = <int>[];
+    final selectedImages = <int>{};
     for (final value in textures) {
       final texture = _object(value);
       if (texture.containsKey('sampler')) _ref(texture['sampler'], samplers);
@@ -69,7 +77,10 @@ extension _DisplayResources on _Display {
       final id = _ref(selected['source'], images);
       sources.add(id);
       if (sizes[id] case (final w, final h)) {
-        _check('texture pixels', pixels += w * h, 64 << 20);
+        if (!selectedImages.add(id)) {
+          _check('encoded pictures', encoded += lengths[id], memberLimit);
+        }
+        _check('texture pixels', pixels += w * h, 160 << 20);
       }
     }
     void slots(Object? value) {

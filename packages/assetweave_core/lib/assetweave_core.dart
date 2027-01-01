@@ -93,6 +93,7 @@ export 'src/errors.dart'
         AssetWeaveError,
         AssetWeaveErrorCode,
         CaptureFailureReason,
+        CaptureSpaceFailure,
         CaptureStopped,
         ValidationIssue;
 export 'src/export/export_records.dart';
@@ -113,6 +114,7 @@ export 'src/library.dart'
         LibraryPreviewKind,
         LibraryRef,
         PlatformPaths;
+export 'src/library_usage.dart' show countLibraryBytes, readLibrarySpace;
 export 'src/library_security.dart'
     show LibraryLocation, LibraryLocationRule, LibraryRuleState;
 export 'src/media/glb.dart'
@@ -130,6 +132,7 @@ export 'src/media/media_types.dart'
         ArtworkPreview,
         MediaDescription,
         MediaFormat,
+        mediaGifPixels,
         MediaIntegrity,
         MediaLimit,
         MediaPixels,

@@ -243,7 +243,7 @@ void main() {
     ];
     await refuse(unused.build(), 'unsupported');
     final excessive = propModel();
-    addPictures(excessive, [4096, 4096, 4096, 4096, 8]);
+    addPictures(excessive, [...List.filled(10, 4096), 8]);
     await refuse(excessive.build(), 'limit');
     expire = true;
     await refuse(valid, 'timeout');
@@ -255,9 +255,10 @@ void main() {
     expect(result.bytes, isA<TransferableTypedData>());
     expect(result.included, [64, 65, 66, 67]);
     expect(result.textureImages, hasLength(20));
-    (model.fields['textures']! as List<Object?>).add({'source': 0});
+    final textures = model.fields['textures']! as List<Object?>;
+    textures.addAll(List<Map<String, int>>.filled(7, {'source': 0}));
     await refuse(model.build(), 'limit');
-    (model.fields['textures']! as List<Object?>).removeLast();
+    textures.removeRange(20, textures.length);
     final first = (model.fields['meshes']! as List<Object?>).first! as Json;
     final primitive = (first['primitives']! as List<Object?>).single! as Json;
     final attributes = primitive['attributes']! as Json;
@@ -326,7 +327,7 @@ void main() {
       expect((await read(await capture(chain(64).build()))).reason, isNull);
       await refuse(chain(65).build(), 'limit');
       final max = propModel(vertices: 512000, triangles: 500000);
-      addPictures(max, [4096, 4096, 4096, 4096]);
+      addPictures(max, List.filled(10, 4096));
       expect((await read(await capture(max.build()))).reason, isNull);
       await refuse(propModel(vertices: 512001).build(), 'limit');
       await refuse(propModel(triangles: 500001).build(), 'limit');

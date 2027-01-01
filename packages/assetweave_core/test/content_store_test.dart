@@ -8,7 +8,7 @@ import 'dart:io';
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:assetweave_core/src/content/content_store.dart';
 import 'package:assetweave_core/src/content/windows_content_fs.dart'
-    show readContentFile;
+    show readContentFile, writeNewOriginal;
 import 'package:crypto/crypto.dart';
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
@@ -99,6 +99,41 @@ void main() {
     store.publish(stage, store.reserve(id));
     return store.readManifest(id);
   }
+
+  test('Large files: discard only the current unpublished stage', () async {
+    final earlier = await prepare(_a);
+    final old = staged(_a, 'manifest.json').readAsBytesSync();
+    final live = store.stage(
+      '10000000-0000-4000-8000-000000000003',
+      '20000000-0000-4000-8000-000000000002',
+    );
+    await member(live);
+    await publish('10000000-0000-4000-8000-000000000004');
+    store = ContentStore(
+      library,
+      beforeFlush: (path) {
+        if (p.basename(path) == 'operation.json') {
+          throw FileSystemException(
+            'Marker flush failed',
+            path,
+            const OSError('disk full', ERROR_DISK_FULL),
+          );
+        }
+      },
+    );
+    expect(() => store.stage(_b, _operation), _incomplete);
+    expect(staged(_b, 'operation.json').parent.existsSync(), isFalse);
+    expect(staged(earlier.artifactId, 'manifest.json').readAsBytesSync(), old);
+    expect(staged(live.artifactId, '0000.bin').readAsStringSync(), 'member');
+    expect(
+      published(
+        '10000000-0000-4000-8000-000000000004',
+        '0000.bin',
+      ).readAsStringSync(),
+      'member',
+    );
+    expect(source.readAsStringSync(), 'member');
+  });
 
   test('stages equal bytes separately and records ordered digests', () async {
     final first = store.stage(_a, _operation);
@@ -430,6 +465,93 @@ void main() {
     );
     expect(reasons, isEmpty);
   });
+
+  test(
+    'writes one bounded original chunk at a time and cleans failed output',
+    () async {
+      final handle = source.openSync(mode: FileMode.append);
+      try {
+        handle.truncateSync(128 << 20);
+      } finally {
+        handle.closeSync();
+      }
+      final member = (await publish(_a)).members.single;
+      final path = '${source.path}.copy';
+      var active = 0, peak = 0, largest = 0, total = 0;
+      void copy({required bool fail}) => writeNewOriginal(path, (write) {
+        store.copyRegisteredMember(_a, member, (buffer, count) {
+          active++;
+          if (active > peak) peak = active;
+          if (buffer.length > largest) largest = buffer.length;
+          write(buffer, count);
+          total += count;
+          active--;
+          if (fail) throw const FileSystemException('Disk full');
+        });
+      });
+      expect(() => copy(fail: true), throwsA(isA<FileSystemException>()));
+      expect(File(path).existsSync(), isFalse);
+      expect(total, 64 << 10);
+      total = 0;
+      copy(fail: false);
+      expect((total, largest, peak), (128 << 20, 64 << 10, 1));
+      expect(
+        (await sha256.bind(File(path).openRead()).single).toString(),
+        member.sha256,
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
+
+  test(
+    'verifies every chunk above the inline cap without retaining a member',
+    () async {
+      const cap = 32 << 20;
+      final file = source.openSync(mode: FileMode.append);
+      try {
+        file.truncateSync(cap + 1);
+      } finally {
+        file.closeSync();
+      }
+      final manifest = await publish(_a);
+      var total = 0, chunks = 0, largest = 0;
+      final original = store.verifyPublished(
+        manifest,
+        originalOrdinal: 0,
+        originalByteLimit: cap,
+        onChunk: (buffer, count) {
+          chunks++;
+          total += count;
+          if (buffer.length > largest) {
+            largest = buffer.length;
+          }
+        },
+      );
+      expect(original, isNull);
+      expect(total, cap + 1);
+      expect(chunks, greaterThan(1));
+      expect(largest, lessThanOrEqualTo(64 << 10));
+      final changed = published(
+        _a,
+        '0000.bin',
+      ).openSync(mode: FileMode.writeOnlyAppend);
+      try {
+        changed.setPositionSync(cap);
+        changed.writeByteSync(9);
+      } finally {
+        changed.closeSync();
+      }
+      expect(
+        () => store.verifyPublished(
+          manifest,
+          originalOrdinal: 0,
+          originalByteLimit: cap,
+        ),
+        _unavailable,
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
 
   test('refuses linked, absent and corrupted originals', () async {
     await publish(_a);

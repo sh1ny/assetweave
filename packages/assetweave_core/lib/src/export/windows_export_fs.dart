@@ -13,6 +13,7 @@ import '../content/member_transfer.dart' show DigestSink;
 import '../windows_library_probe.dart';
 import 'export_plan.dart' show validateExportRelative;
 
+const modifiedPreviewByteLimit = 32 << 20;
 const _chunkSize = 64 * 1024;
 const _pathCapacity = 32768;
 const _unsafe = UnsafeExportEntry();
@@ -47,6 +48,11 @@ class WindowsExportFs {
           _ => false,
         });
   });
+
+  void stageMember(
+    void Function(void Function(Uint8List, int)) copy,
+    void Function(Uint8List, int) write,
+  ) => copy(write);
 
   Future<void> install(String target, String staged) async => using((arena) {
     final result = MoveFileEx(
@@ -339,7 +345,7 @@ final class PinnedExportFile {
   }
 
   Uint8List? bytes() {
-    if (byteCount > memberLimit) return null;
+    if (byteCount > modifiedPreviewByteLimit) return null;
     final bytes = Uint8List(byteCount);
     var offset = 0;
     stream((chunk, count) {

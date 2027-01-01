@@ -68,6 +68,13 @@ void flushContentDirectory(String path) => using((arena) {
   }
 });
 
+typedef ContentFileId = (int, int, int);
+ContentFileId _id(BY_HANDLE_FILE_INFORMATION info) =>
+    (info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow);
+
+void requireOwnedFile(String path, ContentFileId expected) =>
+    _readContent<void>(path, (_, _) {}, expected: expected);
+
 T readContentFile<T>(
   String path,
   T Function(int length, void Function(void Function(Uint8List, int)) read)
@@ -94,6 +101,7 @@ T _readContent<T>(
   T Function(int length, void Function(void Function(Uint8List, int)) read)
   use, {
   int? prefixLength,
+  ContentFileId? expected,
   CreateFileFunction createFile = CreateFile,
 }) => using((arena) {
   final handle = _handle(
@@ -116,6 +124,9 @@ T _readContent<T>(
                 (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) !=
             0 ||
         info.nNumberOfLinks != 1 ||
+        (expected != null &&
+            (_id(info) != expected ||
+                (expected.$2 == 0 && expected.$3 == 0))) ||
         GetFileType(handle).value != FILE_TYPE_DISK) {
       throw FileSystemException('Not a regular single-link file', path);
     }
@@ -152,13 +163,40 @@ T _readContent<T>(
   }
 });
 
-void writeNewContentFile(String path, Uint8List bytes) => using((arena) {
+void writeNewContentFile(
+  String path,
+  Uint8List bytes, {
+  required void Function(ContentFileId) created,
+  void Function(String)? beforeFlush,
+}) => using((arena) {
   final file = _NewContentFile(path, arena);
   try {
+    created(_id(_information(file._file, arena, path)));
     file.write(bytes);
+    beforeFlush?.call(path);
     file.flush();
   } finally {
     file.close();
+  }
+});
+
+/// The caller pins the private directory through publication. Never remove an
+/// existing entry if exclusive creation failed.
+void writeNewOriginal(
+  String path,
+  void Function(void Function(Uint8List, int)) fill,
+) => using((arena) {
+  final file = _NewContentFile(path, arena);
+  var ready = false;
+  try {
+    fill(file.write);
+    file.flush();
+    ready = true;
+  } finally {
+    file.close();
+    if (!ready) {
+      DeleteFile(windowsNativePath(path, arena));
+    }
   }
 });
 
@@ -166,11 +204,15 @@ void writeNewContentFile(String path, Uint8List bytes) => using((arena) {
 // after the copy and the handle close have both finished.
 Future<T> writeNewContentStream<T>(
   String path,
-  Future<T> Function(void Function(List<int>)) fill,
-) => using((arena) async {
+  Future<T> Function(void Function(List<int>)) fill, {
+  required void Function(ContentFileId) created,
+  void Function(String)? beforeFlush,
+}) => using((arena) async {
   final file = _NewContentFile(path, arena);
   try {
+    created(_id(_information(file._file, arena, path)));
     final result = await fill(file.write);
+    beforeFlush?.call(path);
     file.flush();
     return result;
   } finally {
@@ -201,9 +243,10 @@ final class _NewContentFile {
   final HANDLE _file;
   late final Uint8List _buffer = _native.asTypedList(_chunkSize);
 
-  void write(List<int> bytes) {
-    for (var start = 0; start < bytes.length;) {
-      final count = math.min(bytes.length - start, _buffer.length);
+  void write(List<int> bytes, [int? length]) {
+    final end = length ?? bytes.length;
+    for (var start = 0; start < end;) {
+      final count = math.min(end - start, _buffer.length);
       _buffer.setRange(0, count, bytes, start);
       var offset = 0;
       while (offset < count) {

@@ -5,8 +5,10 @@ import 'package:assetweave_app/src/capture_io.dart';
 import 'package:assetweave_app/src/capture_panels.dart';
 import 'package:assetweave_app/src/capture_workbench.dart';
 import 'package:assetweave_app/src/catalog_session.dart';
+import 'package:assetweave_app/src/controls.dart';
 import 'package:assetweave_app/src/core_host.dart';
 import 'package:assetweave_app/src/decision_commands.dart';
+import 'package:assetweave_app/src/disk_readout.dart';
 import 'package:assetweave_app/src/media/media_commands.dart';
 import 'package:assetweave_app/src/workbench.dart';
 import 'package:assetweave_app/src/workspace_commands.dart';
@@ -54,6 +56,8 @@ void main() {
     gate = _CaptureGate();
     probe = _HostProbe();
     session = CatalogSession(
+      countBytes: (_) => probe.count(),
+      freeBytes: (_) => probe.space(),
       connect: () async => _ProbeHost(
         await LocalCoreHost.open(
           ref,
@@ -86,6 +90,316 @@ void main() {
   void add(List<CaptureFile> files) => captures.addFiles(
     CaptureDestination(asset, icon),
     CaptureFiles(files, const []),
+  );
+
+  test('Large files: stop the desktop host one byte short', () async {
+    int? free = 1;
+    final host = await LocalCoreHost.open(
+      LibraryRef(session.libraryPath!),
+      clock: () => time,
+      freeBytes: (_) => free,
+    );
+    addTearDown(host.close);
+    final request = CaptureInput(
+      operationId: '4ea78aea-c512-476d-a34a-bca9d4cec3e9',
+      projectId: project.id,
+      assetId: asset.id,
+      kind: 'opaque',
+      name: 'Image',
+      sources: [FileSource(first.path)],
+    );
+    final phases = <CapturePhase>[];
+    await expectLater(
+      host.capture(request, onProgress: (p) => phases.add(p.phase)),
+      throwsA(
+        isA<AssetWeaveError>().having(
+          (e) => e.message,
+          'shortage',
+          'Not enough space on the library drive.',
+        ),
+      ),
+    );
+    expect(phases, isNot(contains(CapturePhase.copying)));
+    free = null;
+    final saved = await host.capture(request);
+    expect(core.readArtifactOriginal(saved.artifactId!, 0), [4, 1]);
+  });
+
+  Future<void> showForm(WidgetTester tester, List<CaptureFile> files) async {
+    tester.view.physicalSize = const Size(960, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    if (files.isNotEmpty) {
+      await tester.runAsync(() async {
+        add(files);
+        await captures.refresh();
+      });
+    }
+    await tester.pumpWidget(AssetWeaveApp(session: session, setTitle: (_) {}));
+    await tester.pumpAndSettle();
+  }
+
+  bool enabled(WidgetTester tester, String label) =>
+      tester
+          .widget<AwButton>(find.widgetWithText(AwButton, label).last)
+          .onPressed !=
+      null;
+
+  for (final (phase, label, total, fraction, value) in [
+    (CapturePhase.reading, 'Read', 100, 0.23, '23'),
+    (CapturePhase.copying, 'Copy', 100, 0.76, '76'),
+    (CapturePhase.reading, 'Read', null, 0.0, ''),
+  ]) {
+    testWidgets('Capture progress: $label with total $total', (tester) async {
+      await tester.runAsync(() async {
+        add([first]);
+        await captures.refresh();
+      });
+      captures.running = captures.showProgress = true;
+      addTearDown(() => captures.running = false);
+      captures.fraction = fraction;
+      captures.progress = (
+        phase: phase,
+        bytes: 0,
+        totalBytes: total,
+        memberOrdinal: 0,
+        memberBytes: 0,
+        memberTotal: total,
+      );
+      await showForm(tester, []);
+      final node = tester.getSemantics(
+        find.bySemanticsLabel('Capture progress, $label'),
+      );
+      expect(node.label, 'Capture progress, $label');
+      expect(node.value, value);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('Large files: Check a batch', (tester) async {
+    probe.free = 200 << 20;
+    await showForm(tester, [
+      for (final item in [first, second])
+        (path: item.path, name: item.name, byteCount: 100 << 20),
+    ]);
+    expect(find.text('Needs 200.0 MiB · 200.0 MiB free'), findsOneWidget);
+    expect(enabled(tester, 'Capture'), isTrue);
+    probe.failAfter = 1;
+    await tester.runAsync(() => captures.submit(separate: true));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Needs 100.0 MiB'), findsOneWidget);
+    expect(captures.draft!.members.single.label, second.name);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Large files: block only known shortages', (tester) async {
+    probe.free = 4;
+    await showForm(tester, [first, second]);
+    captures.setKind(ArtworkKind.png);
+    await captures.submit();
+    await tester.pumpAndSettle();
+    expect(find.text('1.0 B more needed'), findsOneWidget);
+    expect(enabled(tester, 'Capture'), isFalse);
+    expect(enabled(tester, 'Capture 2 separately'), isFalse);
+    expect(
+      FocusManager.instance.primaryFocus?.debugLabel,
+      isNot('Check again'),
+    );
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'Check again');
+    await tester.tap(find.text('Check again'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Checked at '), findsOneWidget);
+    probe.free = 5;
+    await tester.tap(find.text('Check again'));
+    await tester.pumpAndSettle();
+    expect(find.text('Check again'), findsNothing);
+    expect(enabled(tester, 'Capture 2 separately'), isTrue);
+    expect(enabled(tester, 'Capture'), isTrue);
+    expect(probe.requests, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Large files: notice without disabling save', (tester) async {
+    probe.free = null;
+    await showForm(tester, [
+      first,
+      (path: second.path, name: second.name, byteCount: null),
+    ]);
+    captures.setKind(ArtworkKind.png);
+    await captures.submit();
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Needs at least 2.0 B · Free space unknown'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('You can still capture.'), findsOneWidget);
+    expect(enabled(tester, 'Capture'), isTrue);
+    expect(enabled(tester, 'Capture 2 separately'), isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Large files: count after app and agent captures', (
+    tester,
+  ) async {
+    await showForm(tester, [first]);
+    expect(find.textContaining('Library 1.0 MiB ·'), findsOneWidget);
+    probe.used = 2 << 20;
+    await tester.runAsync(() => captures.submit());
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Library 2.0 MiB ·'), findsOneWidget);
+    final slow = probe.scan = Completer<int?>();
+    await tester.runAsync(() async {
+      final agent = await AssetWeave.open(
+        LibraryRef(session.libraryPath!),
+        channel: Channel.agent,
+        clock: () => time,
+      );
+      try {
+        await agent.captureFiles(
+          CaptureInput(
+            operationId: CaptureInput.newOperationId(),
+            projectId: project.id,
+            assetId: asset.id,
+            kind: 'opaque',
+            name: 'Other',
+            sources: [FileSource(second.path)],
+          ),
+        );
+      } finally {
+        agent.close();
+      }
+      await session.pollNow();
+    });
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Counting again…'), findsNothing);
+    await ticks.firePending(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Counting again…'), findsOneWidget);
+    slow.complete(null);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Library 2.0 MiB at '), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Large files: Retry after the drive fills', (tester) async {
+    probe.failAfter = 1;
+    await showForm(tester, [first, second]);
+    await tester.runAsync(() => captures.submit(separate: true));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('filled up after 1 of 2 artworks'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Saved to Gear: first.'), findsOneWidget);
+    expect(find.textContaining('Not saved'), findsOneWidget);
+    final failed = captures.draft!.retryId;
+    probe.free = 0;
+    await tester.runAsync(() => captures.submit());
+    await tester.pumpAndSettle();
+    expect(probe.requests, hasLength(2));
+    expect(find.textContaining('Checked at '), findsOneWidget);
+    probe.free = null;
+    await tester.runAsync(() => captures.submit());
+    expect(probe.requests.last, failed);
+    expect(
+      core.listArtifacts(asset.id).items.map((item) => item.name),
+      unorderedEquals(['first', 'second']),
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test(
+    'Large files: count hidden, staged and orphaned bytes but not links',
+    () async {
+      final folder = Directory.fromUri(root.uri.resolve('count/'))
+        ..createSync();
+      for (final name in [
+        'catalog.db',
+        'catalog.db-wal',
+        'artwork/orphan/file',
+        'staging/job/tmp',
+        'hidden',
+      ]) {
+        File.fromUri(folder.uri.resolve(name))
+          ..createSync(recursive: true)
+          ..writeAsBytesSync([1, 2, 3]);
+      }
+      expect(
+        (await Process.run('attrib', [
+          '+h',
+          File.fromUri(folder.uri.resolve('hidden')).path,
+        ])).exitCode,
+        0,
+      );
+      final link = Link.fromUri(folder.uri.resolve('outside'));
+      await link.create(root.path);
+      try {
+        expect(await countLibraryBytes(folder.path), 15);
+        expect(await countLibraryBytes(link.path), isNull);
+      } finally {
+        await link.delete();
+      }
+    },
+  );
+
+  test(
+    'Large files: incomplete counts, stale space reads and earlier dates',
+    () async {
+      final old = Completer<int?>();
+      var reads = 0;
+      final disk = DiskReadout(
+        session.libraryPath!,
+        () => time,
+        ticks.schedule,
+        () {},
+        count: (_) => probe.count(),
+        probe: (_) => ++reads == 1 ? old.future : Future.value(1025),
+      );
+      addTearDown(disk.close);
+      expect(disk.label, 'Counting library size… · Free space unknown');
+      probe.used = null;
+      await disk.recount();
+      expect(disk.label, 'Library size unknown · Free space unknown');
+      final pending = disk.check();
+      await disk.check();
+      old.complete(0);
+      await pending;
+      expect(disk.label, 'Library size unknown · 1.0 KiB free');
+      expect(diskSize(1025, DiskRounding.up), '1.1 KiB');
+      expect(diskSize(1 << 40), '1.0 TiB');
+      probe.used = 1 << 30;
+      await disk.recount();
+      time = time.add(const Duration(days: 1));
+      probe.used = null;
+      await disk.recount();
+      expect(disk.label, 'Library 1.0 GiB at 4 Dec · 1.0 KiB free');
+    },
+  );
+
+  test(
+    'Large files: recover a committed save even if the rest no longer fits',
+    () async {
+      add([first, second]);
+      probe.loseReply = true;
+      await captures.submit(separate: true);
+      final operation = captures.draft!.retryId;
+      expect(core.listArtifacts(asset.id).items.single.name, 'first');
+      probe.free = 0;
+      await session.open();
+      await captures.submit();
+      expect(probe.requests, [operation, operation]);
+      expect(captures.draft!.members.single.label, second.name);
+      expect(
+        captures.draft!.spaceNotice(session.disk!)!.title,
+        contains('after 1 of 2 artworks'),
+      );
+      expect(core.listArtifacts(asset.id).items.single.name, 'first');
+    },
   );
 
   test('editing placement does not change the draft row', () async {
@@ -815,6 +1129,12 @@ final class _GatedSource implements CaptureSourceReader {
 }
 
 final class _HostProbe {
+  int? free = 1 << 30;
+  int? used = 1 << 20;
+  int? failAfter;
+  Completer<int?>? scan;
+  Future<int?> count() => scan?.future ?? Future.value(used);
+  Future<int?> space() async => free;
   bool loseReply = false;
   int pagesRequested = 0;
   final assetQueries = <String>[];
@@ -895,6 +1215,13 @@ final class _ProbeHost extends Fake implements CoreHost {
     void Function(CaptureProgress)? onProgress,
   }) async {
     probe.requests.add(input.operationId);
+    if (probe.failAfter == probe.requests.length - 1) {
+      throw const AssetWeaveError(
+        AssetWeaveErrorCode.incompleteCapture,
+        'Drive full.',
+        spaceFailure: CaptureSpaceFailure.full,
+      );
+    }
     final result = await host.capture(
       input,
       onProgress: (progress) {

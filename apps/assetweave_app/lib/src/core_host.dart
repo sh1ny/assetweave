@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:isolate';
-import 'dart:typed_data';
 
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -16,8 +15,10 @@ final class ProjectWindow {
     this.items,
     this.cursor,
     this.firstWatermark,
-    this.selected,
-  );
+    this.selected, {
+    this.lastCaptureId,
+  });
+  final String? lastCaptureId;
 
   final List<ProjectRecord> items;
   final String? cursor;
@@ -100,6 +101,7 @@ final class LocalCoreHost implements CoreHost, SetupHost {
     required Clock clock,
     CaptureReaderPool? captureReaders,
     OpenCaptureLease openLease = openCaptureLease,
+    int? Function(String)? freeBytes,
   }) => _classifyBusy(() async {
     final core = await AssetWeave.open(
       ref,
@@ -107,6 +109,7 @@ final class LocalCoreHost implements CoreHost, SetupHost {
       clock: clock,
       captureReaders: captureReaders,
       openLease: openLease,
+      freeBytes: freeBytes,
     );
     try {
       final host = LocalCoreHost._(
@@ -155,7 +158,13 @@ final class LocalCoreHost implements CoreHost, SetupHost {
       final selected = selectedId == null ? null : _core.getProject(selectedId);
       var cursor = first.nextCursor;
       if (depth == 1 || cursor == null) {
-        return ProjectWindow(first.items, cursor, first.watermark, selected);
+        return ProjectWindow(
+          first.items,
+          cursor,
+          first.watermark,
+          selected,
+          lastCaptureId: _core.lastCaptureId,
+        );
       }
       final items = {for (final row in first.items) row.id: row};
       for (var index = 1; index < depth && cursor != null; index++) {
@@ -171,6 +180,7 @@ final class LocalCoreHost implements CoreHost, SetupHost {
         cursor,
         first.watermark,
         selected,
+        lastCaptureId: _core.lastCaptureId,
       );
     },
   );
@@ -486,7 +496,6 @@ final class IsolateCoreHost implements CoreHost, SetupHost {
           member,
           MediaPixels(width, height, data.materialize().asUint8List()),
         ),
-      final TransferableTypedData data => data.materialize().asUint8List(),
       _ => value,
     } as T;
   }
@@ -582,7 +591,6 @@ Future<void> _serve(
               confirmation,
               TransferableTypedData.fromList([bytes]),
             ),
-          Uint8List() => TransferableTypedData.fromList([value]),
           _ => value,
         },
       );

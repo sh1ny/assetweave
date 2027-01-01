@@ -658,11 +658,17 @@ final class _Failure extends StatelessWidget {
       ),
       _ when member?.detail == MediaLimit.aggregate => (
         'File ${(member?.member.ordinal ?? 0) + 1} is over the pixel budget for this artwork',
-        'AssetWeave decodes up to 16,777,216 pixels for one artwork. Its original is kept.',
+        member?.format == MediaFormat.gif &&
+                (member?.width ?? 0) *
+                        (member?.height ?? 0) *
+                        (member?.frameCount ?? 0) >
+                    mediaGifPixels
+            ? 'AssetWeave decodes up to 16,777,216 pixels across all frames of a GIF. Its original is kept.'
+            : 'AssetWeave decodes up to 20,971,520 pixels for one artwork. Its original is kept.',
       ),
       _ => (
         'This image is too large to preview',
-        '${member?.width == null ? '' : 'It’s ${member!.width} × ${member!.height} pixels. '}AssetWeave previews images up to 8,192 pixels a side and 4,194,304 pixels a frame, and GIFs up to 64 frames. The original is kept.',
+        '${member?.width == null ? '' : 'It’s ${member!.width} × ${member!.height} pixels. '}AssetWeave previews images up to 8,192 pixels a side. PNGs can have up to 20,971,520 pixels. GIFs can have up to 64 frames and 4,194,304 pixels per frame. The original is kept.',
       ),
     };
     return Padding(

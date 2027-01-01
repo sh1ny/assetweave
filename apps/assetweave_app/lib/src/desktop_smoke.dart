@@ -101,8 +101,29 @@ Future<int> runWindowSmoke(WidgetsBinding binding) async {
         // Only a frame from the mounted workbench can reach the renderer.
         binding.allowFirstFrame();
         await awaitFrameEvent(binding.waitUntilFirstFrameRasterized);
+        if (Platform.environment['ASSETWEAVE_FRAME_PROOF'] == '1') {
+          final reported = Completer<void>();
+          var blocked = false;
+          startFrameProof(
+            binding,
+            '1',
+            write: (line) {
+              if (blocked && !reported.isCompleted) reported.complete();
+              stderr.writeln(line);
+            },
+          );
+          await binding.endOfFrame;
+          // Exercise the diagnostic pipe separately from the real timings.
+          sleep(const Duration(milliseconds: 300));
+          blocked = true;
+          await awaitFrameEvent(reported.future);
+        }
         if (Platform.environment['ASSETWEAVE_MODEL_PROOF'] case final path?) {
-          await awaitFrameEvent(runModelSmoke(binding, File(path)));
+          await awaitFrameEvent(
+            session.withHost(
+              (host) => runModelSmoke(binding, File(path), host, session),
+            ),
+          );
         }
       },
     );

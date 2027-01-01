@@ -104,6 +104,7 @@ final class CaptureFixture {
   CaptureService service(
     Library library, {
     ContentStore? store,
+    int? Function(String)? freeBytes,
     Stream<List<int>> Function(String)? openSource,
     ReadDeadline waitForRead = waitForCaptureRead,
     Future<void> Function()? yieldProbe,
@@ -116,6 +117,7 @@ final class CaptureFixture {
       clock: () => captureTime,
     ),
     store: store,
+    freeBytes: freeBytes,
     openSource: openSource,
     waitForRead: waitForRead,
     yieldProbe: yieldProbe,

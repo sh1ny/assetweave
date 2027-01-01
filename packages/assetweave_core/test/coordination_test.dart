@@ -7,12 +7,15 @@ import 'dart:io';
 
 import 'package:assetweave_core/assetweave_core.dart';
 import 'package:assetweave_core/src/library.dart' show Library;
+import 'package:assetweave_core/src/store/migration.dart';
 import 'package:assetweave_core/src/store/migrations/0001_v1.dart';
+import 'package:assetweave_core/src/store/migrations/0008_large_members.dart';
 import 'package:assetweave_core/src/store/startup_wait.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
 import 'fixtures/dart_process.dart';
+import 'fixtures/legacy_catalog.dart';
 
 const _hangGuard = Timeout(Duration(minutes: 5));
 final _unavailable = isA<AssetWeaveError>().having(
@@ -43,6 +46,83 @@ void main() {
     } finally {
       db.close();
     }
+  }
+
+  test('Large files: Protect both versions', () async {
+    (await Library.open(root.path, migrations: throughSeven)).close();
+    final legacy = await _child('legacy', catalog.path);
+    await legacy.expectReady('ready 7');
+    await expectLater(
+      Library.open(root.path).then((value) => value.close()),
+      throwsA(_unavailable),
+    );
+    await legacy.close();
+    final old = await Library.open(root.path, migrations: throughSeven);
+    expect(old.database.userVersion, 7);
+    old.close();
+    final current = await Library.open(root.path);
+    expect(current.database.userVersion, 8);
+    current.close();
+    final bytes = catalog.readAsBytesSync();
+    await expectLater(
+      Library.open(root.path, migrations: throughSeven),
+      throwsA(
+        _unavailable.having(
+          (e) => e.message,
+          'message',
+          'This library was created by a newer AssetWeave.',
+        ),
+      ),
+    );
+    expect(catalog.readAsBytesSync(), bytes);
+  }, timeout: _hangGuard);
+
+  test('a full catalog rolls back the member rebuild', () async {
+    final old = await Library.open(root.path, migrations: throughSeven);
+    try {
+      final db = old.database;
+      db.execute('VACUUM');
+      final pages = db.select('PRAGMA page_count').single['page_count'];
+      db.execute('PRAGMA max_page_count=$pages');
+      expect(
+        () => migrateCatalog(db, () => db.userVersion, [
+          ...throughSeven,
+          schemaV8,
+        ]),
+        throwsA(
+          isA<SqliteException>().having(
+            (e) => e.resultCode,
+            'code',
+            SqlError.SQLITE_FULL,
+          ),
+        ),
+      );
+      expect(db.userVersion, 7);
+      expect(db.select('SELECT * FROM content_members'), isEmpty);
+      expect(db.select('PRAGMA foreign_key_check'), isEmpty);
+    } finally {
+      old.close();
+    }
+    final retry = await Library.open(root.path);
+    addTearDown(retry.close);
+    expect(retry.database.userVersion, 8);
+  }, timeout: _hangGuard);
+
+  for (var version = 1; version <= 7; version++) {
+    test(
+      'catalog v$version reaches the same version as a new library',
+      () async {
+        (await Library.open(
+          root.path,
+          migrations: throughSeven.take(version).toList(),
+        )).close();
+        final upgraded = await Library.open(root.path);
+        addTearDown(upgraded.close);
+        expect(upgraded.database.userVersion, 8);
+        expect(upgraded.database.select('PRAGMA foreign_key_check'), isEmpty);
+      },
+      timeout: _hangGuard,
+    );
   }
 
   test('An idle legacy process prevents an upgrade until it exits', () async {

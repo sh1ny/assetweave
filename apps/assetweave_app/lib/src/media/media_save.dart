@@ -61,7 +61,7 @@ Future<int?> saveOriginalFiles({
   required ArtifactRecord artwork,
   required ChooseOriginal choose,
   required Future<ArtifactRecord> Function() verify,
-  required Future<Uint8List> Function(ContentMember) read,
+  required Future<void> Function(ContentMember, String) stage,
 }) async {
   final sequence = artwork.members.length > 1;
   var completed = 0;
@@ -118,16 +118,23 @@ Future<int?> saveOriginalFiles({
       final saved = await verify();
       for (final (index, member) in saved.members.indexed) {
         final target = targets[index];
-        final stage = await Directory(parent)
+        final folder = await Directory(parent)
             .createTemp('.assetweave-original-');
+        HANDLE? pin;
+        File? temporary;
         try {
-          final temporary = File(path.windows.join(stage.path, 'original'));
-          await temporary.writeAsBytes(await read(member), flush: true);
+          pin = _directoryHandle(folder.path, private: true);
+          final directory = _finalPath(pin, VOLUME_NAME_DOS);
+          if (!_sameName(path.windows.dirname(directory), parent)) {
+            throw _destinationError;
+          }
+          await stage(member, directory);
+          temporary = File(path.windows.join(directory, 'original'));
           final expected = sequence ? null : picked.overwrite;
           if (!_approved(_lookup(target), expected)) throw _destinationError;
           final promoted = using(
             (arena) => MoveFileEx(
-              _native(temporary.path, arena),
+              _native(temporary!.path, arena),
               _native(target, arena),
               expected == null
                   ? MOVEFILE_WRITE_THROUGH
@@ -135,13 +142,18 @@ Future<int?> saveOriginalFiles({
             ).value,
           );
           if (!promoted) throw _destinationError;
+          temporary = null;
           completed++;
         } finally {
-          // Only the private stage can be removed, never a published output.
           try {
-            await stage.delete(recursive: true);
+            try {
+              await temporary?.delete();
+            } finally {
+              if (pin != null) CloseHandle(pin);
+              await folder.delete();
+            }
           } on FileSystemException {
-            /* best effort */
+            // Leave unexpected entries alone.
           }
         }
       }
@@ -204,20 +216,24 @@ PCWSTR _native(String name, Arena arena) {
   return PCWSTR(native.toNativeUtf16(allocator: arena));
 }
 
-HANDLE _directoryHandle(String name) => using((arena) {
+HANDLE _directoryHandle(String name, {bool private = false}) => using((arena) {
   final handle = CreateFile(
     _native(name, arena),
     FILE_READ_ATTRIBUTES,
     FILE_SHARE_READ | FILE_SHARE_WRITE,
     null,
     OPEN_EXISTING,
-    FILE_FLAG_BACKUP_SEMANTICS,
+    private
+        ? FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT
+        : FILE_FLAG_BACKUP_SEMANTICS,
     null,
   ).value;
   if (handle == INVALID_HANDLE_VALUE) throw _destinationError;
   final info = arena<BY_HANDLE_FILE_INFORMATION>();
   if (GetFileInformationByHandle(handle, info).value &&
-      info.ref.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0) {
+      info.ref.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0 &&
+      (!private ||
+          info.ref.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT == 0)) {
     return handle;
   }
   CloseHandle(handle);

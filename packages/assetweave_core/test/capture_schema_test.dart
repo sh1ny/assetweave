@@ -7,6 +7,10 @@ import 'package:assetweave_core/src/store/migrations/0002_catalog.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
+import 'fixtures/capture_fixture.dart';
+import 'fixtures/export_fixture.dart';
+import 'fixtures/legacy_catalog.dart';
+
 void main() {
   late Directory root;
   late File catalog;
@@ -27,6 +31,87 @@ void main() {
       db.close();
     }
   }
+
+  test('Large files: Upgrade a populated library', () async {
+    final f = await ExportFixture.open();
+    await f.select(await f.artwork([png]));
+    final input = f.capture.input(operation: 2);
+    final id = (await f.core.captureFiles(input)).artifactId!;
+    f.core.setArtifactHidden(id, expectedRevision: 1, hidden: true);
+    final watermark = f.core.watermark;
+    final manifest = f.capture.published(id, 'manifest.json').readAsBytesSync();
+    f.core.close();
+
+    // Put the populated fixture's members under the actual v7 schema.
+    final legacy = await Library.open(root.path, migrations: throughSeven);
+    final schema = legacy.database.select(
+      "SELECT sql FROM sqlite_schema WHERE tbl_name='content_members' AND sql IS NOT NULL ORDER BY type",
+    );
+    legacy.close();
+    final db = sqlite3.open(
+      File.fromUri(Directory(f.ref.path).uri.resolve('catalog.sqlite')).path,
+    );
+    Map<String, List<Map<String, Object?>>> rows(Database connection) => {
+      for (final table in connection.select(
+        "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+      ))
+        table['name']! as String: [
+          for (final row in connection.select(
+            'SELECT * FROM "${table['name']}" ORDER BY rowid',
+          ))
+            Map<String, Object?>.of(row),
+        ],
+    };
+    late final Map<String, List<Map<String, Object?>>> before;
+    try {
+      db.execute(
+        'CREATE TEMP TABLE saved AS SELECT * FROM content_members; DROP TABLE content_members;',
+      );
+      for (final row in schema) {
+        db.execute(row['sql']! as String);
+      }
+      db.execute('INSERT INTO content_members SELECT * FROM saved');
+      db.userVersion = 7;
+      before = rows(db);
+      expect(before['exports'], isNotEmpty);
+      expect(before['capture_receipts'], hasLength(2));
+    } finally {
+      db.close();
+    }
+    f.capture.core = await AssetWeave.open(
+      f.ref,
+      channel: Channel.agent,
+      clock: () => captureTime,
+    );
+    expect(f.core.watermark, watermark);
+    expect(f.core.getArtifact(id).hidden, isTrue);
+    expect((await f.core.captureFiles(input)).artifactId, id);
+    expect(
+      f.capture.published(id, 'manifest.json').readAsBytesSync(),
+      manifest,
+    );
+    expect(f.core.readArtifactOriginal(id, 0), 'artwork'.codeUnits);
+    final upgraded = (await f.capture.connect()).database;
+    expect(upgraded.userVersion, 8);
+    expect(rows(upgraded), before);
+    expect(upgraded.select('PRAGMA foreign_key_check'), isEmpty);
+    void insert(int bytes, int ordinal, String name) => upgraded.execute(
+      'INSERT OR REPLACE INTO content_members VALUES (?, ?, ?, ?, ?, NULL)',
+      [id, ordinal, name, bytes, 'a' * 64],
+    );
+    final refuses = throwsA(isA<SqliteException>());
+    for (final size in [0, 134217729]) {
+      expect(() => insert(size, 1, 'new'), refuses);
+    }
+    insert(memberLimit, 1, 'new');
+    expect(() => insert(1, 1, 'other'), refuses);
+    expect(() => insert(1, 2, 'new'), refuses);
+    expect(() => upgraded.execute('DELETE FROM content_members'), refuses);
+    expect(
+      () => upgraded.execute('UPDATE content_members SET byte_count=1'),
+      refuses,
+    );
+  }, timeout: captureHangGuard);
 
   test('upgrades a v2 catalog without rewriting its records', () async {
     seedVersion(2);

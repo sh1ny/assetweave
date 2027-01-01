@@ -16,6 +16,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../packages/assetweave_core/test/fixtures/display_models.dart'
+    show testPng;
 import 'session_test.dart' show ManualTicks;
 
 void main() {
@@ -236,7 +238,10 @@ void main() {
       () => f.capture(
         'Oversize',
         destination: ref,
-        files: [fixture('over-pixel-budget.png')],
+        files: [
+          File.fromUri(f.root.uri.resolve('too-large.png'))
+            ..writeAsBytesSync(testPng(5121, 4096)),
+        ],
       ),
     ))!;
     await tester.runAsync(() => f.select(ref, refused));

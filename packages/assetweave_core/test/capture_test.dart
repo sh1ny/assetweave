@@ -21,6 +21,72 @@ void main() {
   final invalid = throwsA(captureError(AssetWeaveErrorCode.invalidRequest));
   final missing = throwsA(captureError(AssetWeaveErrorCode.notFound));
 
+  test('Large files: Have just enough space', () async {
+    final other = f.file('other.png', 'two');
+    for (final (index, space) in <int?>[10, null].indexed) {
+      final app = await AssetWeave.open(
+        f.ref,
+        channel: Channel.app,
+        clock: () => captureTime,
+        freeBytes: (_) => space,
+      );
+      addTearDown(app.close);
+      final saved = await app.captureFiles(
+        f.input(
+          operation: index + 1,
+          kind: 'png-sequence',
+          sources: [FileSource(f.source.path), FileSource(other.path)],
+        ),
+      );
+      expect(
+        app.readArtifactOriginal(saved.artifactId!, 0),
+        'artwork'.codeUnits,
+      );
+      expect(app.readArtifactOriginal(saved.artifactId!, 1), 'two'.codeUnits);
+    }
+  });
+
+  test('Large files: Refuse before copying', () async {
+    final before = f.core.watermark;
+    for (final observe in [false, true]) {
+      var reads = 0;
+      final phases = <CapturePhase>[];
+      final service = f.service(
+        await f.connect(),
+        freeBytes: (_) => 6,
+        openSource: (_) {
+          reads++;
+          return Stream.value('artwork'.codeUnits);
+        },
+      );
+      await expectLater(
+        service.capture(
+          f.input(),
+          control: observe
+              ? CaptureControl(
+                  onProgress: (progress) => phases.add(progress.phase),
+                )
+              : null,
+        ),
+        throwsA(
+          captureError(AssetWeaveErrorCode.incompleteCapture)
+              .having((e) => e.toJson(), 'path-free shortage', {
+                'code': 'INCOMPLETE_CAPTURE',
+                'message': 'Not enough space on the library drive.',
+              }),
+        ),
+      );
+      expect(reads, 1);
+      expect(phases, isNot(contains(CapturePhase.copying)));
+      expect(f.hasStaging, isFalse);
+      expect(f.core.watermark, before);
+      expect(
+        (await service.status(operationId(1))).status,
+        CaptureStatus.absent,
+      );
+    }
+  });
+
   test('preserves members in submission order', () async {
     final other = f.file('other.png', 'another member');
     final result = await f.core.captureFiles(
@@ -172,6 +238,7 @@ void main() {
   test('enforces the inclusive member and aggregate byte limits', () async {
     final library = await f.connect();
     final chunk = Uint8List(64 * 1024);
+    const total = 128 << 20;
     var extra = false;
     final service = f.service(
       library,
@@ -180,7 +247,8 @@ void main() {
           yield [0];
           return;
         }
-        for (var sent = 0; sent < memberLimit; sent += chunk.length) {
+        final length = p.basename(name) == 'whole.bin' ? total : total ~/ 4;
+        for (var sent = 0; sent < length; sent += chunk.length) {
           yield chunk;
         }
         if (extra) yield [0];
@@ -200,9 +268,10 @@ void main() {
       sourceFailure('too-large', 4),
     );
     expect(f.hasStaging, isFalse);
+    final whole = FileSource(p.join(f.root.path, 'whole.bin'));
     extra = true;
     await expectLater(
-      service.capture(f.input(sources: [files.first])),
+      service.capture(f.input(sources: [whole])),
       sourceFailure('too-large', 0),
     );
     expect(f.hasStaging, isFalse);
@@ -210,16 +279,21 @@ void main() {
     final saved = await service.capture(
       f.input(kind: 'png-sequence', sources: files),
     );
-    expect(saved.artifact!.members.map((m) => m.byteCount), [
-      memberLimit,
-      memberLimit,
-      memberLimit,
-      memberLimit,
-    ]);
     expect(
-      f.published(saved.artifactId!, '0003.bin').lengthSync(),
-      memberLimit,
+      saved.artifact!.members.map((m) => m.byteCount),
+      List.filled(4, total ~/ 4),
     );
+    for (var i = 0; i < 4; i++) {
+      expect(
+        f.published(saved.artifactId!, '000$i.bin').lengthSync(),
+        total ~/ 4,
+      );
+    }
+    final single = await service.capture(
+      f.input(operation: 2, sources: [whole]),
+    );
+    expect(single.artifact!.members.single.byteCount, total);
+    expect(f.published(single.artifactId!).lengthSync(), total);
   }, timeout: captureHangGuard);
 
   test(

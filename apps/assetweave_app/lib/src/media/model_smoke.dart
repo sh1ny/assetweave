@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -13,7 +12,18 @@ import 'package:flutter/rendering.dart' show RenderRepaintBoundary, RenderImage;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_scene/gpu.dart' as gpu;
+import 'package:material_ui/material_ui.dart' show Material, MaterialApp;
 
+import '../catalog_session.dart';
+import '../core_host.dart';
+import '../decision_commands.dart';
+import '../preferences.dart';
+import '../setup_actions.dart';
+import '../theme.dart';
+import '../workspace_commands.dart';
+import 'compare_view.dart';
+import 'media_commands.dart';
+import 'media_session.dart';
 import 'media_stage.dart';
 import 'model_camera.dart';
 import 'model_renderer.dart';
@@ -213,112 +223,734 @@ Future<bool> _lines(
       changed < shadedCount ~/ 20;
 }
 
-Future<ModelDisplay> _readNearLimit() async {
-  const expected = String.fromEnvironment('ASSETWEAVE_NEAR_SHA');
-  final file = await File('near-limit.glb').open();
-  try {
-    final bytes = await file.read((32 << 20) + 1);
-    if (bytes.length > 32 << 20 ||
-        sha256.convert(bytes).toString() != expected) {
-      throw StateError('Unexpected near-limit input.');
+const _channel = MethodChannel('assetweave/smoke');
+const _inputs = {
+  'wide.png': String.fromEnvironment('ASSETWEAVE_SHA_wide.png'),
+  'maximum.png': String.fromEnvironment('ASSETWEAVE_SHA_maximum.png'),
+  'large.glb': String.fromEnvironment('ASSETWEAVE_SHA_large.glb'),
+  'near-limit.glb': String.fromEnvironment('ASSETWEAVE_SHA_near-limit.glb'),
+};
+
+Future<Map<String, int>> _memory() async =>
+    await _channel.invokeMapMethod<String, int>('memory') ?? {};
+
+Future<void> _showPixels(
+  WidgetsBinding binding,
+  MediaPixels pixels, {
+  bool actual = false,
+}) async {
+  final key = GlobalKey(), image = GlobalKey();
+  final width = pixels.width.toDouble(), height = pixels.height.toDouble();
+  final scale = actual ? 1.0 : math.min(1.0, 256 / math.max(width, height));
+  final size = Size(width * scale, height * scale);
+  runApp(
+    Center(
+      child: RepaintBoundary(
+        key: key,
+        child: SizedBox.fromSize(
+          size: actual ? _size : size,
+          child: ClipRect(
+            child: OverflowBox(
+              minWidth: size.width,
+              maxWidth: size.width,
+              minHeight: size.height,
+              maxHeight: size.height,
+              child: MediaImage(
+                pixels,
+                key: image,
+                size: size,
+                filter: mediaFilter(scale),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  do {
+    await binding.endOfFrame;
+  } while (image.currentContext == null ||
+      (image.currentContext!.findRenderObject()! as RenderImage).image == null);
+  final painted = await _read(key);
+  if (!painted.any((v) => v != 0)) throw StateError('Blank picture');
+  if (actual) {
+    final origin =
+        ((pixels.height ~/ 2 - 128) * pixels.width + pixels.width ~/ 2 - 128) *
+        4;
+    for (var y = 0; y < 256; y++) {
+      final source = origin + y * pixels.width * 4;
+      if (!listEquals(
+        Uint8List.sublistView(painted, y * 1024, (y + 1) * 1024),
+        Uint8List.sublistView(pixels.rgba, source, source + 1024),
+      )) {
+        throw StateError('1:1 crop differs at row $y');
+      }
     }
-    return checkModelDisplay(bytes);
-  } finally {
-    await file.close();
   }
 }
 
-// Smoke mode only. A queued input surrogate measures page event-loop
-// responsiveness, not OS delivery or physical pointer-to-screen latency.
-Future<List<Map<String, int>>> _measure(WidgetsBinding binding) async {
-  final samples = <Map<String, int>>[];
-  var opened = 0, failed = 0, closed = 0;
-  for (var i = 0; i < 4; i++) {
-    final clock = Stopwatch()..start();
-    var last = 0, gap = 0, frames = 0, events = 0, delay = 0;
-    late int request;
-    void tick(Duration _) {
-      final now = clock.elapsedMicroseconds;
-      if (frames > 0) gap = math.max(gap, now - last);
-      last = now;
-      frames++;
-      Timer.run(() {
-        delay = math.max(delay, clock.elapsedMicroseconds - now);
-        events++;
-      });
-      request = binding.scheduleFrameCallback(tick);
-    }
+void startFrameProof(
+  WidgetsBinding binding,
+  String? flag, {
+  void Function(String)? write,
+  Stopwatch? clock,
+}) {
+  if (flag != '1') return;
+  _FrameTrace(
+    binding,
+    {},
+    clock ?? (Stopwatch()..start()),
+    write: write ?? (line) => stderr.writeln(line),
+  );
+}
 
+// FrameTiming arrives in batches, sometimes in the next cycle. Match the
+// engine's raw vsync stamps, not receipt time or adjusted animation time.
+final class _FrameTrace {
+  _FrameTrace(this.binding, this.sample, this.clock, {this.write}) {
     request = binding.scheduleFrameCallback(tick);
+    if (write != null) return;
+    heartbeat = Timer.periodic(const Duration(milliseconds: 16), (_) {
+      final now = clock.elapsedMicroseconds;
+      event(now - previousEvent - 16000);
+      previousEvent = now;
+    });
+  }
+
+  final WidgetsBinding binding;
+  final Map<String, Object?> sample;
+  final Stopwatch clock;
+  final void Function(String)? write;
+  int emittedAt = 0, emittedFrames = 0;
+  final phases = <String, int>{};
+  final gaps = <(int, int, int, int)>[];
+  final residency = <(int, int)>[];
+  bool sampling = false;
+
+  // Import exposes no upload callback. Track changes in process-local
+  // graphics memory without waiting on the adapter in the import path.
+  Future<void> sampleGpu() async {
+    if (sampling) return;
+    sampling = true;
     try {
-      await binding.endOfFrame;
-      final before = ProcessInfo.currentRss;
-      final start = clock.elapsedMicroseconds;
-      final model = await Isolate.run(_readNearLimit);
-      if (model.reason != null) {
-        throw StateError('Near-limit refused: ${model.reason}');
-      }
-      final read = clock.elapsedMicroseconds;
-      await binding.endOfFrame;
-      final begin = clock.elapsedMicroseconds;
-      final renderer = await ModelRenderer.fromDisplay(model);
-      opened++;
-      final imported = clock.elapsedMicroseconds;
-      late int painted, openRss;
-      try {
-        final view = ModelCamera(model)
-          ..viewport = _size
-          ..frame(figure: true);
-        renderer.configure(view, _black, grid: true, figure: true);
-        renderer.shade(ModelShading.shaded, _black);
-        final key = GlobalKey();
-        final fault = StateError('Controlled paint failure');
-        final error = await _paint(key, (canvas, size) {
-          renderer.draw(canvas, size, 1);
-          if (i.isOdd) throw fault;
-        });
-        if (i.isOdd && identical(error, fault)) {
-          failed++;
-        } else if (error != null || i.isOdd) {
-          throw error ?? StateError('Paint failure was not reported.');
-        } else {
-          await _read(key);
+      final memory = await _memory();
+      if (memory['localGpu'] case final int bytes) {
+        if (residency.isEmpty || (residency.last.$2 - bytes).abs() >= 4 << 20) {
+          residency.add((clock.elapsedMicroseconds, bytes));
         }
-        painted = clock.elapsedMicroseconds;
-        openRss = ProcessInfo.currentRss;
+      }
+    } finally {
+      sampling = false;
+    }
+  }
+
+  late int request;
+  late final Timer heartbeat;
+  int previousEvent = 0, events = 0, delay = 0, delayedAt = 0;
+  int frames = 0, last = 0, stamp = 0;
+  var worst = (0, 0, 0, 0);
+
+  void phase(String name) => phases[name] = clock.elapsedMicroseconds;
+
+  void event(int elapsed) {
+    if (elapsed > delay) {
+      delay = elapsed;
+      delayedAt = clock.elapsedMicroseconds;
+    }
+  }
+
+  void tick(Duration _) {
+    final now = clock.elapsedMicroseconds;
+    final vsync = binding.currentSystemFrameTimeStamp.inMicroseconds;
+    if (frames > 0) {
+      final gap = (now - last, last, stamp, vsync);
+      if (gap.$1 > worst.$1) worst = gap;
+      if (write == null && gap.$1 >= 100000) gaps.add(gap);
+    }
+    frames++;
+    last = now;
+    stamp = vsync;
+    if (write case final send?) {
+      final finished = now >= const Duration(minutes: 15).inMicroseconds;
+      if (finished || now - emittedAt >= Duration.microsecondsPerSecond) {
+        try {
+          send('$now,${frames - emittedFrames},${worst.$1}');
+        } on IOException {
+          return;
+        } on StateError {
+          return;
+        }
+        emittedAt = now;
+        emittedFrames = frames;
+        worst = (0, 0, 0, 0);
+      }
+      if (!finished) request = binding.scheduleFrameCallback(tick);
+      return;
+    }
+    Timer.run(() {
+      event(clock.elapsedMicroseconds - now);
+      events++;
+    });
+    request = binding.scheduleFrameCallback(tick);
+  }
+
+  void stop() {
+    binding.cancelFrameCallbackWithId(request);
+    heartbeat.cancel();
+    if (gaps.isEmpty && frames > 1) gaps.add(worst);
+    sample.addAll({
+      'elapsedUs': clock.elapsedMicroseconds,
+      'frames': frames,
+      'events': events,
+      'frameGapUs': worst.$1,
+      'eventDelayUs': delay,
+      'eventDelayEndUs': delayedAt,
+      'phasesUs': phases,
+      if (residency.isNotEmpty)
+        'localGpuBytesAtUs': {
+          for (final (at, bytes) in residency) '$at': bytes,
+        },
+    });
+  }
+
+  void correlate(List<ui.FrameTiming> timings) {
+    final details = <Map<String, Object>>[];
+    for (final (duration, start, from, to) in gaps) {
+      var build = 0, raster = 0, vsyncDelay = 0, count = 0;
+      for (final frame in timings) {
+        final time = frame.timestampInMicroseconds(ui.FramePhase.vsyncStart);
+        if (time < from || time > to) continue;
+        count++;
+        build = math.max(build, frame.buildDuration.inMicroseconds);
+        raster = math.max(raster, frame.rasterDuration.inMicroseconds);
+        vsyncDelay = math.max(vsyncDelay, frame.vsyncOverhead.inMicroseconds);
+      }
+      details.add({
+        'startUs': start,
+        'durationUs': duration,
+        'vsyncDeltaUs': to - from,
+        'timings': count,
+        'maxBuildUs': build,
+        'maxRasterUs': raster,
+        'maxVsyncDelayUs': vsyncDelay,
+      });
+    }
+    sample['gaps'] = details;
+  }
+}
+
+Future<void> _pictureCycle(
+  WidgetsBinding binding,
+  CoreHost host,
+  String id,
+  MemberMedia member,
+  Stopwatch clock,
+  Map<String, Object?> sample,
+  _FrameTrace trace,
+) async {
+  trace.phase('thumbnail');
+  final start = clock.elapsedMicroseconds;
+  final thumb = await host.media(ReadThumbnail(id, 200, 200));
+  final decoded = clock.elapsedMicroseconds;
+  sample['thumbnailUs'] = decoded - start;
+  if (thumb.member?.detail == MediaLimit.busy) {
+    sample['deadline'] = 'thumbnail';
+  } else {
+    trace.phase('thumbnailPaint');
+    await _showPixels(binding, thumb.pixels!);
+    sample['thumbnailPaintUs'] = clock.elapsedMicroseconds - decoded;
+  }
+  trace.phase('frameRead');
+  final begin = clock.elapsedMicroseconds;
+  final frame = await host.media(ReadArtworkFrame(id, member));
+  final read = clock.elapsedMicroseconds;
+  sample['frameUs'] = read - begin;
+  if (frame.member?.detail == MediaLimit.busy) {
+    sample['deadline'] = 'frame';
+    return;
+  }
+  final pixels = frame.pixels!;
+  if (pixels.width != member.width || pixels.height != member.height) {
+    throw StateError('Full frame was resized');
+  }
+  trace.phase('fit');
+  await _showPixels(binding, pixels);
+  final fit = clock.elapsedMicroseconds;
+  sample['paintUs'] = fit - read;
+  trace.phase('oneToOne');
+  await _showPixels(binding, pixels, actual: true);
+  sample['oneToOneUs'] = clock.elapsedMicroseconds - fit;
+  sample['painted'] = true;
+}
+
+Future<void> _modelCycle(
+  CoreHost host,
+  String id,
+  Stopwatch clock,
+  Map<String, Object?> sample,
+  ModelStage stage,
+  bool fault,
+  _FrameTrace trace,
+) async {
+  trace.phase('dwell');
+  final start = clock.elapsedMicroseconds;
+  final ready = Completer<void>();
+  stage.addListener(() {
+    if (!ready.isCompleted &&
+        (stage.drawing != null ||
+            (stage.phase != ModelPhase.waiting &&
+                stage.phase != ModelPhase.opening))) {
+      ready.complete();
+    }
+  });
+  stage.probe = () async {
+    trace.phase('probe');
+    await ModelRenderer.probe();
+  };
+  stage.importModel = (model) async {
+    trace.phase('import');
+    final begin = clock.elapsedMicroseconds;
+    final renderer = await ModelRenderer.fromDisplay(model);
+    sample['importUs'] = clock.elapsedMicroseconds - begin;
+    return renderer;
+  };
+  stage.enter(() async {
+    trace.phase('read');
+    final begin = clock.elapsedMicroseconds;
+    final display = await host.media(ReadModel(id));
+    sample['readUs'] = clock.elapsedMicroseconds - begin;
+    trace.phase('waitAfterRead');
+    if (display.reason != null) sample['refusal'] = display.reason!.name;
+    return display;
+  });
+  await ready.future;
+  final drawing = stage.drawing;
+  if (drawing == null) {
+    if (stage.phase == ModelPhase.failed &&
+        (sample['refusal'] == 'timeout' ||
+            clock.elapsedMicroseconds - start >=
+                ModelStage.deadline.inMicroseconds)) {
+      sample['deadline'] = 'model open';
+      return;
+    }
+    throw StateError('Model open: ${stage.phase}, $sample');
+  }
+  final imported = clock.elapsedMicroseconds;
+  trace.phase('configure');
+  if (drawing.failedTextures != 0) throw StateError('Texture decode failed');
+  final view = ModelCamera(stage.display!)
+    ..viewport = _size
+    ..frame(figure: false);
+  drawing.configure(view, _black, grid: false, figure: false);
+  drawing.shade(ModelShading.shaded, _black);
+  final key = GlobalKey();
+  trace.phase('waitFirstPaint');
+  final error = await _paint(key, (canvas, size) {
+    trace.phase('draw');
+    drawing.draw(canvas, size, 1);
+    trace.phase('submitted');
+  });
+  stage.painted(drawing, error);
+  if (error != null) throw error;
+  if (stage.phase != ModelPhase.ready) {
+    sample['deadline'] = 'first paint';
+    return;
+  }
+  final painted = clock.elapsedMicroseconds;
+  sample['paintUs'] = painted - imported;
+  sample['openUs'] = painted - start;
+  trace.phase('readback');
+  final pixels = await _read(key);
+  var visible = 0;
+  for (var i = 0; i < pixels.length; i += 4) {
+    if (pixels[i] > 8 || pixels[i + 1] > 8 || pixels[i + 2] > 8) visible++;
+  }
+  if (visible < 200) throw StateError('No shaded geometry');
+  sample['visiblePixels'] = visible;
+  sample['painted'] = true;
+  if (fault) {
+    trace.phase('controlledFailure');
+    final failure = StateError('Controlled paint failure');
+    final reported = await _paint(GlobalKey(), (canvas, size) {
+      drawing.draw(canvas, size, 1);
+      throw failure;
+    });
+    if (!identical(reported, failure)) throw StateError('Paint failure lost');
+    sample['controlledFailure'] = true;
+  }
+}
+
+// The queued event measures page responsiveness, not OS input delivery.
+Future<void> _measure(
+  WidgetsBinding binding,
+  CoreHost host,
+  CatalogSession session,
+  Map<String, Object?> result,
+  File report,
+) async {
+  final timings = <ui.FrameTiming>[];
+  final traces = <_FrameTrace>[];
+  binding.addTimingsCallback(timings.addAll);
+  try {
+    final idle = <String, Object?>{};
+    result['idle'] = idle;
+    runApp(const SizedBox.shrink());
+    await binding.endOfFrame;
+    final rest = _FrameTrace(binding, idle, Stopwatch()..start());
+    traces.add(rest);
+    await Future<void>.delayed(const Duration(seconds: 4));
+    rest.stop();
+    await _cycles(binding, host, session, result, report, traces);
+    // Let the last release-mode timings batch arrive without delaying reopens.
+    await Future<void>.delayed(const Duration(seconds: 2));
+  } finally {
+    binding.removeTimingsCallback(timings.addAll);
+    for (final trace in traces) {
+      trace.correlate(timings);
+    }
+  }
+}
+
+Future<void> _cycles(
+  WidgetsBinding binding,
+  CoreHost host,
+  CatalogSession session,
+  Map<String, Object?> result,
+  File report,
+  List<_FrameTrace> traces,
+) async {
+  final project = await host.create(CreateProjectInput(name: 'Generated'));
+  final asset = await host.workspace(
+    CreateWorkspaceAsset(project.id, CreateCatalogInput(name: 'Release')),
+  );
+  final ids = <String, String>{};
+  for (final entry in _inputs.entries) {
+    final name = entry.key;
+    final model = name.endsWith('.glb');
+    final file = File(name).absolute;
+    if (await file.length() > memberLimit) {
+      throw StateError('Unexpected $name size');
+    }
+    final receipt = await host.capture(
+      CaptureInput(
+        operationId: CaptureInput.newOperationId(),
+        projectId: project.id,
+        assetId: asset.id,
+        kind: model ? 'opaque' : 'still',
+        name: name,
+        sources: [FileSource(file.path)],
+      ),
+    );
+    final art = receipt.artifact!;
+    if (art.members.single.sha256 != entry.value) {
+      throw StateError('Unexpected $name digest');
+    }
+    ids[name] = art.id;
+    final samples = <Map<String, Object?>>[];
+    result[name] = samples;
+    for (var i = 0; i < (model ? 4 : 2); i++) {
+      final sample = <String, Object?>{
+        'cycle': i + 1,
+        'bytes': art.members.single.byteCount,
+      };
+      samples.add(sample);
+      final clock = Stopwatch()..start();
+      final stage = ModelStage();
+      final trace = _FrameTrace(binding, sample, clock);
+      traces.add(trace);
+      final gpuTimer = model
+          ? Timer.periodic(
+              const Duration(milliseconds: 200),
+              (_) => unawaited(trace.sampleGpu()),
+            )
+          : null;
+      try {
+        trace.phase('waitFrame');
+        await binding.endOfFrame;
+        sample['before'] = await _memory();
+        trace.phase('describe');
+        final start = clock.elapsedMicroseconds;
+        final member = (await host.media(DescribeArtwork(art.id)))
+            .members
+            .single;
+        sample['describeUs'] = clock.elapsedMicroseconds - start;
+        if (member.detail == MediaLimit.busy ||
+            member.model?['status'] == 'timeout') {
+          sample['deadline'] = 'description';
+        } else if (model) {
+          if (member.model?['status'] != 'ready') {
+            throw StateError('Missing model facts');
+          }
+          await _modelCycle(host, art.id, clock, sample, stage, i.isOdd, trace);
+        } else {
+          await _pictureCycle(
+            binding,
+            host,
+            art.id,
+            member,
+            clock,
+            sample,
+            trace,
+          );
+        }
+        sample['open'] = await _memory();
+        sample['openRss'] = ProcessInfo.currentRss;
       } finally {
+        final closing = clock.elapsedMicroseconds;
+        trace.phase('unmount');
         runApp(const SizedBox.shrink());
         await binding.endOfFrame;
-        renderer.dispose();
-        closed++;
+        trace.phase('dispose');
+        stage.dispose();
+        trace.phase('waitAfterDispose');
+        await binding.endOfFrame;
+        sample['closeUs'] = clock.elapsedMicroseconds - closing;
+        gpuTimer?.cancel();
+        trace.stop();
+        sample.addAll({
+          'closedRss': ProcessInfo.currentRss,
+          'peakRss': ProcessInfo.maxRss,
+          'closed': await _memory(),
+        });
+        await report.writeAsString(jsonEncode(result));
       }
-      final end = clock.elapsedMicroseconds;
-      await binding.endOfFrame;
-      samples.add({
-        'opened': opened,
-        'failed': failed,
-        'closed': closed,
-        'frames': frames,
-        'events': events,
-        'frameGapUs': gap,
-        'eventDelayUs': delay,
-        'readUs': read - start,
-        'importUs': imported - begin,
-        'paintUs': painted - imported,
-        'closeUs': end - painted,
-        'beforeRss': before,
-        'openRss': openRss,
-        'closedRss': ProcessInfo.currentRss,
-        'peakRss': ProcessInfo.maxRss,
-      });
-    } finally {
-      binding.cancelFrameCallbackWithId(request);
     }
   }
-  return samples;
+
+  final sample = <String, Object?>{};
+  result['integrated'] = sample;
+  final clock = Stopwatch()..start();
+  final trace = _FrameTrace(binding, sample, clock);
+  traces.add(trace);
+  final stage = ModelStage();
+  final game = await Directory.systemTemp.createTemp('assetweave-game-');
+  final gpuTimer = Timer.periodic(
+    const Duration(milliseconds: 200),
+    (_) => unawaited(trace.sampleGpu()),
+  );
+  try {
+    await binding.endOfFrame;
+    sample['before'] = await _memory();
+    await _modelCycle(
+      host,
+      ids['near-limit.glb']!,
+      clock,
+      sample,
+      stage,
+      false,
+      trace,
+    );
+    sample['modelPainted'] = stage.phase == ModelPhase.ready;
+    trace.phase('twoDecodes');
+    await _readTogether(host, ids, sample);
+    trace.phase('prepareComparison');
+    final slot = await host.workspace(
+      CreateWorkspaceSlot(asset.id, CreateCatalogInput(name: 'Pictures')),
+    );
+    for (var i = 0; i < 4; i++) {
+      final name = i == 0 ? 'wide.png' : 'maximum.png';
+      final receipt = await host.capture(
+        CaptureInput(
+          operationId: CaptureInput.newOperationId(),
+          projectId: project.id,
+          assetId: asset.id,
+          slotId: slot.id,
+          kind: 'still',
+          name: 'Picture $i',
+          sources: [FileSource(File(name).absolute.path)],
+        ),
+      );
+      if (receipt.artifact!.members.single.sha256 != _inputs[name]) {
+        throw StateError('Unexpected comparison input');
+      }
+    }
+    await File.fromUri(game.uri.resolve('project.godot')).writeAsString(
+      'config_version=5\n[application]\nconfig/name="Generated"\n',
+    );
+    await session.setup(
+      SetupAction.saveLink(project.id, game.path, 'art', null),
+    );
+    session.select(project);
+    final capture = session.captureWorkbench;
+    await capture.refresh();
+    await capture.select(asset, slot);
+    final media = session.mediaWorkbench;
+    await media.refresh();
+    for (final row in media.items) {
+      await media.compare.toggle(row.candidate.id);
+    }
+    trace.phase('compare');
+    final start = clock.elapsedMicroseconds;
+    await media.compare.open(fromReview: false);
+    await media.compare.loading;
+    media.compare.setZoom(1);
+    final focus = FocusNode();
+    try {
+      sample['columns'] = await _paintComparison(binding, media, focus);
+      sample['compareUs'] = clock.elapsedMicroseconds - start;
+      sample['compareMemory'] = await _memory();
+      trace.phase('editedFile');
+      final edited = clock.elapsedMicroseconds;
+      await _changedFile(host, game, slot, media.items, sample);
+      sample['editedUs'] = clock.elapsedMicroseconds - edited;
+      sample['open'] = await _memory();
+      sample['openRss'] = ProcessInfo.currentRss;
+    } finally {
+      trace.phase('closeComparison');
+      runApp(const SizedBox.shrink());
+      await binding.endOfFrame;
+      focus.dispose();
+      media.back();
+    }
+  } finally {
+    trace.phase('closeModel');
+    stage.dispose();
+    await binding.endOfFrame;
+    gpuTimer.cancel();
+    trace.stop();
+    sample['closed'] = await _memory();
+    sample['closedRss'] = ProcessInfo.currentRss;
+    sample['peakRss'] = ProcessInfo.maxRss;
+    await game.delete(recursive: true);
+  }
 }
 
-Future<void> runModelSmoke(WidgetsBinding binding, File report) async {
+// Keep the maximum scene resident while both media workers return full frames.
+Future<void> _readTogether(
+  CoreHost host,
+  Map<String, String> ids,
+  Map<String, Object?> sample,
+) async {
+  final reads = <ReadArtworkFrame>[];
+  for (final name in ['wide.png', 'maximum.png']) {
+    final id = ids[name]!;
+    final description = await host.media(DescribeArtwork(id));
+    reads.add(ReadArtworkFrame(id, description.members.single));
+  }
+  final watch = Stopwatch()..start();
+  final frames = await Future.wait(reads.map((read) => host.media(read)));
+  sample['twoDecodesUs'] = watch.elapsedMicroseconds;
+  sample['decodeMemory'] = await _memory();
+  sample['concurrentPictures'] = frames
+      .where(
+        (frame) =>
+            frame.pixels != null &&
+            frame.pixels!.width == frame.member!.width &&
+            frame.pixels!.height == frame.member!.height,
+      )
+      .length;
+}
+
+Future<int> _paintComparison(
+  WidgetsBinding binding,
+  MediaSession media,
+  FocusNode focus,
+) async {
+  final key = GlobalKey();
+  const size = Size(1440, 900);
+  final compare = media.compare;
+  if (!compare.active ||
+      compare.columns.length != 4 ||
+      compare.columns.any((column) => column.frame?.pixels == null)) {
+    throw StateError('Could not decode all four comparison frames');
+  }
+  runApp(
+    MaterialApp(
+      theme: workbenchTheme(Brightness.dark),
+      home: MediaQuery(
+        data: const MediaQueryData(size: size),
+        child: OverflowBox(
+          minWidth: size.width,
+          maxWidth: size.width,
+          minHeight: size.height,
+          maxHeight: size.height,
+          child: RepaintBoundary(
+            key: key,
+            child: Material(
+              child: CompareView(
+                media: media,
+                backdrop: StageBackdrop.black,
+                stageFocus: focus,
+                feedback: const [],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  final columns = <double>{};
+  var decodedCount = 0;
+  void inspect(Element element) {
+    if (element.widget is MediaImage) {
+      final image = element.findRenderObject()! as RenderImage;
+      final decoded = image.image;
+      if (decoded == null) return;
+      decodedCount++;
+      if (image.size ==
+          Size(decoded.width.toDouble(), decoded.height.toDouble())) {
+        columns.add(image.localToGlobal(Offset.zero).dx + image.size.width / 2);
+      }
+    } else {
+      element.visitChildren(inspect);
+    }
+  }
+
+  do {
+    await binding.endOfFrame;
+    columns.clear();
+    decodedCount = 0;
+    key.currentContext?.visitChildElements(inspect);
+  } while (decodedCount < 4);
+  await _read(key);
+  return columns.length;
+}
+
+Future<void> _changedFile(
+  CoreHost host,
+  Directory game,
+  SlotRecord slot,
+  List<CandidateArtwork> rows,
+  Map<String, Object?> sample,
+) async {
+  Future<SelectionResult> choose(CandidateRecord candidate) async {
+    final state = await host.decision(ReadSlotDecision(slot.id));
+    return host.decision(
+      SelectCandidate(
+        slot.id,
+        SelectCandidateInput(
+          expectedSlotRevision: state.slot.revision,
+          nextCandidateId: candidate.id,
+          expectedCandidateRevision: candidate.revision,
+        ),
+      ),
+    );
+  }
+
+  final first = await choose(rows.first.candidate);
+  if (first.export?.status != ExportAttemptStatus.written) {
+    throw StateError('Initial export failed: ${first.export?.status}');
+  }
+  final file = File.fromUri(game.uri.resolve('art/release/pictures.png'));
+  final output = await file.open(mode: FileMode.append);
+  try {
+    await output.truncate(32 << 20);
+  } finally {
+    await output.close();
+  }
+  final second = await choose(rows.last.candidate);
+  sample['blocked'] =
+      second.export?.status == ExportAttemptStatus.blockedModified;
+  final preview = await host.decision(ReadModifiedExportPreview(slot.id));
+  sample['editedBytes'] = preview?.byteCount;
+}
+
+Future<void> runModelSmoke(
+  WidgetsBinding binding,
+  File report,
+  CoreHost host,
+  CatalogSession session,
+) async {
   // Only test inputs generated and inspected by this exact release build
   // may enter the probe. Never open an arbitrary model in smoke mode.
   const expected = String.fromEnvironment('ASSETWEAVE_PROOF_SHA');
@@ -337,8 +969,7 @@ Future<void> runModelSmoke(WidgetsBinding binding, File report) async {
   await report.create(exclusive: true);
   try {
     result['picture1to1'] = await _picture(binding);
-    result['backend'] = await const MethodChannel('assetweave/smoke')
-        .invokeMethod<String>('adapter');
+    result['device'] = await _channel.invokeMapMethod<String, Object>('device');
     final fault = StateError('deliberate paint failure');
     result['paintError'] = identical(
       await _paint(GlobalKey(), (_, _) => throw fault),
@@ -447,7 +1078,7 @@ Future<void> runModelSmoke(WidgetsBinding binding, File report) async {
     } finally {
       masked.dispose();
     }
-    result['nearLimit'] = await _measure(binding);
+    await _measure(binding, host, session, result, report);
   } catch (error, stack) {
     result['failure'] = '$error\n$stack';
   } finally {

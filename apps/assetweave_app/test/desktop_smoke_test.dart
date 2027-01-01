@@ -4,9 +4,60 @@ import 'dart:io';
 import 'package:assetweave_app/src/catalog_session.dart';
 import 'package:assetweave_app/src/core_host.dart';
 import 'package:assetweave_app/src/desktop_smoke.dart';
+import 'package:assetweave_app/src/media/model_smoke.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+final class _Clock extends Fake implements Stopwatch {
+  @override
+  int elapsedMicroseconds = 0;
+}
+
 void main() {
+  testWidgets('Frame proof is off unless explicitly enabled', (tester) async {
+    final lines = <String>[];
+    final binding = tester.binding;
+    final callbacks = binding.transientCallbackCount;
+    for (final flag in [null, '', '0', 'true', '01']) {
+      startFrameProof(binding, flag, write: lines.add);
+    }
+    await tester.pump(const Duration(seconds: 2));
+    expect(binding.transientCallbackCount, callbacks);
+    expect(lines, isEmpty);
+  });
+
+  testWidgets('Frame proof reports the worst gap per interval and stops', (
+    tester,
+  ) async {
+    final clock = _Clock();
+    final lines = <String>[];
+    final binding = tester.binding;
+    final callbacks = binding.transientCallbackCount;
+    startFrameProof(binding, '1', write: lines.add, clock: clock);
+    for (final value in [10000, 300000, 1040000, 900000000]) {
+      clock.elapsedMicroseconds = value;
+      await tester.pump();
+    }
+    expect(lines, ['1040000,3,740000', '900000000,1,898960000']);
+    expect(binding.transientCallbackCount, callbacks);
+  });
+
+  testWidgets('A closed diagnostic pipe stops recording, not the app', (
+    tester,
+  ) async {
+    final clock = _Clock();
+    final callbacks = tester.binding.transientCallbackCount;
+    startFrameProof(
+      tester.binding,
+      '1',
+      clock: clock,
+      write: (_) {
+        throw const FileSystemException('Pipe closed');
+      },
+    );
+    clock.elapsedMicroseconds = 1100000;
+    await tester.pump();
+    expect(tester.binding.transientCallbackCount, callbacks);
+  });
   late Directory scratch;
   setUp(() async {
     scratch = await Directory.systemTemp.createTemp('desktop smoke test ');

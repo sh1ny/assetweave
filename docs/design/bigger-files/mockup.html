@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AssetWeave disk use and free space, mockup</title>
+<style>
+/* Every colour is an existing role in apps/assetweave_app/lib/src/theme.dart. Nothing new. */
+:root {
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --mono: "Cascadia Mono", Consolas, monospace;
+}
+[data-theme="dark"] {
+  --canvas:#121315; --chrome:#17181b; --surface:#1c1d21; --raised:#26282d; --line:#2d2f35; --control:#787d87;
+  --text:#e7e8eb; --muted:#a9adb5; --subtle:#989da7; --accent:#a3b8f2; --accent-fill:#242d42; --accent-ink:#ccd8fb; --on-accent:#121827; --focus:#b5c7ff;
+  --sel-fill:#273046; --sel-ink:#dce4fb; --sel-edge:#7189c8; --dis-fill:#212226; --dis-ink:#6c7079; --ph-line:#3a3d44;
+  --err-fill:#3b2225; --err-ink:#f3bab6; --err-edge:#b9585e; --warn-fill:#3b3221; --warn-ink:#edd69d; --warn-edge:#a88a47;
+  --ok-fill:#1f3628; --ok-ink:#a9ddb9; --ok-edge:#4f8a62; --track:#2b2d32; --ck-a:#2a2a2a; --ck-b:#353535; color-scheme:dark;
+}
+[data-theme="light"] {
+  --canvas:#e6e7ea; --chrome:#f2f3f5; --surface:#ffffff; --raised:#eeeff2; --line:#d8dadf; --control:#6e737d;
+  --text:#1a1b1f; --muted:#4d5159; --subtle:#545961; --accent:#3150a6; --accent-fill:#e3e9f8; --accent-ink:#213a7e; --on-accent:#ffffff; --focus:#3150a6;
+  --sel-fill:#e2e8f7; --sel-ink:#1e336d; --sel-edge:#5a74b7; --dis-fill:#ecedf0; --dis-ink:#9a9ea6; --ph-line:#c4c7ce;
+  --err-fill:#fbe5e3; --err-ink:#8b2922; --err-edge:#c4534b; --warn-fill:#f4eacf; --warn-ink:#694b10; --warn-edge:#9a7623;
+  --ok-fill:#dbefe1; --ok-ink:#1c5832; --ok-edge:#4e9a68; --track:#e5e7eb; --ck-a:#d6d6d6; --ck-b:#f0f0f0; color-scheme:light;
+}
+* { box-sizing:border-box; }
+html,body { margin:0; }
+body { font:400 14px/20px var(--font); background:#0b0c0d; color:#d8d9dc; }
+button { font:inherit; color:inherit; }
+svg { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
+
+/* Mockup controls, not part of the app */
+.controls { display:flex; flex-wrap:wrap; gap:8px 16px; padding:10px 16px; font-size:12px; align-items:center; }
+.controls select { font:inherit; background:#1c1d21; color:#e7e8eb; border:1px solid #3a3d44; border-radius:4px; padding:4px 8px; }
+.controls label { display:flex; gap:6px; align-items:center; }
+.stage { padding:0 16px 24px; overflow:auto; }
+body.shot .controls { display:none; } body.shot .stage { padding:0; overflow:hidden; }
+
+/* Shell */
+.win { background:var(--surface); color:var(--text); display:flex; flex-direction:column; overflow:hidden; position:relative; }
+.toolbar { height:44px; flex:none; display:flex; align-items:center; gap:8px; padding:0 8px 0 16px; background:var(--chrome); border-bottom:1px solid var(--line); }
+.toolbar .root { color:var(--muted); display:flex; align-items:center; gap:4px; }
+.toolbar .crumb { flex:1; min-width:0; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-left:-4px; }
+.panes { flex:1; min-height:0; display:flex; }
+.nav { flex:none; width:256px; background:var(--chrome); border-right:1px solid var(--line); }
+.insp { flex:none; width:304px; background:var(--chrome); border-left:1px solid var(--line); padding:14px; font-size:12px; line-height:16px; }
+.main { flex:1; min-width:0; display:flex; flex-direction:column; background:var(--surface); }
+.compact .nav { width:240px; } .compact .insp { display:none; }
+.wide .nav { width:272px; } .wide .insp { width:360px; }
+.head { height:48px; display:flex; align-items:center; padding:0 8px 0 16px; font:600 16px/22px var(--font); }
+.head small { font:400 12px/16px var(--font); color:var(--subtle); margin-left:6px; flex:1; }
+.tree { padding:0 8px; }
+.proj { height:48px; border-radius:6px; padding:6px 12px; font-weight:600; position:relative; line-height:20px; }
+.proj small { display:block; font:400 12px/16px var(--font); color:var(--subtle); }
+.proj.on { background:var(--sel-fill); color:var(--sel-ink); } .proj.on small { color:inherit; }
+.proj.on::before { content:""; position:absolute; left:0; top:10px; bottom:10px; width:1px; background:var(--sel-edge); }
+.node { height:36px; border-radius:5px; display:flex; align-items:center; gap:7px; padding:0 6px 0 22px; font-weight:600; }
+.node.slot { padding-left:35px; } .node.on { background:var(--sel-fill); } .node svg { color:var(--muted); width:15px; height:15px; }
+.node i { font:400 12px/16px var(--font); color:var(--muted); margin-left:auto; } .node.add { padding-left:26px; } .node.slot.add { padding-left:39px; }
+
+/* Status bar. New here: .use */
+.status { height:26px; flex:none; display:flex; align-items:center; padding:0 12px; background:var(--chrome); border-top:1px solid var(--line); font-size:12px; line-height:16px; color:var(--subtle); white-space:nowrap; position:relative; }
+.status .path { font-family:var(--mono); min-width:0; overflow:hidden; text-overflow:ellipsis; flex:0 1 auto; }
+.status .use { flex:none; margin-left:16px; font-variant-numeric:tabular-nums; position:relative; }
+.status .gap { flex:1; min-width:16px; }
+.status .dot { width:6px; height:6px; border-radius:50%; background:var(--ok-ink); margin-right:6px; }
+.status .exp { margin-left:14px; color:var(--muted); }
+.tip { position:absolute; left:0; bottom:24px; background:var(--raised); color:var(--text); border:1px solid var(--ph-line); border-radius:4px; padding:6px 8px; width:max-content; max-width:360px; white-space:normal; box-shadow:0 6px 16px #00000040; z-index:3; }
+
+/* Controls */
+.btn { height:34px; display:inline-flex; align-items:center; gap:8px; padding:0 12px; border-radius:6px; border:1px solid var(--control); background:transparent; color:var(--text); font:600 14px/20px var(--font); white-space:nowrap; flex:none; cursor:pointer; }
+.btn.primary { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+.btn[disabled] { background:var(--dis-fill); color:var(--dis-ink); border-color:transparent; cursor:default; }
+.btn.s { height:28px; }
+.ib { width:32px; height:32px; display:grid; place-items:center; color:var(--muted); flex:none; border-radius:6px; }
+.ib.on { background:var(--accent-fill); color:var(--accent-ink); }
+.ib.m { width:27px; height:27px; } .ib.off { color:var(--dis-ink); }
+:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+
+/* Capture form */
+.scroll { flex:1; min-height:0; overflow:hidden; padding:18px; }
+.form { max-width:760px; margin:0 auto; }
+.form h1 { margin:0 0 12px; font:600 20px/26px var(--display); letter-spacing:-.1px; }
+.sec { display:flex; align-items:center; font-weight:500; font-size:16px; line-height:24px; }
+.sec span { margin-left:auto; font-weight:400; font-size:12px; line-height:16px; font-variant-numeric:tabular-nums; }
+.cap { font-size:12px; line-height:16px; }
+.issue { color:var(--err-ink); }
+.panel { display:flex; gap:8px; align-items:flex-start; padding:8px 12px; border-radius:6px; font-size:13px; line-height:18px; margin-bottom:12px; border:1px solid var(--ph-line); background:var(--raised); color:var(--text); font-variant-numeric:tabular-nums; }
+.panel.error { background:var(--err-fill); color:var(--err-ink); border-color:var(--err-edge); }
+.panel.warning { background:var(--warn-fill); color:var(--warn-ink); border-color:var(--warn-edge); }
+.panel > svg { width:17px; height:17px; } .panel b { font-weight:600; display:block; } .panel p { margin:0; } .panel .acts { margin-top:6px; display:flex; gap:8px; }
+.row { display:flex; align-items:center; min-height:56px; margin:2px 0; padding:2px 6px; border:1px solid var(--line); border-radius:5px; background:var(--chrome); }
+.row .n { width:24px; font:12px/16px var(--mono); } .row .t { width:40px; height:40px; display:grid; place-items:center; background:var(--raised); font:12px/16px var(--mono); margin-right:7px; }
+.row .w { flex:1; min-width:0; } .row .w div { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .row .w small { display:block; font-size:12px; line-height:16px; font-variant-numeric:tabular-nums; }
+.drop { margin:6px 0 5px; border:1px dashed var(--ph-line); border-radius:8px; padding:8px 10px; display:flex; align-items:center; font-size:12px; line-height:16px; } .drop span { flex:1; }
+.fld { position:relative; border:1px solid var(--control); border-radius:4px; min-height:40px; padding:10px 12px 8px; margin-top:12px; }
+.fld label { position:absolute; top:-8px; left:8px; padding:0 4px; background:var(--surface); font-size:12px; line-height:16px; color:var(--muted); } .fld.tall { min-height:60px; }
+.fld svg { position:absolute; right:8px; top:11px; color:var(--muted); }
+.two { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.ph { background:repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--warn-edge) 30%, transparent) 4px 6px); outline:1px dashed var(--warn-edge); padding:0 3px; margin:0 1px; }
+
+/* Action bar. New here: .need */
+.bar { flex:none; background:var(--chrome); border-top:1px solid var(--line); padding:9px 16px; }
+.bar .line { display:flex; align-items:center; gap:8px; }
+.need { flex:1; min-width:0; margin-left:8px; font-size:12px; line-height:16px; color:var(--muted); display:flex; gap:6px; align-items:center; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.need.short { color:var(--err-ink); }
+.keys { font:12px/16px var(--mono); color:var(--muted); white-space:nowrap; }
+.track { height:4px; background:var(--track); margin:5px 0; } .track i { display:block; height:4px; background:var(--accent); }
+.steps { display:flex; gap:12px; font-size:12px; line-height:16px; }
+
+/* Inspector, asset page */
+.insp h2 { margin:0 0 12px; font:500 16px/24px var(--font); } .insp dl { display:grid; grid-template-columns:88px 1fr; margin:0; row-gap:8px; } .insp dt { color:var(--muted); } .insp dd { margin:0; font-variant-numeric:tabular-nums; } .insp hr { border:0; border-top:1px solid var(--line); margin:12px 0; }
+.page { padding:24px; flex:1; min-height:0; overflow:hidden; }
+.page h1 { margin:0; font:600 24px/30px var(--display); letter-spacing:-.3px; } .page .meta { color:var(--subtle); font-size:13px; line-height:18px; margin:4px 0 16px; }
+.page .sh { display:flex; align-items:center; justify-content:space-between; font:600 16px/22px var(--font); margin:8px 0; min-height:34px; }
+.slot-row { display:flex; gap:12px; align-items:center; border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:8px; } .slot-row b { font-weight:600; display:block; } .slot-row small { font-size:12px; line-height:16px; color:var(--muted); }
+.ck { background:conic-gradient(var(--ck-b) 25%, var(--ck-a) 0 50%, var(--ck-b) 0 75%, var(--ck-a) 0) 0 0/16px 16px; display:grid; place-items:center; border-radius:4px; }
+.slot-row .ck { width:56px; height:56px; } .ck svg { width:52%; height:78%; stroke-width:1.3; }
+.tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:8px; } .tile { border:1px solid var(--line); border-radius:6px; background:var(--chrome); padding:8px; height:168px; } .tile .ck { height:109px; margin-bottom:5px; } .tile small { display:block; font-size:12px; line-height:16px; color:var(--muted); }
+
+/* Contact sheet of status bars and action bars */
+.sheet { background:var(--surface); color:var(--text); padding:20px 24px 24px; } .sheet h3 { font:600 16px/22px var(--font); margin:16px 0 4px; } .sheet h3:first-child { margin-top:0; } .sheet .lab { font-size:12px; line-height:16px; color:var(--muted); margin:10px 0 4px; } .sheet .status, .sheet .bar { border:1px solid var(--line); }
+</style>
+</head>
+<body>
+<div class="controls">
+  <b>Mockup controls</b>
+  <label>State <select id="cState"></select></label>
+  <label>Theme <select id="cTheme"><option>dark</option><option>light</option></select></label>
+  <label>Window <select id="cSize"><option>1440x900</option><option>1024x720</option><option>1920x1080</option><option>960x640</option></select></label>
+  <span>Hatched text is a placeholder for a limit that isn't decided yet.</span>
+</div>
+<div class="stage"><div id="root"></div></div>
+<script>
+const I = {
+  chev:'<svg viewBox="0 0 16 16"><path d="M6 4l4 4-4 4"/></svg>', down:'<svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg>', up:'<svg viewBox="0 0 16 16"><path d="M4 10l4-4 4 4"/></svg>',
+  x:'<svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>', pen:'<svg viewBox="0 0 16 16"><path d="M3 13l.6-2.8L10.8 3 13 5.2 5.8 12.4z"/></svg>', plus:'<svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>',
+  err:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.5M8 10.9v.1"/></svg>', warn:'<svg viewBox="0 0 16 16"><path d="M8 2.5L14 13H2zM8 6.5v3M8 11.2v.1"/></svg>', info:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 7.5V11M8 5.1v.1"/></svg>',
+  asset:'<svg viewBox="0 0 16 16"><path d="M2.5 3h11v3h-11zM3.5 6v7h9V6M6.5 8.5h3"/></svg>', pin:'<svg viewBox="0 0 16 16"><path d="M6 2.5h4M6.5 2.5v4L4.5 9h7l-2-2.5v-4M8 9v4.5"/></svg>',
+  theme:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11M8 5l3.5-1M8 8h5.5M8 11l3.5 1"/></svg>', gear:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2"/><path d="M8 2v2M8 12v2M2 8h2M12 8h2M3.8 3.8l1.4 1.4M10.8 10.8l1.4 1.4M12.2 3.8l-1.4 1.4M5.2 10.8l-1.4 1.4"/></svg>', side:'<svg viewBox="0 0 16 16"><path d="M2.5 3h11v10h-11zM9.5 3v10"/></svg>', link:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M5.5 8.2l1.7 1.7 3.3-3.6"/></svg>',
+  crane:'<svg viewBox="0 0 24 36"><path d="M7 34V5h4v29M4 34h10M7 5l2-3 2 3M11 6h11v3H11M7 6H3v5h4M19 9v9M17 18h4v4h-4zM7 12l4 5M7 19l4 5M7 26l4 5"/></svg>'
+};
+const PH = t => `<span class="ph">${t}</span>`;
+const DRIVE = 'F:', PATH = 'F:\\Art\\AssetWeave';
+
+/* Made-up files. Sizes in MiB. */
+const PARTS = [['crane_tower.glb',96.4],['crane_arm.glb',88.2],['crane_cab.glb',100.1],['crane_hook.glb',41.5],['crane_base.glb',86.4]];
+const TURN = [['crane_turn_01.png',22.8],['crane_turn_02.png',23.1],['crane_turn_03.png',25.0],['crane_turn_04.png',25.5]];
+const ONE = [['crane_concept.png',28.4]];
+const sum = f => f.reduce((a, x) => a + x[1], 0).toFixed(1) + ' MiB';
+
+/* Status bar text. */
+const TIP = `The library size covers artwork, files still being saved and the database. Drive ${DRIVE} has 212.4 GiB free.`;
+const USE = {
+  first:   [`Counting library size… · 212.4 GiB free`, TIP],
+  counted: [`Library 18.4 GiB · 212.4 GiB free`, TIP],
+  again:   [`Library 18.4 GiB · 212.4 GiB free · Counting again…`, TIP],
+  failed:  [`Library size unknown · 212.4 GiB free`, 'AssetWeave couldn’t count the library folder. It counts again after the next capture or when you reopen the app.'],
+  stale:   [`Library 18.4 GiB at 13:31 · 212.4 GiB free`, 'The last count failed, so this is the size at 13:31. AssetWeave counts again after the next capture or when you reopen the app.'],
+  nofree:  ['Library 18.4 GiB · Free space unknown', 'Windows didn’t report the free space on drive F:.'],
+  neither: ['Library size unknown · Free space unknown', 'AssetWeave couldn’t count the library folder, and Windows didn’t report the free space on drive F:.'],
+};
+const low = (lib, free) => [`Library ${lib} · ${free} free`, TIP.replace('212.4 GiB', free)];
+
+const N = {
+  short: (subject, need, free, more, checked) => ['error', `Drive ${DRIVE} doesn’t have enough space`, `${subject} ${need}, and ${free} is free. Free up ${more} more, or remove files from the list. Your files and details are still here.${checked ? ' Checked at 14:07.' : ''}`, ['Check again']],
+  one: ['error', `Drive ${DRIVE} doesn’t have enough space`, 'This file needs 28.4 MiB, and 12.0 MiB is free. Free up 16.4 MiB more. Your file and details are still here.', ['Check again']],
+  a: ['neutral', `The free space on drive ${DRIVE} is unknown`, 'You can still capture. If the drive fills up, the artwork being saved is not added, and your files and details stay here.', []],
+  b: ['warning', `Capture is off because the free space on drive ${DRIVE} is unknown`, 'AssetWeave can’t tell if these files fit. Make sure the drive is connected, then check again. Your files and details are still here.', ['Check again']],
+  b2: ['warning', `Capture is off because the free space on drive ${DRIVE} is unknown`, 'AssetWeave can’t tell if these files fit. Make sure the drive is connected, then check again. Your files and details are still here. Checked at 14:07.', ['Check again']],
+  full: ['error', `Drive ${DRIVE} filled up, so nothing was captured`, 'Nothing was added to the library. Your files and details are still here. Free up 42.8 MiB more, then try again.', ['Try again']],
+  part: ['error', `Drive ${DRIVE} filled up after 2 of 5 artworks`, 'Saved to Dock crane: crane_tower and crane_arm. The 3 files below are not saved, and your details are still here. Free up 188.0 MiB more, then try again. It saves only these 3.', ['Try again']],
+  many: ['error', `Drive ${DRIVE} filled up after 19 of 24 artworks`, 'Saved to Dock crane: crane_part_01, crane_part_02, crane_part_03 and 16 more. The 5 files below are not saved, and your details are still here. Free up 188.0 MiB more, then try again. It saves only these 5.', ['Try again', 'Back to Dock crane']],
+};
+const need = (n, free) => ['', `Needs ${n} · ${free} free`];
+const unk = n => ['', `Needs ${n} · Free space unknown`];
+const sh = n => ['short', `${n} more needed`];
+const rest = PARTS.slice(2).map(f => [...f, 'Not saved']);
+const many = [['crane_part_20.glb',50.2],['crane_part_21.glb',44.6],['crane_part_22.glb',47.0],['crane_part_23.glb',39.9],['crane_part_24.glb',46.3]].map(f => [...f, 'Not saved']);
+
+const S = {
+  'library-first-count': {page:1, use:USE.first}, 'library-counted': {page:1, use:USE.counted}, 'library-counted-tooltip': {page:1, use:USE.counted, tip:1},
+  'library-counting-again': {page:1, use:USE.again}, 'library-not-counted': {page:1, use:USE.failed, tip:1}, 'library-recount-failed': {page:1, use:USE.stale, tip:1},
+  'library-free-unknown': {page:1, use:USE.nofree}, 'library-both-unknown': {page:1, use:USE.neither},
+  'form-empty': {files:[], use:USE.counted},
+  'fits-one-file': {files:ONE, use:USE.counted, need:need('28.4 MiB','212.4 GiB')},
+  'fits-together': {files:TURN, seq:1, use:USE.counted, need:need('96.4 MiB','212.4 GiB')},
+  'fits-separate': {files:PARTS, choose:1, use:USE.counted, need:need('412.6 MiB','212.4 GiB')},
+  'short-one-file': {files:ONE, use:low('18.4 GiB','12.0 MiB'), note:N.one, need:sh('16.4 MiB'), off:1},
+  'short': {files:PARTS, use:low('18.4 GiB','96.2 MiB'), note:N.short('These 5 files need','412.6 MiB','96.2 MiB','316.4 MiB'), need:sh('316.4 MiB'), off:1},
+  'short-checked-again': {files:PARTS, use:low('18.4 GiB','180.6 MiB'), note:N.short('These 5 files need','412.6 MiB','180.6 MiB','232.0 MiB',1), need:sh('232.0 MiB'), off:1},
+  'free-unknown-a': {files:TURN, seq:1, use:USE.nofree, note:N.a, need:unk('96.4 MiB')},
+  'free-unknown-b': {files:TURN, seq:1, use:USE.nofree, note:N.b, need:unk('96.4 MiB'), off:1},
+  'free-unknown-b-checked-again': {files:TURN, seq:1, use:USE.nofree, note:N.b2, need:unk('96.4 MiB'), off:1},
+  'saving-separate': {name:'crane_tower', files:PARTS.slice(2).map((f,i) => [...f, i ? 'Queued' : 'Copying']), use:low('18.6 GiB','148.3 MiB'), saving:1, off:1},
+  'disk-full-together': {files:TURN, seq:1, use:low('18.4 GiB','53.6 MiB'), note:N.full, need:sh('42.8 MiB'), off:1},
+  'disk-full-separate': {name:'crane_tower', files:rest, use:low('18.6 GiB','40.0 MiB'), note:N.part, need:sh('188.0 MiB'), off:1},
+  'disk-full-separate-many': {name:'crane_part_01', files:many, use:low('19.2 GiB','40.0 MiB'), note:N.many, need:sh('188.0 MiB'), off:1},
+  'all-lines': {sheet:1},
+};
+
+const btn = (t, c='', off) => `<button class="btn ${c}" ${off ? 'disabled' : ''}>${t}</button>`;
+const panel = ([k, t, m, a]) => `<div class="panel ${k}" role="${k === 'error' ? 'alert' : 'status'}">${k === 'error' ? I.err : k === 'warning' ? I.warn : I.info}<div><b>${t}</b><p>${m}</p>${a.length ? `<div class="acts">${a.map(x => btn(x, 's')).join('')}</div>` : ''}</div></div>`;
+const status = (use, tip) => `<div class="status"><span class="path">${PATH}</span><span class="use" title="${use[1]}">${use[0]}${tip ? `<span class="tip">${use[1]}</span>` : ''}</span><span class="gap"></span><span class="dot"></span>Up to date · changed 14:02<span class="exp">Exports up to date</span></div>`;
+const actions = s => s.saving
+  ? `<div class="bar"><div class="line"><span style="flex:1">Copying crane_cab.glb</span><span class="cap">Artwork 3 of 5</span><span class="cap">61.0 MiB of 100.1 MiB</span></div><div class="track"><i style="width:56%"></i></div><div class="steps"><span>Check files ✓</span><span>Read ✓</span><span>Copy</span><span>Save</span><span>Copying can’t be stopped</span></div></div>`
+  : `<div class="bar"><div class="line">${btn('Capture', 'primary', s.off)}${btn('Cancel')}<span class="need ${s.need ? s.need[0] : ''}">${s.need ? (s.need[0] ? I.err : '') + s.need[1] : ''}</span><span class="keys">Ctrl+Enter&nbsp; ·&nbsp; Esc</span></div></div>`;
+const field = (l, v, drop, tall) => `<div class="fld ${tall ? 'tall' : ''}"><label>${l}</label>${v || '&nbsp;'}${drop ? I.down : ''}</div>`;
+
+function form(s) {
+  const f = s.files, n = f.length, kind = s.seq ? 'PNG sequence' : n === 1 ? 'PNG' : 'Other file';
+  return `<div class="main"><div class="scroll"><div class="form"><h1>Capture artwork</h1>${s.note ? panel(s.note) : ''}
+  <div class="sec">Files<span>${n} ${n === 1 ? 'file' : 'files'} · ${n ? sum(f) : '0 B'} of ${PH('total limit')}</span></div><div style="height:5px"></div>
+  ${s.choose ? `<div class="cap issue">5 files can only be captured together as a PNG sequence.</div><div class="cap">Use PNG sequence for frames of one animation, or capture each file as its own artwork with the same details.</div><div style="display:flex;gap:8px;margin-bottom:4px">${btn('Use PNG sequence')}${btn('Capture 5 separately')}</div>` : ''}
+  ${f.map(([name, size, st], i) => `<div class="row"><span class="n">${i + 1}</span><span class="t">${name.endsWith('png') ? 'PNG' : 'FILE'}</span><span class="w"><div>${name}</div><small>${name.endsWith('png') ? 'PNG' : 'FILE'} · ${size.toFixed(1)} MiB${st ? ' · ' + st : ''}</small></span>${[[I.up, i > 0], [I.down, i < n - 1], [I.pen, 1], [I.x, 1]].map(([ic, on]) => `<span class="ib m ${on && !s.saving ? '' : 'off'}">${ic}</span>`).join('')}</div>`).join('')}
+  <div class="drop"><span>Drop more files here, or add them from a folder</span>${btn('Add files…', '', s.saving)}</div>
+  <div class="cap">Up to 128 files, ${PH('limit per file')} each, ${PH('total limit')} in total.</div>${n > 1 ? '<div class="cap">The order here is the frame order.</div>' : ''}
+  <div class="sec" style="margin-top:18px">Details</div>${field('Name', s.name || (n ? f[0][0].replace(/\..*/, '') : ''))}
+  <div class="two">${field('Kind', n ? 'Detect from files: ' + kind : 'Detect from files', 1)}${field('Slot', 'World', 1)}</div><div class="two cap"><span></span><span>Place as an unreviewed candidate.</span></div>${field('Notes', 'For the harbour scene.', 0, 1)}
+  <div class="sec" style="margin-top:18px">How it was made</div><div class="cap">Saved as facts from you. You can correct them later.</div>${field('Prompt', 'Tall dock crane, painted steel, one hook.', 0, 1)}<div class="two">${field('Model', '')}${field('Producer', '')}</div>
+  <div class="sec" style="margin-top:12px">Made from</div>${btn('Add artwork…')}</div></div>${actions(s)}</div>
+  <div class="insp"><h2>This capture</h2><dl><dt>Asset</dt><dd>Dock crane</dd><dt>Slot</dt><dd>World</dd><dt>Kind</dt><dd>${kind}</dd><dt>Files</dt><dd>${n} · ${n ? sum(f) : '0 B'}</dd><dt>Prompt</dt><dd>Will record</dd><dt>Model</dt><dd>Not recorded</dd><dt>Producer</dt><dd>Not recorded</dd><dt>Made from</dt><dd>0</dd></dl><hr>Capturing stores an exact copy, never reviews or selects, and leaves the original files where they are.</div>`;
+}
+const page = () => `<div class="main"><div class="page"><div class="sh" style="margin:0;align-items:flex-start"><h1>Dock crane</h1>${btn('+ New slot')}</div><div class="meta">Stage: Picking · Revision 4</div><div class="sh" style="min-height:0">Slots</div>
+  ${[['World','4 candidates · Selected: crane_v3'],['Icon 64','2 candidates · Selected: crane_icon_v2']].map(x => `<div class="slot-row"><span class="ck">${I.crane}</span><span><b>${x[0]}</b><small>${x[1]}</small></span></div>`).join('')}
+  <div class="sh">Artwork${btn('Capture artwork…')}</div><div class="tiles">${[['crane_v3','13:58 · World'],['crane_icon_v2','13:40 · Icon 64'],['crane_v2','13:12 · World'],['crane_icon_v1','12:55 · Icon 64'],['crane_v1','12:31 · World']].map(x => `<div class="tile"><div class="ck">${I.crane}</div>${x[0]}<small>${x[1]}</small></div>`).join('')}</div></div></div>
+  <div class="insp"><h2 style="font-weight:600">Asset</h2><div style="font:600 16px/22px var(--font)">Dock crane</div>Revision 4<hr>Stage<div style="font-size:14px;line-height:20px;margin:4px 0">Picking</div>${btn('Change stage…')}<hr>${btn('New slot…')}<hr><h2 style="font-weight:600;margin-bottom:4px">Notes</h2><div style="font-size:14px;line-height:20px;margin-bottom:8px">No notes.</div>${btn('Edit notes')}</div>`;
+const nav = () => `<div class="nav"><div class="head">Projects<small>2</small><span class="ib">${I.plus}</span></div><div class="tree"><div class="proj on">Harbour<small>Updated 30 Dec 2026</small></div>
+  <div class="node on">${I.asset}Dock crane</div><div class="node slot">${I.pin}Icon 64<i>2</i></div><div class="node slot">${I.pin}World<i>4</i></div><div class="node slot add">+ New slot</div><div class="node">${I.asset}Lighthouse</div><div class="node">${I.asset}Rope coil</div><div class="node add">+ New asset</div><div class="proj">Windmill<small>Updated 12 Dec 2026</small></div></div></div>`;
+
+function sheet() {
+  const lab = t => `<div class="lab">${t}</div>`;
+  const u = {first:'First count running', counted:'Counted', again:'Counting again, the old number stays', failed:'Couldn’t count, no earlier number', stale:'Couldn’t count again, the earlier number stays with its time', nofree:'Free space unknown', neither:'Both unknown'};
+  const b = [['No files yet','form-empty'],['Fits','fits-separate'],['Too little space','short'],['Free space unknown, behaviour A','free-unknown-a'],['Free space unknown, behaviour B','free-unknown-b']];
+  return `<div class="sheet"><h3>Status bar</h3>${Object.keys(u).map(k => lab(u[k]) + status(USE[k])).join('')}<h3>Action bar of the capture form</h3>${b.map(([t, k]) => lab(t) + actions(S[k])).join('')}</div>`;
+}
+
+function render(state, theme, size) {
+  const [w, h] = size.split('x').map(Number), s = S[state], root = document.getElementById('root');
+  root.dataset.theme = theme;
+  const cls = w >= 1680 ? 'wide' : w >= 1280 ? '' : 'compact';
+  root.innerHTML = s.sheet ? `<div style="width:${w}px">${sheet()}</div>` : `<div class="win ${cls}" style="width:${w}px;height:${h}px"><div class="toolbar"><span class="root">Projects ${I.chev}</span><span class="crumb">Harbour › Dock crane${s.page ? '' : ' › Capture artwork'}</span><button class="btn">${I.link}<span class="cap" style="font-weight:400">Godot · Harbour · connected</span></button><span class="ib">${I.theme}</span><span class="ib">${I.gear}</span><span class="ib ${cls === 'compact' ? '' : 'on'}">${I.side}</span></div><div class="panes">${nav()}${s.page ? page() : form(s)}</div>${status(s.use, s.tip)}</div>`;
+}
+const q = new URLSearchParams(location.search), $ = id => document.getElementById(id);
+$('cState').innerHTML = Object.keys(S).map(k => `<option>${k}</option>`).join('');
+$('cState').value = S[q.get('state')] ? q.get('state') : 'library-counted'; $('cTheme').value = q.get('theme') || 'dark'; $('cSize').value = q.get('size') || '1440x900';
+if (q.has('shot')) document.body.classList.add('shot');
+const go = () => render($('cState').value, $('cTheme').value, $('cSize').value);
+['cState', 'cTheme', 'cSize'].forEach(id => $(id).onchange = go); go();
+</script>
+</body>
+</html>

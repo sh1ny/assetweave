@@ -13,6 +13,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../packages/assetweave_core/test/fixtures/display_models.dart'
+    show testPng;
 import 'session_test.dart' show ManualTicks;
 
 final _now = DateTime.utc(2026, 12, 10, 15, 21);
@@ -201,6 +203,30 @@ void main() {
       expect(f.core.getSlotExportStatus(f.slot.id).state, ExportState.inSync);
     },
   );
+
+  testWidgets('does not offer overwrite for an oversized edited raster', (
+    tester,
+  ) async {
+    final first = (await tester.runAsync(() => f.capture('First')))!;
+    final second = (await tester.runAsync(
+      () => f.capture('Second', fileIndex: 1),
+    ))!;
+    await tester.runAsync(() => f.select(first));
+    final changed = testPng(4097, 4096);
+    f.file.writeAsBytesSync(changed);
+    await f.mount(tester, item: second);
+    await f.tap(tester, 'decision-select');
+    await f.until(
+      tester,
+      () => find.text('Preview unavailable').evaluate().isNotEmpty,
+    );
+    expect(
+      tester.widget<AwButton>(_key('export-confirm-overwrite')).onPressed,
+      isNull,
+    );
+    await f.tap(tester, 'export-keep-file');
+    expect(f.file.readAsBytesSync(), changed);
+  });
 
   testWidgets('keeps the game file on dismiss or stale consent', (
     tester,

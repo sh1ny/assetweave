@@ -18,6 +18,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../packages/assetweave_core/test/fixtures/display_models.dart'
+    show testPng;
 import 'session_test.dart' show ManualTicks;
 
 void main() {
@@ -936,7 +938,7 @@ void main() {
       () => f.capture(files: ['eight-cell-grid.png']),
     ))!;
     final refused = (await tester.runAsync(
-      () => f.capture(files: ['over-pixel-budget.png']),
+      () => f.capture(files: ['too-large.png'], model: testPng(5121, 4096)),
     ))!;
     final fourth = (await tester.runAsync(
       () => f.capture(files: ['irregular-atlas.png']),
@@ -1333,6 +1335,10 @@ final class _ProbeHost extends Fake implements CoreHost {
   _ProbeHost(this.host, this.probe);
   final LocalCoreHost host;
   final MediaProbe probe;
+
+  @override
+  Future<List<String>> producerSuggestions(String assetId) =>
+      host.producerSuggestions(assetId);
 
   @override
   Future<T> decision<T>(DecisionCommand<T> command) => host.decision(command);

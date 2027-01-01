@@ -1,12 +1,14 @@
 #include "flutter_window.h"
 
-#include <dxgi.h>
+#include <dxgi1_4.h>
+#include <psapi.h>
 #include <flutter/method_channel.h>
 #include <flutter/standard_method_codec.h>
 #include <wrl/client.h>
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "utils.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -34,7 +36,7 @@ bool FlutterWindow::OnCreate() {
     flutter::MethodChannel<> channel(
         engine->messenger(), "assetweave/smoke",
         &flutter::StandardMethodCodec::GetInstance());
-    channel.SetMethodCallHandler([engine](const auto&, auto result) {
+    channel.SetMethodCallHandler([engine](const auto& call, auto result) {
       Microsoft::WRL::ComPtr<IDXGIAdapter> adapter;
       Microsoft::WRL::ComPtr<IDXGIAdapter1> details;
       DXGI_ADAPTER_DESC1 desc{};
@@ -44,8 +46,48 @@ bool FlutterWindow::OnCreate() {
         return;
       }
       const bool software = (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0;
-      result->Success(
-          flutter::EncodableValue(software ? "software" : "hardware"));
+      if (call.method_name() == "device") {
+        using Value = flutter::EncodableValue;
+        flutter::EncodableMap device{
+            {Value("name"), Value(Utf8FromUtf16(desc.Description))},
+            {Value("vendor"), Value(static_cast<int64_t>(desc.VendorId))},
+            {Value("device"), Value(static_cast<int64_t>(desc.DeviceId))},
+            {Value("dedicatedBytes"),
+             Value(static_cast<int64_t>(desc.DedicatedVideoMemory))},
+            {Value("softwareFlag"), Value(software)},
+            {Value("priorityClass"),
+             Value(static_cast<int64_t>(GetPriorityClass(GetCurrentProcess())))}};
+        result->Success(Value(device));
+        return;
+      }
+      if (call.method_name() == "memory") {
+        flutter::EncodableMap sample;
+        PROCESS_MEMORY_COUNTERS_EX memory{};
+        if (GetProcessMemoryInfo(GetCurrentProcess(),
+                                 reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory),
+                                 sizeof(memory))) {
+          sample[flutter::EncodableValue("private")] =
+              flutter::EncodableValue(static_cast<int64_t>(memory.PrivateUsage));
+          sample[flutter::EncodableValue("peakPrivate")] =
+              flutter::EncodableValue(static_cast<int64_t>(memory.PeakPagefileUsage));
+        }
+        Microsoft::WRL::ComPtr<IDXGIAdapter3> device;
+        if (!software && SUCCEEDED(adapter.As(&device))) {
+          for (auto group : {DXGI_MEMORY_SEGMENT_GROUP_LOCAL,
+                             DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL}) {
+            DXGI_QUERY_VIDEO_MEMORY_INFO info{};
+            if (SUCCEEDED(device->QueryVideoMemoryInfo(0, group, &info))) {
+              const auto name = group == DXGI_MEMORY_SEGMENT_GROUP_LOCAL
+                                    ? "localGpu" : "nonLocalGpu";
+              sample[flutter::EncodableValue(name)] =
+                  flutter::EncodableValue(static_cast<int64_t>(info.CurrentUsage));
+            }
+          }
+        }
+        result->Success(flutter::EncodableValue(sample));
+        return;
+      }
+      result->NotImplemented();
     });
   }
   const HWND view = flutter_controller_->view()->GetNativeWindow();

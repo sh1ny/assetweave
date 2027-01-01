@@ -10,6 +10,8 @@ import 'package:assetweave_core/assetweave_core.dart';
 import 'package:assetweave_core/src/capture/capture_lineage.dart';
 import 'package:assetweave_core/src/capture/capture_service.dart';
 import 'package:assetweave_core/src/content/content_store.dart';
+import 'package:assetweave_core/src/content/windows_content_fs.dart'
+    show moveContentDirectory;
 import 'package:assetweave_core/src/coordination_lock.dart';
 import 'package:assetweave_core/src/library.dart' show Library;
 import 'package:assetweave_core/src/mutation/mutation.dart'
@@ -353,6 +355,218 @@ void main() {
       expect(f.core.watermark, before);
     },
   );
+
+  final full = throwsA(
+    captureError(
+      AssetWeaveErrorCode.incompleteCapture,
+    ).having((e) => e.toJson(), 'drive failure without source details', {
+      'code': 'INCOMPLETE_CAPTURE',
+      'message':
+          'The library drive filled up. Check the capture before trying again.',
+    }),
+  );
+  Never outOfSpace(String path, [int code = ERROR_DISK_FULL]) =>
+      throw FileSystemException('Injected', path, OSError('no space', code));
+
+  test('Large files: Lose free space after the check', () async {
+    final existing = await f.core.captureFiles(f.input(operation: 8));
+    final before = f.core.watermark;
+    for (final step in ['0000.bin', 'manifest.json', 'rename', 'parent']) {
+      final store = ContentStore(
+        f.ref.path,
+        beforeFlush: (path) {
+          if (p.basename(path) == step) {
+            outOfSpace(path, ERROR_DISK_QUOTA_EXCEEDED);
+          }
+        },
+        move: step == 'rename'
+            ? (from, _) => outOfSpace(from)
+            : moveContentDirectory,
+        flushArtwork: step == 'parent'
+            ? (path) => outOfSpace(path, ERROR_HANDLE_DISK_FULL)
+            : null,
+      );
+      final service = f.service(
+        await f.connect(),
+        store: store,
+        freeBytes: (_) => 7,
+      );
+      await expectLater(service.capture(f.input()), full);
+      expect(f.core.watermark, before);
+      expect(
+        f.core.readArtifactOriginal(existing.artifactId!, 0),
+        'artwork'.codeUnits,
+      );
+      expect(f.source.readAsStringSync(), 'artwork');
+      final status = await service.status(operationId(1));
+      expect(
+        status.status,
+        step == 'parent' ? CaptureStatus.orphan : CaptureStatus.absent,
+      );
+      expect(Directory(p.join(f.ref.path, 'staging')).listSync(), isEmpty);
+      if (step == 'parent') {
+        expect(f.published(status.artifactId!).readAsStringSync(), 'artwork');
+      }
+    }
+  });
+
+  test(
+    'Large files: preserve leftovers and retry with a fresh stage',
+    () async {
+      final store = ContentStore(
+        f.ref.path,
+        beforeFlush: (path) {
+          if (p.basename(path) == '0000.bin') {
+            File(p.join(p.dirname(path), 'unexpected'))
+                .writeAsStringSync('keep');
+            outOfSpace(path);
+          }
+        },
+      );
+      final service = f.service(await f.connect(), store: store);
+      await expectLater(service.capture(f.input()), full);
+      final old = (await store.reconcile()).incompleteStaging.single;
+      expect(old.operationId, operationId(1));
+      final short = f.service(await f.connect(), freeBytes: (_) => 0);
+      await expectLater(short.capture(f.input()), incompleteStorage);
+      final saved = await f.core.captureFiles(f.input());
+      expect(saved.artifactId, isNot(old.name));
+      expect((await store.reconcile()).incompleteStaging.single, old);
+      final dir = p.join(f.ref.path, 'staging', old.name);
+      expect(File(p.join(dir, 'unexpected')).readAsStringSync(), 'keep');
+      expect(File(p.join(dir, '0000.bin')).readAsStringSync(), 'artwork');
+    },
+  );
+
+  test('a partial write cannot remove a competing capture', () async {
+    final writing = Completer<void>();
+    final release = Completer<void>();
+    var pass = 0;
+    final competing = f.service(
+      await f.connect(),
+      openSource: (_) async* {
+        yield 'artwork'.codeUnits;
+        if (++pass == 2) {
+          writing.complete();
+          await release.future;
+        }
+      },
+    );
+    final result = competing.capture(f.input(operation: 2));
+    try {
+      await writing.future;
+      final service = f.service(
+        await f.connect(),
+        freeBytes: (_) => 7,
+        openSource: (_) =>
+            Stream.fromIterable(['art'.codeUnits, 'work'.codeUnits]),
+      );
+      await expectLater(
+        service.capture(
+          f.input(),
+          control: CaptureControl(
+            onProgress: (progress) {
+              if (progress.phase == CapturePhase.copying &&
+                  progress.memberBytes == 3) {
+                outOfSpace('member', ERROR_DISK_FULL);
+              }
+            },
+          ),
+        ),
+        full,
+      );
+      final report = await ContentStore(f.ref.path).reconcile();
+      expect(report.incompleteStaging.single.operationId, operationId(2));
+    } finally {
+      release.complete();
+      final saved = await result;
+      expect(f.published(saved.artifactId!).readAsStringSync(), 'artwork');
+    }
+  }, timeout: captureHangGuard);
+
+  test(
+    'a sharing violation leaves the stage and the drive failure intact',
+    () async {
+      late HANDLE held;
+      final store = ContentStore(
+        f.ref.path,
+        move: (from, _) {
+          final path = p.join(from, '0000.bin');
+          held = using(
+            (arena) => CreateFile(
+              PCWSTR(path.toNativeUtf16(allocator: arena)),
+              GENERIC_READ,
+              FILE_SHARE_READ,
+              null,
+              OPEN_EXISTING,
+              FILE_FLAG_OPEN_REPARSE_POINT,
+              null,
+            ).value,
+          );
+          expect(held.isValid, isTrue);
+          outOfSpace(from);
+        },
+      );
+      final service = f.service(await f.connect(), store: store);
+      try {
+        await expectLater(service.capture(f.input()), full);
+      } finally {
+        CloseHandle(held);
+      }
+      final stage = (await store.reconcile()).incompleteStaging.single;
+      expect(stage.operationId, operationId(1));
+      expect(
+        File(p.join(f.ref.path, 'staging', stage.name, '0000.bin'))
+            .readAsStringSync(),
+        'artwork',
+      );
+      expect(
+        (await service.status(operationId(1))).status,
+        CaptureStatus.absent,
+      );
+    },
+  );
+
+  test('Large files: recover without a new copy', () async {
+    final library = await f.connect();
+    final db = library.database;
+    db.execute('CREATE TABLE growth(data BLOB)');
+    db.execute(
+      'CREATE TEMP TRIGGER fill_drive BEFORE INSERT ON artifacts BEGIN INSERT INTO growth VALUES(zeroblob(1048576)); END',
+    );
+    final pages = db.select('PRAGMA page_count').single['page_count'];
+    db.execute('PRAGMA max_page_count=$pages');
+    var available = 7, reads = 0;
+    final service = f.service(
+      library,
+      freeBytes: (_) => available,
+      openSource: (_) {
+        reads++;
+        return Stream.value('artwork'.codeUnits);
+      },
+    );
+    final before = f.core.watermark;
+    await expectLater(service.capture(f.input()), full);
+    final orphan = await service.status(operationId(1));
+    expect(orphan.status, CaptureStatus.orphan);
+    available = 0;
+    await expectLater(service.capture(f.input()), full);
+    expect(
+      (await service.status(operationId(1))).artifactId,
+      orphan.artifactId,
+    );
+    expect(f.core.watermark, before);
+    db.execute('DROP TRIGGER fill_drive');
+    db.execute('PRAGMA max_page_count=1000000');
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final saved = await service.capture(f.input());
+      expect(saved.artifactId, orphan.artifactId);
+      expect(saved.status, CaptureStatus.committed);
+    }
+    expect(f.core.watermark, before + 1);
+    expect(reads, 5);
+    expect(f.core.listArtifacts(f.asset.id).items.single.id, orphan.artifactId);
+  });
 
   test('failed orphan flush leaves evidence but no receipt', () async {
     final saved = await abandon(f.input());

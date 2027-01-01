@@ -1,8 +1,10 @@
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:assetweave_app/src/core_host.dart';
+import 'package:assetweave_app/src/media/media_commands.dart';
 import 'package:assetweave_app/src/media/media_save.dart';
 import 'package:assetweave_core/assetweave_core.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:win32/win32.dart';
 
@@ -44,7 +46,7 @@ void main() {
     });
   });
 
-  Future<ArtifactRecord> capture(List<String> labels) async {
+  Future<ArtifactRecord> capture(List<String> labels, {int? length}) async {
     final i = ++operation;
     final files = [
       for (final (ordinal, label) in labels.indexed)
@@ -55,6 +57,14 @@ void main() {
           sourceName: label,
         ),
     ];
+    if (length != null) {
+      final handle = File(files.last.path).openSync(mode: FileMode.append);
+      try {
+        handle.truncateSync(length);
+      } finally {
+        handle.closeSync();
+      }
+    }
     final art = (await core.captureFiles(
       CaptureInput(
         operationId: '4da3438f-d9ce-4be6-b920-${'$i'.padLeft(12, '0')}',
@@ -71,19 +81,78 @@ void main() {
     return art;
   }
 
+  late IsolateCoreHost host;
+  setUp(() async {
+    host = await IsolateCoreHost.open(ref: ref);
+    addTearDown(host.close);
+  });
+
   Future<int?> save(
     ArtifactRecord art,
     OriginalDestination? dest, {
-    Future<Uint8List> Function(ContentMember)? read,
+    void Function(ContentMember, String)? beforeWrite,
   }) => saveOriginalFiles(
     libraryPath: ref.path,
     artwork: art,
     choose: (_, _) async => dest,
-    verify: () => core.verifyArtworkForSave(art.id),
-    read: read ?? (member) => core.readArtworkMemberForSave(art.id, member),
+    verify: () => host.media(VerifyOriginals(art.id)),
+    stage: (member, directory) {
+      beforeWrite?.call(member, directory);
+      return host.media(StageOriginal(art.id, member, directory));
+    },
   );
 
   File out(String leaf) => File.fromUri(output.uri.resolve(leaf));
+
+  test(
+    'Large files: Save at the limit',
+    () async {
+      const size = 128 << 20;
+      final art = await capture(['opaque.bin'], length: size);
+      final target = out('export.bin');
+      expect(await save(art, OriginalDestination(target.path)), 1);
+      expect(target.lengthSync(), size);
+      expect(
+        (await sha256.bind(target.openRead()).single).toString(),
+        art.members.single.sha256,
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+    skip: !Platform.isWindows,
+  );
+
+  test('Large files: Fail after writing starts', () async {
+    final art = await capture(['first.bin', 'last.bin'], length: (2 << 16) + 1);
+    await expectLater(
+      save(
+        art,
+        OriginalDestination(output.path),
+        beforeWrite: (member, _) {
+          if (member.ordinal == 1) {
+            final stored = File.fromUri(
+              Directory(ref.path).uri.resolve('artwork/${art.id}/0001.bin'),
+            );
+            final file = stored.openSync(mode: FileMode.append);
+            try {
+              file.setPositionSync(member.byteCount - 1);
+              file.writeByteSync(9);
+            } finally {
+              file.closeSync();
+            }
+          }
+        },
+      ),
+      throwsA(
+        isA<OriginalSaveError>()
+            .having((e) => e.completed, 'saved', 1)
+            .having((e) => e.damaged, 'damaged', true),
+      ),
+    );
+    expect(out('first.bin').readAsBytesSync(), [5, 0, 0, 7]);
+    expect(output.listSync().map((entry) => entry.path), [
+      out('first.bin').path,
+    ]);
+  }, skip: !Platform.isWindows);
 
   test(
     'saves intact unpreviewable originals and ordered sequence names',
@@ -146,24 +215,27 @@ void main() {
         save(
           art,
           approved,
-          read: (_) async => throw const AssetWeaveError(
-            AssetWeaveErrorCode.contentUnavailable,
-            'Damaged.',
-          ),
+          beforeWrite: (_, directory) {
+            File('$directory\\original').writeAsStringSync('collision');
+          },
         ),
         throwsA(isA<OriginalSaveError>()),
       );
       expect(target.readAsStringSync(), 'keep');
+      final stage = output.listSync().whereType<Directory>().single;
+      expect(
+        File.fromUri(stage.uri.resolve('original')).readAsStringSync(),
+        'collision',
+      );
       final different = out('different.bin')..writeAsStringSync('new entry');
       final backup = out('backup.bin');
       await expectLater(
         save(
           art,
           approved,
-          read: (member) async {
+          beforeWrite: (member, _) {
             target.renameSync(backup.path);
             different.renameSync(target.path);
-            return core.readArtworkMemberForSave(art.id, member);
           },
         ),
         throwsA(isA<OriginalSaveError>()),
@@ -250,11 +322,10 @@ void main() {
       save(
         art,
         OriginalDestination(output.path),
-        read: (member) async {
+        beforeWrite: (member, _) {
           if (member.ordinal == 2) {
             out('three.png').writeAsStringSync('new file');
           }
-          return core.readArtworkMemberForSave(art.id, member);
         },
       ),
       throwsA(

@@ -18,6 +18,7 @@ import 'content/content_recovery.dart';
 import 'decisions/decision_catalog.dart';
 import 'decisions/decision_inputs.dart';
 import 'decisions/decision_records.dart';
+import 'errors.dart';
 import 'export/export_claims.dart';
 import 'export/export_records.dart';
 import 'export/export_service.dart';
@@ -58,6 +59,7 @@ final class AssetWeave {
     required Channel channel,
     Clock clock = DateTime.now,
     CaptureReaderPool? captureReaders,
+    int? Function(String)? freeBytes,
     OpenCaptureLease openLease = openCaptureLease,
     MediaRuntime? mediaRuntime,
     WindowsExportFs exportFileSystem = const WindowsExportFs(),
@@ -81,6 +83,7 @@ final class AssetWeave {
       library,
       mutation,
       readerPool: captureReaders,
+      freeBytes: freeBytes,
       openLease: openLease,
     );
     final game = GameProjectRegistry(
@@ -130,6 +133,18 @@ final class AssetWeave {
   final ExportService _exports;
 
   LibraryLocation get location => _library.location;
+
+  /// Receipts are append-only. A changed tail means another capture committed,
+  /// including one outside the current project or the visible catalog page.
+  String? get lastCaptureId => protectStorage(
+    () =>
+        _library.database
+                .select(
+                  'SELECT artifact_id FROM capture_receipts ORDER BY rowid DESC LIMIT 1',
+                )
+                .firstOrNull?['artifact_id']
+            as String?,
+  );
 
   int get watermark => protectStorage(() => _library.watermark);
 
@@ -536,6 +551,13 @@ final class AssetWeave {
   Future<ArtworkOriginal> readMediaOriginal(String artifactId, int ordinal) =>
       _media.original(artifactId, ordinal);
 
+  /// A null payload means the whole artwork verified but the member exceeds
+  /// the inline reply limit. Missing or damaged artwork still throws.
+  Future<(ContentMember, Uint8List?)> readInlineOriginal(
+    String artifactId,
+    int ordinal,
+  ) => _media.boundedOriginal(artifactId, ordinal, inlineOriginalByteLimit);
+
   Future<ArtworkFrame> readMediaThumbnail(
     String artifactId, {
     required int maxWidth,
@@ -554,10 +576,19 @@ final class AssetWeave {
   Future<ArtifactRecord> verifyArtworkForSave(String artifactId) =>
       _media.verifyForSave(artifactId);
 
-  Future<Uint8List> readArtworkMemberForSave(
+  Future<void> stageArtworkMemberForSave(
     String artifactId,
     ContentMember member,
-  ) => _media.readForSave(artifactId, member);
+    String directory,
+  ) {
+    if (_channel != Channel.app) {
+      throw const AssetWeaveError(
+        AssetWeaveErrorCode.invalidRequest,
+        'Save original as is available only in the app.',
+      );
+    }
+    return _media.stageForSave(artifactId, member, directory);
+  }
 
   QueryPage<ArtifactSummary> listArtifacts(
     String assetId, {

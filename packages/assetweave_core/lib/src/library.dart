@@ -15,6 +15,7 @@ import 'store/migrations/0004_game_projects.dart';
 import 'store/migrations/0005_decisions.dart';
 import 'store/migrations/0006_exports.dart';
 import 'store/migrations/0007_game_size.dart';
+import 'store/migrations/0008_large_members.dart';
 import 'store/startup_wait.dart';
 import 'store/transaction.dart';
 import 'windows_library_probe.dart'
@@ -222,6 +223,7 @@ const _migrations = [
   schemaV5,
   schemaV6,
   schemaV7,
+  schemaV8,
 ];
 String _catalogPath(String directory) => p.join(directory, 'catalog.sqlite');
 

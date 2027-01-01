@@ -30,6 +30,7 @@ Future<void> main(List<String> arguments) async {
         channel: Channel.agent,
         clock: () => clock,
         captureReaders: readers,
+        freeBytes: (_) => gates.free,
       ),
       warning: null,
     ),
@@ -46,6 +47,12 @@ final class _Gates {
         .transform(const LineSplitter())
         .listen((event) {
           switch (event) {
+            case 'short':
+              free = 1;
+              socket.writeln('short');
+            case 'unknown':
+              free = null;
+              socket.writeln('unknown');
             case 'arm':
               _expireNextRead = true;
               socket.writeln('armed');
@@ -62,6 +69,7 @@ final class _Gates {
   }
 
   final Socket socket;
+  int? free;
   final resume = Completer<void>();
   final release = Completer<void>();
   final deadline = Completer<bool>();

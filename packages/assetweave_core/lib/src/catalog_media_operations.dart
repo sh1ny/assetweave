@@ -52,14 +52,14 @@ final _mediaOperations = [
   ),
   const CatalogOperation._(
     originalMediaTool,
-    'Read exact preserved bytes as base64 with their SHA-256 digest and byte count. This is not a display preview.',
+    'Read verified original bytes up to 32 MiB as base64. Larger files return their size and SHA-256 without bytes.',
     true,
     _mediaMemberInput,
     _original,
   ),
   const CatalogOperation._(
     'media_preview',
-    'Read a verified PNG or GIF preview of up to 256 KiB. Use the original resource for exact bytes regardless of preview eligibility.',
+    'Read a verified PNG or GIF preview up to 256 KiB. Original replies include bytes up to 32 MiB.',
     true,
     _mediaMemberInput,
     _preview,

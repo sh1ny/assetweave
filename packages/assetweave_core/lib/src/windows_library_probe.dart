@@ -6,6 +6,18 @@ import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 import 'package:win32/win32.dart';
 
+/// The caller's quota can be smaller than the space left on the volume.
+int? libraryFreeBytes(String path) => using((arena) {
+  final available = arena<Uint64>();
+  final result = GetDiskFreeSpaceEx(
+    windowsNativePath(path, arena),
+    available,
+    null,
+    null,
+  );
+  return result.value ? available.value : null;
+});
+
 abstract interface class WindowsLocationProbe {
   bool isFixed(String root);
   bool isReparsePoint(String path);

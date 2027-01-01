@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'src/desktop_coordinator.dart';
 import 'src/desktop_smoke.dart';
+import 'src/media/model_smoke.dart' show startFrameProof;
 import 'src/setup_actions.dart';
 import 'src/setup_startup.dart';
 import 'src/windows_window.dart';
@@ -37,7 +38,10 @@ Future<void> main(List<String> arguments) async {
   final workbench = await WorkbenchWindow.configure(
     setMinimized: setup.setMinimized,
     closeSession: setup.closeSession,
-    onFocus: () => unawaited(setup.refreshConnection()),
+    onFocus: () {
+      unawaited(setup.refreshConnection());
+      unawaited(setup.catalog?.disk?.check());
+    },
     interceptClose: () => setup.interceptClose?.call() ?? false,
     releaseOwnership: () async {
       try {
@@ -55,6 +59,7 @@ Future<void> main(List<String> arguments) async {
     ),
   );
   binding.allowFirstFrame();
+  startFrameProof(binding, environment['ASSETWEAVE_FRAME_PROOF']);
   await focus.ready(workbench.focus);
 }
 

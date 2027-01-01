@@ -60,6 +60,7 @@ image.Image? validatePng(Uint8List bytes, int width, int height, bool render) {
   var omitted = 0;
   var firstIdat = 0;
   var encodedLength = 0;
+  var idats = 0;
   while (offset + 12 <= bytes.length) {
     final count = view.getUint32(offset);
     final kind = view.getUint32(offset + 4);
@@ -105,12 +106,14 @@ image.Image? validatePng(Uint8List bytes, int width, int height, bool render) {
         if (imageEnded || (color == 3 && palette == 0)) throw _invalid;
         if (firstIdat == 0) firstIdat = offset;
         encodedLength += count;
+        idats++;
       case _iend:
         if (count != 0 || end + 4 != bytes.length || firstIdat == 0) {
           throw _invalid;
         }
+        final encoded = _joinData(bytes, view, firstIdat, encodedLength);
         _inflate(
-          _joinData(bytes, view, firstIdat, encodedLength),
+          encoded,
           _Scanlines(
             width,
             height,
@@ -120,8 +123,16 @@ image.Image? validatePng(Uint8List bytes, int width, int height, bool render) {
           ),
         );
         if (!render) return null;
-        final safe = omitted == 0 ? bytes : _pixelChunks(bytes, view, omitted);
-        final raster = image.PngDecoder(maxPixels: mediaFramePixels)
+        final safe = omitted == 0 && idats == 1
+            ? bytes
+            : _pixelChunks(
+                bytes,
+                view,
+                firstIdat,
+                encoded,
+                bytes.length - omitted - 12 * (idats - 1),
+              );
+        final raster = image.PngDecoder(maxPixels: mediaPngPixels)
             .decode(safe, frame: 0);
         if (raster == null) throw _invalid;
         return raster;
@@ -250,18 +261,33 @@ final class _DeflateWindow extends archive.OutputStream {
       throw UnsupportedError('Use bounded DEFLATE back references.');
 }
 
-Uint8List _pixelChunks(Uint8List bytes, ByteData view, int omitted) {
-  final result = Uint8List(bytes.length - omitted)..setRange(0, 8, bytes);
+// Hand the raster decoder only the required picture chunks and one IDAT.
+// The grammar pass already checked the order and CRC of every source chunk.
+Uint8List _pixelChunks(
+  Uint8List bytes,
+  ByteData view,
+  int firstIdat,
+  Uint8List encoded,
+  int length,
+) {
+  final result = Uint8List(length)..setRange(0, 8, bytes);
   var dest = 8;
-  for (var start = 8; start < bytes.length;) {
+  for (var start = 8; start < firstIdat;) {
     final end = start + 12 + view.getUint32(start);
     switch (view.getUint32(start + 4)) {
-      case _ihdr || _plte || _trns || _idat || _iend:
+      case _ihdr || _plte || _trns:
         result.setRange(dest, dest + end - start, bytes, start);
         dest += end - start;
     }
     start = end;
   }
+  final output = ByteData.sublistView(result)
+    ..setUint32(dest, encoded.length)
+    ..setUint32(dest + 4, _idat);
+  final end = dest + 8 + encoded.length;
+  result.setRange(dest + 8, end, encoded);
+  output.setUint32(end, _crc(result, dest + 4, end));
+  result.setRange(end + 4, length, bytes, bytes.length - 12);
   return result;
 }
 

@@ -117,6 +117,35 @@ Matcher _error(AssetWeaveErrorCode code) =>
     throwsA(isA<AssetWeaveError>().having((e) => e.code, 'code', code));
 
 void main() {
+  test('Large files: Do not grant blind overwrite consent', () async {
+    final f = await _Fixture.open();
+    final host = await f.host();
+    final first = await f.capture(_original);
+    final second = await f.capture(_next);
+    await host.decision(f.selection(f.slot.id, first));
+    const cap = 32 << 20;
+    final file = f.icon.openSync(mode: FileMode.write);
+    try {
+      file.truncateSync(cap + 1);
+    } finally {
+      file.closeSync();
+    }
+    final blocked = await host.decision(f.selection(f.slot.id, second));
+    expect(blocked.export!.status.wireName, 'blocked-modified');
+    final before = f.writer.watermark;
+    expect(await host.decision(ReadModifiedExportPreview(f.slot.id)), isNull);
+    expect(f.icon.lengthSync(), cap + 1);
+    final shorter = f.icon.openSync(mode: FileMode.append);
+    try {
+      shorter.truncateSync(cap);
+    } finally {
+      shorter.closeSync();
+    }
+    final shown = await host.decision(ReadModifiedExportPreview(f.slot.id));
+    expect(shown?.bytes.length, cap);
+    expect(f.writer.watermark, before);
+  }, skip: !Platform.isWindows);
+
   test(
     'reads blocked bytes through the app isolate without catalog writes',
     () async {

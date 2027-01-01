@@ -6,10 +6,13 @@ import '../game_project_paths.dart' show GameEngine;
 import '../pagination.dart';
 
 const mediaAxisLimit = 8192;
-const mediaFramePixels = 4194304;
+const mediaGifFramePixels = 4194304;
 const mediaFrameCount = 64;
-const mediaArtworkPixels = 16777216;
+const mediaGifPixels = 16777216;
+const mediaArtworkPixels = 20971520;
+const mediaPngPixels = mediaArtworkPixels;
 const mediaPreviewByteLimit = 262144;
+const inlineOriginalByteLimit = 32 << 20;
 
 enum MediaFormat {
   png('image/png'),

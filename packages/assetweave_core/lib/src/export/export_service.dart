@@ -359,7 +359,11 @@ final class ExportService {
               path: observed.stamp,
           };
           if (checked.length != attempt.modifiedPaths.length ||
-              checked.values.any((stamp) => stamp.sha256 == null)) {
+              checked.values.any(
+                (stamp) =>
+                    stamp.sha256 == null ||
+                    stamp.byteCount > modifiedPreviewByteLimit,
+              )) {
             return null;
           }
           final plan = _catalog.history(slot).attempt!['plan_key']! as String;

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import 'capture_workbench.dart';
 import 'core_host.dart';
+import 'disk_readout.dart';
 import 'media/media_session.dart';
 import 'media/model_stage.dart';
 import 'preferences.dart';
@@ -29,6 +30,8 @@ final class CatalogSession extends ChangeNotifier {
     this.clock = DateTime.now,
     this.schedule = scheduleTimer,
     this.deferLibraryCheck = false,
+    this.countBytes = countLibraryBytes,
+    this.freeBytes = readLibrarySpace,
     String? requestedPath,
   }) : libraryPath = requestedPath;
 
@@ -40,6 +43,17 @@ final class CatalogSession extends ChangeNotifier {
   final Clock clock;
   final Schedule schedule;
   final bool deferLibraryCheck;
+  final Future<int?> Function(String) countBytes;
+  final Future<int?> Function(String) freeBytes;
+  DiskReadout? disk;
+  String? _lastCaptureId;
+
+  void captured(String id) {
+    if (id == _lastCaptureId || _closed) return;
+    _lastCaptureId = id;
+    unawaited(disk?.recount());
+    unawaited(disk?.check());
+  }
 
   CoreHost? _host;
   LibraryPreferences? _preferences;
@@ -118,6 +132,7 @@ final class CatalogSession extends ChangeNotifier {
         try {
           final data = await host.window(_depth, selected?.id);
           _adopt(data, selected?.id);
+          _lastCaptureId = data.lastCaptureId;
         } catch (_) {
           _host = null;
           await host.close();
@@ -139,6 +154,16 @@ final class CatalogSession extends ChangeNotifier {
         }
         _refreshPending = false;
         state = CatalogState.ready;
+        final usage = disk = DiskReadout(
+          host.path,
+          clock,
+          schedule,
+          _signal,
+          count: countBytes,
+          probe: freeBytes,
+        );
+        unawaited(usage.check());
+        unawaited(usage.recount());
         contentVersion++;
         lastOpened = clock();
         if (!deferLibraryCheck) startLibraryCheck();
@@ -285,6 +310,7 @@ final class CatalogSession extends ChangeNotifier {
       newIds.addAll(await host.projectsCreatedAfter(_firstWatermark, batch));
     }
     _adopt(window, currentId);
+    if (window.lastCaptureId case final id?) captured(id);
     _localCreates.clear();
     pageError = null;
     _cancelArrival?.call();
@@ -427,6 +453,8 @@ final class CatalogSession extends ChangeNotifier {
   Future<void> _loseHost(CoreHost host) async {
     if (!identical(_host, host)) return;
     _host = null;
+    disk?.close();
+    disk = null;
     _preferences = null;
     _unavailable('AssetWeave could not read the library.');
     await host.close();
@@ -485,6 +513,7 @@ final class CatalogSession extends ChangeNotifier {
     modelStage.dispose();
     await capture;
     _closed = true;
+    disk?.close();
     _cancelPoll?.call();
     _cancelArrival?.call();
     await _work?.future;

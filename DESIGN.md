@@ -102,7 +102,8 @@ There is no network listener of any kind.
 
 **T5 Volume — single user, local.**
 - Catalogs hold thousands to tens of thousands of artifacts.
-- Members are up to 32 MiB each and captures up to 128 MiB.
+- Each file and the whole capture can be up to 128 MiB. A file at that
+  limit leaves no room for another file in the same capture.
 - Decoded pixel budgets are bounded (§6).
 - Reads are paged at 1–50 items per page.
 - No operation scales with library size on the UI thread.
@@ -191,7 +192,7 @@ flowchart LR
 | Decisions history | Decisions | `candidate_reviews`, `slot_selections`, `asset_stage_decisions` | history, context, search | immutable |
 | Artifacts + members | Capture | `artifacts`, `content_members`, `capture_receipts` | everyone | immutable |
 | Artwork bytes | Content store | `artwork/<id>/NNNN.bin` + `manifest.json` | Media, MCP originals, Export | immutable once published |
-| Staging / orphans | Content store | `staging/`, unregistered `artwork/` dirs | Recovery report | never auto-deleted |
+| Staging / orphans | Content store | `staging/`, unregistered `artwork/` dirs | Recovery report | Only the active capture can remove its own unfinished copy when space runs out. |
 | Capture in-progress | Capture | OS lock on `locks/capture-<operationId>.lock` | Capture (receipt state) | lifetime of the capturing process |
 | App pending capture (backlog, ADR-023) | App shell | `app_pending_captures` | App shell | cleared on commit or "start new" |
 | Clips + playback revisions | Playback | tables | Media, Decisions, Lineage | pointer mutable, revisions immutable |
@@ -278,16 +279,17 @@ prototype returned `browserLink` (ADR-007).
 
 | Resource | Bound | Enforced where | On exceed |
 |---|---|---|---|
-| Capture member | 32 MiB | Capture (before staging; while reading) | `INCOMPLETE_CAPTURE` |
+| Capture member | 128 MiB | Capture (before staging; while reading) | `INCOMPLETE_CAPTURE` |
 | Capture aggregate | 128 MiB, 128 members | Capture | `INCOMPLETE_CAPTURE` / `INVALID_REQUEST` |
 | Capture metadata | 256 KiB serialised | Capture | `INVALID_REQUEST` |
 | Capture copy | Stalls > 120 s abort; source must stay stable | Capture | `INCOMPLETE_CAPTURE` |
 | Claims, inputs, gaps per write | 128 each | operation schemas | `INVALID_REQUEST` |
 | Descriptor (`manifest.json`) | 384 KiB | Content store read | content `unavailable` |
 | Decode axis | 8192 px | Media (header, before pixel allocation) | `decode-limit` / `size` |
-| Decode per frame | 4,194,304 px | Media (header) | `decode-limit` / `size` |
+| Decode per frame | 20,971,520 px per PNG, 4,194,304 px per GIF logical screen | Media (header) | `decode-limit` / `size` |
 | Decode frames | 64 | Media (GIF grammar pass) | `decode-limit` / `frames` |
-| Decode aggregate | 16,777,216 px per capture, over ordered members | Media | `decode-limit` / `aggregate` |
+| Decode aggregate | 20,971,520 px per artwork in capture order, 16,777,216 px per GIF | Media | `decode-limit` / `aggregate` |
+| Model textures | 4,096 px per side, 167,772,160 px across texture entries, 128 MiB of encoded pictures | Viewer before import | Facts remain available without a 3D view |
 | Decode pool | 2 active, 16 queued, 8 s total | Media | `decode-limit` / `busy` |
 | Verification admission | 2 active, 16 queued | Media | `decode-limit` / `busy` before reading files |
 | Decode cache | 256 successful metadata entries, FIFO by SHA-256 | Media | evict |
@@ -298,12 +300,12 @@ prototype returned `browserLink` (ADR-007).
 | Context excerpts / nested lists / alternatives | 512 code points / 5 / 50 | Context | truncation flags |
 | Lineage gap description in steps | 512 chars | Traversal | `truncated` flag |
 | MCP preview | 256 KiB, PNG or GIF only | MCP adapter | `status: unavailable` (success) |
-| MCP original | 32 MiB, base64 | MCP adapter | n/a (member cap) |
+| MCP original | 32 MiB, base64 | Whole-artwork verification | Verified count and digest without bytes |
 | MCP stdin message | 4 MiB per JSON-RPC message (new) | MCP adapter | JSON-RPC error, message dropped |
 | SQLite busy wait | 5 s busy timeout | Store | `SERVICE_UNAVAILABLE` "The library is busy; nothing was changed." |
 | Change watcher | Polls `data_version` every 500 ms while the window is visible, every 5 s while minimised | App shell | n/a |
 | Thumbnails | 2 concurrent per surface, lazy | App shell | queue |
-| Export | 128 members, at most 32 MiB for one original or modified-file preview | Export writer | `failed` if the original cannot be verified or transferred; unavailable preview outside the cap |
+| Export | 128 members, at most 128 MiB for one original or 32 MiB for a modified-file preview | Export writer | `failed` if the original cannot be verified or transferred; unavailable preview outside the cap |
 | Export leases | Shared 30 s deadline for the slot and link leases | Export writer | pending; no new attempt |
 | Project export summary | 50 distinct requested asset IDs in one project | Export writer | `INVALID_REQUEST` |
 | Visible slot export statuses | 50 distinct requested slot IDs in one project | Export writer | `INVALID_REQUEST` |
@@ -1682,6 +1684,12 @@ Operations:
   fingerprints. The scan verifies the manifest against those facts and
   checks file safety, presence, and size. It does not hash members.
 
+If the drive fills or the user reaches a disk quota before publication,
+the active capture closes its files and tries to remove only its own
+unfinished copy. An unexpected file, link or changed file identity stops
+removal. Other failures leave the stage in place. Recovery never removes
+leftovers, earlier attempts or published artwork.
+
 Every path operation first runs the cheap security checks (ADR-010).
 
 ### 13.2 Capture (CAP-1..36)
@@ -1704,8 +1712,10 @@ Every path operation first runs the cheap security checks (ADR-010).
    not verify. A genuine I/O failure reading a plausible orphan stops the
    scan rather than proving absence.
 4. For a new operation, check catalog references. Hash all sources before
-   staging, then asynchronously copy and check each member against its
-   pre-hash. On Windows, compare volume, file identity, size and last-write
+   staging. Compare the total byte count with the space Windows reports
+   for the caller. A known shortage stops the copy. An exact fit or an
+   unknown value allows it. Copy each member and check its hash again.
+   On Windows, compare volume, file identity, size and last-write
    time on the same handle before and after each pass and between passes.
    Read regular disk files through a no-follow handle. Allow locally readable,
    hydrated cloud files; refuse other reparse points and partial or unavailable
@@ -1716,6 +1726,8 @@ Every path operation first runs the cheap security checks (ADR-010).
    reading the preserved members. A mismatch returns `CONFLICT`. A match
    requires the members to verify. Return the committed receipt unchanged,
    or flush the artwork parent and register the preserved orphan ID.
+   Neither needs space for a second copy. If the catalog fills during
+   registration, the orphan stays available for another unchanged retry.
 6. Publish before writing catalog records. In one `mutate()`, check the
    asset/project and references again, write the artifact, members and
    initial visibility revision, record claims and artifact-level inputs,
@@ -1797,7 +1809,9 @@ dimensions when known. A refused verification request checks no integrity.
   it uses nearest-neighbour. A GIF shows its first frame and frame count, with
   no stepping or playback. A sequence steps through captured files.
 - **Save original** verifies the whole artwork, then verifies each member
-  again before publication. A single file replaces an existing entry only
+  again as it streams into a private file beside the destination. The
+  window receives no file bytes. A failed write or digest check leaves
+  the previous file intact. A single file replaces an existing entry only
   with confirmation from the native dialog for that entry. A sequence keeps
   its captured filenames and never overwrites. Unsafe names, duplicate
   targets, occupied entries, and destinations in the library are refused
@@ -2007,8 +2021,12 @@ template stays in M5.
 
 ### 18.4 Byte reads
 
-- **Originals** verify the descriptor and all captured members. Intact bytes
-  are returned with the preserved count and SHA-256, with a 32 MiB cap.
+- **Originals** verify the descriptor and all captured members. The tool and
+  resource return exact bytes up to 32 MiB. For larger members the tool
+  returns `status: unavailable`, `reason: too-large`, the artifact ID,
+  ordinal, byte count, SHA-256, original URI and a label. The resource
+  returns the same JSON label without a blob. Use **Save original as…** in
+  AssetWeave to get the file.
   A damaged member fails the read with `CONTENT_UNAVAILABLE`. The tool and
   resource share one response slot until stdout flush completes. A competing
   original gets retryable `SERVICE_UNAVAILABLE` before reading any bytes.
@@ -2201,7 +2219,9 @@ when the user chooses to repair them.
 5. Commit a `writing` record and path claims before game-file writes.
    Pin ordinary directory components by handle, then stream one verified
    member into an exclusive sibling `<path>.<intentId>.aw-tmp` and flush
-   it. Install a missing target with a no-replace rename. Replace existing
+   it. Both export and Save original as handle up to 128 MiB in 64 KiB
+   chunks, even when the app cannot preview the file. Install a missing
+   target with a no-replace rename. Replace existing
    files only on NTFS or ReFS with stable file IDs, using a no-write-sharing
    guard and `ReplaceFileW`. Do not fall back on failure.
 6. Before replacing, checkpoint the observed file identity and SHA-256,
@@ -2232,6 +2252,9 @@ or if an agent, reject-and-replace, Undo or retry caused the block, the
 warning's "Overwrite…" opens the dialog. Only "Overwrite with …" confirms
 replacement. Consent covers the previewed attempt and observed files only.
 Another edit invalidates it. The selection stays saved either way.
+The app cannot confirm if a modified file exceeds 32 MiB, or if the game
+preview cannot decode or exceeds 16,777,216 pixels. Keep the game file or
+choose a different target. Exporting an unmodified file needs no preview.
 
 **Target changes.** A new target or export root invalidates older feedback
 only when the resolved plan changes. A successful export can clean an
@@ -2357,6 +2380,7 @@ AssetWeave-<ver>-windows-x64/
     from separate working directories outside the bundle. Desktop smoke opens
     a temp library, waits for a rasterized workbench frame, and cleans up before
     exiting.
+  - `ASSETWEAVE_FRAME_PROOF=1` requests continuous frames for 15 minutes (extra load) and writes elapsed microseconds, frame count and longest gap in microseconds to stderr each second.
   - Check packaged native imports with `llvm-objdump -p`. Keep any required
     VC++ DLLs next to the executable that uses them. Check the MCP's loaded
     SQLite and runtime paths while it waits on stdio.
@@ -2400,8 +2424,8 @@ Clip and playback expectations belong to M5.
 | `eight-cell-grid.png` (8×4) | available still |
 | `irregular-atlas.png` (7×5) | available still |
 | `sequence-0/1/2.png` (2×2) | available in capture order |
-| `bounded-sequence-0..4.png` (2048²) | members 0–3 available; member 4 `decode-limit` / `aggregate` |
-| `over-pixel-budget.png` (2049²) | `decode-limit` / `size` |
+| `bounded-sequence-0..4.png` (2048²) | all five available; adding a sixth exceeds the aggregate limit |
+| `over-pixel-budget.png` (2049²) | available still |
 | `corrupt.png` | `invalid-image` |
 | `variable-disposal.gif` | displays frame 1 of 3; `encoded` at ordinal 0 |
 | `zero-delay.gif` | displays frame 1 of 3; `unconfigured` |
@@ -2507,8 +2531,8 @@ renames applied, except where §18.2 specifies a version 1 response.
 | `media_correct_clip` | | Append a playback correction with expectedRevision; current selection follows it but historical references remain pinned. |
 | `media_clip_history` | ✔ | Page exact retained playback revisions. |
 | `media_playback_revision` | ✔ | Read immutable playback geometry and revision-scoped member preview links. |
-| `media_original` | ✔ | Get the complete exact preserved member bytes as base64 with verified SHA-256 and byte count (up to 32 MiB); not a preview. Prefer the original resource URI for attachment. |
-| `media_preview` | ✔ | Get at most 256 KiB of an eligible verified display image as base64; oversized/unsupported previews are explicitly unavailable. Exact original always has separate access. |
+| `media_original` | ✔ | Read the verified SHA-256 and byte count. The tool and original resource include exact bytes through 32 MiB. For larger files, use Save original as… in the app. |
+| `media_preview` | ✔ | Get an eligible verified PNG or GIF up to 256 KiB as base64. The original resource includes bytes up to 32 MiB. |
 | `media_revision_preview` † | ✔ | Read a bounded display preview through an exact immutable playback revision, never silently the current clip. The original artifact bytes have a separate resource. |
 
 **Decisions (7)**

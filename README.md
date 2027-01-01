@@ -15,6 +15,21 @@ in `sh1ny/assetweave`. Do not use a pull request artifact as a release copy.
 Extract all files, then open `AssetWeave.exe`. The ZIP includes
 `README-FIRST.txt` with instructions for unsigned builds.
 
+## Capture artwork and check disk space
+
+Capture up to 128 files, 128 MiB each and 128 MiB in total per artwork.
+For separate artworks, the space estimate covers the entire list.
+The status bar shows the size of the library folder and how much space
+is free on its drive. If space is short, remove files or free space and
+choose **Check again**. If Windows can't report free space, you can still
+capture. If the drive fills up, **Try again** saves only the remaining files.
+
+The viewer shows PNGs up to 20,971,520 pixels. GIFs can have up to 64 frames,
+4,194,304 pixels per frame and 16,777,216 pixels in total. Both formats have
+a limit of 8,192 pixels per side and 20,971,520 decoded pixels per artwork.
+Use **Save original as…** for files too large to preview or to retrieve
+through MCP, which returns original bytes only up to 32 MiB.
+
 ## Compare artwork and check game size
 
 Only the library is required at first run. You can connect a game folder
