@@ -289,6 +289,85 @@ void main() {
     expectOriginal(path, bytes);
   }
 
+  Future<CandidateRecord> largeSelection(int operation, int count) async {
+    final sources = <FileSource>[];
+    for (var index = 0; index < count; index++) {
+      final file = f.capture.file(
+        'source-$index.bin',
+        'item $operation-$index',
+      );
+      final handle = file.openSync(mode: FileMode.append);
+      try {
+        handle.truncateSync((128 << 20) ~/ count);
+      } finally {
+        handle.closeSync();
+      }
+      sources.add(FileSource(file.path));
+    }
+    final receipt = await f.core.captureFiles(
+      f.capture.input(
+        operation: operation,
+        slotId: f.slot,
+        sources: sources,
+        kind: count == 1 ? 'opaque' : 'png-sequence',
+      ),
+    );
+    return f.core.getCandidate(receipt.artifact!.candidateId!);
+  }
+
+  test('Large files: Replace an unmodified large selection', () async {
+    final agent = await f.connect(channel: Channel.agent);
+    for (final count in [1, 2]) {
+      final first = await largeSelection(10 * count, count);
+      final second = await largeSelection(10 * count + 1, count);
+      for (final candidate in [first, second]) {
+        final owner = candidate == first ? f.core : agent;
+        final result = await owner.selectCandidate(
+          f.slot,
+          SelectCandidateInput(
+            expectedSlotRevision: owner.getSlotDecision(f.slot).slot.revision,
+            nextCandidateId: candidate.id,
+            expectedCandidateRevision: candidate.revision,
+            instruction: owner == agent ? 'Replace the selected artwork' : null,
+          ),
+        );
+        expect(result.export!.status.wireName, 'written');
+        final members = owner.readRecordedArtwork(candidate.artifactId).members;
+        for (final member in members) {
+          final target = f.file(
+            count == 1 ? bin : 'art/gear/icon/000${member.ordinal}.png',
+          );
+          expect(target.lengthSync(), member.byteCount);
+          expect(
+            (await sha256.bind(target.openRead()).single).toString(),
+            member.sha256,
+          );
+        }
+      }
+    }
+  }, timeout: captureHangGuard);
+
+  test('Large files: Stop a failed write', () async {
+    final first = await f.artwork(['old.bin'], raw: model);
+    final next = await f.artwork([
+      'new.bin',
+    ], raw: List.filled((2 << 16) + 1, 42));
+    await f.select(first);
+    final source = f.capture.published(next.artifactId);
+    final handle = source.openSync(mode: FileMode.append);
+    try {
+      handle.setPositionSync(handle.lengthSync() - 1);
+      handle.writeByteSync(99);
+    } finally {
+      handle.closeSync();
+    }
+    final failed = await f.select(next);
+    expect(failed.export!.status.wireName, 'failed');
+    expect(f.core.getSlotDecision(f.slot).selected?.candidate.id, next.id);
+    expect(f.file(bin).readAsBytesSync(), model);
+    expect(attempts().last['status'], 'failed');
+  });
+
   test('exports known model suffixes to both folder types', () async {
     for (final engine in [GameEngine.generic, GameEngine.godot]) {
       if (engine == GameEngine.godot) {
