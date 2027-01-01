@@ -79,6 +79,11 @@ class ModelFixture {
       // The buffer length itself is part of the JSON chunk.
       final overhead = glb(root, bin: Uint8List(0)).length;
       final length = targetBytes - overhead;
+      if (_bin.length > length) {
+        throw StateError(
+          'GLB needs ${_bin.length + overhead} bytes, target $targetBytes.',
+        );
+      }
       buffer['byteLength'] = length;
       _bin.add(Uint8List(length - _bin.length));
     }

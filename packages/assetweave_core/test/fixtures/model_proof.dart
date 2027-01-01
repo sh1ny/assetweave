@@ -63,7 +63,8 @@ Uint8List _panels(bool maximum) {
       small ? 2048 : 4096,
       small ? 3712 : 4096,
       panel,
-      noisyRows: maximum ? 875 : 860,
+      // Leave room for the compressed solid rows and GLB headers too.
+      noisyRows: maximum ? 875 : 840,
     );
     images.add({'bufferView': model.view(picture), 'mimeType': 'image/png'});
     final positions = Float32List(n * 3);
