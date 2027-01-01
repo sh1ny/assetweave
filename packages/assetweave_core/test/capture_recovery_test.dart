@@ -375,8 +375,9 @@ void main() {
       final store = ContentStore(
         f.ref.path,
         beforeFlush: (path) {
-          if (p.basename(path) == step)
+          if (p.basename(path) == step) {
             outOfSpace(path, ERROR_DISK_QUOTA_EXCEEDED);
+          }
         },
         move: step == 'rename'
             ? (from, _) => outOfSpace(from)
