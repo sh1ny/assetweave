@@ -967,6 +967,32 @@ Future<void> _verifyRelease(Uri workspace, File archive) async {
       scratch: await _smokeWorkspace(root.resolve('desktop/'), configured),
       expired: expired,
     );
+    // Use a separate smoke process so the artificial stall is never included
+    // in the load measurements. Read the same stderr pipe as the local walk.
+    final frames = await _smokeWorkspace(root.resolve('frames/'), configured);
+    final probe = await Process.start(
+      bundle.uri.resolve('AssetWeave.exe').toFilePath(),
+      ['--smoke'],
+      environment: {...frames.environment, 'ASSETWEAVE_FRAME_PROOF': '1'},
+      workingDirectory: frames.working.path,
+      includeParentEnvironment: false,
+    );
+    await waitForReleaseChild(probe, 'Frame proof', (status) async {
+      final (_, lines, code) = await (
+        probe.stdout.drain<void>(),
+        probe.stderr
+            .transform(_decode)
+            .transform(const LineSplitter())
+            .toList(),
+        status,
+      ).wait;
+      requireSmokeSuccess(code, desktop: true);
+      final samples = lines.where(RegExp(r'^\d+,\d+,\d+$').hasMatch);
+      if (!samples.any((line) => int.parse(line.split(',').last) >= 250000)) {
+        throw StateError('No blocked frame in redirected stderr: $lines');
+      }
+      stdout.writeln('Redirected frame proof: ${samples.join('; ')}');
+    }, expired: expired);
     final handoff = await _smokeWorkspace(
       root.resolve('desktop-handoff/'),
       configured,
