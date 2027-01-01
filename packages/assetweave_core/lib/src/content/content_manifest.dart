@@ -6,8 +6,8 @@ import 'package:crypto/crypto.dart';
 import 'canonical_json.dart';
 
 const manifestLimit = 384 * 1024;
-const memberLimit = 32 * 1024 * 1024;
 const captureByteLimit = 128 * 1024 * 1024;
+const memberLimit = captureByteLimit;
 const memberCountLimit = 128;
 
 const contentIdPattern = r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$';

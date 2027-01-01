@@ -224,6 +224,12 @@ void main() {
         data: [testPng(5120, 4096, split: 1)],
       );
       expect((await f.core.describeMedia(limit)).members.single.reason, isNull);
+      final splitThumb = await f.core.readMediaThumbnail(
+        limit,
+        maxWidth: 100,
+        maxHeight: 100,
+      );
+      expect((splitThumb.pixels?.width, splitThumb.pixels?.height), (100, 80));
       final over = await capture(['too-large.png']);
       expect(
         (await f.core.describeMedia(over)).members.single.detail,

@@ -256,7 +256,7 @@ void main() {
     expect(result.included, [64, 65, 66, 67]);
     expect(result.textureImages, hasLength(20));
     final textures = model.fields['textures']! as List<Object?>;
-    textures.addAll(List.filled(7, {'source': 0}));
+    textures.addAll(List<Map<String, int>>.filled(7, {'source': 0}));
     await refuse(model.build(), 'limit');
     textures.removeRange(20, textures.length);
     final first = (model.fields['meshes']! as List<Object?>).first! as Json;

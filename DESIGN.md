@@ -102,7 +102,8 @@ There is no network listener of any kind.
 
 **T5 Volume — single user, local.**
 - Catalogs hold thousands to tens of thousands of artifacts.
-- Members are up to 32 MiB each and captures up to 128 MiB.
+- Each file and the whole capture can be up to 128 MiB. A file at that
+  limit leaves no room for another file in the same capture.
 - Decoded pixel budgets are bounded (§6).
 - Reads are paged at 1–50 items per page.
 - No operation scales with library size on the UI thread.
@@ -278,16 +279,17 @@ prototype returned `browserLink` (ADR-007).
 
 | Resource | Bound | Enforced where | On exceed |
 |---|---|---|---|
-| Capture member | 32 MiB | Capture (before staging; while reading) | `INCOMPLETE_CAPTURE` |
+| Capture member | 128 MiB | Capture (before staging; while reading) | `INCOMPLETE_CAPTURE` |
 | Capture aggregate | 128 MiB, 128 members | Capture | `INCOMPLETE_CAPTURE` / `INVALID_REQUEST` |
 | Capture metadata | 256 KiB serialised | Capture | `INVALID_REQUEST` |
 | Capture copy | Stalls > 120 s abort; source must stay stable | Capture | `INCOMPLETE_CAPTURE` |
 | Claims, inputs, gaps per write | 128 each | operation schemas | `INVALID_REQUEST` |
 | Descriptor (`manifest.json`) | 384 KiB | Content store read | content `unavailable` |
 | Decode axis | 8192 px | Media (header, before pixel allocation) | `decode-limit` / `size` |
-| Decode per frame | 4,194,304 px | Media (header) | `decode-limit` / `size` |
+| Decode per frame | 20,971,520 px per PNG, 4,194,304 px per GIF logical screen | Media (header) | `decode-limit` / `size` |
 | Decode frames | 64 | Media (GIF grammar pass) | `decode-limit` / `frames` |
-| Decode aggregate | 16,777,216 px per capture, over ordered members | Media | `decode-limit` / `aggregate` |
+| Decode aggregate | 20,971,520 px per artwork in capture order, 16,777,216 px per GIF | Media | `decode-limit` / `aggregate` |
+| Model textures | 4,096 px per side, 167,772,160 px across texture entries, 128 MiB of encoded pictures | Viewer before import | Facts remain available without a 3D view |
 | Decode pool | 2 active, 16 queued, 8 s total | Media | `decode-limit` / `busy` |
 | Verification admission | 2 active, 16 queued | Media | `decode-limit` / `busy` before reading files |
 | Decode cache | 256 successful metadata entries, FIFO by SHA-256 | Media | evict |
@@ -303,7 +305,7 @@ prototype returned `browserLink` (ADR-007).
 | SQLite busy wait | 5 s busy timeout | Store | `SERVICE_UNAVAILABLE` "The library is busy; nothing was changed." |
 | Change watcher | Polls `data_version` every 500 ms while the window is visible, every 5 s while minimised | App shell | n/a |
 | Thumbnails | 2 concurrent per surface, lazy | App shell | queue |
-| Export | 128 members, at most 32 MiB for one original or modified-file preview | Export writer | `failed` if the original cannot be verified or transferred; unavailable preview outside the cap |
+| Export | 128 members, at most 128 MiB for one original or 32 MiB for a modified-file preview | Export writer | `failed` if the original cannot be verified or transferred; unavailable preview outside the cap |
 | Export leases | Shared 30 s deadline for the slot and link leases | Export writer | pending; no new attempt |
 | Project export summary | 50 distinct requested asset IDs in one project | Export writer | `INVALID_REQUEST` |
 | Visible slot export statuses | 50 distinct requested slot IDs in one project | Export writer | `INVALID_REQUEST` |

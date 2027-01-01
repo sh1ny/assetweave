@@ -67,14 +67,27 @@ class ModelFixture {
     return accessors.length - 1;
   }
 
-  Uint8List build() => glb({
-    'buffers': [
-      {'byteLength': _bin.length},
-    ],
-    'bufferViews': views,
-    'accessors': accessors,
-    ...fields,
-  }, bin: _bin.toBytes());
+  Uint8List build({int? targetBytes}) {
+    final buffer = {'byteLength': targetBytes ?? _bin.length};
+    final root = {
+      'buffers': [buffer],
+      'bufferViews': views,
+      'accessors': accessors,
+      ...fields,
+    };
+    if (targetBytes != null) {
+      // The buffer length itself is part of the JSON chunk.
+      final overhead = glb(root, bin: Uint8List(0)).length;
+      final length = targetBytes - overhead;
+      buffer['byteLength'] = length;
+      _bin.add(Uint8List(length - _bin.length));
+    }
+    final result = glb(root, bin: _bin.toBytes());
+    if (targetBytes != null && result.length != targetBytes) {
+      throw StateError('Generated GLB is not $targetBytes bytes.');
+    }
+    return result;
+  }
 }
 
 Uint8List animatedCharacter() {

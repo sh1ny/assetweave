@@ -10,6 +10,8 @@ import 'package:assetweave_core/src/media/media_runtime.dart' show MediaRuntime;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
+import '../../../packages/assetweave_core/test/fixtures/display_models.dart'
+    show testPng;
 import 'console_process.dart';
 import 'fixtures/decision_time.dart';
 
@@ -2487,10 +2489,11 @@ void main() {
       final app = await openApp(library);
       final (asset, _) = _captureTarget(app);
       final artwork = await _mediaCapture(app, directory, asset, [
-        ('absolute-source-hidden.png', _mediaFixture('over-pixel-budget.png')),
+        ('absolute-source-hidden.png', testPng(5121, 4096)),
         ('animated.gif', _mediaFixture('excess-frames.gif')),
         for (var i = 0; i < 5; i++)
           ('frame-$i.png', _mediaFixture('bounded-sequence-$i.png')),
+        ('frame-5.png', testPng(2048, 2048, padding: 17)),
       ]);
       final (client, _) = await startGatedFixture(library, fixture: 'media');
       final described = _data(
@@ -2504,11 +2507,12 @@ void main() {
         null,
         null,
         null,
+        null,
         'aggregate',
       ]);
       expect(
         (items.first['reason'], items.first['width'], items.first['height']),
-        ('decode-limit', 2049, 2049),
+        ('decode-limit', 5121, 4096),
       );
       expect(jsonEncode(described), isNot(contains(directory.path)));
       expect(await client.finish(), isEmpty);

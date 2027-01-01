@@ -1,5 +1,16 @@
 AssetWeave for Windows x64
 
+Before upgrading an existing library
+
+Close AssetWeave and stop all agents that use the library. Back up the
+entire closed library folder to a separate location. Opening it with
+either new program upgrades the catalog to version 8. Older versions
+cannot open it afterward.
+
+Update both the app and the MCP server before restarting the agents.
+To go back, close both programs and restore the backup to a separate
+folder. Keep the upgraded folder: the backup lacks later captures.
+
 Open AssetWeave
 
 1. In File Explorer, right-click the ZIP and choose Extract All. Pick a

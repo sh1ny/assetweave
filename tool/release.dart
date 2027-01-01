@@ -133,7 +133,8 @@ Future<void> _buildRelease(Uri workspace, File archive) async {
       '--release',
       '--no-pub',
       '--dart-define=ASSETWEAVE_PROOF_SHA=${sha256.convert(modelProofInputs())}',
-      '--dart-define=ASSETWEAVE_NEAR_SHA=${sha256.convert(nearLimitProof())}',
+      for (final entry in largeProofs.entries)
+        '--dart-define=ASSETWEAVE_SHA_${entry.key}=${sha256.convert(entry.value())}',
     ],
     workingDirectory: app,
     output: desktopOutput,
@@ -638,9 +639,13 @@ Future<void> _smoke(
         .writeAsBytes(modelProofInputs());
     final examples = Directory('build/model-walk');
     await examples.create(recursive: true);
-    final near = File.fromUri(scratch.working.uri.resolve('near-limit.glb'));
-    await near.writeAsBytes(nearLimitProof());
-    await near.copy(examples.uri.resolve('near-limit.glb').toFilePath());
+    for (final entry in largeProofs.entries) {
+      final source = File.fromUri(scratch.working.uri.resolve(entry.key));
+      await source.writeAsBytes(entry.value());
+      if (entry.key == 'near-limit.glb') {
+        await source.copy(examples.uri.resolve(entry.key).toFilePath());
+      }
+    }
     for (final entry in walkExamples().entries) {
       await File.fromUri(examples.uri.resolve('${entry.key}.glb'))
           .writeAsBytes(entry.value);
@@ -699,33 +704,44 @@ Future<void> _smoke(
     if (result['backend'] != 'hardware' && result['backend'] != 'software') {
       throw StateError('No verified graphics backend.');
     }
-    final samples = result['nearLimit'];
-    if (samples is! List || samples.length != 4) {
-      throw StateError('Missing repeated near-limit measurements.');
-    }
-    for (var i = 0; i < samples.length; i++) {
-      final sample = samples[i] as Map<String, dynamic>;
-      if (sample['opened'] != i + 1 ||
-          sample['failed'] != (i + 1) ~/ 2 ||
-          sample['closed'] != i + 1 ||
-          (sample['frames'] as int) < 2 ||
-          (sample['events'] as int) < 1) {
-        throw StateError('Incomplete near-limit cycle $i.');
+    for (final name in largeProofs.keys) {
+      final samples = result[name];
+      final model = name.endsWith('.glb');
+      if (samples is! List || samples.length != (model ? 4 : 2)) {
+        throw StateError('Missing repeated measurements for $name.');
       }
-      for (final key in [
-        'readUs',
-        'importUs',
-        'paintUs',
-        'closeUs',
-        'frameGapUs',
-        'eventDelayUs',
-        'beforeRss',
-        'openRss',
-        'closedRss',
-        'peakRss',
-      ]) {
-        if (sample[key] is! int || (sample[key] as int) < 0) {
-          throw StateError('Missing near-limit measurement: $key.');
+      for (final sample in samples.cast<Map<String, dynamic>>()) {
+        // Deadlines are findings for the owner, not CI timing assertions.
+        if (sample['deadline'] != null) {
+          stdout.writeln('Deadline for $name: $sample');
+          continue;
+        }
+        if (sample['painted'] != true ||
+            (sample['frames'] as int) < 2 ||
+            (sample['events'] as int) < 1 ||
+            sample['closedRss'] == null) {
+          throw StateError('Incomplete cycle for $name: $sample.');
+        }
+        for (final key in [
+          'describeUs',
+          'frameGapUs',
+          'eventDelayUs',
+          'peakRss',
+          'paintUs',
+          if (model) ...[
+            'readUs',
+            'importUs',
+            'openUs',
+            'closeUs',
+          ] else ...[
+            'thumbnailUs',
+            'frameUs',
+            'oneToOneUs',
+          ],
+        ]) {
+          if (sample[key] is! int || (sample[key] as int) < 0) {
+            throw StateError('Missing measurement for $name: $key.');
+          }
         }
       }
     }

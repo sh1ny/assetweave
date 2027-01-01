@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:assetweave_core/src/content/content_manifest.dart'
+    show memberLimit;
+import 'package:assetweave_core/src/media/media_types.dart' show mediaPngPixels;
 import 'package:assetweave_core/src/media/glb.dart' show inspectGlb;
 
 import 'display_models.dart';
@@ -25,13 +28,124 @@ Uint8List modelProofInputs() => utf8.encode(
   }),
 );
 
-// Same geometry as the budget test, with reserved BIN space to exercise
-// verification and transfer near the member limit, not just the draw caps.
-Uint8List nearLimitProof() {
-  final model = propModel(vertices: 512000, triangles: 500000);
-  model.view(Uint8List(11 * 1000000));
-  return model.build();
+// Seeded RGB noise followed by solid rows. Keep the filter byte on each row.
+Uint8List _noise(int width, int height, int seed, {int? noisyRows}) {
+  final stride = 1 + width * 3;
+  final rgb = Uint8List(height * stride);
+  var state = seed + 1;
+  for (var y = 0; y < height; y++) {
+    final start = y * stride + 1;
+    final end = start + stride - 1;
+    if (noisyRows != null && y >= noisyRows) {
+      rgb.fillRange(start, end, 45 + seed * 20);
+      continue;
+    }
+    for (var i = start; i < end; i++) {
+      state = (1664525 * state + 1013904223) & 0xffffffff;
+      rgb[i] = state >>> 24;
+    }
+  }
+  return testPng(width, height, rgb: rgb);
 }
+
+// Ten adjacent textured panels. All ten pictures are in view, with independent
+// UVs and material slots. The larger grid reaches both geometry limits.
+Uint8List _panels(bool maximum) {
+  final model = ModelFixture();
+  final images = <Json>[], primitives = <Json>[];
+  final columns = maximum ? 256 : 80;
+  final rows = maximum ? 200 : 80;
+  final n = columns * rows;
+  final triangles = maximum ? 50000 : 8000;
+  for (var panel = 0; panel < 10; panel++) {
+    final small = !maximum && panel == 9;
+    final picture = _noise(
+      small ? 2048 : 4096,
+      small ? 3712 : 4096,
+      panel,
+      noisyRows: maximum ? 875 : 860,
+    );
+    images.add({'bufferView': model.view(picture), 'mimeType': 'image/png'});
+    final positions = Float32List(n * 3);
+    final normals = Float32List(n * 3);
+    final uv = Float32List(n * 2);
+    for (var i = 0; i < n; i++) {
+      final u = (i % columns) / (columns - 1);
+      final v = (i ~/ columns) / (rows - 1);
+      positions[i * 3] = (panel + u) / 10;
+      positions[i * 3 + 1] = v;
+      normals[i * 3 + 2] = 1;
+      uv[i * 2] = u;
+      uv[i * 2 + 1] = v;
+    }
+    final indices = Uint32List(triangles * 3);
+    for (var i = 0; i < triangles; i++) {
+      final cell =
+          (i ~/ 2) * ((columns - 1) * (rows - 1) - 1) ~/ (triangles ~/ 2 - 1);
+      final a = cell + cell ~/ (columns - 1);
+      indices[i * 3] = i.isEven ? a : a + columns + 1;
+      indices[i * 3 + 1] = i.isEven ? a + 1 : a + columns;
+      indices[i * 3 + 2] = i.isEven ? a + columns : a + 1;
+    }
+    primitives.add({
+      'material': panel,
+      'attributes': {
+        'POSITION': model.accessor(
+          positions,
+          'VEC3',
+          n,
+          extra: {
+            'min': [panel / 10, 0, 0],
+            'max': [(panel + 1) / 10, 1, 0],
+          },
+        ),
+        'NORMAL': model.accessor(normals, 'VEC3', n),
+        'TEXCOORD_0': model.accessor(uv, 'VEC2', n),
+      },
+      'indices': model.accessor(
+        indices,
+        'SCALAR',
+        indices.length,
+        component: 5125,
+      ),
+    });
+  }
+  model.fields.addAll({
+    'scene': 0,
+    'scenes': [
+      {
+        'nodes': [0],
+      },
+    ],
+    'nodes': [
+      {'mesh': 0},
+    ],
+    'meshes': [
+      {'primitives': primitives},
+    ],
+    'images': images,
+    'textures': [
+      for (var i = 0; i < images.length; i++) {'source': i},
+    ],
+    'materials': [
+      for (var i = 0; i < images.length; i++)
+        {
+          'pbrMetallicRoughness': {
+            'baseColorTexture': {'index': i},
+            'metallicFactor': 0,
+          },
+        },
+    ],
+  });
+  return model.build(targetBytes: maximum ? memberLimit : 104953696);
+}
+
+final largeProofs = <String, Uint8List Function()>{
+  'wide.png': () => _noise(5472, 3072, 22),
+  'maximum.png': () => _noise(mediaPngPixels ~/ 4096, 4096, 23),
+  'large.glb': () => _panels(false),
+  'near-limit.glb': () => _panels(true),
+};
 
 Map<String, Uint8List> walkExamples() => {
   for (final name in ['coin', 'wall', 'skin', 'zeroSkin', 'zeroProp'])

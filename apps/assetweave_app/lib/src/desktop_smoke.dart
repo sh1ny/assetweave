@@ -102,7 +102,11 @@ Future<int> runWindowSmoke(WidgetsBinding binding) async {
         binding.allowFirstFrame();
         await awaitFrameEvent(binding.waitUntilFirstFrameRasterized);
         if (Platform.environment['ASSETWEAVE_MODEL_PROOF'] case final path?) {
-          await awaitFrameEvent(runModelSmoke(binding, File(path)));
+          await awaitFrameEvent(
+            session.withHost(
+              (host) => runModelSmoke(binding, File(path), host),
+            ),
+          );
         }
       },
     );

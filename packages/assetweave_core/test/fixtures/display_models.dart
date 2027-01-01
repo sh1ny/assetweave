@@ -8,7 +8,13 @@ import 'glb.dart';
 // One-bit greyscale keeps a real 4K PNG small even before compression.
 Uint8List squarePng(int side) => testPng(side, side);
 
-Uint8List testPng(int width, int height, {int padding = 0, int? split}) {
+Uint8List testPng(
+  int width,
+  int height, {
+  int padding = 0,
+  int? split,
+  Uint8List? rgb,
+}) {
   final bytes = BytesBuilder()..add([137, 80, 78, 71, 13, 10, 26, 10]);
   void word(int value) =>
       bytes.add((ByteData(4)..setUint32(0, value)).buffer.asUint8List());
@@ -23,10 +29,13 @@ Uint8List testPng(int width, int height, {int padding = 0, int? split}) {
   final header = ByteData(13)
     ..setUint32(0, width)
     ..setUint32(4, height)
-    ..setUint8(8, 1);
+    ..setUint8(8, rgb == null ? 1 : 8)
+    ..setUint8(9, rgb == null ? 0 : 2);
   chunk('IHDR', header.buffer.asUint8List());
   if (padding > 0) chunk('paDd', Uint8List(padding));
-  final data = zlib.encode(Uint8List(height * (1 + ((width + 7) ~/ 8))));
+  final data = rgb == null
+      ? zlib.encode(Uint8List(height * (1 + ((width + 7) ~/ 8))))
+      : ZLibCodec(level: 1).encode(rgb);
   final step = split ?? data.length;
   for (var i = 0; i < data.length; i += step) {
     chunk('IDAT', data.sublist(i, (i + step).clamp(0, data.length)));

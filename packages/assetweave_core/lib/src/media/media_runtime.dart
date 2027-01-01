@@ -142,7 +142,10 @@ final class MediaRuntime {
       return DecodedMedia(header, reason: MediaReason.invalidImage);
     } else if (header.width! > mediaAxisLimit ||
         header.height! > mediaAxisLimit ||
-        header.pixels > mediaFramePixels) {
+        header.pixels >
+            (header.format == MediaFormat.gif
+                ? mediaGifFramePixels
+                : mediaPngPixels)) {
       return DecodedMedia(
         header,
         reason: MediaReason.decodeLimit,
@@ -258,7 +261,10 @@ DecodedMedia _decodeImage(DecodeRequest request) {
         detail: MediaLimit.frames,
       );
     }
-    if (header.pixels * frames > request.pixelBudget) {
+    final budget = gif == null
+        ? request.pixelBudget
+        : math.min(request.pixelBudget, mediaGifPixels);
+    if (header.pixels * frames > budget) {
       return DecodedMedia(
         header,
         frames: frames,
