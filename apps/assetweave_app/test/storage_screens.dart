@@ -239,19 +239,17 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        TestGesture? mouse;
         if (state.endsWith('tooltip') ||
             state.endsWith('failed') ||
             state.endsWith('not-counted')) {
-          final mouse = await tester.createGesture(
-            kind: ui.PointerDeviceKind.mouse,
-          );
+          mouse = await tester.createGesture(kind: ui.PointerDeviceKind.mouse);
           await mouse.addPointer();
           await mouse.moveTo(
             tester.getCenter(find.text(f.session.disk!.label)),
           );
           await tester.pump(const Duration(seconds: 1));
           await tester.pumpAndSettle();
-          addTearDown(mouse.removePointer);
         }
         if (viewer) {
           expect(
@@ -279,6 +277,8 @@ void main() {
             image.dispose();
           }
         });
+        await mouse?.removePointer();
+        await tester.pumpAndSettle();
       }
       await tester.pumpWidget(const SizedBox.shrink());
     });

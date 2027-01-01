@@ -1337,6 +1337,10 @@ final class _ProbeHost extends Fake implements CoreHost {
   final MediaProbe probe;
 
   @override
+  Future<List<String>> producerSuggestions(String assetId) =>
+      host.producerSuggestions(assetId);
+
+  @override
   Future<T> decision<T>(DecisionCommand<T> command) => host.decision(command);
 
   @override
