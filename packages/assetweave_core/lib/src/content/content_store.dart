@@ -63,11 +63,17 @@ final class ContentReservation {
 
 /// Filesystem layer for an open Windows library, independent of registration.
 final class ContentStore {
-  ContentStore(this._library, {void Function(String)? flushArtwork})
-    : _flushArtwork = flushArtwork ?? flushContentDirectory;
+  ContentStore(
+    this._library, {
+    void Function(String)? flushArtwork,
+    this.beforeFlush,
+    this.move = moveContentDirectory,
+  }) : _flushArtwork = flushArtwork ?? flushContentDirectory;
 
   final String _library;
   final void Function(String) _flushArtwork;
+  final void Function(String)? beforeFlush;
+  final void Function(String, String) move;
 
   ContentStage stage(String artifactId, String operationId) => _write(() {
     _requireId(artifactId);
@@ -77,6 +83,7 @@ final class ContentStore {
     writeNewContentFile(
       p.join(directory, _markerName),
       utf8.encode(jsonEncode({'operationId': operationId})),
+      beforeFlush: beforeFlush,
     );
     return ContentStage._(this, artifactId, operationId);
   });
@@ -117,7 +124,7 @@ final class ContentStore {
           );
         }
         return expected;
-      });
+      }, beforeFlush: beforeFlush);
     } on FileSystemException {
       throw incompleteCapture;
     } on FormatException {
@@ -138,6 +145,7 @@ final class ContentStore {
         metadata: metadata,
         members: members,
       ),
+      beforeFlush: beforeFlush,
     );
   });
 
@@ -171,7 +179,7 @@ final class ContentStore {
         } else if (!reservation._markerRemoved) {
           throw _invalidContent;
         }
-        moveContentDirectory(directory, p.join(artwork, stage.artifactId));
+        move(directory, p.join(artwork, stage.artifactId));
         reservation._moved = true;
         _flushArtwork(artwork);
         _release(reservation, hold);

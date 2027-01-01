@@ -99,6 +99,7 @@ final class LocalCoreHost implements CoreHost, SetupHost {
     required Clock clock,
     CaptureReaderPool? captureReaders,
     OpenCaptureLease openLease = openCaptureLease,
+    int? Function(String)? freeBytes,
   }) => _classifyBusy(() async {
     final core = await AssetWeave.open(
       ref,
@@ -106,6 +107,7 @@ final class LocalCoreHost implements CoreHost, SetupHost {
       clock: clock,
       captureReaders: captureReaders,
       openLease: openLease,
+      freeBytes: freeBytes,
     );
     try {
       final host = LocalCoreHost._(

@@ -731,6 +731,35 @@ void main() {
     timeout: hangGuard,
   );
 
+  test('Large files: continue when free space is unknown', () async {
+    final library = childPath(directory, 'library');
+    final app = await openApp(library);
+    final (asset, _) = _captureTarget(app);
+    final path = childPath(directory, 'secret.bin');
+    File(path).writeAsBytesSync([5, 6]);
+    final (client, gates) = await startGatedFixture(library);
+    final request = _captureArgs(asset, path);
+    gates.send('short');
+    await gates.expectEvent('short');
+    expect(_error(await client.tool('capture_files', request)), {
+      'code': 'INCOMPLETE_CAPTURE',
+      'message': 'Not enough space on the library drive.',
+    });
+    expect(
+      (await app.captureOperation(_captureId(1))).status,
+      CaptureStatus.absent,
+    );
+    gates.send('unknown');
+    await gates.expectEvent('unknown');
+    final receipt =
+        _data(await client.tool('capture_files', request))['receipt']! as Json;
+    expect(app.readArtifactOriginal(receipt['artifactId']! as String, 0), [
+      5,
+      6,
+    ]);
+    expect(await client.finish(), isEmpty);
+  }, timeout: hangGuard);
+
   test('drains a capture reply after client EOF', () async {
     final library = childPath(directory, 'library');
     final app = await openApp(library);

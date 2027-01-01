@@ -152,10 +152,15 @@ T _readContent<T>(
   }
 });
 
-void writeNewContentFile(String path, Uint8List bytes) => using((arena) {
+void writeNewContentFile(
+  String path,
+  Uint8List bytes, {
+  void Function(String)? beforeFlush,
+}) => using((arena) {
   final file = _NewContentFile(path, arena);
   try {
     file.write(bytes);
+    beforeFlush?.call(path);
     file.flush();
   } finally {
     file.close();
@@ -186,11 +191,13 @@ void writeNewOriginal(
 // after the copy and the handle close have both finished.
 Future<T> writeNewContentStream<T>(
   String path,
-  Future<T> Function(void Function(List<int>)) fill,
-) => using((arena) async {
+  Future<T> Function(void Function(List<int>)) fill, {
+  void Function(String)? beforeFlush,
+}) => using((arena) async {
   final file = _NewContentFile(path, arena);
   try {
     final result = await fill(file.write);
+    beforeFlush?.call(path);
     file.flush();
     return result;
   } finally {

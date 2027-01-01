@@ -59,6 +59,7 @@ final class AssetWeave {
     required Channel channel,
     Clock clock = DateTime.now,
     CaptureReaderPool? captureReaders,
+    int? Function(String)? freeBytes,
     OpenCaptureLease openLease = openCaptureLease,
     MediaRuntime? mediaRuntime,
     WindowsExportFs exportFileSystem = const WindowsExportFs(),
@@ -82,6 +83,7 @@ final class AssetWeave {
       library,
       mutation,
       readerPool: captureReaders,
+      freeBytes: freeBytes,
       openLease: openLease,
     );
     final game = GameProjectRegistry(
@@ -131,6 +133,7 @@ final class AssetWeave {
   final ExportService _exports;
 
   LibraryLocation get location => _library.location;
+  int? get libraryFreeBytes => _capture.availableBytes;
 
   int get watermark => protectStorage(() => _library.watermark);
 

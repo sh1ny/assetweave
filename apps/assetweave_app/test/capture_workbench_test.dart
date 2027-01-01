@@ -88,6 +88,39 @@ void main() {
     CaptureFiles(files, const []),
   );
 
+  test('Large files: stop the desktop host one byte short', () async {
+    int? free = 1;
+    final host = await LocalCoreHost.open(
+      LibraryRef(session.libraryPath!),
+      clock: () => time,
+      freeBytes: (_) => free,
+    );
+    addTearDown(host.close);
+    final request = CaptureInput(
+      operationId: '4ea78aea-c512-476d-a34a-bca9d4cec3e9',
+      projectId: project.id,
+      assetId: asset.id,
+      kind: 'opaque',
+      name: 'Image',
+      sources: [FileSource(first.path)],
+    );
+    final phases = <CapturePhase>[];
+    await expectLater(
+      host.capture(request, onProgress: (p) => phases.add(p.phase)),
+      throwsA(
+        isA<AssetWeaveError>().having(
+          (e) => e.message,
+          'shortage',
+          'Not enough space on the library drive.',
+        ),
+      ),
+    );
+    expect(phases, isNot(contains(CapturePhase.copying)));
+    free = null;
+    final saved = await host.capture(request);
+    expect(core.readArtifactOriginal(saved.artifactId!, 0), [4, 1]);
+  });
+
   test('editing placement does not change the draft row', () async {
     add([first]);
     final draft = captures.draft!;

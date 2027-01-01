@@ -15,6 +15,7 @@ import '../library.dart';
 import '../mutation/mutation.dart';
 import '../pagination.dart';
 import '../projects.dart' show isProjectId;
+import '../windows_library_probe.dart' show libraryFreeBytes;
 import 'artifact_catalog.dart';
 import 'capture_input.dart';
 import 'capture_lineage.dart';
@@ -164,14 +165,18 @@ final class CaptureService {
     this._openSource,
     this.readerPool,
     this.openLease = openCaptureLease,
+    int? Function(String)? freeBytes,
     this.waitForRead = waitForCaptureRead,
     Future<void> Function()? yieldProbe,
     this.afterPublish,
   }) : _store = store ?? ContentStore(_library.location.path),
+       _freeBytes = freeBytes ?? libraryFreeBytes,
        _yieldProbe = yieldProbe ?? _yieldEvent;
 
   final Library _library;
   final MutationEngine _mutation;
+  final int? Function(String) _freeBytes;
+  int? get availableBytes => _freeBytes(_library.location.path);
   final ContentStore _store;
   final Stream<List<int>> Function(String)? _openSource;
   final CaptureReaderPool? readerPool;

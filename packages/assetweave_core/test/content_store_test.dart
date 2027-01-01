@@ -100,6 +100,41 @@ void main() {
     return store.readManifest(id);
   }
 
+  test('Large files: discard only the current unpublished stage', () async {
+    final earlier = await prepare(_a);
+    final old = staged(_a, 'manifest.json').readAsBytesSync();
+    final live = store.stage(
+      '10000000-0000-4000-8000-000000000003',
+      '20000000-0000-4000-8000-000000000002',
+    );
+    await member(live);
+    await publish('10000000-0000-4000-8000-000000000004');
+    store = ContentStore(
+      library,
+      beforeFlush: (path) {
+        if (p.basename(path) == 'operation.json') {
+          throw FileSystemException(
+            'Marker flush failed',
+            path,
+            const OSError('disk full', ERROR_DISK_FULL),
+          );
+        }
+      },
+    );
+    expect(() => store.stage(_b, _operation), _incomplete);
+    expect(staged(_b, 'operation.json').parent.existsSync(), isFalse);
+    expect(staged(earlier.artifactId, 'manifest.json').readAsBytesSync(), old);
+    expect(staged(live.artifactId, '0000.bin').readAsStringSync(), 'member');
+    expect(
+      published(
+        '10000000-0000-4000-8000-000000000004',
+        '0000.bin',
+      ).readAsStringSync(),
+      'member',
+    );
+    expect(source.readAsStringSync(), 'member');
+  });
+
   test('stages equal bytes separately and records ordered digests', () async {
     final first = store.stage(_a, _operation);
     final second = store.stage(_b, '20000000-0000-4000-8000-000000000002');
