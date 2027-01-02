@@ -17,8 +17,8 @@ checklist the Dart version has to complete.
   - **changed**, marked *changed* with the ADR or a one-line reason, plus the
     milestone or backlog entry it lands in;
   - **dropped**, marked *dropped* with the ADR or a one-line reason;
-  - **backlog**, not planned yet. A backlog row comes in when real Darksail
-    use shows the need, and is judged row by row then.
+  - **backlog**, not in version 1. The order below says when each
+    milestone's work comes up. Each row is judged on its merits then.
 
   Nothing has to read or migrate prototype data, URLs, cursors, or wire
   formats.
@@ -368,10 +368,8 @@ for the first release.
 
 ## Appendix A — Milestone detail
 
-The section above follows the Specwright roadmap template: Now in full once a
-milestone's changes are agreed, Next as one paragraph per milestone, Later as
-one line per item. This appendix carries
-the detail for every milestone, so a change proposal can be written from it
+Now, Next and Later give the order of work. Later groups related work by
+subject. This appendix gives enough detail to write a change proposal
 without re-reading the prototype. Item IDs refer to Appendix B. M5–M9 are
 backlog milestones: their tables list what is left in the backlog after M1–M4
 took what version 1 needs.
@@ -601,7 +599,7 @@ refer to the inventories in [`docs/parity/`](docs/parity/).
 
 - **M1–M4:** in version 1, delivered by that milestone. "M3; rest backlog
   (M6)" means version 1 delivers the part the row's *changed* note names.
-- **backlog (Mn):** not planned. The number names the backlog milestone the
+- **backlog (Mn):** not in version 1. The number names the backlog milestone the
   row would belong to (Appendix A).
 - **—:** dropped, or out of scope.
 
@@ -1124,13 +1122,13 @@ dropped.
 
 1. **Order.** Finish bigger files, then plan Unreal support. Follow the order
    above rather than waiting for Darksail to need each milestone. The two
-   measures in answer 3 still follow about two weeks of real use.
+   measures in answer 3 of 2026-12-03 still follow about two weeks of real use.
 2. **Skills.** Reuse 15 MIT guides with credit. Rewrite the guides for
    workspace authoring, fal.ai generation, video inspection and dictation
    setup. Install img2threejs separately.
 3. **Kumiko.** Share terminals, process handling and chat display as packages.
-4. **Network access.** The app itself checks for updates, sends recordings
-   for paid transcription and connects for live voice. Each feature has its
+4. **Network access.** The app itself will check for updates, send recordings
+   for paid transcription and connect for live voice. Each feature has its
    own switch, off by default. Managing artwork requires neither an account
    nor a connection.
 
