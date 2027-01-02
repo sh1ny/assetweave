@@ -17,8 +17,8 @@ checklist the Dart version has to complete.
   - **changed**, marked *changed* with the ADR or a one-line reason, plus the
     milestone or backlog entry it lands in;
   - **dropped**, marked *dropped* with the ADR or a one-line reason;
-  - **backlog**, not planned yet. A backlog row comes in when real Darksail
-    use shows the need, and is judged row by row then.
+  - **backlog**, not in version 1. The order below says when each
+    milestone's work comes up. Each row is judged on its merits then.
 
   Nothing has to read or migrate prototype data, URLs, cursors, or wire
   formats.
@@ -28,82 +28,208 @@ checklist the Dart version has to complete.
   from the state of those changes and exit criteria, never written here.
 - **Exit criteria** say who confirms them: **(agent)** means an automated test
   or a scripted check proves it, and **(user)** means you have to see or try it.
-- **Order:** M1 came first. M2 and M3 could run side by side: M2 covered app
-  and file-system work, and M3 covered core domain work. M4 used M3's catalog
-  and M2's game-project registry. Version 1 ended with M4. M5–M9 are backlog
-  milestones and start only when Darksail needs them.
+- **Order:** M1 came first. M2 and M3 could run side by side. M4 used M3's
+  catalog and M2's game-project registry. M4 completed the version 1 feature
+  set. The order below spreads M5 through M9 across several changes. It is
+  not a release schedule.
 
 ## Product target
 
-A person downloads `AssetWeave-<version>-windows-x64.zip`, unzips it anywhere,
-and runs `AssetWeave.exe`. A first-run wizard asks where to keep the art
-library. Connecting a game project is optional. With a game folder, setup
-can write project-level MCP configs for the clients the user selects.
-Clients may require approval or project trust (DESIGN §19.1). The files are
-`.mcp.json` for Claude Code, `.omp/mcp.json` for OMP, `.codex/config.toml` for
-Codex, and `.agents/mcp_config.json` for Antigravity (`agy`; see DESIGN §19.2).
+Keep the original file, the request, every attempt and the human decision
+together. Open a model and see which concept pictures guided its shape and
+materials. Compare alternatives, choose one and find out whether the game
+received it.
 
-Generated art is captured with its prompt, model, and the artwork it was made
-from. Candidates for a slot can be compared side by side and viewed at their
-size in the game. Selecting a candidate saves the decision first, then
-attempts export to the linked project's `res://` folder. A blocked or failed
-export leaves the selection intact. No Node, HTTP server, terminal or pairing
-is required.
+Use the local library on its own, connect an external agent through MCP or
+open an optional agent window. The same project work must be possible over
+stdio with the agent window closed. You do not need an account, a running
+agent or a network connection to manage local artwork.
 
----
+The app will go online only for features you switch on. Update checks, paid
+transcription and live voice each have their own switch, off by default. The
+app connects directly. An agent running in a terminal makes its own
+connections.
+
+A person decides what is approved and selected. An agent may record a specific
+instruction from that person. A successful generation, file check or engine
+import never counts as approval. A failed export does not undo a selection. An
+edited game file stays protected.
 
 ## Now
 
-The version 1 feature set is complete. M4 was its last milestone. Windows
-builds come from [main-branch CI](README.md#run-a-windows-build). Publishing
-a tagged 1.0 release remains in the M9 backlog. Next comes about two weeks
-of real Darksail use before anything else is planned (Appendix D, answer 3).
+The Windows workbench and stdio server cover M1 through M4. They share
+capture, provenance, review, selection and Godot export. The app also shows
+checked GLB models and import notes. Completing that feature set was not the
+tagged 1.0 release. Get a Windows build from [main-branch
+CI](README.md#run-a-windows-build).
+
+1. **Bigger files.** Raise the limit to 128 MiB per file while keeping 128 MiB
+   per capture. Show larger PNGs and textured models, report disk usage and
+   keep oversized originals out of agent replies. Back up the library before
+   upgrading. An older version will not reopen the upgraded library.
+2. **Unreal projects.** Plan this after bigger files lands. Connect a project,
+   deliver selected source files outside the engine content folder and
+   distinguish delivery from a confirmed import. Check native reimport first.
+   Prove the editor workflow before adding a bridge button. AssetWeave will
+   not write engine packages itself.
 
 ## Next
 
-After that use, re-baseline time-to-find and state clarity (Appendix D,
-answer 3). Then plan only the backlog milestones under Later, such as M5 —
-Clips and playback, that Darksail use shows a need for.
+1. **Model review.** Play and scrub model clips. Refresh a failed preview tile
+   after a successful retry. Group the game file with its preview, editable
+   master and maps. Label substitute previews. Review animation deliveries
+   separately from their characters.
+2. **Game delivery.** Link a game on instruction through MCP. List available
+   Godot editor and run commands without launching anything. Check a real
+   project from first attempt through selection and reimport. Improve
+   suggested extensions and preview errors, then pan and zoom checks and
+   saving originals. Finish shared comparison backdrops. After about two weeks
+   of real Darksail use, measure again how quickly people find files and how
+   easily they can tell what they reviewed, selected and exported.
+3. **Concept art and project pages.** Start by importing existing pictures and
+   showing known prompts on one card per topic. Pin a project, search, add
+   tabs and archive work without losing files. Then edit, reorder and preview
+   entries as a gallery or research notes. Keep sources, status, references
+   and versions together. Recover drafts and compare concurrent edits.
+4. **Production history.** Import recipes from existing images where possible.
+   Keep reusable prompt text, workflow, model, size, seed and input roles.
+   Record intent before a job and outcomes separately. Correct links without
+   losing history. View a model beside its concepts, save a matching angle and
+   follow a concept to everything made from it. Trying another idea keeps
+   earlier links intact.
+5. **Agent workflows.** Install planning and handoff skills first. Start
+   generation with ComfyUI through the agent's MCP tools. Inspect configured
+   connections and ask the client to check them on request. Add fal.ai and
+   Higgsfield as alternatives. The agent handles generation and records
+   results in AssetWeave. Show input restrictions and cost before a paid run.
+   Provider accounts and keys stay outside the art library.
 
-## Later
+## Later, in order
 
-**Backlog milestones.** These keep their numbers so Appendix B rows can point
-at them. None is planned. Each starts only when Darksail use shows the need,
-and Appendix A lists what each would contain. M5, M6 and M7 can run
-independently.
+### Working files and reports
 
-- **M5 — Clips and playback.** Named clips over sprite sheets and sequences,
-  GIF timing, the playback viewer, and the clip parts of decisions. Starts
-  when a flipbook sprite (an effect, a monster idle) shows up.
-- **M6 — Production history.** Requests and outcomes, upstream gaps,
-  correction and retraction of input edges, and the full sources tab.
-- **M7 — Retrieval.** FTS5 search, filters, the text corpus, lineage
-  traversal, and fresh-agent context.
-- **M8 — Agent surface and hardening.** Further MCP tools, measured against
-  real use first (ADR-020), deep links, the narrow layout, and the
-  accessibility pass.
-- **M9 — Release 1.0.** Reproducible tagged builds, a release audit of
-  Appendix B, and retiring the TypeScript reference.
+Browse project folders, read and edit Markdown, keep knowledge and workflows
+and inspect Git changes. Expand picture previews beyond PNG and GIF. Preview
+documents, video and sound. Add multi-page reports, a browser reader and
+paired model comparisons with shared cameras and material views. Build and
+verify a local list of delivery files and hashes. Share chosen project
+examples without private account state.
 
-**Other later items.**
+### Skills and connections
 
-- Generate Godot `SpriteFrames` `.tres` resources from selected clips.
-- An optional Godot editor plugin that shows slot state inside the editor.
-- macOS build: a notarized app bundle, POSIX library permission checks, and
-  `.mcp.json` pointing at the bundled CLI.
-- Linux build: an AppImage or tarball, with the same POSIX checks.
-- Code signing for Windows and an MSIX or installer option next to the zip,
-  once someone other than you runs AssetWeave (Appendix D, answer 5).
-- An in-app update check: notify only, never update silently.
-- A local streamable-HTTP MCP endpoint for clients that cannot launch stdio
-  servers. It is opt-in and loopback-only, with a token.
-- Other engines' export targets (Unity, Defold, generic folder conventions).
-- Producer integrations that record requests automatically for common image
-  generators, while keeping the rule that agents never decide on a human's
-  behalf.
-- Crop regions that cut sheet items inside AssetWeave, if cutting by hand
-  gets tedious (ADR-019).
-- A downscaled MCP preview for sprites over 256 KiB (Appendix D, answer 8).
+Install selected skills for Claude Code, Codex, OMP and Antigravity, or use a
+separate pack without the desktop. Show where each skill and MCP connection
+comes from. Updating the app must not replace a project's edited skills.
+
+The planned pack covers planning, handoffs, report writing, image references,
+character sheets, fal.ai, Higgsfield, 3D workflow choice, procedural Three.js
+reconstruction, materials, motion references, Blender animation, video
+inspection and local dictation setup. Game workflows cover animation
+integration, effects, interface design, levels, audio and in-engine visual
+review. Tools, provider accounts and engine access are separate.
+
+Some guides come from [Mr. Mak
+Workspace](https://github.com/witnesstodark/mr-mak-workspace) under the MIT
+licence and are credited in the pack. We will reuse 15 guides and rewrite
+four: `workspace-authoring`, `fal-ai-generation`, `video-watch` and
+`voice-dictation-setup`. Install
+[img2threejs](https://github.com/img2threejs/img2threejs) separately for
+procedural reconstruction.
+
+### Search and sprite playback
+
+Search current and past records by text, decision, source and relationship.
+Give a fresh agent enough context to resume without guessing between similar
+names. Add timed GIFs, named sprite-sheet and sequence clips, playback
+correction and revision-aware selection. Bring sprite work forward when a game
+needs it. A skeletal animation is not a sprite clip.
+
+### Optional agent windows
+
+AssetWeave and Kumiko will share packages for terminals, process handling and
+chat display. You will not need to run Kumiko. Start with a local process host
+that can report session state without a window. Then add an independent
+terminal window and run installed Claude Code, Codex, Antigravity, OpenCode
+and Kimi terminals beside a local shell. Keep project favourites, exact
+session history, groups, unread state, attachments and keyboard controls. Pin
+the chat window above other apps when needed.
+
+For supported CLIs, switch between the real terminal and a readable
+conversation without starting another session. Keep sign-in and folder trust
+visible. Check that a permission question is still current before accepting an
+answer. Once conversation display and permission buttons work, add native OMP
+chat. Show model choices, context usage, tool activity and file changes where
+the runtime supports them. Offer a saved handoff to a fresh chat when a long
+conversation fills up.
+
+### Appearance, speech and coordination
+
+Choose separate workspace and chat themes. Dictate a draft locally and review
+it before sending. Listen to a reply with local voices. Paid transcription and
+live voice are separate choices, never automatic fallbacks. The app keeps paid
+voice keys in your operating system's credential store. Remove a key in voice
+settings. If the store is unavailable, you can still use local speech. An
+optional coordinator can find a report, check activity or pass a task to a
+named agent. It has no additional authority over artwork.
+
+### Desktop support and release
+
+Finish keyboard navigation, narrow layouts, accessibility, deep links,
+security checks and cross-process recovery. Bring the library and MCP tools to
+macOS and Linux, then qualify the desktop on each. Check POSIX library
+permissions and point `.mcp.json` at the bundled CLI. Ship a notarised macOS
+app and a Linux AppImage or tarball. Check full-screen terminals, multilingual
+input, responsiveness under load, resizing, selection, copying and search on
+both systems.
+
+Keep the Windows ZIP and add an installer. Choose a signing route when
+distribution widens (Appendix D, answer 5). If you enable update checks, the
+app will notify you without interrupting active sessions. You decide when to
+install and restart. Verify clean installs, publish checksums and build the
+app, server and skill pack from a release tag.
+
+## How the existing milestones fit
+
+| Milestone | Work in this order |
+|---|---|
+| M5 | GIFs, sprite clips, timing, playback and pinned previews. Model playback is separate and earlier. |
+| M6 | Requests, outcomes, the sources tab, sourced claims, corrections, retractions and missing inputs, starting with Concept art. |
+| M7 | Follow inputs and derivatives early, then add FTS5 search over the text corpus, filters, revision detail and fresh-agent context. |
+| M8 | Measure tool discovery cost, finish navigation and accessibility, and verify security and app-to-agent consistency. Add MCP support with each feature rather than waiting for M8. |
+| M9 | Account for every Appendix B entry, preserve the prototype reference tag, retire the old workspace and publish a reproducible 1.0 release. |
+
+Appendix B remains a backlog. Review each behaviour on its merits. Appendix D
+still has open questions about missing playback history and context paging.
+
+Other work depends on demand:
+
+- Generate Godot `SpriteFrames` (`.tres`) from selected clips and show slot
+  state in a Godot editor plugin.
+- Add export targets for Unity, Defold and generic folders.
+- Let image generators record requests and receipts automatically without
+  making decisions for the artist.
+- Crop sprite sheets in the app if cutting them by hand becomes tedious.
+- Offer smaller MCP previews for sprites over 256 KiB.
+- Offer token-protected, loopback-only Streamable HTTP for MCP clients that
+  cannot launch stdio servers. Leave it off by default.
+
+Launching the game or editor is a later idea. Linking external work items and
+sharing activity with another service will wait for a real provider.
+
+## Planned for the future: phone access
+
+An optional home-screen web app would connect over private HTTPS through
+Tailscale to an awake desktop. Pair by QR code and confirm on the desktop.
+Review or revoke paired devices there. Agents, accounts and provider keys stay
+on the desktop.
+
+Read conversations and reports, check a live terminal, answer questions, send
+text or images, dictate a draft and listen to replies. Resume a chat in a
+known project, return to a saved report position and choose whether to receive
+notifications. The phone needs separate access controls, safe media sharing
+and delivery recovery. No phone app is part of the current desktop work.
+
+---
 
 ## Done
 
@@ -242,10 +368,8 @@ for the first release.
 
 ## Appendix A — Milestone detail
 
-The section above follows the Specwright roadmap template: Now in full once a
-milestone's changes are agreed, Next as one paragraph per milestone, Later as
-one line per item. This appendix carries
-the detail for every milestone, so a change proposal can be written from it
+Now, Next and Later give the order of work. Later groups related work by
+subject. This appendix gives enough detail to write a change proposal
 without re-reading the prototype. Item IDs refer to Appendix B. M5–M9 are
 backlog milestones: their tables list what is left in the backlog after M1–M4
 took what version 1 needs.
@@ -475,7 +599,7 @@ refer to the inventories in [`docs/parity/`](docs/parity/).
 
 - **M1–M4:** in version 1, delivered by that milestone. "M3; rest backlog
   (M6)" means version 1 delivers the part the row's *changed* note names.
-- **backlog (Mn):** not planned. The number names the backlog milestone the
+- **backlog (Mn):** not in version 1. The number names the backlog milestone the
   row would belong to (Appendix A).
 - **—:** dropped, or out of scope.
 
@@ -993,6 +1117,20 @@ dropped.
 8. **MCP preview size (MED-17; M3).** Keep the 256 KiB cap in v1. An agent
    that needs the pixels reads the original (up to 32 MiB). A downscaled
    preview stays on the Later list.
+
+### Decided (2027-01-02)
+
+1. **Order.** Finish bigger files, then plan Unreal support. Follow the order
+   above rather than waiting for Darksail to need each milestone. The two
+   measures in answer 3 of 2026-12-03 still follow about two weeks of real use.
+2. **Skills.** Reuse 15 MIT guides with credit. Rewrite the guides for
+   workspace authoring, fal.ai generation, video inspection and dictation
+   setup. Install img2threejs separately.
+3. **Kumiko.** Share terminals, process handling and chat display as packages.
+4. **Network access.** The app itself will check for updates, send recordings
+   for paid transcription and connect for live voice. Each feature has its
+   own switch, off by default. Managing artwork requires neither an account
+   nor a connection.
 
 ### Open questions
 
